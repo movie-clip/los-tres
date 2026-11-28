@@ -4,10 +4,17 @@ import { and, asc, desc, eq, inArray, isNotNull, sql, type SQL } from 'drizzle-o
 
 import { getDb } from '../../db/client';
 import { categories, feeds, offers, products, shops } from '../../db/schema';
+import { ENGINE_OIL_CATEGORY } from '../category-attributes';
 import { errorCode } from '../error-code';
 import { isWellFormedSlug } from '../slug';
 import { visibleOfferWhere, visibleProductWhere } from '../visibility';
-import { brandSlug, type CategorySort } from './category-query';
+import { attributeSelectionWhere, readAttributeFacets } from './category-filters';
+import {
+  brandSlug,
+  NO_ATTRIBUTE_SELECTION,
+  type AttributeSelection,
+  type CategorySort,
+} from './category-query';
 import { readCategoryTrail, type PublicCategoryCrumb } from './category-trail';
 import { indexableProductWhere } from './demo';
 import {
@@ -18,14 +25,26 @@ import {
   listingGroupOf,
   type ListingGroup,
 } from './fit-listing';
+import {
+  buildFilterGroups,
+  EMPTY_ATTRIBUTE_FACETS,
+  type CategoryAttributeFilter,
+} from './filter-groups';
 
 export type { ListingGroup } from './fit-listing';
+export type {
+  CategoryAttributeFilter,
+  CategoryFilterGroup,
+  CategoryFilterOption,
+} from './filter-groups';
 
-// The backend/frontend contract for the category page (C-3, S11.4, S5.8). The
-// page formats; this returns integer cents, never a formatted amount. Every
+// The backend/frontend contract for the category page (C-3, S11.4, S5.8, S15.5).
+// The page formats; this returns integer cents, never a formatted amount. Every
 // product it lists, and every brand it counts, is public by the one visibility
 // scope, the same one the product page uses. With a selected car (S5.8) the
-// fit of each product is computed inside the listing's own queries.
+// fit of each product is computed inside the listing's own queries. On
+// aceite-de-motor only, the attribute selection (S15.5) narrows the listed set
+// inside the same scope; elsewhere it is ignored.
 
 export const CATEGORY_PAGE_SIZE = 24;
 
@@ -67,10 +86,12 @@ export type CategoryBrand = {
    */
   label: string;
   /**
-   * Without a car: public products of this brand in the subtree, integer >= 1.
-   * With a car: the listed ones (fits + unknown) of the whole subtree, whatever
-   * the selected brand and the sort, integer >= 0. A chip at 0 stays in the list
-   * so a URL brand whose products are all left out still resolves.
+   * Without a car and with no attribute selection: public products of this brand
+   * in the subtree, integer >= 1. With a car or (on aceite-de-motor) an attribute
+   * selection: the ones of the whole subtree listed under the car and the
+   * selection, whatever the selected brand and the sort, integer >= 0. A chip at
+   * 0 stays in the list so a URL brand whose products are all left out still
+   * resolves.
    */
   productCount: number;
 };
@@ -79,13 +100,14 @@ export type CategoryBrand = {
  * empty-category: the whole subtree holds no public product.
  * all-left-out: with a car, the subtree holds some, the listed set is empty and
  *   at least one public product of it was left out for not fitting the car.
- * no-match: it holds some, and the listed set (after the brand filter) is empty.
+ * no-match: it holds some, and the listed set (after the brand filter and, on
+ *   aceite-de-motor, the attribute selection) is empty.
  * results: otherwise.
  */
 export type CategoryListingState = 'results' | 'no-match' | 'empty-category' | 'all-left-out';
 
 export type CategoryFitCounts = {
-  /** Listed set (after the brand filter), each product once, across all pages. Integers >= 0. */
+  /** Listed set (after the brand filter and the attribute selection), each product once, across all pages. Integers >= 0. */
   fitsCount: number;
   unknownCount: number;
   /** Public products of the listed scope whose fit is no-fit; not listed. */
@@ -108,8 +130,9 @@ export type PublicCategoryPage = {
   pageCount: number;
   /**
    * Public products in the listed set: the category and every descendant,
-   * narrowed to the selected brand when there is one. With a car, only the ones
-   * that fit or are unknown (`fit.fitsCount + fit.unknownCount`).
+   * narrowed to the selected brand when there is one and, on aceite-de-motor, to
+   * the attribute selection. With a car, only the ones that fit or are unknown
+   * (`fit.fitsCount + fit.unknownCount`).
    */
   productCount: number;
   /** Public products in the whole subtree, whatever the brand and the car. */
@@ -118,7 +141,8 @@ export type PublicCategoryPage = {
   /**
    * The three counts of the listed scope with a car, zeros included; null
    * exactly when the loader was called with `vehicleId === null`. Invariant:
-   * their sum equals the no-car `productCount` for the same slug and brand.
+   * their sum equals the no-car `productCount` for the same slug, brand and
+   * attribute selection (D-10).
    */
   fit: CategoryFitCounts | null;
   /**
@@ -146,6 +170,11 @@ export type PublicCategoryPage = {
    * and every brand of the category. False means noindex.
    */
   indexable: boolean;
+  /**
+   * Null exactly when the category is not aceite-de-motor. On aceite-de-motor
+   * never null, even with no group drawn (S15.5).
+   */
+  attributeFilter: CategoryAttributeFilter | null;
 };
 
 /**
@@ -246,11 +275,14 @@ type CardRow = {
 
 /**
  * The brand groups of the whole subtree. With a car each group also carries the
- * count of its listed products (fits + unknown); without one the two are equal.
+ * count of its listed products (fits + unknown), and with an attribute selection
+ * (aceite-de-motor, S15.5 D-4) the count of those that also hold it; with neither
+ * the two are equal.
  */
 async function readBrandGroups(
   categoryId: number,
   vehicleId: number | null,
+  attributeWhere: SQL | undefined,
 ): Promise<BrandGroup[]> {
   const db = getDb();
   const where = and(
@@ -262,7 +294,7 @@ async function readBrandGroups(
   const label = sql<string | null>`mode() within group (order by ${products.brand})`;
   const publicCount = sql<number>`count(*)::int`;
 
-  if (vehicleId === null) {
+  if (vehicleId === null && attributeWhere === undefined) {
     const groups = await db
       .select({ normalised, label, productCount: publicCount })
       .from(products)
@@ -271,13 +303,26 @@ async function readBrandGroups(
     return groups.map((group) => ({ ...group, listedCount: group.productCount }));
   }
 
+  if (vehicleId === null) {
+    return db
+      .select({
+        normalised,
+        label,
+        productCount: publicCount,
+        listedCount: sql<number>`count(*) filter (where ${attributeWhere})::int`,
+      })
+      .from(products)
+      .where(where)
+      .groupBy(products.brandNormalised);
+  }
+
   const scope = fitScope(vehicleId, where);
   return db
     .select({
       normalised,
       label,
       productCount: publicCount,
-      listedCount: sql<number>`count(*) filter (where ${listedFitSql(scope.fit)})::int`,
+      listedCount: sql<number>`count(*) filter (where ${and(listedFitSql(scope.fit), attributeWhere)})::int`,
     })
     .from(products)
     .innerJoin(scope, eq(scope.id, products.id))
@@ -308,6 +353,7 @@ async function readCategoryPage(
   brand: string | null,
   sort: CategorySort,
   vehicleId: number | null,
+  requested: AttributeSelection,
 ): Promise<PublicCategoryPage | null> {
   const db = getDb();
 
@@ -318,6 +364,12 @@ async function readCategoryPage(
     .limit(1);
   if (!category) return null;
 
+  // The attribute filter is the engine-oil category's alone (D-3): anywhere else
+  // the selection is ignored, so the reads are exactly those without it.
+  const filtersAttributes = category.slug === ENGINE_OIL_CATEGORY;
+  const selection = filtersAttributes ? requested : NO_ATTRIBUTE_SELECTION;
+  const attributeWhere = filtersAttributes ? attributeSelectionWhere(selection) : undefined;
+
   const [[counted], [indexed], brandGroups, trail] = await Promise.all([
     db
       .select({ productCount: sql<number>`count(*)::int` })
@@ -327,7 +379,7 @@ async function readCategoryPage(
       .select({ indexedCount: sql<number>`count(*)::int` })
       .from(products)
       .where(and(visibleProductWhere(), indexableProductWhere(), inSubtree(category.id))),
-    readBrandGroups(category.id, vehicleId),
+    readBrandGroups(category.id, vehicleId, attributeWhere),
     readCategoryTrail(category.id),
   ]);
   const categoryProductCount = counted?.productCount ?? 0;
@@ -345,7 +397,21 @@ async function readCategoryPage(
 
   let productCount = categoryProductCount;
   let fit: CategoryFitCounts | null = null;
-  if (vehicleId === null) {
+  let attributeFilter: CategoryAttributeFilter | null = null;
+  if (filtersAttributes) {
+    // One facets statement: the groups, the narrowed count and, with a car, the
+    // fit counts (05-design D-6). A brand that names no chip lists nothing.
+    const read = namesNoBrand
+      ? {
+          facets: EMPTY_ATTRIBUTE_FACETS,
+          productCount: 0,
+          fit: vehicleId === null ? null : { fitsCount: 0, unknownCount: 0, leftOutCount: 0 },
+        }
+      : await readAttributeFacets(inSubtree(category.id), brandWhere, selection, vehicleId);
+    productCount = read.productCount;
+    fit = read.fit;
+    attributeFilter = buildFilterGroups(read.facets, selection);
+  } else if (vehicleId === null) {
     if (brand !== null) {
       if (namesNoBrand) {
         productCount = 0;
@@ -388,6 +454,7 @@ async function readCategoryPage(
     categorySlug: categories.slug,
     allDemo: sql<boolean>`bool_and(${feeds.isDemo})`,
   };
+  const listedWhere = and(brandWhere, attributeWhere);
   let rows: CardRow[] = [];
   if (productCount === 0) {
     rows = [];
@@ -399,7 +466,7 @@ async function readCategoryPage(
       .innerJoin(feeds, eq(offers.feedId, feeds.id))
       .innerJoin(shops, eq(feeds.shopId, shops.id))
       .innerJoin(categories, eq(products.categoryId, categories.id))
-      .where(and(visibleProductWhere(), visibleOfferWhere(), inSubtree(category.id), brandWhere))
+      .where(and(visibleProductWhere(), visibleOfferWhere(), inSubtree(category.id), listedWhere))
       .groupBy(products.id, categories.id)
       .orderBy(...order)
       .limit(CATEGORY_PAGE_SIZE)
@@ -409,7 +476,7 @@ async function readCategoryPage(
     // Fits first, then unknown, each in the chosen sort; no-fit is not listed.
     const scope = fitScope(
       vehicleId,
-      and(visibleProductWhere(), inSubtree(category.id), brandWhere),
+      and(visibleProductWhere(), inSubtree(category.id), listedWhere),
     );
     const grouped = await db
       .select({ ...cardColumns, fit: scope.fit })
@@ -424,7 +491,7 @@ async function readCategoryPage(
           visibleProductWhere(),
           visibleOfferWhere(),
           inSubtree(category.id),
-          brandWhere,
+          listedWhere,
           listedFitSql(scope.fit),
         ),
       )
@@ -469,6 +536,7 @@ async function readCategoryPage(
     sort,
     demoOnly: rows.length > 0 && rows.every((row) => row.allDemo),
     indexable,
+    attributeFilter,
   };
 }
 
@@ -479,6 +547,12 @@ async function readCategoryPage(
  * left-out products). `page` is an integer >= 1 (see parsePageParam); it is not
  * clamped here. `brand` is a brand slug or null (see parseBrandParam); one that
  * names no brand of the category lists nothing.
+ *
+ * `viscosity`, `volumeMl` and `acea` are the attribute selection (S15.5; see
+ * parseCategoryListingQuery and categoryPageArgs, the one way callers build
+ * them). They narrow the listed set, and so the page count and the past-the-last
+ * decision, on aceite-de-motor only; on any other category they are ignored and
+ * `attributeFilter` is null.
  *
  * `vehicleId` is `selectedVehicleId(car)`: the id of a selected car, else null.
  * With null the listing, the counts and the cards are exactly the no-car ones,
@@ -499,10 +573,13 @@ export async function getPublicCategoryPage(
   brand: string | null,
   sort: CategorySort,
   vehicleId: number | null = null,
+  viscosity: string | null = null,
+  volumeMl: number | null = null,
+  acea: string | null = null,
 ): Promise<PublicCategoryPage | null> {
   if (!isWellFormedSlug(slug)) return null;
   try {
-    return await readCategoryPage(slug, page, brand, sort, vehicleId);
+    return await readCategoryPage(slug, page, brand, sort, vehicleId, { viscosity, volumeMl, acea });
   } catch (error) {
     // The Postgres code lives on the cause of Drizzle's wrapper. Never the message.
     console.error(

@@ -1,11 +1,13 @@
-// The query parameters of a category listing (S11.4): sort and brand. Pure: no
-// server-only, no database, no environment.
+// The query parameters of a category listing (S11.4, S15.5): sort, brand and the
+// engine-oil attribute selection. Pure: no server-only, no database, no
+// environment.
 //
 // The code vocabulary is English; the public URL vocabulary is Spanish. The
-// table below is the one place that maps them, and only the parser and the
-// link builder read it.
+// tables below are the one place that maps them, and only the parsers and the
+// link builder read them.
 
 import { toSlugWords } from '../slug';
+import { parsePageParam } from './page-param';
 
 export type CategorySort = 'price-asc' | 'price-desc' | 'name';
 
@@ -59,4 +61,124 @@ export function parseBrandParam(value: string | string[] | undefined): string | 
  */
 export function brandSlug(brandNormalised: string): string | null {
   return toSlugWords(brandNormalised, BRAND_SLUG_MAX_LENGTH) || null;
+}
+
+// The engine-oil attribute selection (S15.5). One value per group, carried by
+// `viscosidad`, `volumen` and `acea`. Shape only (A-5): a value of the right form
+// is returned in its stored form whether or not the closed set holds it, and lists
+// nothing when no product does. Absent, repeated, empty or of another form is
+// null: malformed is ignored, never an error.
+
+/** The selection of the three filter groups, in stored form. */
+export type AttributeSelection = {
+  /** Stored form '5W-30', or null. Not checked against the closed set. */
+  viscosity: string | null;
+  /** Integer millilitres 1..999999, or null. Not range-checked. */
+  volumeMl: number | null;
+  /** Stored token 'A3/B4' | 'C3', or null. Not checked against the closed set. */
+  acea: string | null;
+};
+
+export const NO_ATTRIBUTE_SELECTION: AttributeSelection = Object.freeze({
+  viscosity: null,
+  volumeMl: null,
+  acea: null,
+});
+
+const VISCOSITY_PARAM_FORMAT = /^(0|[1-9][0-9]?)w-([1-9][0-9]?)$/;
+const VOLUME_PARAM_FORMAT = /^[1-9][0-9]{0,5}$/;
+const ACEA_PARAM_FORMAT = /^(a[1-9]-b[1-9]|c[1-9])$/;
+
+/** `?viscosidad` (`5w-30`) to its stored form (`5W-30`), or null. Never throws. */
+export function parseViscosityParam(value: string | string[] | undefined): string | null {
+  if (typeof value !== 'string') return null;
+  const match = VISCOSITY_PARAM_FORMAT.exec(value);
+  return match ? `${match[1]}W-${match[2]}` : null;
+}
+
+/** `?volumen` (millilitres, `4500`) to an integer, or null. Never throws. */
+export function parseVolumeParam(value: string | string[] | undefined): number | null {
+  if (typeof value !== 'string' || !VOLUME_PARAM_FORMAT.test(value)) return null;
+  return Number(value);
+}
+
+/** `?acea` (`a3-b4`, `c3`) to its stored token (`A3/B4`, `C3`), or null. Never throws. */
+export function parseAceaParam(value: string | string[] | undefined): string | null {
+  if (typeof value !== 'string' || !ACEA_PARAM_FORMAT.test(value)) return null;
+  return value.toUpperCase().replace('-', '/');
+}
+
+/** Stored viscosity grade to its URL value: `5W-30` to `5w-30`. */
+export function viscosityParamValue(stored: string): string {
+  return stored.toLowerCase();
+}
+
+/** Millilitres to their URL value: 4500 to `4500`. */
+export function volumeParamValue(ml: number): string {
+  return String(ml);
+}
+
+/** Stored ACEA token to its URL value: `A3/B4` to `a3-b4`. */
+export function aceaParamValue(stored: string): string {
+  return stored.toLowerCase().replace('/', '-');
+}
+
+/** The raw query of a category URL, in the shape Next gives a page (and toSearchParamsShape gives the check). */
+export type CategorySearchParams = Partial<
+  Record<'pagina' | 'marca' | 'orden' | 'viscosidad' | 'volumen' | 'acea', string | string[]>
+>;
+
+export type CategoryListingQuery = {
+  page: number;
+  brand: string | null;
+  sort: CategorySort;
+  attributes: AttributeSelection;
+};
+
+/** Every listing parameter of a category URL, each by its own parser. Never throws. */
+export function parseCategoryListingQuery(params: CategorySearchParams): CategoryListingQuery {
+  return {
+    page: parsePageParam(params.pagina),
+    brand: parseBrandParam(params.marca),
+    sort: parseSortParam(params.orden),
+    attributes: {
+      viscosity: parseViscosityParam(params.viscosidad),
+      volumeMl: parseVolumeParam(params.volumen),
+      acea: parseAceaParam(params.acea),
+    },
+  };
+}
+
+/** The loader's positional arguments, in its order. */
+export type CategoryPageArgs = readonly [
+  slug: string,
+  page: number,
+  brand: string | null,
+  sort: CategorySort,
+  vehicleId: number | null,
+  viscosity: string | null,
+  volumeMl: number | null,
+  acea: string | null,
+];
+
+/**
+ * The getPublicCategoryPage arguments of a parsed query. Always all eight, nulls
+ * explicit, so every caller (the page, its metadata, the 404 check) passes the
+ * same primitives and React cache() shares one read.
+ */
+export function categoryPageArgs(
+  slug: string,
+  query: CategoryListingQuery,
+  vehicleId: number | null,
+): CategoryPageArgs {
+  return [
+    slug,
+    query.page,
+    query.brand,
+    query.sort,
+    vehicleId,
+    query.attributes.viscosity,
+    query.attributes.volumeMl,
+    query.attributes.acea,
+  ];
 }

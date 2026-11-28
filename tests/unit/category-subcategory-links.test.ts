@@ -93,6 +93,7 @@ function categoryIn(
     sort: 'price-asc',
     demoOnly: false,
     indexable: true,
+    attributeFilter: null,
   };
 }
 

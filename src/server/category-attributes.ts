@@ -22,6 +22,10 @@ export const ATTRIBUTES: readonly { key: AttributeKey; column: AttributeColumn }
   { key: 'approvals', column: 'approvals' },
 ];
 
+/** The attributes that filter the aceite-de-motor category page, in group order (S15.5). */
+export const FILTER_ATTRIBUTES = ['viscosity', 'volume', 'acea'] as const satisfies readonly AttributeKey[];
+export type FilterAttributeKey = (typeof FILTER_ATTRIBUTES)[number];
+
 // Viscosity grade: SAE J300 multigrade pairings. The grade set rests on
 // secondary sources, not on a primary read of the standard (D-6).
 export const VISCOSITY_WINTER = ['0W', '5W', '10W', '15W', '20W', '25W'] as const;

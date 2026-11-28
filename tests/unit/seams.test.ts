@@ -1535,12 +1535,15 @@ describe('seams (guardrails 1, 2 and 3, S15.3 attribute store)', () => {
 
   const IMPORTER = 'src/server/importer/index.ts';
   const PAGE_READER = 'src/server/catalogue/product-page.ts';
+  // S15.5 (05-design § Seams, D-8): the category attribute filter is the second and last reader.
+  const FILTER_READER = 'src/server/catalogue/category-filters.ts';
   const ATTRIBUTE_PROPERTIES = 'Viscosity|VolumeMl|Acea|OilType|Approvals';
   const ATTRIBUTE_COLUMNS = 'viscosity|volume_ml|acea|oil_type|approvals';
 
   // The store, by its TypeScript property or its SQL column name.
   const namesStore = new RegExp(`\\battr(?:${ATTRIBUTE_PROPERTIES})\\b|\\battr_(?:${ATTRIBUTE_COLUMNS})\\b`);
-  const mayNameStore = (file: string): boolean => file.startsWith('src/db/') || file === IMPORTER || file === PAGE_READER;
+  const mayNameStore = (file: string): boolean =>
+    file.startsWith('src/db/') || file === IMPORTER || file === PAGE_READER || file === FILTER_READER;
 
   // A write: an object key (a `.values({...})` or `.set({...})`), or raw SQL that updates or inserts.
   const writesStoreKey = new RegExp(`\\battr(?:${ATTRIBUTE_PROPERTIES})\\s*:`);
@@ -1550,11 +1553,13 @@ describe('seams (guardrails 1, 2 and 3, S15.3 attribute store)', () => {
 
   it('finds the files it scans, so the rules below are not vacuous', () => {
     const files = sources().map(({ file }) => file);
-    expect(files).toEqual(expect.arrayContaining([IMPORTER, PAGE_READER, 'src/db/schema/catalogue.ts', 'src/server/admin/products.ts']));
+    expect(files).toEqual(
+      expect.arrayContaining([IMPORTER, PAGE_READER, FILTER_READER, 'src/db/schema/catalogue.ts', 'src/server/admin/products.ts']),
+    );
     expect(codeOf('src/db/schema/catalogue.ts')).toMatch(namesStore);
   });
 
-  it('names the stored attribute columns only in the schema and migrations, the importer and the page reader (AC 41)', () => {
+  it('names the stored attribute columns only in the schema and migrations, the importer, the page reader and the category filter (AC 41, S15.5)', () => {
     expect(offenders(namesStore, mayNameStore)).toEqual([]);
   });
 
@@ -1599,6 +1604,18 @@ describe('seams (guardrails 1, 2 and 3, S15.3 attribute store)', () => {
     expect(reader).not.toMatch(writesStoreKey);
     expect(reader).not.toMatch(/\.(insert|update|delete)\(/);
     expect(reader).toMatch(/viscosity:\s*products\.attrViscosity/);
+  });
+
+  it('keeps the category filter read-only and inside the visibility scope: aliased columns, no write (S15.5, 05-design § Seams)', () => {
+    const reader = codeOf(FILTER_READER);
+    expect(reader).toMatch(namesStore);
+    expect(reader).not.toMatch(writesStoreKey);
+    expect(reader).not.toMatch(writesStoreSql);
+    expect(reader).not.toMatch(/\.(insert|update|delete)\(/);
+    expect(reader).toMatch(/viscosity:\s*products\.attrViscosity/);
+    expect(reader).toContain('visibleProductWhere()');
+    // The loader composes the filter and names no stored column itself.
+    expect(codeOf('src/server/catalogue/category-page.ts')).not.toMatch(namesStore);
   });
 
   it('keeps the attribute modules free of the database and of the server-only marker, so the CLI build can load them', () => {

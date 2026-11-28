@@ -72,6 +72,7 @@ function allLeftOutCategory(brand: string | null): PublicCategoryPage {
     sort: 'price-asc',
     demoOnly: false,
     indexable: true,
+    attributeFilter: null,
   };
 }
 

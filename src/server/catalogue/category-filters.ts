@@ -1,0 +1,162 @@
+import 'server-only';
+
+import { and, arrayContains, eq, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
+
+import { getDb } from '../../db/client';
+import { products } from '../../db/schema';
+import { visibleProductWhere } from '../visibility';
+import type { AttributeSelection } from './category-query';
+import type { AttributeFacets, FacetValue } from './filter-groups';
+import { fitCountsSql, listedFitSql } from './fit-listing';
+import { fitStateSql, type FitState } from './fit-state';
+
+// The engine-oil attribute filter of the category page (S15.5): the predicates of
+// a selection and the one facets read. With the product page reader, the only
+// reader of `products.attr_*`; it reads them through non-attr aliases and writes
+// nothing. Every predicate narrows inside visibleProductWhere(): no flag, no
+// second visibility scope (guardrail 1). The selected values are bound
+// parameters only, never logged (guardrail 5). Logs nothing: the loader's catch
+// does.
+
+/** One predicate per group, undefined for a group with no selection. */
+export type AttributeGroupPredicates = {
+  viscosity: SQL | undefined;
+  volume: SQL | undefined;
+  acea: SQL | undefined;
+};
+
+/**
+ * The predicate of each group's selection over `products`: viscosity equal,
+ * volume equal (an exact written value, never a range, D-9), ACEA set holding
+ * the token.
+ */
+export function attributeGroupPredicates(selection: AttributeSelection): AttributeGroupPredicates {
+  return {
+    viscosity:
+      selection.viscosity === null ? undefined : eq(products.attrViscosity, selection.viscosity),
+    volume:
+      selection.volumeMl === null ? undefined : eq(products.attrVolumeMl, selection.volumeMl),
+    acea: selection.acea === null ? undefined : arrayContains(products.attrAcea, [selection.acea]),
+  };
+}
+
+/** Every group's selection ANDed; undefined when nothing is selected. */
+export function attributeSelectionWhere(selection: AttributeSelection): SQL | undefined {
+  const predicates = attributeGroupPredicates(selection);
+  return and(predicates.viscosity, predicates.volume, predicates.acea);
+}
+
+export type AttributeFacetsRead = {
+  facets: AttributeFacets;
+  /** The listed set under every selection: L0 narrowed by all three groups. */
+  productCount: number;
+  /** With a car, the fit counts of the scope narrowed by brand and selection (D-10); else null. */
+  fit: { fitsCount: number; unknownCount: number; leftOutCount: number } | null;
+};
+
+type FacetRow = [string | number, number];
+
+function facetValues<T extends string | number>(rows: FacetRow[] | null): FacetValue<T>[] {
+  return (rows ?? []).map(([value, count]) => ({ value: value as T, count }));
+}
+
+/**
+ * The facets of the aceite-de-motor listing in one statement (05-design § Reads
+ * and cost, D-6). One CTE holds the scope (visible products of the subtree,
+ * narrowed by the brand), the three attributes, whether each group's selection
+ * holds and, with a car, the fit state; L0 is its listed rows. The single-row
+ * select reads per group the values of L0 with their counts under the other two
+ * selections, the left-out count over L0, and the narrowed count (with a car,
+ * the fit counts under all three selections).
+ */
+export async function readAttributeFacets(
+  subtree: SQL,
+  brandWhere: SQL | undefined,
+  selection: AttributeSelection,
+  vehicleId: number | null,
+): Promise<AttributeFacetsRead> {
+  const db = getDb();
+  const predicates = attributeGroupPredicates(selection);
+  const holds = (predicate: SQL | undefined) => sql<boolean>`${predicate ?? sql`true`}`;
+  const scope = db.$with('facet_scope').as(
+    db
+      .select({
+        id: products.id,
+        // Aliased to non-attr keys: only the importer may write an attr key (D13).
+        viscosity: products.attrViscosity,
+        volumeMl: products.attrVolumeMl,
+        acea: products.attrAcea,
+        holdsViscosity: holds(predicates.viscosity).as('holds_viscosity'),
+        holdsVolume: holds(predicates.volume).as('holds_volume'),
+        holdsAcea: holds(predicates.acea).as('holds_acea'),
+        // No car: a null column, never read (`listed` and the fit counts are unused then).
+        fit: (vehicleId === null ? sql<FitState>`null::text` : fitStateSql(vehicleId)).as('fit'),
+      })
+      .from(products)
+      .where(and(visibleProductWhere(), subtree, brandWhere)),
+  );
+
+  // L0: with a car, only the rows the car lists (A-1).
+  const listed: SQL | undefined = vehicleId === null ? undefined : listedFitSql(scope.fit);
+  const inL0 = (condition: SQL) => and(listed, condition) ?? condition;
+
+  const valueCounts = (value: SQL, others: SQL, from: SQL) =>
+    sql<FacetRow[] | null>`(select json_agg(json_build_array(g.value, g.count)) from (select ${value} as value, count(*) filter (where ${others})::int as count from ${from} where ${inL0(isNotNull(value))} group by 1) as g)`;
+
+  const viscosity = sql`${scope.viscosity}`;
+  const volume = sql`${scope.volumeMl}`;
+  const token = sql`facet_acea.token`;
+  const leftOutWhere = or(
+    selection.viscosity === null ? undefined : isNull(scope.viscosity),
+    selection.volumeMl === null ? undefined : isNull(scope.volumeMl),
+    selection.acea === null ? undefined : isNull(scope.acea),
+  );
+
+  const fitCounts = fitCountsSql(scope.fit);
+  const [row] = await db
+    .with(scope)
+    .select({
+      viscosity: valueCounts(
+        viscosity,
+        sql`${scope.holdsVolume} and ${scope.holdsAcea}`,
+        sql`${scope}`,
+      ),
+      volume: valueCounts(
+        volume,
+        sql`${scope.holdsViscosity} and ${scope.holdsAcea}`,
+        sql`${scope}`,
+      ),
+      // An ACEA product counts once under each token it holds (AC 33).
+      acea: valueCounts(
+        token,
+        sql`${scope.holdsViscosity} and ${scope.holdsVolume}`,
+        sql`${scope} cross join lateral unnest(${scope.acea}) as facet_acea(token)`,
+      ),
+      filterLeftOutCount:
+        leftOutWhere === undefined
+          ? sql<number>`0`
+          : sql<number>`(select count(*)::int from ${scope} where ${inL0(leftOutWhere)})`,
+      narrowedCount: sql<number>`count(*)::int`,
+      fitsCount: fitCounts.fitsCount,
+      unknownCount: fitCounts.unknownCount,
+      carLeftOutCount: fitCounts.leftOutCount,
+    })
+    .from(scope)
+    .where(sql`${scope.holdsViscosity} and ${scope.holdsVolume} and ${scope.holdsAcea}`);
+
+  const facets: AttributeFacets = {
+    viscosity: facetValues<string>(row?.viscosity ?? null),
+    volume: facetValues<number>(row?.volume ?? null),
+    acea: facetValues<string>(row?.acea ?? null),
+    leftOutCount: row?.filterLeftOutCount ?? 0,
+  };
+  if (vehicleId === null) {
+    return { facets, productCount: row?.narrowedCount ?? 0, fit: null };
+  }
+  const fit = {
+    fitsCount: row?.fitsCount ?? 0,
+    unknownCount: row?.unknownCount ?? 0,
+    leftOutCount: row?.carLeftOutCount ?? 0,
+  };
+  return { facets, productCount: fit.fitsCount + fit.unknownCount, fit };
+}

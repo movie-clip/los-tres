@@ -75,6 +75,7 @@ describe('getPublicCategoryPage shape (C-3)', () => {
       sort: 'price-asc',
       demoOnly: false,
       indexable: true,
+      attributeFilter: null,
     });
   });
 
@@ -363,6 +364,7 @@ describe('empty category (AC 14)', () => {
       sort: 'price-asc',
       demoOnly: false,
       indexable: false,
+      attributeFilter: null,
     });
   });
 
