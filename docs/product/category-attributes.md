@@ -10,9 +10,12 @@ line is in `docs/product/mvp.md`, *Category attributes*.
 attributes fixed in code with their closed sets, the five feed columns, the
 strict readers, the stored values on the product, the first-value-stays fill, the
 count of what did not parse in the import output, and the "Características" card
-on the engine-oil product page (see *As built in S15.3*). Not built: the
-category-page filters, their URL parameter names, screen and copy (#404), and
-the collector emitting the five columns (#403). The amendments below marked D-n
+on the engine-oil product page (see *As built in S15.3*). S15.5 (#404) built the
+category-page filters for `aceite-de-motor`: viscosity, volume and ACEA, as
+the bar (phone) and the column (from 64rem) described in
+`docs/design/system.md` § Category filters place, with the URL parameters
+`viscosidad`, `volumen` and `acea` (value forms under *Out of scope*). Not
+built: the collector emitting the five columns (#403). The amendments below marked D-n
 are the owner's rulings in run `2026-11-27-402-attribute-storage`; they are
 written in place and this file carries the amended sets.
 
@@ -352,9 +355,23 @@ hand-written feeds, never from collected data (guardrail 2).
 - The six engine-oil report attributes not in the list.
 - Filtering by manufacturer approval.
 - An admin editor for the list.
-- URL parameter names and the filter's screen and copy (#404), and the
-  collector emitting the five feed columns (#403). The stored key names and the
-  feed columns are fixed by S15.3 (see *As built in S15.3*).
+- The collector emitting the five feed columns (#403). The stored key names and
+  the feed columns are fixed by S15.3 (see *As built in S15.3*).
+
+**URL parameter value forms, as built in S15.5.** Each parameter takes one
+lower-case value; a value of the wrong shape is ignored, as if absent, and a
+well-formed value that no listed product holds lists nothing. The shape is
+checked, not the closed set. The three are read on `aceite-de-motor` only and
+ignored on every other category and on `/buscar`.
+
+| Parameter | Form | Example |
+|---|---|---|
+| `viscosidad` | the grade in lower case, `<w>w-<n>` | `5w-30` |
+| `volumen` | whole millilitres, no separator | `4500` (shown `4,5 l`) |
+| `acea` | the sequence in lower case, `/` written `-` | `a3-b4`, `c3` |
+
+The links keep the order `marca`, `viscosidad`, `volumen`, `acea`, `orden`,
+`pagina`, then `coche`; the canonical link carries none of the three.
 
 The search fold of viscosity forms (migration 0005) is a search aid over titles,
 not a stored attribute, and is unchanged. `docs/product/vehicle-fitment.md`
