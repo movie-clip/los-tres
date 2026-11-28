@@ -1,0 +1,274 @@
+/* The engine-oil filters (S15.5): the bar below 64rem, the column from 64rem.
+   Both draw the same groups; the stylesheet hides the other with display none,
+   so it is not read and not tabbed. The chips are the brand chips, composed from
+   their module with no copied rules, so every state of the brand chip (hover,
+   selected, pressed, focus, overflow) applies unchanged. 3.25rem is the bar
+   height, 15rem the column width (set by the page grid), 1rem the sticky offset,
+   0.75rem the cross and 0.875 by 0.5rem the chevron: sizes of this component. */
+
+.group {
+  composes: group from './BrandChips.module.css';
+}
+
+.label {
+  composes: label from './BrandChips.module.css';
+}
+
+.list {
+  composes: list from './BrandChips.module.css';
+}
+
+.chip {
+  composes: chip from './BrandChips.module.css';
+}
+
+.selected {
+  composes: selected from './BrandChips.module.css';
+}
+
+.check {
+  composes: check from './BrandChips.module.css';
+}
+
+.name {
+  composes: name from './BrandChips.module.css';
+}
+
+.count {
+  composes: count from './BrandChips.module.css';
+}
+
+.more {
+  composes: more from './BrandChips.module.css';
+}
+
+.details {
+  composes: details from './BrandChips.module.css';
+}
+
+.summary {
+  composes: summary from './BrandChips.module.css';
+}
+
+.chevron {
+  composes: chevron from './BrandChips.module.css';
+}
+
+/* The groups stacked, a hairline between two, a half step above and below it. */
+.groups > * + * {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+/* The count chip: words on the grey chip fill, static, never a link. */
+.countChip {
+  flex: none;
+  max-width: 100%;
+  padding: var(--space-0) var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-chip-bg);
+  color: var(--color-chip-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+/* "Quitar todos": a text link, a tap target tall. */
+.removeAll {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: var(--tap-target);
+  color: var(--color-link);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.removeAll:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* The bar: a white card, the summary its whole width. */
+.bar {
+  margin-bottom: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+}
+
+.barDetails {
+  min-width: 0;
+}
+
+.barSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 3.25rem;
+  padding: var(--space-1) var(--card-padding);
+  border-radius: var(--radius-lg);
+  color: var(--color-text);
+  cursor: pointer;
+  list-style: none;
+}
+
+.barSummary::-webkit-details-marker {
+  display: none;
+}
+
+/* Open, or with the strip under it, the summary is square at the bottom. */
+.barDetails[open] > .barSummary,
+.bar:has(> .strip) .barSummary {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.barDetails[open] > .barSummary {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.barSummary:hover,
+.barSummary:active {
+  background: var(--color-canvas);
+}
+
+.barSummary:hover .barLabel,
+.barSummary:active .barLabel {
+  text-decoration: underline;
+}
+
+.barSummary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.barLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+}
+
+/* Two shapes, down closed and up open; nothing rotates. */
+.barChevron {
+  flex: none;
+  width: 0.875rem;
+  height: 0.5rem;
+  background: var(--color-ink);
+  clip-path: polygon(0 0, 0 35%, 50% 100%, 100% 35%, 100% 0, 50% 65%);
+}
+
+.barDetails[open] .barChevron {
+  clip-path: polygon(0 100%, 0 65%, 50% 0, 100% 65%, 100% 100%, 50% 35%);
+}
+
+.barBody {
+  padding: var(--space-2) var(--card-padding) var(--card-padding);
+}
+
+/* The strip: the second row of the card while the bar is closed. */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-1) var(--card-padding);
+  border-top: 1px solid var(--color-border);
+}
+
+.barDetails[open] + .strip {
+  display: none;
+}
+
+.strip > .list {
+  min-width: 0;
+}
+
+.stripLabel {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+/* The cross of a remove chip takes the place of the count: a filled shape
+   clipped from an empty box, decorative. */
+.cross {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  background: var(--color-ink);
+  clip-path: polygon(15% 0, 50% 35%, 85% 0, 100% 15%, 65% 50%, 100% 85%, 85% 100%, 50% 65%, 15% 100%, 0 85%, 35% 50%, 0 15%);
+}
+
+.chip:active .cross {
+  background: var(--color-on-accent);
+}
+
+/* The column: a white card beside the results, sticky under the top edge and
+   never taller than the viewport, so every group stays reachable. */
+.column {
+  display: none;
+}
+
+.columnHead {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-bottom: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.headingRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+}
+
+@media (min-width: 64rem) {
+  .bar {
+    display: none;
+  }
+
+  .column {
+    display: block;
+    position: sticky;
+    top: 1rem;
+    align-self: start;
+    box-sizing: border-box;
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    padding: var(--card-padding);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg);
+  }
+}
+
+/* The left-out note: the Page notice look, composed, in the neutral tint of the
+   Fit banner's unknown kind. The two-class selector wins over the composed tint
+   whatever the sheet order. Its margin is the notice's: a step to the list. */
+.note {
+  composes: note from './ListingNote.module.css';
+}
+
+:global(.page) .note {
+  border-left-color: var(--color-border-strong);
+  background: var(--color-chip-bg);
+}

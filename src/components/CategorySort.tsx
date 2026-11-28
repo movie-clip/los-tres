@@ -20,7 +20,8 @@ export type CategorySortProps = {
   /** The `value` of the option shown as chosen. */
   selected: string;
   /**
-   * Fields kept across the submit, in order: the selected brand (`marca`), then the selected
+   * Fields kept across the submit, in order: the listing parameters of `categoryListingParams`
+   * without the sort and the page (`marca`, `viscosidad`, `volumen`, `acea`), then the selected
    * car (`coche`). Empty adds none.
    */
   hidden: { name: string; value: string }[];

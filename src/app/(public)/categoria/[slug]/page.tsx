@@ -12,6 +12,7 @@ import {
 import { Breadcrumb } from '@/components/Breadcrumb';
 import { CarNotice } from '@/components/CarNotice';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
+import { FilterBar, FilterColumn, FilterNote } from '@/components/CategoryFilters';
 import { CategoryResultsPanel } from '@/components/CategoryResultsPanel';
 import { CategorySort } from '@/components/CategorySort';
 import { toIllustrationKey } from '@/components/CategoryIllustration';
@@ -19,6 +20,7 @@ import { CountsLine } from '@/components/CountsLine';
 import { DemoNotice } from '@/components/DemoNotice';
 import { fitMarkKind } from '@/components/FitMark';
 import { ListingGroup, groupRuns } from '@/components/ListingGroup';
+import { filterLeftOutText, filtersView } from '@/components/category-filter-copy';
 import { groupCopy } from '@/components/listing-group-copy';
 import { ListingNote } from '@/components/ListingNote';
 import { Pagination, type PaginationLink } from '@/components/Pagination';
@@ -32,13 +34,21 @@ import { selectedVehicleId } from '@/server/car/state';
 import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 import { getPublicSubcategories } from '@/server/catalogue/category-tree';
 import {
-  parseBrandParam,
-  parseSortParam,
+  categoryPageArgs,
+  NO_ATTRIBUTE_SELECTION,
+  parseCategoryListingQuery,
   sortParamValue,
+  type AttributeSelection,
+  type CategorySearchParams,
   type CategorySort as CategorySortValue,
 } from '@/server/catalogue/category-query';
-import { parsePageParam } from '@/server/catalogue/page-param';
-import { categoryListingPath, categoryPath, productPath, withCar } from '@/server/catalogue/paths';
+import {
+  categoryListingParams,
+  categoryListingPath,
+  categoryPath,
+  productPath,
+  withCar,
+} from '@/server/catalogue/paths';
 import { pageSeo } from '@/server/catalogue/seo';
 import { formatEuroCents } from '@/server/money';
 
@@ -61,11 +71,7 @@ const load = cache(getPublicCategoryPage);
 
 type CategoryPageProps = {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{
-    pagina?: string | string[];
-    marca?: string | string[];
-    orden?: string | string[];
-  }>;
+  searchParams: Promise<CategorySearchParams>;
 };
 
 export async function generateMetadata({
@@ -73,15 +79,10 @@ export async function generateMetadata({
   searchParams,
 }: CategoryPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const { pagina, marca, orden } = await searchParams;
+  const query = parseCategoryListingQuery(await searchParams);
   const car = await getCarContext();
-  const category = await load(
-    slug,
-    parsePageParam(pagina),
-    parseBrandParam(marca),
-    parseSortParam(orden),
-    selectedVehicleId(car),
-  );
+  // The same eight arguments as the page, so cache() shares the one read.
+  const category = await load(...categoryPageArgs(slug, query, selectedVehicleId(car)));
   if (category === null) return {};
   const t = await getTranslations('Category');
   const values = { category: category.name, page: category.page, siteName: getSiteName() };
@@ -98,15 +99,9 @@ export async function generateMetadata({
 
 export default async function CategoryPage({ params, searchParams }: CategoryPageProps) {
   const { slug } = await params;
-  const { pagina, marca, orden } = await searchParams;
+  const query = parseCategoryListingQuery(await searchParams);
   const car = await getCarContext();
-  const category = await load(
-    slug,
-    parsePageParam(pagina),
-    parseBrandParam(marca),
-    parseSortParam(orden),
-    selectedVehicleId(car),
-  );
+  const category = await load(...categoryPageArgs(slug, query, selectedVehicleId(car)));
   if (category === null) notFound();
 
   // The links to the children: only on a root that lists products; the read itself returns [] for any other slug.
@@ -161,9 +156,16 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
 
   const selectedBrandSlug = category.selectedBrand?.slug ?? null;
   const sort = category.sort;
-  // Every link keeps the sort and the brand it does not change. A page below 2 is the clean path.
+  // The attribute selection the loader applied: on aceite-de-motor only, so no link elsewhere carries one.
+  const filter = category.attributeFilter;
+  const attributes = filter?.selection ?? NO_ATTRIBUTE_SELECTION;
+  const attributesActive = (filter?.activeKeys.length ?? 0) > 0;
+  // Every link keeps the sort, the brand and the attributes it does not change. A page below 2 is the clean path.
   const pageHref = (page: number) =>
-    withCar(categoryListingPath(category.slug, { brand: selectedBrandSlug, sort, page }), carSlug);
+    withCar(
+      categoryListingPath(category.slug, { brand: selectedBrandSlug, sort, page, attributes }),
+      carSlug,
+    );
   const counts = {
     count: category.productCount,
     page: category.page,
@@ -179,10 +181,15 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       ? { href: pageHref(category.page + 1), label: t('nextPage') }
       : null;
 
-  // With a car a chip counts what the page lists for it, so a brand with nothing listed has no chip.
+  // With a car or an attribute selection a chip counts what the page lists under them, so a brand
+  // with nothing listed has no chip; under an attribute selection the selected brand keeps its chip (A-3).
   const listedBrands =
-    carFit === null ? category.brands : category.brands.filter((brand) => brand.productCount > 0);
-  // The brand group is for a choice: two brands or more.
+    carFit === null && !attributesActive
+      ? category.brands
+      : category.brands.filter(
+          (brand) =>
+            brand.productCount > 0 || (attributesActive && brand.slug === selectedBrandSlug),
+        );
   const toChip = (brand: (typeof category.brands)[number]): BrandChip => {
     const selected = brand.slug === selectedBrandSlug;
     const values = { brand: brand.label, count: brand.productCount };
@@ -190,7 +197,11 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       key: brand.slug,
       // The selected chip toggles the filter off; the others select their brand. Both start at page 1.
       href: withCar(
-        categoryListingPath(category.slug, { brand: selected ? null : brand.slug, sort }),
+        categoryListingPath(category.slug, {
+          brand: selected ? null : brand.slug,
+          sort,
+          attributes,
+        }),
         carSlug,
       ),
       label: brand.label,
@@ -209,13 +220,15 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       moreLabel: t('brandMore', { count: moreChips.length }),
     };
   };
+  // The brand group is for a choice: two brands or more. Under an attribute selection it also
+  // stays while a brand is selected, so that brand can always be removed (A-4, 04-ux § Components 7).
   const brands =
-    listedBrands.length >= 2 ? (
+    listedBrands.length >= 2 || (attributesActive && selectedBrandSlug !== null) ? (
       <BrandChips
         groupLabel={t('brandGroupLabel')}
         // No chip is selected when the filter matched nothing: the way out is the action button.
         all={{
-          href: withCar(categoryListingPath(category.slug, { sort }), carSlug),
+          href: withCar(categoryListingPath(category.slug, { sort, attributes }), carSlug),
           label: t('brandAll'),
           selected:
             (category.state === 'results' || category.state === 'all-left-out') &&
@@ -239,8 +252,11 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
           label: t(option.labelKey),
         }))}
         selected={sortParamValue(sort)}
+        // The listing parameters the sort keeps, by the links' own builder, then the car.
         hidden={[
-          ...(selectedBrandSlug === null ? [] : [{ name: 'marca', value: selectedBrandSlug }]),
+          ...categoryListingParams({ brand: selectedBrandSlug, attributes }).map(
+            ([name, value]) => ({ name, value }),
+          ),
           ...(carSlug === null ? [] : [{ name: 'coche', value: carSlug }]),
         ]}
       />
@@ -265,10 +281,31 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       />
     );
 
+  // Both ways out drop the brand and every attribute, and keep the sort and the car (AC 27).
   const removeFilter = {
     href: withCar(categoryListingPath(category.slug, { sort }), carSlug),
-    label: t('noMatchAction'),
+    label: attributesActive ? t('filterNoMatchAction') : t('noMatchAction'),
   };
+
+  // The filters: one view, drawn as the bar below 64rem and the column from 64rem. No group, no filters.
+  const filtersHref = (selection: AttributeSelection) =>
+    withCar(
+      categoryListingPath(category.slug, { brand: selectedBrandSlug, sort, attributes: selection }),
+      carSlug,
+    );
+  const filters =
+    filter !== null && filter.groups.length > 0
+      ? filtersView(t, filter, {
+          href: filtersHref,
+          removeAllHref: filtersHref(NO_ATTRIBUTE_SELECTION),
+          formatCount: (count) => countFormat.format(count),
+        })
+      : null;
+  // The left-out note: with a selection and a product it left out, on every page and when empty.
+  const note =
+    filter !== null && filter.activeKeys.length > 0 && filter.leftOutCount > 0 ? (
+      <FilterNote text={filterLeftOutText(t, filter.activeKeys, filter.leftOutCount)} />
+    ) : null;
 
   // The card of one product. A card with a fit group sits in a listing group: h3 title, and the mark its group gives.
   const toCard = (product: (typeof category.products)[number]) => {
@@ -295,7 +332,14 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
 
   let listing;
   if (category.state === 'no-match') {
-    listing = (
+    // The attribute copy is true for any mix of brand and attributes; a brand alone keeps its own.
+    listing = attributesActive ? (
+      <CategoryEmpty
+        heading={t('filterNoMatchHeading')}
+        body={t('filterNoMatchBody')}
+        action={removeFilter}
+      />
+    ) : (
       <CategoryEmpty heading={t('noMatchHeading')} body={t('noMatchBody')} action={removeFilter} />
     );
   } else if (category.state === 'all-left-out' && carFit !== null) {
@@ -306,12 +350,14 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       label: tFit('changeCar'),
       testId: 'fit-change-car',
     };
+    // With a brand or an attribute selection the first way out removes them (D-11 of the design).
+    const narrowed = selectedBrandSlug !== null || attributesActive;
     listing = (
       <CategoryEmpty
         heading={t('allOutHeading', { car: carFit.name })}
         body={tFit('allOutBody', { count: carFit.counts.leftOutCount })}
-        action={selectedBrandSlug === null ? changeCar : removeFilter}
-        secondAction={selectedBrandSlug === null ? undefined : changeCar}
+        action={narrowed ? removeFilter : changeCar}
+        secondAction={narrowed ? changeCar : undefined}
       />
     );
   } else if (carFit !== null) {
@@ -340,6 +386,23 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     listing = <ProductGrid cards={category.products.map(toCard)} />;
   }
 
+  // Panel, note, listing and pagination: beside the filters column when one is drawn, else as before.
+  const results = (
+    <>
+      <CategoryResultsPanel brands={brands} count={countsLine} sort={sortControl} />
+      {note}
+      {listing}
+      {category.state === 'results' && category.pageCount > 1 ? (
+        <Pagination
+          navLabel={t('paginationLabel')}
+          indicator={t('pageIndicator', counts)}
+          previous={previous}
+          next={next}
+        />
+      ) : null}
+    </>
+  );
+
   return (
     <main className="page">
       {carNotice}
@@ -358,20 +421,17 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
           name: child.name,
         }))}
       />
-      <CategoryResultsPanel
-        brands={brands}
-        count={countsLine}
-        sort={sortControl}
-      />
-      {listing}
-      {category.state === 'results' && category.pageCount > 1 ? (
-        <Pagination
-          navLabel={t('paginationLabel')}
-          indicator={t('pageIndicator', counts)}
-          previous={previous}
-          next={next}
-        />
-      ) : null}
+      {filters === null ? (
+        results
+      ) : (
+        <>
+          <FilterBar view={filters} />
+          <div className={styles.withFilters}>
+            <FilterColumn view={filters} />
+            <div className={styles.results}>{results}</div>
+          </div>
+        </>
+      )}
     </main>
   );
 }
