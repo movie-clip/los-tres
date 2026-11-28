@@ -10,6 +10,7 @@ import { getDb } from '@/db/client';
 import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 
 import { defaultCategoryId, insertCategory, insertFeed, insertShop, vehicleIdBySlug } from './catalogue';
+import { engineOilTarget } from './attributes';
 import { assertTestDatabase } from './db';
 
 // Data sets at the scale the cost tests need, shared by the gate's counting tests
@@ -35,8 +36,33 @@ export const FIT_COST_SLUG = 'cinco-mil';
  */
 export async function seedFitCostCategory(): Promise<{ slug: 'cinco-mil'; carId: number; products: 5000 }> {
   await assertTestDatabase();
-  const db = getDb();
   const category = await insertCategory({ slug: FIT_COST_SLUG });
+  const { carId } = await seedCostRows({ categoryId: category.id, slugPrefix: 'costo-', attributes: false });
+  return { slug: FIT_COST_SLUG, carId, products: FIT_COST_PRODUCTS };
+}
+
+export const ENGINE_OIL_COST_SLUG = 'aceite-de-motor';
+
+/**
+ * S15.5 AC 64: the same 5,000 products, brands, offers, prices and fitments as `seedFitCostCategory`, in the
+ * fixed engine-oil category (the filters draw there only, so `cinco-mil` cannot stand in). A third of the
+ * products hold no attribute at all; the rest hold one of four viscosity grades, one of four volumes and one of
+ * four ACEA sets (one of them two tokens), chosen by independent digits of the product number so any mix of the
+ * three selections lists something, so every group draws and each selection narrows a real share of the list. Returns the car's vehicle id. The test database must be this worker's own.
+ */
+export async function seedEngineOilCostCategory(): Promise<{ slug: 'aceite-de-motor'; carId: number; products: 5000 }> {
+  await assertTestDatabase();
+  const target = await engineOilTarget();
+  const { carId } = await seedCostRows({ categoryId: target.id, slugPrefix: 'aceite-costo-', attributes: true });
+  return { slug: ENGINE_OIL_COST_SLUG, carId, products: FIT_COST_PRODUCTS };
+}
+
+async function seedCostRows(o: {
+  categoryId: number;
+  slugPrefix: string;
+  attributes: boolean;
+}): Promise<{ carId: number }> {
+  const db = getDb();
   const feedA = await insertFeed((await insertShop()).id);
   const feedB = await insertFeed((await insertShop()).id);
 
@@ -47,13 +73,23 @@ export async function seedFitCostCategory(): Promise<{ slug: 'cinco-mil'; carId:
   const othersArray = sql.raw(`array[${others.join(',')}]`);
   const n = others.length;
 
+  // The attribute columns and their values, only for the engine-oil fixture: a third none, the rest by modulus.
+  const attributeColumns = o.attributes ? sql`, attr_viscosity, attr_volume_ml, attr_acea` : sql``;
+  const attributeValues = o.attributes
+    ? sql`,
+           case when g % 3 = 0 then null else (array['0W-20', '5W-30', '5W-40', '10W-40'])[1 + g % 4] end,
+           case when g % 3 = 0 then null else (array[1000, 4000, 4500, 5000])[1 + (g / 4) % 4] end,
+           case when g % 3 = 0 then null else case (g / 16) % 4
+             when 0 then array['C3'] when 1 then array['A3/B4'] when 2 then array['A3/B4', 'C3'] else array['C2'] end end`
+    : sql``;
+
   await db.execute(sql`
-    insert into products (slug, title, brand, brand_normalised, category_id)
-    select 'costo-' || g,
+    insert into products (slug, title, brand, brand_normalised, category_id${attributeColumns})
+    select ${o.slugPrefix}::text || g,
            'Producto ' || lpad(((g * 7919) % ${FIT_COST_PRODUCTS})::text, 5, '0'),
            'Marca ' || (g % ${FIT_COST_BRANDS}),
            'MARCA ' || (g % ${FIT_COST_BRANDS}),
-           ${category.id}
+           ${o.categoryId}${attributeValues}
     from generate_series(1, ${FIT_COST_PRODUCTS}) as g
   `);
   await db.execute(sql`
@@ -76,7 +112,7 @@ export async function seedFitCostCategory(): Promise<{ slug: 'cinco-mil'; carId:
   await db.execute(sql`vacuum (analyze) offers`);
   await db.execute(sql`vacuum (analyze) fitments`);
 
-  return { slug: FIT_COST_SLUG, carId, products: FIT_COST_PRODUCTS };
+  return { carId };
 }
 
 /**

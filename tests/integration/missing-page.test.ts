@@ -4,8 +4,10 @@ import { eq } from 'drizzle-orm';
 
 import { closeDb, getDb } from '@/db/client';
 import { products } from '@/db/schema';
+import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 import { getPublicCategoryPage } from '@/server/catalogue/category-page';
-import { isMissingPublicPage } from '@/server/catalogue/missing-page';
+import { categoryPageArgs, parseCategoryListingQuery } from '@/server/catalogue/category-query';
+import { isMissingPublicPage, toSearchParamsShape } from '@/server/catalogue/missing-page';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
 import { getPublicSearchPage } from '@/server/catalogue/search-page';
 
@@ -18,7 +20,9 @@ import {
   insertProduct,
   insertShop,
   insertVehicle,
+  vehicleIdBySlug,
 } from '../support/catalogue';
+import { filterTarget, insertOilProduct } from '../support/attributes';
 import { resetDatabase } from '../support/db';
 
 // A hang guard set at over ten times the slowest test of this file (0006, rule 4); the Vitest
@@ -453,5 +457,130 @@ describe('isMissingPublicPage under a car agrees with the search loader (S5.8)',
         vehicleRead.fail = false;
       }
     });
+  });
+});
+
+// S15.5 (ACs 5, 7, 28, 29, 30): the engine-oil selection in the check. The check and the page call one loader
+// through one parse (`categoryPageArgs(slug, parseCategoryListingQuery(query), vehicleId)`), so each case here
+// asks both and requires them to agree, then pins the answers the story names.
+describe('isMissingPublicPage under an engine-oil selection agrees with the category loader (S15.5)', () => {
+  const OIL = 'aceite-de-motor';
+
+  /** Whether the loader answers null for this URL, called the way the page calls it. */
+  async function loaderNull(path: string, vehicleId: number | null): Promise<boolean> {
+    const url = at(path);
+    const query = parseCategoryListingQuery(toSearchParamsShape(url.searchParams));
+    return (await getPublicCategoryPage(...categoryPageArgs(url.pathname.split('/')[2], query, vehicleId))) === null;
+  }
+
+  /** Whether the check calls the URL missing, which must be exactly whether the loader answers null. */
+  async function agree(path: string, vehicleId: number | null = null): Promise<boolean> {
+    const missing = await isMissingPublicPage(at(path));
+    expect(missing, path).toBe(await loaderNull(path, vehicleId));
+    return missing;
+  }
+
+  async function oilWorld() {
+    const feed = await insertFeed((await insertShop()).id);
+    // 26 products at 5W-30 (two pages), 4 at 10W-40 (one page): the whole list is two pages.
+    for (let index = 0; index < 30; index += 1) {
+      await insertOilProduct({
+        slug: `p-${String(index).padStart(2, '0')}`,
+        brand: 'Castrol',
+        viscosity: index < 26 ? '5W-30' : '10W-40',
+        volumeMl: index % 2 === 0 ? 4000 : null,
+        acea: null,
+        prices: [1000 + index],
+        feedId: feed,
+      });
+    }
+  }
+
+  it('decides a page past the last of the narrowed list as the loader does, and never page 1 (AC 28, 29)', async () => {
+    await oilWorld();
+    const base = `/categoria/${OIL}`;
+    // The whole list has two pages; the 10W-40 list has one.
+    expect(await agree(`${base}?pagina=2`)).toBe(false);
+    expect(await agree(`${base}?pagina=3`)).toBe(true);
+    expect(await agree(`${base}?pagina=2&viscosidad=10w-40`)).toBe(true);
+    expect(await agree(`${base}?viscosidad=10w-40`)).toBe(false);
+    // The 5W-30 list has two pages (26 products), the third is past the last.
+    expect(await agree(`${base}?viscosidad=5w-30&pagina=2`)).toBe(false);
+    expect(await agree(`${base}?viscosidad=5w-30&pagina=3`)).toBe(true);
+    // A volume selection narrows too: 15 products hold 4 l, one page.
+    expect(await agree(`${base}?volumen=4000&pagina=1`)).toBe(false);
+    expect(await agree(`${base}?volumen=4000&pagina=2`)).toBe(true);
+    // Selections combine by AND and keep the brand: Castrol 5W-30 at 4 l is 13 products, one page.
+    expect(await agree(`${base}?marca=castrol&viscosidad=5w-30&volumen=4000&pagina=2`)).toBe(true);
+    expect(await agree(`${base}?marca=castrol&viscosidad=5w-30&volumen=4000`)).toBe(false);
+  });
+
+  it('never calls page 1 missing for a well-formed value that matches nothing, and calls its page 2 missing (AC 16, 29)', async () => {
+    await oilWorld();
+    for (const query of ['viscosidad=15w-40', 'volumen=123456', 'acea=c9', 'viscosidad=5w-30&acea=c3']) {
+      expect(await agree(`/categoria/${OIL}?${query}`), query).toBe(false);
+      expect(await agree(`/categoria/${OIL}?${query}&pagina=2`), query).toBe(true);
+    }
+  });
+
+  it('decides as if a malformed value were absent, whatever the page (AC 30)', async () => {
+    await oilWorld();
+    const base = `/categoria/${OIL}`;
+    const absent = { two: await isMissingPublicPage(at(`${base}?pagina=2`)), three: await isMissingPublicPage(at(`${base}?pagina=3`)) };
+    // The control: page 2 of the whole list exists, page 3 does not.
+    expect(absent).toEqual({ two: false, three: true });
+    for (const malformed of [
+      'viscosidad=10W-40',
+      'viscosidad=',
+      'viscosidad=10w-40&viscosidad=5w-30',
+      'viscosidad=10w40',
+      'volumen=4,5',
+      'volumen=0',
+      'volumen=4000&volumen=5000',
+      'acea=A3/B4',
+      'acea=c3-21',
+    ]) {
+      expect(await agree(`${base}?${malformed}&pagina=2`), malformed).toBe(absent.two);
+      expect(await agree(`${base}?${malformed}&pagina=3`), malformed).toBe(absent.three);
+    }
+  });
+
+  it('decides with a selected car as the loader does for the narrowed list (AC 28)', async () => {
+    await oilWorld();
+    const carSlug = VEHICLE_CATALOGUE[0].slug;
+    const carId = await vehicleIdBySlug(carSlug);
+    const base = `/categoria/${OIL}`;
+    // No product has a fitment, so the car lists them all as no-data: the same pages as without it.
+    expect(await agree(`${base}?viscosidad=10w-40&pagina=2&coche=${carSlug}`, carId)).toBe(true);
+    expect(await agree(`${base}?viscosidad=10w-40&coche=${carSlug}`, carId)).toBe(false);
+    expect(await agree(`${base}?viscosidad=5w-30&pagina=2&coche=${carSlug}`, carId)).toBe(false);
+    expect(await agree(`${base}?viscosidad=5w-30&pagina=3&coche=${carSlug}`, carId)).toBe(true);
+  });
+
+  it('ignores the parameters on another category and on search, as the page does (AC 5, AC 7)', async () => {
+    const target = await filterTarget();
+    await insertOilProduct({
+      slug: 'otro',
+      brand: 'Bosch',
+      viscosity: '10W-40',
+      volumeMl: 4000,
+      acea: ['C3'],
+      categoryId: target.id,
+    });
+    const stored = 'viscosidad=5w-30&volumen=4000&acea=c3';
+    const free = `/categoria/${target.slug}`;
+    // The one product of the category is page 1; page 2 is past it with or without a parameter, however well-formed.
+    expect(await agree(free)).toBe(false);
+    expect(await agree(`${free}?${stored}`)).toBe(false);
+    expect(await agree(`${free}?${stored}&pagina=2`)).toBe(true);
+    expect(await agree(`${free}?viscosidad=15w-40&pagina=2`)).toBe(true);
+
+    // Search: the three parameters change no decision, on page 1, a later page or a term with no match.
+    for (const path of ['/buscar?q=producto', '/buscar?q=producto&pagina=2', '/buscar?q=nadaqueexista', '/buscar']) {
+      const joiner = path.includes('?') ? '&' : '?';
+      expect(await isMissingPublicPage(at(`${path}${joiner}${stored}`)), path).toBe(await isMissingPublicPage(at(path)));
+    }
+    expect(await isMissingPublicPage(at('/buscar?q=producto'))).toBe(false);
+    expect(await isMissingPublicPage(at(`/buscar?q=producto&pagina=2&${stored}`))).toBe(true);
   });
 });

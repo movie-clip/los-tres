@@ -1,17 +1,36 @@
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { createTranslator } from 'use-intl/core';
 
 import messages from '../../messages/es-ES.json';
-import { DEMO_CATEGORY_NAMES } from '../fixtures/demo';
+import { DEMO_CATEGORY_COUNTS, DEMO_CATEGORY_NAMES } from '../fixtures/demo';
+import { icuPlural } from '../support/messages';
 import { aria, expectSmoke, PRICE, PRODUCTS, SHOPS } from '../support/smoke';
 
-// #339 (0006 rule 11): the smoke test of the category page family.
-// The listing is matched as a subset: the first card's shape, not every card.
-test.describe('category smoke (#339)', () => {
-  test('S2 smoke: a category page answers 200, its main region matches and the console is clean', async ({ page }) => {
-    const slug = 'filtros-de-aire';
+const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
+
+// The engine-oil slug, and what the demo data gives it (US-15.5 § What J14 relies on): 16 public products, four
+// of which hold a viscosity (three at 5W-30, one at 10W-40), so choosing 5W-30 lists three and leaves twelve
+// out of the filter. tests/integration/importer-demo.test.ts and tests/unit/demo-feeds.test.ts pin the data.
+const SLUG = 'aceite-de-motor';
+const HOLDING_A_VISCOSITY = 4;
+const AT_5W_30 = 3;
+
+// #339 (0006 rule 11) and S15.5, journey J14: it replaces the S2 smoke of the category family, so it keeps that
+// smoke's three duties (the status, the ARIA snapshot of the main region, a clean console) on a page that has
+// filters, then follows one choice through the URL, the products listed and the left-out note, and clears it.
+// The viewport is the project's Desktop Chrome, 1280 wide: the filters column is the visible render and the
+// phone bar is `display: none`, so every query is scoped to the column. The listing is matched as a subset: the
+// groups' shape and the first card's shape, not every option or every card. That a category without filters
+// draws none is the integration check of S15.5 AC 4 to 6 (tests/integration/category-filters.test.ts).
+test.describe('category journey (#339, S15.5)', () => {
+  test('J14: engine oil, the filter column narrows by one value, says what it left out, and clears again', async ({ page }) => {
+    const column = page.getByTestId('filter-column');
+    const viscosity = column.locator('[data-testid="filter-group"][data-group="viscosity"]');
+
+    // The smoke duties on the unfiltered page: 200, the main region and a clean console.
     await expectSmoke(
       page,
-      `/categoria/${slug}`,
+      `/categoria/${SLUG}`,
       aria`
         - note: ${JSON.stringify(messages.DemoNotice.body)}
         - navigation "${messages.Product.breadcrumbLabel}":
@@ -19,25 +38,72 @@ test.describe('category smoke (#339)', () => {
             - listitem:
               - link "${DEMO_CATEGORY_NAMES['mantenimiento-del-coche']}":
                 - /url: /categoria/mantenimiento-del-coche
-        - heading "${DEMO_CATEGORY_NAMES[slug]}" [level=1]
+        - heading "${DEMO_CATEGORY_NAMES[SLUG]}" [level=1]
+        - complementary "${messages.Category.filtersLabel}":
+          - heading "${messages.Category.filtersLabel}" [level=2]
+          - list "${messages.Category.filterGroup.viscosity}":
+            - listitem:
+              - link "${messages.Category.filterAll.viscosity}":
+                - /url: /categoria/${SLUG}
+            - listitem:
+              - link /^\S+,\s${messages.Category.filterGroupName.viscosity}:\s${PRODUCTS}$/:
+                - /url: /^\/categoria\/${SLUG}\?viscosidad=\S+$/
+          - list "${messages.Category.filterGroup.volume}":
+            - listitem:
+              - link "${messages.Category.filterAll.volume}":
+                - /url: /categoria/${SLUG}
+          - list "${messages.Category.filterGroup.acea}":
+            - listitem:
+              - link "${messages.Category.filterAll.acea}":
+                - /url: /categoria/${SLUG}
         - list "${messages.Category.brandGroupLabel}":
           - listitem:
             - link "${messages.Category.brandAll}":
-              - /url: /categoria/${slug}
-          - listitem:
-            - link /\S+:\s${PRODUCTS}/:
-              - /url: /^\/categoria\/${slug}\?marca=\S+$/
+              - /url: /categoria/${SLUG}
         - paragraph: /${PRODUCTS}/
         - combobox "${messages.Category.sortLabel}":
           - option "${messages.Category.sortPriceAsc}" [selected]
         - button "${messages.Category.sortSubmit}"
         - list:
           - listitem:
-            - heading /DEMO Filtro de aire .+/ [level=2]:
-              - link /DEMO Filtro de aire .+/:
-                - /url: /^\/producto\/demo-filtro-de-aire-.+$/
-            - text: /Ref\. \S+ (${messages.Category.priceFrom} )?${PRICE} ${SHOPS}/
+            - heading /DEMO Aceite .+/ [level=2]:
+              - link /DEMO Aceite .+/:
+                - /url: /^\/producto\/demo-aceite-.+$/
+            - text: /(Ref\. \S+ )?(${messages.Category.priceFrom} )?${PRICE} ${SHOPS}/
       `,
     );
+
+    // Unfiltered: the whole category, no count chip, no note, the "all" chip of the group is the current choice.
+    const cards = page.getByTestId('category-card');
+    await expect(cards).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);
+    await expect(page.getByTestId('filter-note')).toHaveCount(0);
+    await expect(column.getByText(t('filtersSelected', { count: 1 }), { exact: true })).toHaveCount(0);
+    await expect(viscosity.getByTestId('filter-option-all')).toHaveAttribute('aria-current', 'true');
+
+    // Choose 5W-30: the URL carries that one choice, three products are listed, and the note counts what was left out.
+    await viscosity.getByRole('link', { name: /^5W-30, /u }).click();
+    await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?viscosidad=5w-30$`));
+    await expect(cards).toHaveCount(AT_5W_30);
+    await expect(page.getByTestId('category-summary')).toHaveText(icuPlural(messages.Category.summary, AT_5W_30));
+    const note = page.getByTestId('filter-note');
+    await expect(note).toHaveCount(1);
+    await expect(note).toHaveText(
+      t('filterLeftOutNote', {
+        count: DEMO_CATEGORY_COUNTS[SLUG] - HOLDING_A_VISCOSITY,
+        what: messages.Category.filterDataName.viscosity,
+      }),
+    );
+    // The chosen option is current and named as selected; the column says one choice is active.
+    const chosen = viscosity.getByTestId('filter-option').and(page.locator('[aria-current="true"]'));
+    await expect(chosen).toHaveCount(1);
+    await expect(chosen).toHaveAccessibleName(/Seleccionado/u);
+    await expect(column.getByText(t('filtersSelected', { count: 1 }), { exact: true })).toBeVisible();
+
+    // Press the chosen option again: the bare URL, the whole category and no note.
+    await chosen.click();
+    await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}$`));
+    await expect(cards).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);
+    await expect(page.getByTestId('filter-note')).toHaveCount(0);
+    await expect(viscosity.getByTestId('filter-option-all')).toHaveAttribute('aria-current', 'true');
   });
 });
