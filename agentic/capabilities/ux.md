@@ -225,7 +225,21 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | product, list, 12 vehicles, collapsed and open | `/producto/<bosch>` (12 vehicles, 6 makes; 10 shown, the control is the `summary` under the tenth tile, 2 behind it; the group that straddles the tenth tile is Dacia Sandero III); the collapsed card is 1167 px tall at 390 |
 | product, no list | `/producto/demo-filtro-de-aceite-oc-1234` |
 | product, selected car marked in the list | `/producto/<bosch>?coche=<car>` (one tile carries "Tu coche") |
+| filters, no selection | `/categoria/aceite-de-motor` (viscosity 5W-30 3 and 10W-40 1; volume 4 l 2, 4,5 l 1, 5 l 1; ACEA A3/B4 1 and C3 3) |
+| filters, one selection | press the 5W-30 chip (3 products, note "12 productos"); typed form `?viscosidad=5w-30` |
+| filters, nothing held | `?viscosidad=0w-20` gives the neutral empty card |
+| filters, group drawn for its selection (A-4) | brand Castrol plus viscosity 5W-30, only the viscosity group draws |
+| filters, singular note | brand Mobil plus viscosity 5W-30 reads "1 producto no aparece ..." |
+| filters with a car | `?coche=<car>` plus a selection; read both counts from the page |
+| filters, long group overflow | synthetic only (DOM injection), not producible on the demo; for a real render see "filters, long group overflow, real render" |
+| filters, all left out by the car (D-11) | not producible on the demo (the one car-hidden oil product holds no attribute); in a scratch database `insert into fitments(product_id, vehicle_id, feed_id)` for the Shell 10W-40 product with vehicle 26, then `?coche=<seat-leon>&viscosidad=10w-40` |
+| filters, group with no option (D-9) | `?viscosidad=5w-30&volumen=5000` on a fresh demo database leaves the ACEA group with only "Cualquier norma" |
+| filters, long group overflow, real render | a scratch database with 14 distinct grades in `attr_viscosity` gives 8 then "Más viscosidades (6)" in the bar and 6 then "(8)" in the column; no DOM injection needed |
 | demo notice | shown on the demo product, `/categoria/mantenimiento-del-coche`, `?pagina=2`, `/categoria/aceite-de-motor`; absent on home, the empty category, 404 and the legal pages |
+
+Filter test ids (S15.5): `filter-bar`, `filter-bar-summary`, `filter-column`, `filter-group` (`data-group`), `filter-option`, `filter-option-all`, `filter-more`, `filter-active`, `filter-active-remove`, `filter-remove-all`, `filter-note`. Bar and column are two renders of the groups and one is display none, so scope every query to one container.
+
+The dev image on 3010 is stale and a dev database imported before 2dfaf31 holds Repsol 5 l, so the volume group reads 4 l 2, 5 l 2 with no 4,5 l; for the spec's values review on a fresh database (create database, migrate, seed, import-feeds) and a host `next dev`.
 
 Every demo category is demo-only, so a rendered page never carries a canonical (noindex, no canonical): the canonical half of any check on `?marca=` is not observable in a screenshot or curl; the integration test carries it.
 
