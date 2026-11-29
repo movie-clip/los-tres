@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
+import { NO_ATTRIBUTE_SELECTION } from '@/server/catalogue/category-query';
 import {
   absoluteUrl,
+  categoryListingParams,
   categoryListingPath,
   categoryPath,
   productPath,
   SEARCH_PATH,
   searchPath,
+  withCar,
 } from '@/server/catalogue/paths';
 
 describe('catalogue paths', () => {
@@ -71,6 +74,114 @@ describe('categoryListingPath (S11.4)', () => {
 
   it('leaves categoryPath as the canonical-only builder: pagina and nothing else', () => {
     expect(categoryPath('filtros', 2)).toBe('/categoria/filtros?pagina=2');
+  });
+});
+
+// S15.5 (05-design § Link builder, ACs 19 to 24): the listing link with the engine-oil selection.
+describe('categoryListingParams and categoryListingPath with a selection (S15.5)', () => {
+  const ALL = { viscosity: '5W-30', volumeMl: 4500, acea: 'A3/B4' };
+  const CAT = 'aceite-de-motor';
+
+  it('writes the URL values of a selection: lower case, millilitres, a hyphen in the ACEA token', () => {
+    expect(categoryListingPath(CAT, { attributes: ALL })).toBe(
+      '/categoria/aceite-de-motor?viscosidad=5w-30&volumen=4500&acea=a3-b4',
+    );
+    expect(categoryListingPath(CAT, { attributes: { ...NO_ATTRIBUTE_SELECTION, acea: 'C3' } })).toBe(
+      '/categoria/aceite-de-motor?acea=c3',
+    );
+  });
+
+  it('orders the parameters marca, viscosidad, volumen, acea, orden, pagina whatever the order of the keys', () => {
+    const expected = '/categoria/aceite-de-motor?marca=castrol&viscosidad=5w-30&volumen=4500&acea=a3-b4&orden=nombre&pagina=3';
+    expect(categoryListingPath(CAT, { brand: 'castrol', attributes: ALL, sort: 'name', page: 3 })).toBe(expected);
+    expect(categoryListingPath(CAT, { page: 3, sort: 'name', attributes: ALL, brand: 'castrol' })).toBe(expected);
+    expect(categoryListingParams({ page: 3, sort: 'name', attributes: ALL, brand: 'castrol' }).map(([name]) => name)).toEqual([
+      'marca',
+      'viscosidad',
+      'volumen',
+      'acea',
+      'orden',
+      'pagina',
+    ]);
+  });
+
+  it('carries no parameter for a group with no selection (AC 24)', () => {
+    const only = (attributes: Partial<typeof ALL>) => categoryListingPath(CAT, { attributes: { ...NO_ATTRIBUTE_SELECTION, ...attributes } });
+    expect(only({ viscosity: '10W-40' })).toBe('/categoria/aceite-de-motor?viscosidad=10w-40');
+    expect(only({ volumeMl: 5000 })).toBe('/categoria/aceite-de-motor?volumen=5000');
+    expect(only({ viscosity: '10W-40', acea: 'C3' })).toBe('/categoria/aceite-de-motor?viscosidad=10w-40&acea=c3');
+  });
+
+  it('is the bare path for no selection, for an absent selection and for the default state', () => {
+    expect(categoryListingPath(CAT, { attributes: NO_ATTRIBUTE_SELECTION })).toBe('/categoria/aceite-de-motor');
+    expect(categoryListingPath(CAT, { attributes: undefined })).toBe('/categoria/aceite-de-motor');
+    expect(
+      categoryListingPath(CAT, { brand: null, sort: 'price-asc', page: 1, attributes: NO_ATTRIBUTE_SELECTION }),
+    ).toBe('/categoria/aceite-de-motor');
+    expect(categoryListingParams({ attributes: NO_ATTRIBUTE_SELECTION })).toEqual([]);
+  });
+
+  it('keeps the sort and the brand beside a selection and drops only the defaults', () => {
+    expect(categoryListingPath(CAT, { brand: 'mobil', sort: 'price-asc', attributes: { ...NO_ATTRIBUTE_SELECTION, viscosity: '5W-30' } })).toBe(
+      '/categoria/aceite-de-motor?marca=mobil&viscosidad=5w-30',
+    );
+    expect(categoryListingPath(CAT, { sort: 'price-desc', attributes: { ...NO_ATTRIBUTE_SELECTION, volumeMl: 4000 } })).toBe(
+      '/categoria/aceite-de-motor?volumen=4000&orden=precio-desc',
+    );
+  });
+
+  it('puts coche last and once, whether the link has a selection or not (AC 24)', () => {
+    const link = categoryListingPath(CAT, { brand: 'castrol', attributes: ALL, sort: 'name', page: 2 });
+    expect(withCar(link, 'seat-leon')).toBe(`${link}&coche=seat-leon`);
+    expect(withCar(`${link}&coche=otro`, 'seat-leon')).toBe(`${link}&coche=seat-leon`);
+    expect(withCar(categoryListingPath(CAT, {}), 'seat-leon')).toBe('/categoria/aceite-de-motor?coche=seat-leon');
+    expect(withCar(link, null)).toBe(link);
+  });
+
+  it('builds a change of selection without pagina, and the pagination of the same state with it (AC 19, AC 21)', () => {
+    const state = { brand: 'castrol', sort: 'name' as const, attributes: ALL };
+    // An option link: the listing state with the new selection and no page, so it lands on page 1.
+    expect(categoryListingPath(CAT, { ...state, attributes: { ...ALL, viscosity: '10W-40' } })).toBe(
+      '/categoria/aceite-de-motor?marca=castrol&viscosidad=10w-40&volumen=4500&acea=a3-b4&orden=nombre',
+    );
+    // A pagination link: the same state with the page.
+    expect(categoryListingPath(CAT, { ...state, page: 2 })).toBe(
+      '/categoria/aceite-de-motor?marca=castrol&viscosidad=5w-30&volumen=4500&acea=a3-b4&orden=nombre&pagina=2',
+    );
+  });
+
+  it('removes one selection and keeps the others, the brand and the sort (AC 20)', () => {
+    const state = { brand: 'castrol', sort: 'price-desc' as const };
+    expect(categoryListingPath(CAT, { ...state, attributes: { ...ALL, volumeMl: null } })).toBe(
+      '/categoria/aceite-de-motor?marca=castrol&viscosidad=5w-30&acea=a3-b4&orden=precio-desc',
+    );
+  });
+
+  it('is the one builder of the sort form: the hidden fields are the link without orden and pagina (AC 23)', () => {
+    const hidden = categoryListingParams({ brand: 'castrol', attributes: ALL });
+    expect(hidden).toEqual([
+      ['marca', 'castrol'],
+      ['viscosidad', '5w-30'],
+      ['volumen', '4500'],
+      ['acea', 'a3-b4'],
+    ]);
+    // The form adds `orden` itself and never sends `pagina`: link and form cannot disagree on the rest.
+    const link = categoryListingParams({ brand: 'castrol', attributes: ALL, sort: 'name', page: 4 });
+    expect(link.slice(0, hidden.length)).toEqual(hidden);
+    expect(link.slice(hidden.length)).toEqual([
+      ['orden', 'nombre'],
+      ['pagina', '4'],
+    ]);
+  });
+
+  it('writes a value the URL form can carry as it is: no escape in any of the three', () => {
+    const link = categoryListingPath(CAT, { attributes: ALL });
+    expect(link).not.toContain('%');
+  });
+
+  it('leaves categoryPath the canonical-only builder: a selection never reaches it (AC 54)', () => {
+    expect(categoryPath(CAT)).toBe('/categoria/aceite-de-motor');
+    expect(categoryPath(CAT, 2)).toBe('/categoria/aceite-de-motor?pagina=2');
   });
 });
 

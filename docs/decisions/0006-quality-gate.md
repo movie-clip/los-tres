@@ -215,7 +215,7 @@ rules continue the numbering of the amendment above.
     (axe), because it is a new dependency. Existing specs are brought under the
     rule by issue #339: the `@layout` tag, `test:e2e:ci` and `gate:ci` are gone,
     and CI runs the same `npm run gate` as the local gate.
-12. **The journeys.** The e2e journeys are the list below, 13 entries; a new
+12. **The journeys.** The e2e journeys are the list below, 14 entries; a new
     journey is added by a story that names it. This list corrects the key flows
     the Decision first named: it keeps the first, corrects the second and
     removes two entries whose features are deferred.
@@ -260,6 +260,7 @@ Each entry names the spec that holds it today.
 | J11 | an admin hides and unhides a product, and the public page follows | `admin-products.spec.ts` |
 | J12 | catalogue file: file placed, feed registered, two approvals, `import-feeds`, mapping, public product, removal | `catalogue-file-flow.spec.ts` |
 | J13 | theme: a first visit follows a dark system setting, a press of the switch, a reload keeps the choice (#398) | `theme.spec.ts` |
+| J14 | engine oil: the category filter narrows the list by one value, says what it left out, and clears again (S15.5, #404); it replaces the category page smoke, whose duties it keeps | `category.spec.ts` |
 
 J9 corrects the earlier second flow: approving a feed is live, but "Import now"
 and the stored import report are deferred (`CLAUDE.md` § Stack, data source;

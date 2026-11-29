@@ -1,7 +1,7 @@
 import { products } from '@/db/schema';
 import type { AttributeValues } from '@/server/category-attributes';
 
-import { insertCategoryMapping } from './catalogue';
+import { insertCategoryMapping, insertListedProduct } from './catalogue';
 import { fiveTargets } from './categories';
 import { keyRow, MAPPED } from './matching';
 import type { CatalogueRow } from './catalogue-files';
@@ -108,3 +108,48 @@ export async function filterTarget() {
 export async function mapFeedTo(feedId: number, target: { id: number }): Promise<void> {
   await insertCategoryMapping(feedId, MAPPED, target.id);
 }
+
+/**
+ * A listed product holding the three filter attributes in their stored forms (S15.5 tests). The defaults are the
+ * fully visible state in the engine-oil category with one offer of 1000 cents; a test sets only what it is about.
+ * It writes the `attr_*` columns directly (the seams scan `src` only), and `brand_normalised` the way the importer
+ * would (upper case), so the brand has a chip. A held value is any text: the closed sets are not checked here.
+ */
+export async function insertOilProduct(o: {
+  slug: string;
+  brand?: string | null;
+  viscosity?: string | null;
+  volumeMl?: number | null;
+  acea?: string[] | null;
+  prices?: number[];
+  feedId?: number;
+  /** The category to list in; the engine-oil category by default. */
+  categoryId?: number;
+  isHidden?: boolean;
+}): Promise<{ id: number; slug: string; offerIds: number[] }> {
+  const categoryId = o.categoryId ?? (await engineOilTarget()).id;
+  const brand = o.brand ?? null;
+  return insertListedProduct({
+    slug: o.slug,
+    prices: o.prices ?? [1000],
+    categoryId,
+    brand,
+    feedId: o.feedId,
+    isHidden: o.isHidden,
+    extra: {
+      brandNormalised: brand === null ? null : brand.toUpperCase(),
+      attrViscosity: o.viscosity ?? null,
+      attrVolumeMl: o.volumeMl ?? null,
+      attrAcea: o.acea ?? null,
+    },
+  });
+}
+
+/** One row of an oil world, for an oracle that reads the same data the database holds. */
+export type OilSpec = {
+  slug: string;
+  brand: string | null;
+  viscosity: string | null;
+  volumeMl: number | null;
+  acea: string[] | null;
+};

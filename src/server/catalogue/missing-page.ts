@@ -5,7 +5,7 @@
 
 import { carSlugFromUrl } from '../car/request';
 import { readActiveVehicles } from '../car/vehicles';
-import { parseBrandParam, parseSortParam } from './category-query';
+import { categoryPageArgs, parseCategoryListingQuery } from './category-query';
 import { getPublicCategoryPage } from './category-page';
 import { parsePageParam } from './page-param';
 import { SEARCH_PATH } from './paths';
@@ -64,13 +64,10 @@ export async function isMissingPublicPage(url: URL): Promise<boolean> {
     return (await getPublicProductBySlug(slug)) === null;
   }
 
+  // The page's own parse and argument tuple (S15.5), so the two cannot decide apart.
   const query = toSearchParamsShape(url.searchParams);
   const category = await getPublicCategoryPage(
-    slug,
-    parsePageParam(query.pagina),
-    parseBrandParam(query.marca),
-    parseSortParam(query.orden),
-    await vehicleIdFor(url),
+    ...categoryPageArgs(slug, parseCategoryListingQuery(query), await vehicleIdFor(url)),
   );
   return category === null;
 }

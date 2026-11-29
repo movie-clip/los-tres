@@ -49,7 +49,45 @@
     "noMatchHeading": "No hay productos de esta marca en esta categoría",
     "noMatchBody": "Prueba con otra marca o quita el filtro para ver todos los productos.",
     "noMatchAction": "Quitar el filtro",
-    "allOutHeading": "Ningún producto es compatible con tu {car}"
+    "allOutHeading": "Ningún producto es compatible con tu {car}",
+    "filtersLabel": "Filtros",
+    "filtersSelected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
+    "filterGroup": {
+      "viscosity": "Viscosidad SAE",
+      "volume": "Volumen",
+      "acea": "Norma ACEA"
+    },
+    "filterGroupName": {
+      "viscosity": "viscosidad SAE",
+      "volume": "volumen",
+      "acea": "norma ACEA"
+    },
+    "filterDataName": {
+      "viscosity": "la viscosidad SAE",
+      "volume": "el volumen",
+      "acea": "la norma ACEA"
+    },
+    "filterAll": {
+      "viscosity": "Cualquier viscosidad",
+      "volume": "Cualquier volumen",
+      "acea": "Cualquier norma"
+    },
+    "filterMore": {
+      "viscosity": "Más viscosidades ({count})",
+      "volume": "Más volúmenes ({count})",
+      "acea": "Más normas ({count})"
+    },
+    "filterNoOptions": "Sin opciones con tu selección.",
+    "filterOptionLabel": "{value}, {group}: {count, plural, one {# producto} other {# productos}}",
+    "filterOptionSelectedLabel": "{value}, {group}: {count, plural, one {# producto} other {# productos}}. Seleccionado, pulsa para quitar el filtro",
+    "filterActiveLabel": "Quitar:",
+    "filterRemoveLabel": "Quitar filtro: {group} {value}",
+    "filterRemoveAll": "Quitar todos",
+    "filterRemoveAllLabel": "Quitar todos los filtros de características",
+    "filterLeftOutNote": "{count, plural, one {# producto no aparece porque no indica {what}.} other {# productos no aparecen porque no indican {what}.}}",
+    "filterNoMatchHeading": "No hay productos con estos filtros",
+    "filterNoMatchBody": "Prueba con otra combinación o quita los filtros para ver todos los productos.",
+    "filterNoMatchAction": "Quitar los filtros"
   },
   "Fit": {
     "fitsHeading": "Compatibles con tu {car}",

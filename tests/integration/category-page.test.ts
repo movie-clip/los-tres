@@ -17,6 +17,7 @@ import {
   insertShop,
   insertVehicle,
 } from '../support/catalogue';
+import { insertOilProduct } from '../support/attributes';
 import { resetDatabase } from '../support/db';
 import { unusedPort } from '../support/net';
 import { startRequest } from '../support/next-request';
@@ -75,6 +76,7 @@ describe('getPublicCategoryPage shape (C-3)', () => {
       sort: 'price-asc',
       demoOnly: false,
       indexable: true,
+      attributeFilter: null,
     });
   });
 
@@ -363,6 +365,7 @@ describe('empty category (AC 14)', () => {
       sort: 'price-asc',
       demoOnly: false,
       indexable: false,
+      attributeFilter: null,
     });
   });
 
@@ -1144,6 +1147,91 @@ describe('canonical and robots on a filtered or sorted URL (D-7, S11.4)', () => 
     };
     expect(filtered.title).toEqual(plain.title);
     expect(filtered.description).toEqual(plain.description);
+  });
+
+  // S15.5 (ACs 54 to 56): the three engine-oil parameters never reach the canonical, the title or the
+  // description, and a filtered page is indexable exactly as the same page without the selection.
+  describe('with an engine-oil selection (S15.5)', () => {
+    const OIL = 'aceite-de-motor';
+    const SELECTION = { viscosidad: '5w-30', volumen: '4000', acea: 'c3' };
+
+    async function oilCategory(o: { demo?: boolean; products?: number } = {}) {
+      const feedId = await insertFeed((await insertShop()).id, { isDemo: o.demo ?? false });
+      for (let index = 0; index < (o.products ?? 2); index += 1) {
+        await insertOilProduct({
+          slug: `aceite-${String(index).padStart(2, '0')}`,
+          brand: 'Castrol',
+          viscosity: '5W-30',
+          volumeMl: 4000,
+          acea: ['C3'],
+          prices: [1000 + index],
+          feedId,
+        });
+      }
+    }
+
+    it('points the canonical at the bare category path for each parameter, all three, and a value nobody holds (AC 54)', async () => {
+      await oilCategory();
+      expect(origin).not.toBe('');
+      for (const searchParams of [
+        {},
+        { viscosidad: '5w-30' },
+        { volumen: '4000' },
+        { acea: 'c3' },
+        SELECTION,
+        { ...SELECTION, marca: 'castrol', orden: 'nombre' },
+        { viscosidad: '15w-40', volumen: '123456', acea: 'c9' },
+        { viscosidad: '5W-30', volumen: '4,5', acea: ['c3', 'c2'] },
+      ]) {
+        const metadata = await metadataFor(OIL, searchParams);
+        expect(metadata.alternates?.canonical, JSON.stringify(searchParams)).toBe(`${origin}/categoria/${OIL}`);
+        expect(metadata.robots, JSON.stringify(searchParams)).toBeUndefined();
+      }
+    });
+
+    it('keeps only ?pagina in the canonical when the selection rides along (AC 54)', async () => {
+      await oilCategory({ products: 26 });
+      for (const searchParams of [
+        { viscosidad: '5w-30', pagina: '2' },
+        { ...SELECTION, marca: 'castrol', orden: 'precio-desc', pagina: '2' },
+      ]) {
+        const metadata = await metadataFor(OIL, searchParams);
+        expect(metadata.alternates?.canonical, JSON.stringify(searchParams)).toBe(`${origin}/categoria/${OIL}?pagina=2`);
+      }
+      // Page 1 of a narrowed list is the bare path, and a page past its last has no metadata at all.
+      expect((await metadataFor(OIL, { viscosidad: '5w-30', pagina: '1' })).alternates?.canonical).toBe(`${origin}/categoria/${OIL}`);
+      expect((await metadataFor(OIL, { viscosidad: '15w-40', pagina: '2' })).alternates).toBeUndefined();
+    });
+
+    it('does not change the title or the description under a selection, nor under a value nobody holds (AC 55)', async () => {
+      await oilCategory();
+      const plain = (await metadataFor(OIL, {})) as Metadata & { title?: unknown; description?: unknown };
+      for (const searchParams of [SELECTION, { viscosidad: '15w-40' }, { viscosidad: '5W-30' }]) {
+        const filtered = (await metadataFor(OIL, searchParams)) as Metadata & { title?: unknown; description?: unknown };
+        expect(filtered.title, JSON.stringify(searchParams)).toEqual(plain.title);
+        expect(filtered.description, JSON.stringify(searchParams)).toEqual(plain.description);
+      }
+      expect(plain.title).toBeDefined();
+    });
+
+    it('is noindex with no canonical for a demo-only category, with or without a selection (AC 56)', async () => {
+      await oilCategory({ demo: true });
+      for (const searchParams of [{}, SELECTION, { viscosidad: '15w-40' }]) {
+        const metadata = await metadataFor(OIL, searchParams);
+        expect(metadata.alternates, JSON.stringify(searchParams)).toBeUndefined();
+        expect(metadata.robots, JSON.stringify(searchParams)).toEqual({ index: false });
+      }
+    });
+
+    it('is noindex with no canonical when opened with a coche, selection or not (AC 56)', async () => {
+      await oilCategory();
+      const { slug } = await insertVehicle();
+      for (const searchParams of [{}, SELECTION]) {
+        const metadata = await metadataFor(OIL, searchParams, { 'x-car-slug': slug });
+        expect(metadata.robots, JSON.stringify(searchParams)).toEqual({ index: false });
+        expect(metadata.alternates, JSON.stringify(searchParams)).toBeUndefined();
+      }
+    });
   });
 });
 

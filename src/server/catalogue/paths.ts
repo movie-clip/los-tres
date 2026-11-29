@@ -1,7 +1,15 @@
 // Public catalogue paths and absolute URLs (S6.2). Pure: no server-only, no
 // database, no environment.
 
-import { DEFAULT_CATEGORY_SORT, sortParamValue, type CategorySort } from './category-query';
+import {
+  aceaParamValue,
+  DEFAULT_CATEGORY_SORT,
+  sortParamValue,
+  viscosityParamValue,
+  volumeParamValue,
+  type AttributeSelection,
+  type CategorySort,
+} from './category-query';
 
 /** `/producto/<slug>`. The slug is assumed well-formed (isWellFormedSlug). */
 export function productPath(slug: string): string {
@@ -17,23 +25,46 @@ export function categoryPath(slug: string, page = 1): string {
   return page > 1 ? `${base}?pagina=${page}` : base;
 }
 
+/** The state a category listing link carries (S11.4, S15.5). */
+export type CategoryListingState = {
+  brand?: string | null;
+  sort?: CategorySort;
+  page?: number;
+  attributes?: AttributeSelection;
+};
+
 /**
- * A category listing link carrying its state: `marca`, `orden`, `pagina`, in
- * that order. A null brand, the default sort and a page below 2 are omitted, so
- * no state is the bare `/categoria/<slug>`. Not for canonical: that is
- * categoryPath, which never carries a brand or a sort.
+ * The listing state as name/value pairs in URL order: `marca`, `viscosidad`,
+ * `volumen`, `acea`, `orden`, `pagina`. A null brand or attribute, the default
+ * sort and a page below 2 are omitted. Also the sort form's hidden fields
+ * (without `orden` and `pagina`), so the form and the links cannot disagree.
  */
-export function categoryListingPath(
-  slug: string,
-  state: { brand?: string | null; sort?: CategorySort; page?: number },
-): string {
-  const params = new URLSearchParams();
-  if (state.brand) params.set('marca', state.brand);
-  if (state.sort !== undefined && state.sort !== DEFAULT_CATEGORY_SORT) {
-    params.set('orden', sortParamValue(state.sort));
+export function categoryListingParams(state: CategoryListingState): [string, string][] {
+  const params: [string, string][] = [];
+  if (state.brand) params.push(['marca', state.brand]);
+  const attributes = state.attributes;
+  if (attributes !== undefined) {
+    if (attributes.viscosity !== null) {
+      params.push(['viscosidad', viscosityParamValue(attributes.viscosity)]);
+    }
+    if (attributes.volumeMl !== null) params.push(['volumen', volumeParamValue(attributes.volumeMl)]);
+    if (attributes.acea !== null) params.push(['acea', aceaParamValue(attributes.acea)]);
   }
-  if (state.page !== undefined && state.page > 1) params.set('pagina', String(state.page));
-  const query = params.toString();
+  if (state.sort !== undefined && state.sort !== DEFAULT_CATEGORY_SORT) {
+    params.push(['orden', sortParamValue(state.sort)]);
+  }
+  if (state.page !== undefined && state.page > 1) params.push(['pagina', String(state.page)]);
+  return params;
+}
+
+/**
+ * A category listing link carrying its state, in the order of
+ * categoryListingParams. No state is the bare `/categoria/<slug>`. Not for
+ * canonical: that is categoryPath, which never carries a brand, a sort or an
+ * attribute.
+ */
+export function categoryListingPath(slug: string, state: CategoryListingState): string {
+  const query = new URLSearchParams(categoryListingParams(state)).toString();
   const base = `/categoria/${slug}`;
   return query === '' ? base : `${base}?${query}`;
 }

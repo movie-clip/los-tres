@@ -64,7 +64,7 @@ line here is the owner's call: propose it and stop.
   (0008, S7.6)
 - **Vehicle fitment:** own vehicle list in code, fitment from feeds only (the `fitment` field, `|`-separated slugs; the import is its only writer),
   selected car in `?coche=` and `localStorage`, never stored on the server (0016)
-- **Category attributes:** the five engine-oil attributes (viscosity, volume, ACEA, oil type, approvals) are fixed in code with their closed sets (`src/server/category-attributes.ts`), come from five optional feed columns only (`viscosity`, `volume_l` in litres, `acea`, `oil_type`, `approvals`), and the import is their only writer. The row that creates a product writes them. An absent one is filled once by an eligible row (the S7.6 gate), and a held one is never changed or cleared. They are shown on the `aceite-de-motor` product page only, and there is no admin edit (S15.3)
+- **Category attributes:** the five engine-oil attributes (viscosity, volume, ACEA, oil type, approvals) are fixed in code with their closed sets (`src/server/category-attributes.ts`), come from five optional feed columns only (`viscosity`, `volume_l` in litres, `acea`, `oil_type`, `approvals`), and the import is their only writer. The row that creates a product writes them. An absent one is filled once by an eligible row (the S7.6 gate), and a held one is never changed or cleared. They are shown on the `aceite-de-motor` product page, and three of them (viscosity, volume, ACEA) filter its category page (S15.5); there is no admin edit.
 - **Clicks and analytics:** `/go/<offer>` click log without personal data;
   no ads (0009); no traffic analytics for now (0014)
 - **Admin sign-in:** Better Auth 1.7.12 used as a library, server-stored
@@ -273,7 +273,8 @@ deploy it must be the public https origin**, or all of them point at
   canonical, whatever the local flag says.
 - Canonical keeps only `?pagina=<n>` for n above 1; any other query parameter,
   including any future filter, is dropped from it; `marca` and `orden` on a
-  category page (S11.4) are dropped like any other, and so is `coche` (S5.7).
+  category page (S11.4) are dropped like any other, and so are `viscosidad`,
+  `volumen` and `acea` (S15.5) and `coche` (S5.7).
 - Every page opened with `coche` (S5.7), whether or not the car is recognised,
   is `noindex` and carries no canonical; `coche` never appears in the sitemap.
 - `/robots.txt` disallows `/go/`, `/api/`, `/mi-coche` (the car picker page,

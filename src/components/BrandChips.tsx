@@ -41,6 +41,17 @@ export const VISIBLE_BRAND_CHIPS = 8;
 /** The same, below 40rem, where the first screen of a category has to reach the first product. */
 export const NARROW_BRAND_CHIPS = 2;
 
+/**
+ * Splits a chip list into the row and the overflow at `visible`, with the
+ * one-item rule (D-2, D-6, D-7 of the 2026-11-29 run): an overflow that would
+ * hide exactly one chip shows it in the row instead, so no "more" control ever
+ * reads "(1)". Two hidden or more is the plain split.
+ */
+export function splitOverflow<T>(items: readonly T[], visible: number): { shown: T[]; more: T[] } {
+  const rowLength = items.length === visible + 1 ? items.length : visible;
+  return { shown: items.slice(0, rowLength), more: items.slice(rowLength) };
+}
+
 const GROUP_LABEL_ID = 'brand-chips-label';
 
 function Chip({ chip }: { chip: BrandChip }) {

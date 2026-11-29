@@ -171,3 +171,45 @@ describe('carLinks', () => {
     expect(parseReturnPath(volver ?? undefined)).toBe(PATH);
   });
 });
+
+// S15.5, AC 25: choosing a different car through the picker returns to the same engine-oil listing with every
+// selection still in the URL. The way back is the page's own path and query, so nothing here knows the three
+// parameters: this pins that it keeps them, in order, with the new car last.
+describe('the way back to a filtered engine-oil listing (S15.5, AC 25)', () => {
+  const vehicle: SelectedVehicle = {
+    id: 7,
+    slug: 'seat-leon-iii-1-6-tdi',
+    makeSlug: 'seat',
+    modelSlug: 'seat-leon-iii',
+    name: 'Seat León III 1.6 TDI',
+  };
+  const FILTERED =
+    '/categoria/aceite-de-motor?marca=castrol&viscosidad=5w-30&volumen=4500&acea=a3-b4&orden=nombre&pagina=2';
+
+  it('parses the filtered listing back whole, every parameter in its place', () => {
+    expect(parseReturnPath(FILTERED)).toBe(FILTERED);
+  });
+
+  it('puts the chosen car last, once, after every selection (the picker sends the visitor back here)', () => {
+    expect(returnPath(parseReturnPath(FILTERED), 'seat-ibiza')).toBe(`${FILTERED}&coche=seat-ibiza`);
+    expect(returnPath(parseReturnPath(`${FILTERED}&coche=otro`), 'seat-ibiza')).toBe(`${FILTERED}&coche=seat-ibiza`);
+  });
+
+  it('carries the whole filtered page in volver, with and without a selected car', () => {
+    const none = carLinks({ state: 'none', path: FILTERED });
+    const volverNone = new URL(none.select, 'http://h.test').searchParams.get('volver');
+    expect(volverNone).toBe(FILTERED);
+
+    const selected = carLinks({ state: 'selected', vehicle, path: FILTERED });
+    const volver = new URL(selected.change ?? '', 'http://h.test').searchParams.get('volver');
+    expect(volver).toBe(`${FILTERED}&coche=${vehicle.slug}`);
+    // The remove link is the page as it is, selections and all, with no car.
+    expect(selected.remove).toBe(FILTERED);
+  });
+
+  it('keeps a return path with all three selections, a brand, a sort, a page and a car inside the length limit', () => {
+    const longest = `/categoria/aceite-de-motor?marca=${'a'.repeat(64)}&viscosidad=25w-60&volumen=999999&acea=a9-b9&orden=precio-desc&pagina=999&coche=${'b'.repeat(80)}`;
+    expect(longest.length).toBeLessThan(512);
+    expect(parseReturnPath(longest)).toBe(longest);
+  });
+});

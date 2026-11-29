@@ -147,7 +147,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | category, one brand | `/categoria/filtros-de-aire?marca=bosch` (2 cards) |
 | category, no match (200) | `/categoria/filtros-de-aire?marca=no-existe` |
 | category, sorted | `?orden=precio-desc`, `?orden=nombre` on any populated category |
-| category, brand overflow closed and open | `/categoria/mantenimiento-del-coche` (at 40rem and up 8 chips plus "Más marcas (7)"; below 40rem "Todas las marcas", 2 brands and "Más marcas (13)" in `brand-chips-narrow`, press its summary, 15 chips inside); `?marca=total` opens it on load |
+| category, brand overflow closed and open | `/categoria/mantenimiento-del-coche` (at 40rem and up 8 chips plus "Más marcas (7)"; below 40rem "Todas las marcas", 2 brands and "Más marcas (13)" in `brand-chips-narrow`, press its summary, 15 chips inside); `?marca=total` opens it on load; "Más marcas (13)" at narrow widths stays, and a narrow list never shows "Más marcas (1)" after D-2 |
 | not found | `/categoria/no-existe` and `/categoria/mantenimiento-del-coche?pagina=4` (404) |
 | not found, nested | `/categoria/no-existe` and `/producto/no-existe` render one header, one footer and one h1; no longer reproducible |
 | old category slug (404, no redirect) | `/categoria/filtros`, `/categoria/automovil`, `/categoria/herramientas` |
@@ -225,7 +225,24 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | product, list, 12 vehicles, collapsed and open | `/producto/<bosch>` (12 vehicles, 6 makes; 10 shown, the control is the `summary` under the tenth tile, 2 behind it; the group that straddles the tenth tile is Dacia Sandero III); the collapsed card is 1167 px tall at 390 |
 | product, no list | `/producto/demo-filtro-de-aceite-oc-1234` |
 | product, selected car marked in the list | `/producto/<bosch>?coche=<car>` (one tile carries "Tu coche") |
+| filters, no selection | `/categoria/aceite-de-motor` (viscosity 5W-30 3 and 10W-40 1; volume 4 l 2, 4,5 l 1, 5 l 1; ACEA A3/B4 1 and C3 3) |
+| filters, one selection | press the 5W-30 chip (3 products, note "12 productos"); typed form `?viscosidad=5w-30` |
+| filters, nothing held | `?viscosidad=0w-20` gives the neutral empty card |
+| filters, group drawn for its selection (A-4) | brand Castrol plus viscosity 5W-30, only the viscosity group draws |
+| filters, singular note | brand Mobil plus viscosity 5W-30 reads "1 producto no aparece ..." |
+| filters with a car | `?coche=<car>` plus a selection; read both counts from the page |
+| filters, long group overflow | synthetic only (DOM injection), not producible on the demo; for a real render see "filters, long group overflow, real render" |
+| filters, all left out by the car (D-11) | not producible on the demo (the one car-hidden oil product holds no attribute); in a scratch database `insert into fitments(product_id, vehicle_id, feed_id)` for the Shell 10W-40 product with vehicle 26, then `?coche=<seat-leon>&viscosidad=10w-40` |
+| filters, group with no option, list empty (D-1) | `?viscosidad=5w-30&volumen=5000` on a fresh demo database shows the ACEA group as the line "Sin opciones con tu selección." and no chip (replaces the lone "Cualquier norma" of the earlier D-9 row) |
+| filters, group with no option, list not empty (D-1) | scratch database only: `update products set attr_acea = null` on the Castrol and Mobil 5W-30 4 l products (Shell and Repsol keep A3/B4 and C3, so ACEA still draws), then `?volumen=4000` lists 2 cards with the line in the ACEA group |
+| brand chips, one hidden brand (D-2) | `/categoria/aceite-de-motor?viscosidad=5w-30` at 390 shows Todas las marcas, Castrol 1, Mobil 1, Repsol 1 and no control; `?marca=repsol&viscosidad=5w-30` shows Repsol selected in the row |
+| brand chips, two hidden brands, unchanged (D-2) | `/categoria/filtros-de-aire?coche=<car>` at 390 shows two brand chips then "Más marcas (2)" |
+| filters, long group overflow, real render | a scratch database with 14 distinct grades in `attr_viscosity` gives 8 then "Más viscosidades (6)" in the bar and 6 then "(8)" in the column; no DOM injection needed |
 | demo notice | shown on the demo product, `/categoria/mantenimiento-del-coche`, `?pagina=2`, `/categoria/aceite-de-motor`; absent on home, the empty category, 404 and the legal pages |
+
+Filter test ids (S15.5): `filter-bar`, `filter-bar-summary`, `filter-column`, `filter-group` (`data-group`), `filter-option`, `filter-option-all`, `filter-more`, `filter-active`, `filter-active-remove`, `filter-remove-all`, `filter-note`. Bar and column are two renders of the groups and one is display none, so scope every query to one container.
+
+The dev image on 3010 is stale and a dev database imported before 2dfaf31 holds Repsol 5 l, so the volume group reads 4 l 2, 5 l 2 with no 4,5 l; for the spec's values review on a fresh database (create database, migrate, seed, import-feeds) and a host `next dev`.
 
 Every demo category is demo-only, so a rendered page never carries a canonical (noindex, no canonical): the canonical half of any check on `?marca=` is not observable in a screenshot or curl; the integration test carries it.
 

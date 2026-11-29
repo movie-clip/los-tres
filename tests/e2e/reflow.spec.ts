@@ -34,7 +34,7 @@ test.describe('no sideways scroll at 390 px (#339)', () => {
 
   const FAMILIES: { name: string; url: string }[] = [
     { name: 'home', url: withLongestCar('/') },
-    { name: 'category', url: withLongestCar('/categoria/filtros-de-aire') },
+    { name: 'category', url: withLongestCar('/categoria/aceite-de-motor?viscosidad=5w-30') },
     { name: 'search, a 100-character term', url: withLongestCar(`/buscar?q=${'w'.repeat(100)}`) },
     { name: 'car picker', url: '/mi-coche' },
     { name: 'legal', url: withLongestCar('/como-nos-financiamos') },

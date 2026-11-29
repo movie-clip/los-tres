@@ -10,6 +10,7 @@ import {
   FIT_COST_BRANDS,
   FIT_COST_PRODUCTS,
   median,
+  seedEngineOilCostCategory,
   seedFitCostCategory,
   timingHeader,
   writeTimingReport,
@@ -109,6 +110,68 @@ describe('the filtered category listing on 5,000 products (AC 43), timed', () =>
     writeTimingReport('category-fit-cost', lines);
 
     expect(rows).toHaveLength(8);
+    for (const row of rows) {
+      expect(row.without, `${row.label}, no car, median`).toBeLessThan(CEILING_MS);
+      expect(row.withCar, `${row.label}, with car, median`).toBeLessThan(CEILING_MS);
+    }
+  }, 600000);
+});
+
+// S15.5 AC 64 and architecture § Integration review item 7: the facets statement is a new query on a measured
+// listing, so the engine-oil page is timed too, in the same shape: the same 5,000 products in the fixed
+// `aceite-de-motor`, with no selection, one and three selections, each with and without a car, page 1 and the last
+// page. Same ceiling as above and no pass threshold of its own: the table is for the human to read.
+describe('the filtered engine-oil listing on 5,000 products (S15.5, AC 64), timed', () => {
+  it('measures page 1 and the last page with no selection, one and three selections, with and without a car', async () => {
+    const { slug, carId } = await seedEngineOilCostCategory();
+
+    type Selection = { label: string; viscosity: string | null; volumeMl: number | null; acea: string | null };
+    const selections: Selection[] = [
+      { label: 'no selection', viscosity: null, volumeMl: null, acea: null },
+      { label: 'one selection', viscosity: '5W-30', volumeMl: null, acea: null },
+      { label: 'three selections', viscosity: '5W-30', volumeMl: 4000, acea: 'C3' },
+    ];
+    type Row = { label: string; without: number; withCar: number; ratio: number; samplesWithout: number[]; samplesWith: number[] };
+    const rows: Row[] = [];
+
+    for (const selection of selections) {
+      const call = (page: number, car: number | null) =>
+        getPublicCategoryPage(slug, page, null, 'price-asc', car, selection.viscosity, selection.volumeMl, selection.acea);
+      const lastWithout = (await call(1, null))?.pageCount ?? 1;
+      const lastWith = (await call(1, carId))?.pageCount ?? 1;
+      for (const position of ['page 1', 'last page'] as const) {
+        const pageWithout = position === 'page 1' ? 1 : lastWithout;
+        const pageWith = position === 'page 1' ? 1 : lastWith;
+        const samplesWithout: number[] = [];
+        const samplesWith: number[] = [];
+        await call(pageWithout, null);
+        await call(pageWith, carId);
+        for (let run = 0; run < RUNS; run += 1) {
+          samplesWithout.push(await timed(() => call(pageWithout, null)));
+          samplesWith.push(await timed(() => call(pageWith, carId)));
+        }
+        const without = median(samplesWithout);
+        const withCar = median(samplesWith);
+        rows.push({ label: `${position}, ${selection.label}`, without, withCar, ratio: withCar / without, samplesWithout, samplesWith });
+      }
+    }
+
+    const ms = (value: number, width: number): string => value.toFixed(1).padStart(width);
+    const width = Math.max(...rows.map((row) => row.label.length));
+    const lines = [
+      await timingHeader(),
+      '',
+      `category-engine-oil-cost: ${FIT_COST_PRODUCTS} public products in aceite-de-motor, ${FIT_COST_BRANDS} brands, 2 offers each, a third with no attribute, median and max of ${RUNS} warm calls (ms)`,
+      '',
+      `${'call'.padEnd(width)} | no car median | no car max | with car median | with car max | ratio`,
+      ...rows.map(
+        (row) =>
+          `${row.label.padEnd(width)} | ${ms(row.without, 13)} | ${ms(Math.max(...row.samplesWithout), 10)} | ${ms(row.withCar, 15)} | ${ms(Math.max(...row.samplesWith), 12)} | ${row.ratio.toFixed(2).padStart(5)}`,
+      ),
+    ];
+    writeTimingReport('category-engine-oil-cost', lines);
+
+    expect(rows).toHaveLength(6);
     for (const row of rows) {
       expect(row.without, `${row.label}, no car, median`).toBeLessThan(CEILING_MS);
       expect(row.withCar, `${row.label}, with car, median`).toBeLessThan(CEILING_MS);
