@@ -147,7 +147,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | category, one brand | `/categoria/filtros-de-aire?marca=bosch` (2 cards) |
 | category, no match (200) | `/categoria/filtros-de-aire?marca=no-existe` |
 | category, sorted | `?orden=precio-desc`, `?orden=nombre` on any populated category |
-| category, brand overflow closed and open | `/categoria/mantenimiento-del-coche` (at 40rem and up 8 chips plus "Más marcas (7)"; below 40rem "Todas las marcas", 2 brands and "Más marcas (13)" in `brand-chips-narrow`, press its summary, 15 chips inside); `?marca=total` opens it on load |
+| category, brand overflow closed and open | `/categoria/mantenimiento-del-coche` (at 40rem and up 8 chips plus "Más marcas (7)"; below 40rem "Todas las marcas", 2 brands and "Más marcas (13)" in `brand-chips-narrow`, press its summary, 15 chips inside); `?marca=total` opens it on load; "Más marcas (13)" at narrow widths stays, and a narrow list never shows "Más marcas (1)" after D-2 |
 | not found | `/categoria/no-existe` and `/categoria/mantenimiento-del-coche?pagina=4` (404) |
 | not found, nested | `/categoria/no-existe` and `/producto/no-existe` render one header, one footer and one h1; no longer reproducible |
 | old category slug (404, no redirect) | `/categoria/filtros`, `/categoria/automovil`, `/categoria/herramientas` |
@@ -233,7 +233,10 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | filters with a car | `?coche=<car>` plus a selection; read both counts from the page |
 | filters, long group overflow | synthetic only (DOM injection), not producible on the demo; for a real render see "filters, long group overflow, real render" |
 | filters, all left out by the car (D-11) | not producible on the demo (the one car-hidden oil product holds no attribute); in a scratch database `insert into fitments(product_id, vehicle_id, feed_id)` for the Shell 10W-40 product with vehicle 26, then `?coche=<seat-leon>&viscosidad=10w-40` |
-| filters, group with no option (D-9) | `?viscosidad=5w-30&volumen=5000` on a fresh demo database leaves the ACEA group with only "Cualquier norma" |
+| filters, group with no option, list empty (D-1) | `?viscosidad=5w-30&volumen=5000` on a fresh demo database shows the ACEA group as the line "Sin opciones con tu selección." and no chip (replaces the lone "Cualquier norma" of the earlier D-9 row) |
+| filters, group with no option, list not empty (D-1) | scratch database only: `update products set attr_acea = null` on the Castrol and Mobil 5W-30 4 l products (Shell and Repsol keep A3/B4 and C3, so ACEA still draws), then `?volumen=4000` lists 2 cards with the line in the ACEA group |
+| brand chips, one hidden brand (D-2) | `/categoria/aceite-de-motor?viscosidad=5w-30` at 390 shows Todas las marcas, Castrol 1, Mobil 1, Repsol 1 and no control; `?marca=repsol&viscosidad=5w-30` shows Repsol selected in the row |
+| brand chips, two hidden brands, unchanged (D-2) | `/categoria/filtros-de-aire?coche=<car>` at 390 shows two brand chips then "Más marcas (2)" |
 | filters, long group overflow, real render | a scratch database with 14 distinct grades in `attr_viscosity` gives 8 then "Más viscosidades (6)" in the bar and 6 then "(8)" in the column; no DOM injection needed |
 | demo notice | shown on the demo product, `/categoria/mantenimiento-del-coche`, `?pagina=2`, `/categoria/aceite-de-motor`; absent on home, the empty category, 404 and the legal pages |
 
