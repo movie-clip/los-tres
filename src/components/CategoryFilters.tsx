@@ -1,5 +1,6 @@
 import { useId } from 'react';
 
+import { splitOverflow } from './BrandChips';
 import styles from './CategoryFilters.module.css';
 
 /** One option of a group: a link that sets its value, or clears it when selected. */
@@ -26,6 +27,11 @@ export type FilterGroupView = {
   /** The first chip, for example "Cualquier viscosidad". Selected when the group holds no selection. */
   all: { href: string; label: string; selected: boolean };
   options: FilterOptionView[];
+  /**
+   * The line drawn in place of the chips, "Sin opciones con tu selección.", when the
+   * group holds no selection and no option (D-1); null otherwise, and the chips draw.
+   */
+  noOptions: string | null;
   /** Summary text of the overflow control in each render, for example "Más viscosidades (4)". */
   moreLabels: { bar: string; column: string };
 };
@@ -81,50 +87,56 @@ function Option({ option }: { option: FilterOptionView }) {
 /**
  * One group as a list named by its visible label: the "all" chip, the options in
  * the row, then the rest behind a native details, open on load when the selected
- * option is inside it. Both renders draw groups only through this.
+ * option is inside it; one hidden option is drawn in the row instead (D-6). A group
+ * with nothing to choose shows its label and one text line, no list (D-1). Both
+ * renders draw groups only through this.
  */
 function FilterGroupList({ group, variant }: { group: FilterGroupView; variant: Variant }) {
   const labelId = useId();
-  const visible = VISIBLE[variant];
-  const shown = group.options.slice(0, visible);
-  const more = group.options.slice(visible);
+  const { shown, more } = splitOverflow(group.options, VISIBLE[variant]);
   const moreOpen = more.some((option) => option.selected);
   return (
     <div className={styles.group} data-testid="filter-group" data-group={group.key}>
       <span id={labelId} className={styles.label}>
         {group.label}
       </span>
-      <ul className={styles.list} aria-labelledby={labelId}>
-        <li>
-          <a
-            href={group.all.href}
-            className={group.all.selected ? `${styles.chip} ${styles.selected}` : styles.chip}
-            aria-current={group.all.selected ? 'true' : undefined}
-            data-testid="filter-option-all"
-          >
-            {group.all.selected ? <span className={styles.check} aria-hidden="true" /> : null}
-            <span className={styles.name}>{group.all.label}</span>
-          </a>
-        </li>
-        {shown.map((option) => (
-          <Option key={option.key} option={option} />
-        ))}
-        {more.length > 0 ? (
-          <li className={styles.more}>
-            <details open={moreOpen} className={styles.details} data-testid="filter-more">
-              <summary className={styles.summary}>
-                <span className={styles.name}>{group.moreLabels[variant]}</span>
-                <span className={styles.chevron} aria-hidden="true" />
-              </summary>
-              <ul className={styles.list}>
-                {more.map((option) => (
-                  <Option key={option.key} option={option} />
-                ))}
-              </ul>
-            </details>
+      {group.noOptions !== null ? (
+        <p className={styles.noOptions} data-testid="filter-group-empty">
+          {group.noOptions}
+        </p>
+      ) : (
+        <ul className={styles.list} aria-labelledby={labelId}>
+          <li>
+            <a
+              href={group.all.href}
+              className={group.all.selected ? `${styles.chip} ${styles.selected}` : styles.chip}
+              aria-current={group.all.selected ? 'true' : undefined}
+              data-testid="filter-option-all"
+            >
+              {group.all.selected ? <span className={styles.check} aria-hidden="true" /> : null}
+              <span className={styles.name}>{group.all.label}</span>
+            </a>
           </li>
-        ) : null}
-      </ul>
+          {shown.map((option) => (
+            <Option key={option.key} option={option} />
+          ))}
+          {more.length > 0 ? (
+            <li className={styles.more}>
+              <details open={moreOpen} className={styles.details} data-testid="filter-more">
+                <summary className={styles.summary}>
+                  <span className={styles.name}>{group.moreLabels[variant]}</span>
+                  <span className={styles.chevron} aria-hidden="true" />
+                </summary>
+                <ul className={styles.list}>
+                  {more.map((option) => (
+                    <Option key={option.key} option={option} />
+                  ))}
+                </ul>
+              </details>
+            </li>
+          ) : null}
+        </ul>
+      )}
     </div>
   );
 }

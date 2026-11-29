@@ -54,6 +54,17 @@
   composes: chevron from './BrandChips.module.css';
 }
 
+/* A group left with no option and no selection (D-1): one line of text in place of
+   the chips, not a link; the group's gap sets the distance below the label. */
+.noOptions {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
 /* The groups stacked, a hairline between two, a half step above and below it. */
 .groups > * + * {
   margin-top: var(--space-2);

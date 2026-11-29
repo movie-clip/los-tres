@@ -77,6 +77,7 @@
       "volume": "Más volúmenes ({count})",
       "acea": "Más normas ({count})"
     },
+    "filterNoOptions": "Sin opciones con tu selección.",
     "filterOptionLabel": "{value}, {group}: {count, plural, one {# producto} other {# productos}}",
     "filterOptionSelectedLabel": "{value}, {group}: {count, plural, one {# producto} other {# productos}}. Seleccionado, pulsa para quitar el filtro",
     "filterActiveLabel": "Quitar:",

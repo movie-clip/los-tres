@@ -3,6 +3,7 @@ import type { AttributeSelection } from '@/server/catalogue/category-query';
 import type { CategoryAttributeFilter } from '@/server/catalogue/filter-groups';
 import type { FilterAttributeKey } from '@/server/category-attributes';
 
+import { splitOverflow } from './BrandChips';
 import {
   VISIBLE_FILTER_OPTIONS_BAR,
   VISIBLE_FILTER_OPTIONS_COLUMN,
@@ -20,6 +21,7 @@ export type FilterTranslator = (
     | `filterDataName.${FilterAttributeKey}`
     | `filterAll.${FilterAttributeKey}`
     | `filterMore.${FilterAttributeKey}`
+    | 'filterNoOptions'
     | 'filterOptionLabel'
     | 'filterOptionSelectedLabel'
     | 'filterActiveLabel'
@@ -67,8 +69,9 @@ export function filtersView(
   const { href, removeAllHref, formatCount } = links;
   const groups = filter.groups.map((group): FilterGroupView => {
     const groupName = t(`filterGroupName.${group.key}`);
+    // The count of the options behind the control in that render, by the one-item rule.
     const moreLabel = (visible: number) =>
-      t(`filterMore.${group.key}`, { count: Math.max(0, group.options.length - visible) });
+      t(`filterMore.${group.key}`, { count: splitOverflow(group.options, visible).more.length });
     return {
       key: group.key,
       label: t(`filterGroup.${group.key}`),
@@ -90,6 +93,9 @@ export function filtersView(
           selected: option.selected,
         };
       }),
+      // D-1: nothing selected and nothing to choose; the "all" chip alone would link here.
+      noOptions:
+        group.options.length === 0 && group.selected === null ? t('filterNoOptions') : null,
       moreLabels: {
         bar: moreLabel(VISIBLE_FILTER_OPTIONS_BAR),
         column: moreLabel(VISIBLE_FILTER_OPTIONS_COLUMN),

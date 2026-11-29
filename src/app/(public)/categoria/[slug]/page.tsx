@@ -7,6 +7,7 @@ import {
   BrandChips,
   NARROW_BRAND_CHIPS,
   VISIBLE_BRAND_CHIPS,
+  splitOverflow,
   type BrandChip,
 } from '@/components/BrandChips';
 import { Breadcrumb } from '@/components/Breadcrumb';
@@ -212,10 +213,11 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   };
   const brandChips = listedBrands.map(toChip);
   // Two lists: a short one below 40rem and the long one from 40rem (BrandChips renders both).
+  // One hidden brand is drawn in the row instead of behind "Más marcas (1)" (splitOverflow).
   const toList = (visible: number) => {
-    const moreChips = brandChips.slice(visible);
+    const { shown, more: moreChips } = splitOverflow(brandChips, visible);
     return {
-      chips: brandChips.slice(0, visible),
+      chips: shown,
       moreChips,
       moreLabel: t('brandMore', { count: moreChips.length }),
     };
