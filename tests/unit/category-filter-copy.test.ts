@@ -239,10 +239,88 @@ describe('filtersView: the overflow labels', () => {
     const built = view(NO_ATTRIBUTE_SELECTION, {
       viscosity: many(12).viscosity,
       volume: Array.from({ length: 10 }, (_, index) => ({ value: 1000 * (index + 1), count: 1 })),
-      acea: Array.from({ length: 9 }, (_, index) => ({ value: ['A1/B1', 'A3/B3', 'A3/B4', 'A5/B5', 'A7/B7', 'C1', 'C2', 'C3', 'C4'][index], count: 1 })),
+      acea: Array.from({ length: 10 }, (_, index) => ({ value: ['A1/B1', 'A3/B3', 'A3/B4', 'A5/B5', 'A7/B7', 'C1', 'C2', 'C3', 'C4', 'C5'][index], count: 1 })),
       leftOutCount: 0,
     });
     expect(built.groups[1].moreLabels.bar).toBe('Más volúmenes (2)');
-    expect(built.groups[2].moreLabels.bar).toBe('Más normas (1)');
+    expect(built.groups[2].moreLabels.bar).toBe('Más normas (2)');
+  });
+
+  // D-6: the count is what is behind the control by the one-item rule, so it is never 1.
+  it.each([
+    ['bar', VISIBLE_FILTER_OPTIONS_BAR],
+    ['column', VISIBLE_FILTER_OPTIONS_COLUMN],
+  ] as const)('counts 0, 0 and 2 for as many options as fit in the %s, one more and two more (D-6)', (variant, visible) => {
+    const label = (n: number) => view(NO_ATTRIBUTE_SELECTION, many(n)).groups[0].moreLabels[variant];
+    expect(label(visible)).toBe('Más viscosidades (0)');
+    expect(label(visible + 1)).toBe('Más viscosidades (0)');
+    expect(label(visible + 2)).toBe('Más viscosidades (2)');
+  });
+
+  it('never reads "(1)" in either render, whatever the number of options', () => {
+    for (let n = 2; n <= 12; n += 1) {
+      const group = view(NO_ATTRIBUTE_SELECTION, many(n)).groups.find((built) => built.key === 'viscosity');
+      expect(group, `viscosity group of ${n}`).toBeDefined();
+      expect(group?.moreLabels.bar, `bar ${n}`).not.toContain('(1)');
+      expect(group?.moreLabels.column, `column ${n}`).not.toContain('(1)');
+    }
+  });
+});
+
+// D-1 (2026-11-29): the view model carries the line only for a group with no option and no selection.
+describe('filtersView: the group with no option (D-1)', () => {
+  const EMPTY_ACEA: AttributeFacets = {
+    ...FACETS,
+    acea: [
+      { value: 'A3/B4', count: 0 },
+      { value: 'C3', count: 0 },
+    ],
+  };
+
+  it('is null in every group while each has options', () => {
+    expect(view(NO_ATTRIBUTE_SELECTION).groups.map((group) => group.noOptions)).toEqual([null, null, null]);
+    expect(view(select({ viscosity: '5W-30', acea: 'C3' })).groups.map((group) => group.noOptions)).toEqual([null, null, null]);
+  });
+
+  it('is the message of the file for a group left with no option and no selection, and only for that group', () => {
+    const built = view(select({ viscosity: '5W-30' }), EMPTY_ACEA);
+    expect(built.groups.map((group) => [group.key, group.noOptions])).toEqual([
+      ['viscosity', null],
+      ['volume', null],
+      ['acea', messages.Category.filterNoOptions],
+    ]);
+    expect(built.groups[2].options).toEqual([]);
+  });
+
+  it('is null for a group that holds a selection, even at count 0 (AC 34)', () => {
+    const acea = view(select({ acea: 'C3' }), EMPTY_ACEA).groups[2];
+    expect(acea.options.map((option) => [option.label, option.count, option.selected])).toEqual([['C3', '0', true]]);
+    expect(acea.noOptions).toBeNull();
+  });
+
+  it('needs both halves: no option, and no selection held', () => {
+    const filter = buildFilterGroups(EMPTY_ACEA, NO_ATTRIBUTE_SELECTION);
+    const empty = filter.groups.find((group) => group.key === 'acea');
+    const held = buildFilterGroups(EMPTY_ACEA, select({ acea: 'C3' })).groups.find((group) => group.key === 'acea');
+    if (empty === undefined || held === undefined) throw new Error('acea group not drawn');
+    expect(empty.options).toEqual([]);
+    expect(empty.selected).toBeNull();
+    // A group with no option but a selection held is a state the builder never makes; the guard still reads it.
+    const forged = {
+      ...filter,
+      groups: filter.groups.map((group) => (group.key === 'acea' ? { ...empty, selected: held.selected } : group)),
+    };
+    const built = filtersView(t, forged, {
+      href,
+      removeAllHref: href(NO_ATTRIBUTE_SELECTION),
+      formatCount: (count) => String(count),
+    });
+    expect(built.groups[2].noOptions).toBeNull();
+  });
+
+  it('keeps the group, its label and its overflow label, so the group is still drawn in its place (AC 35)', () => {
+    const acea = view(select({ viscosity: '5W-30' }), EMPTY_ACEA).groups[2];
+    expect(acea.label).toBe(messages.Category.filterGroup.acea);
+    expect(acea.moreLabels.bar).toBe('Más normas (0)');
   });
 });

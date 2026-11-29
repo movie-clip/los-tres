@@ -297,9 +297,51 @@ describe('the overflow of a group (AC 42)', () => {
     const six = renderToStaticMarkup(createElement(FilterColumn, { view: viewOf(NO_ATTRIBUTE_SELECTION, many(6)) }));
     expect(count(eight, 'filter-more')).toBe(0);
     expect(count(six, 'filter-more')).toBe(0);
-    // One more than fits does.
-    expect(count(renderToStaticMarkup(createElement(FilterBar, { view: viewOf(NO_ATTRIBUTE_SELECTION, many(9)) })), 'data-testid="filter-more"')).toBe(1);
-    expect(count(renderToStaticMarkup(createElement(FilterColumn, { view: viewOf(NO_ATTRIBUTE_SELECTION, many(7)) })), 'data-testid="filter-more"')).toBe(1);
+  });
+
+  // D-6: an overflow that would hide exactly one option draws it in the row, so no control ever reads "(1)".
+  it('draws all options and no control for the one that would be hidden: 9 in the bar, 7 in the column (D-6)', () => {
+    const bar = renderToStaticMarkup(createElement(FilterBar, { view: viewOf(NO_ATTRIBUTE_SELECTION, many(VISIBLE_FILTER_OPTIONS_BAR + 1)) }));
+    const column = renderToStaticMarkup(createElement(FilterColumn, { view: viewOf(NO_ATTRIBUTE_SELECTION, many(VISIBLE_FILTER_OPTIONS_COLUMN + 1)) }));
+    expect(count(bar, 'data-testid="filter-more"')).toBe(0);
+    expect(count(column, 'data-testid="filter-more"')).toBe(0);
+    expect(count(viscosityGroup(bar), 'data-testid="filter-option"')).toBe(9);
+    expect(count(viscosityGroup(column), 'data-testid="filter-option"')).toBe(7);
+    expect(text(bar)).not.toContain('Más viscosidades');
+    expect(text(column)).not.toContain('Más viscosidades');
+  });
+
+  it('draws the control from two hidden options: 10 in the bar, 8 in the column, each with a count of 2 (D-6)', () => {
+    const bar = viscosityGroup(renderToStaticMarkup(createElement(FilterBar, { view: viewOf(NO_ATTRIBUTE_SELECTION, many(10)) })));
+    const column = viscosityGroup(renderToStaticMarkup(createElement(FilterColumn, { view: viewOf(NO_ATTRIBUTE_SELECTION, many(8)) })));
+    expect(count(bar, 'data-testid="filter-more"')).toBe(1);
+    expect(count(column, 'data-testid="filter-more"')).toBe(1);
+    expect(count(beforeMore(bar), 'data-testid="filter-option"')).toBe(8);
+    expect(count(beforeMore(column), 'data-testid="filter-option"')).toBe(6);
+    expect(count(bar, 'data-testid="filter-option"')).toBe(10);
+    expect(count(column, 'data-testid="filter-option"')).toBe(8);
+    expect(text(bar)).toContain('Más viscosidades (2)');
+    expect(text(column)).toContain('Más viscosidades (2)');
+  });
+
+  it('applies the rule per render: 9 options draw all in the bar and 6 plus a control in the column, 7 draw all in both', () => {
+    const bar9 = viscosityGroup(renderToStaticMarkup(createElement(FilterBar, { view: viewOf(NO_ATTRIBUTE_SELECTION, many(9)) })));
+    const column9 = viscosityGroup(renderToStaticMarkup(createElement(FilterColumn, { view: viewOf(NO_ATTRIBUTE_SELECTION, many(9)) })));
+    expect(count(bar9, 'data-testid="filter-more"')).toBe(0);
+    expect(count(beforeMore(column9), 'data-testid="filter-option"')).toBe(6);
+    expect(text(column9)).toContain('Más viscosidades (3)');
+
+    const bar7 = viscosityGroup(renderToStaticMarkup(createElement(FilterBar, { view: viewOf(NO_ATTRIBUTE_SELECTION, many(7)) })));
+    const column7 = viscosityGroup(renderToStaticMarkup(createElement(FilterColumn, { view: viewOf(NO_ATTRIBUTE_SELECTION, many(7)) })));
+    expect(count(bar7, 'data-testid="filter-more"')).toBe(0);
+    expect(count(column7, 'data-testid="filter-more"')).toBe(0);
+    expect(count(column7, 'data-testid="filter-option"')).toBe(7);
+  });
+
+  it('keeps a selected option in the row, with nothing to open, when the rule folded it in (D-6)', () => {
+    const column = viscosityGroup(renderToStaticMarkup(createElement(FilterColumn, { view: viewOf(select({ viscosity: '5W-30' }), many(7)) })));
+    expect(count(column, 'data-testid="filter-more"')).toBe(0);
+    expect(count(column, 'aria-current="true"')).toBe(1);
   });
 
   it('is closed on load, and open on load when the selected option is behind it', () => {
@@ -316,6 +358,113 @@ describe('the overflow of a group (AC 42)', () => {
     const behind = column.slice(column.indexOf('data-testid="filter-more"'));
     expect(hrefsOf(behind, 'filter-option')).toHaveLength(6);
     expect(hrefsOf(behind, 'filter-option').every((href) => href.startsWith('/categoria/aceite-de-motor?viscosidad='))).toBe(true);
+  });
+});
+
+// D-1 (2026-11-29): a group drawn under AC 35 that is left with no option and no selection keeps its place and
+// shows one line of text instead of a lone "Cualquier ..." chip that would link to the page it is on.
+describe('a group with no option and no selection (D-1, AC 35)', () => {
+  const EMPTY_ACEA: AttributeFacets = {
+    ...FACETS,
+    acea: [
+      { value: 'A3/B4', count: 0 },
+      { value: 'C3', count: 0 },
+    ],
+  };
+  const NOTHING_LEFT: AttributeFacets = {
+    viscosity: [{ value: '5W-30', count: 0 }, { value: '10W-40', count: 0 }],
+    volume: [{ value: 4000, count: 0 }, { value: 4500, count: 0 }],
+    acea: [{ value: 'A3/B4', count: 0 }, { value: 'C3', count: 0 }],
+    leftOutCount: 0,
+  };
+  const draw = (variant: 'bar' | 'column', view: ReturnType<typeof viewOf>) =>
+    renderToStaticMarkup(createElement(variant === 'bar' ? FilterBar : FilterColumn, { view }));
+  // Each group cut at its own closing div (a group holds no div), so the bar's strip is not read as part of the last one.
+  const groupsOf = (html: string) =>
+    html
+      .split('data-testid="filter-group"')
+      .slice(1)
+      .map((group) => group.slice(0, group.indexOf('</div>')));
+
+  describe.each(['bar', 'column'] as const)('in the %s', (variant) => {
+    const html = draw(variant, viewOf(select({ viscosity: '5W-30' }), EMPTY_ACEA));
+    const [viscosity, volume, acea] = groupsOf(html);
+
+    it('still draws the group, in its place, with its label', () => {
+      expect(tagsOf(html, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['viscosity', 'volume', 'acea']);
+      expect(text(acea)).toContain(messages.Category.filterGroup.acea);
+    });
+
+    it('draws the one line in place of the list: no ul, no "Cualquier ...", no option, no link', () => {
+      expect(tagsOf(html, 'filter-group-empty')).toHaveLength(1);
+      expect(tagsOf(acea, 'filter-group-empty')[0].startsWith('<p')).toBe(true);
+      expect(text(acea)).toContain(messages.Category.filterNoOptions);
+      expect(acea).not.toContain('<ul');
+      expect(acea).not.toContain('<a ');
+      expect(acea).not.toContain('<details');
+      expect(tagsOf(acea, 'filter-option-all')).toHaveLength(0);
+      expect(tagsOf(acea, 'filter-option')).toHaveLength(0);
+    });
+
+    it('makes the line plain text: no aria-current, no tabindex, no role', () => {
+      const [line] = tagsOf(acea, 'filter-group-empty');
+      expect(attr(line, 'aria-current')).toBeNull();
+      expect(attr(line, 'tabindex')).toBeNull();
+      expect(attr(line, 'role')).toBeNull();
+    });
+
+    it('leaves the groups that still have options as they were', () => {
+      for (const group of [viscosity, volume]) {
+        expect(group).toContain('<ul');
+        expect(tagsOf(group, 'filter-option-all')).toHaveLength(1);
+        expect(tagsOf(group, 'filter-group-empty')).toHaveLength(0);
+      }
+    });
+  });
+
+  it('draws a line in each group left with nothing, and keeps the chips of the one that holds the selection', () => {
+    // The ACEA selection keeps its own group (C3 at 0, A-4); the other two hold no option and no selection.
+    const html = draw('column', viewOf(select({ acea: 'C3' }), NOTHING_LEFT));
+    const groups = groupsOf(html);
+    expect(groups).toHaveLength(3);
+    expect(tagsOf(html, 'filter-group-empty')).toHaveLength(2);
+    expect(tagsOf(groups[0], 'filter-group-empty')).toHaveLength(1);
+    expect(tagsOf(groups[1], 'filter-group-empty')).toHaveLength(1);
+    expect(tagsOf(groups[2], 'filter-group-empty')).toHaveLength(0);
+  });
+
+  it('keeps the chips of a group that holds a selection, the selected option at 0 included (AC 34, A-4)', () => {
+    const html = draw('bar', viewOf(select({ acea: 'C3' }), EMPTY_ACEA));
+    const acea = groupsOf(html)[2];
+    expect(tagsOf(acea, 'filter-group-empty')).toHaveLength(0);
+    // "Cualquier norma" is a real link that clears the selection, not the current choice.
+    const [all] = tagsOf(acea, 'filter-option-all');
+    expect(attr(all, 'href')).toBe('/categoria/aceite-de-motor');
+    expect(attr(all, 'aria-current')).toBeNull();
+    const options = tagsOf(acea, 'filter-option');
+    expect(options).toHaveLength(1);
+    expect(attr(options[0], 'aria-current')).toBe('true');
+    expect(text(acea)).toContain('C3');
+  });
+
+  it('draws no line in a group that has options, with or without a selection', () => {
+    for (const selection of [NO_ATTRIBUTE_SELECTION, select({ viscosity: '5W-30', volumeMl: 4000, acea: 'C3' })]) {
+      for (const variant of ['bar', 'column'] as const) {
+        expect(tagsOf(draw(variant, viewOf(selection)), 'filter-group-empty'), variant).toHaveLength(0);
+      }
+    }
+  });
+
+  it('draws the line in the bar and in the column of the page', async () => {
+    const html = await renderPage(
+      oilPage({ selection: select({ viscosity: '5W-30' }), facets: EMPTY_ACEA }),
+      { viscosidad: '5w-30' },
+    );
+    const { bar, column } = parts(html);
+    for (const part of [bar, column]) {
+      expect(tagsOf(part, 'filter-group-empty')).toHaveLength(1);
+      expect(text(part)).toContain(messages.Category.filterNoOptions);
+    }
   });
 });
 
@@ -756,6 +905,70 @@ describe('brand chips under a selection (AC 26, AC 44, AC 45, A-3, A-4)', () => 
   it('does not keep a lone selected brand without an attribute selection, as before (AC 45)', async () => {
     const html = await renderPage(oilPage({ brands: [BRAND_CASTROL], selectedBrand: BRAND_CASTROL }), { marca: 'castrol' });
     expect(count(html, 'data-testid="brand-chips"')).toBe(0);
+  });
+});
+
+// D-2 and D-7 (2026-11-29): the brand lists never show "Más marcas (1)"; the one brand that would be behind it is
+// drawn in the row. The page builds both lists with the shared split, so this reads the real page.
+describe('the brand lists fold a single hidden brand into the row (D-2, D-7)', () => {
+  const brandsOf = (n: number) =>
+    Array.from({ length: n }, (_, index) => ({ slug: `marca-${index + 1}`, label: `Marca ${index + 1}`, productCount: 5 }));
+  const lists = async (n: number, selectLast = false) => {
+    const brands = brandsOf(n);
+    const html = await renderPage(oilPage({ brands, selectedBrand: selectLast ? brands[n - 1] : null }));
+    const narrowAt = html.indexOf('data-testid="brand-chips-narrow"');
+    const wideAt = html.indexOf('data-testid="brand-chips-wide"');
+    expect(narrowAt).toBeGreaterThan(-1);
+    expect(wideAt).toBeGreaterThan(-1);
+    return narrowAt < wideAt
+      ? { narrow: html.slice(narrowAt, wideAt), wide: html.slice(wideAt) }
+      : { narrow: html.slice(narrowAt), wide: html.slice(wideAt, narrowAt) };
+  };
+  const chipsIn = (html: string) => count(html, 'data-testid="brand-chip"');
+  const rowOf = (html: string) => chipsIn(html.includes('<details') ? html.slice(0, html.indexOf('<details')) : html);
+
+  it('draws 3 brands as 3 chips in the narrow row with no control (the narrow row holds 2)', async () => {
+    const { narrow } = await lists(3);
+    expect(rowOf(narrow)).toBe(3);
+    expect(chipsIn(narrow)).toBe(3);
+    expect(narrow).not.toContain('<details');
+    expect(narrow).not.toContain('Más marcas');
+  });
+
+  it('still uses the control from 4 brands in the narrow list, with a count of 2', async () => {
+    const { narrow } = await lists(4);
+    expect(rowOf(narrow)).toBe(2);
+    expect(chipsIn(narrow)).toBe(4);
+    expect(text(narrow)).toContain('Más marcas (2)');
+  });
+
+  it('draws 9 brands as 9 chips in the wide row with no control (the wide row holds 8)', async () => {
+    const { wide } = await lists(9);
+    expect(rowOf(wide)).toBe(9);
+    expect(chipsIn(wide)).toBe(9);
+    expect(wide).not.toContain('<details');
+    expect(wide).not.toContain('Más marcas');
+  });
+
+  it('still uses the control from 10 brands in the wide list, with a count of 2', async () => {
+    const { wide } = await lists(10);
+    expect(rowOf(wide)).toBe(8);
+    expect(text(wide)).toContain('Más marcas (2)');
+  });
+
+  it('applies the rule per list: 9 brands are 2 and "Más marcas (7)" narrow, all 9 wide', async () => {
+    const { narrow, wide } = await lists(9);
+    expect(rowOf(narrow)).toBe(2);
+    expect(text(narrow)).toContain('Más marcas (7)');
+    expect(rowOf(wide)).toBe(9);
+  });
+
+  it('shows the folded-in brand as the selected chip, in the row, with nothing to open', async () => {
+    const { narrow } = await lists(3, true);
+    expect(narrow).not.toContain('<details');
+    const selected = tagsOf(narrow, 'brand-chip').filter((tag) => attr(tag, 'aria-current') === 'true');
+    expect(selected).toHaveLength(1);
+    expect(attr(selected[0], 'aria-label')).toContain('Marca 3');
   });
 });
 

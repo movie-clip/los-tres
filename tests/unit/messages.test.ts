@@ -225,6 +225,80 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
   });
 });
 
+// S15.5 (04-ux § Copy) and D-1 of the 2026-11-29 run: the filter copy of the Category namespace. The component and
+// view tests read these strings from the file, so a key renamed in both places would pass there; this pins the keys.
+describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {
+  const GROUP_KEYS = ['acea', 'viscosity', 'volume'];
+  const PER_GROUP = ['filterAll', 'filterDataName', 'filterGroup', 'filterGroupName', 'filterMore'];
+  const SCALARS = [
+    'filtersLabel',
+    'filtersSelected',
+    'filterNoOptions',
+    'filterOptionLabel',
+    'filterOptionSelectedLabel',
+    'filterActiveLabel',
+    'filterRemoveLabel',
+    'filterRemoveAll',
+    'filterRemoveAllLabel',
+    'filterLeftOutNote',
+    'filterNoMatchHeading',
+    'filterNoMatchBody',
+    'filterNoMatchAction',
+  ];
+  const category = (messages as Record<string, unknown>).Category as Record<string, unknown>;
+
+  it('holds exactly these filter keys, so an added or dropped one is a decision made here', () => {
+    expect(
+      Object.keys(category)
+        .filter((key) => key.startsWith('filter'))
+        .sort(),
+    ).toEqual([...SCALARS, ...PER_GROUP].sort());
+  });
+
+  it.each(SCALARS.map((key) => `Category.${key}`))('has a non-empty string at %s', (key) => {
+    const value = lookup(key);
+    expect(typeof value).toBe('string');
+    expect((value as string).trim().length).toBeGreaterThan(0);
+  });
+
+  it.each(PER_GROUP)('has Category.%s for exactly the three groups, each a non-empty string', (key) => {
+    const node = category[key] as Record<string, unknown>;
+    expect(Object.keys(node).sort()).toEqual(GROUP_KEYS);
+    for (const group of GROUP_KEYS) {
+      expect(typeof node[group], `${key}.${group}`).toBe('string');
+      expect((node[group] as string).trim().length, `${key}.${group}`).toBeGreaterThan(0);
+    }
+  });
+
+  it('takes the placeholders the components pass', () => {
+    for (const group of GROUP_KEYS) expect(lookup(`Category.filterMore.${group}`)).toContain('{count}');
+    for (const key of ['Category.filterOptionLabel', 'Category.filterOptionSelectedLabel']) {
+      for (const name of ['{value}', '{group}', '{count']) expect(lookup(key), key).toContain(name);
+    }
+    expect(lookup('Category.filtersSelected')).toContain('{count');
+    expect(lookup('Category.filterRemoveLabel')).toContain('{group}');
+    expect(lookup('Category.filterRemoveLabel')).toContain('{value}');
+    expect(lookup('Category.filterLeftOutNote')).toContain('{count');
+    expect(lookup('Category.filterLeftOutNote')).toContain('{what}');
+  });
+
+  it.each(['Category.filtersSelected', 'Category.filterLeftOutNote'])(
+    'writes %s as an ICU plural with one and other branches',
+    (key) => {
+      const message = lookup(key) as string;
+      expect(message).toMatch(/^\{count, plural,/);
+      expect(message).toMatch(/one\s*\{[^}]*#/);
+      expect(message).toMatch(/other\s*\{[^}]*#/);
+    },
+  );
+
+  it('writes the line of an empty group (D-1) as plain text, one sentence, with no placeholder', () => {
+    const line = lookup('Category.filterNoOptions') as string;
+    expect(line).toBe('Sin opciones con tu selección.');
+    expect(line).not.toMatch(/[{}]/);
+  });
+});
+
 describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
   it.each([
     'Search.metaTitle',

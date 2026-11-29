@@ -2,7 +2,14 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { BrandChips, NARROW_BRAND_CHIPS, VISIBLE_BRAND_CHIPS, type BrandChip } from '@/components/BrandChips';
+import {
+  BrandChips,
+  NARROW_BRAND_CHIPS,
+  VISIBLE_BRAND_CHIPS,
+  splitOverflow,
+  type BrandChip,
+} from '@/components/BrandChips';
+import { VISIBLE_FILTER_OPTIONS_BAR, VISIBLE_FILTER_OPTIONS_COLUMN } from '@/components/CategoryFilters';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
 import { CategoryResultsPanel } from '@/components/CategoryResultsPanel';
 import { CategorySort } from '@/components/CategorySort';
@@ -476,6 +483,59 @@ describe('BrandChips two lists (S11.6)', () => {
         expect(new Set(hrefs).size, which).toBe(hrefs.length);
       }
     });
+  });
+});
+
+// D-2, D-6, D-7 (2026-11-29): one split for every chip list with an overflow control. An overflow that would hide
+// exactly one item draws it in the row; two or more is the plain split. The four row sizes are the four callers.
+describe('splitOverflow', () => {
+  const items = (n: number) => Array.from({ length: n }, (_, index) => index + 1);
+
+  describe.each([
+    ['narrow brands', NARROW_BRAND_CHIPS, 2],
+    ['wide brands', VISIBLE_BRAND_CHIPS, 8],
+    ['bar', VISIBLE_FILTER_OPTIONS_BAR, 8],
+    ['column', VISIBLE_FILTER_OPTIONS_COLUMN, 6],
+  ] as const)('for the %s row (%i)', (_name, visible, expected) => {
+    it('is the row size the caller pins', () => {
+      expect(visible).toBe(expected);
+    });
+
+    it('draws everything at the row size, with no overflow', () => {
+      expect(splitOverflow(items(visible), visible)).toEqual({ shown: items(visible), more: [] });
+    });
+
+    it('draws the one extra item in the row at the row size plus 1, with no overflow (the one-item rule)', () => {
+      expect(splitOverflow(items(visible + 1), visible)).toEqual({ shown: items(visible + 1), more: [] });
+    });
+
+    it('splits plainly at the row size plus 2: the row size in the row, 2 behind the control', () => {
+      expect(splitOverflow(items(visible + 2), visible)).toEqual({
+        shown: items(visible),
+        more: [visible + 1, visible + 2],
+      });
+    });
+
+    it('keeps the plain split for many more, with the order kept and every item once', () => {
+      const result = splitOverflow(items(visible + 13), visible);
+      expect(result.shown).toHaveLength(visible);
+      expect(result.more).toHaveLength(13);
+      expect([...result.shown, ...result.more]).toEqual(items(visible + 13));
+    });
+
+    it('draws a list shorter than the row as it is', () => {
+      expect(splitOverflow(items(visible - 1), visible)).toEqual({ shown: items(visible - 1), more: [] });
+    });
+  });
+
+  it('handles an empty list', () => {
+    expect(splitOverflow([], 2)).toEqual({ shown: [], more: [] });
+  });
+
+  it('leaves the list it is given unchanged', () => {
+    const list = items(9);
+    splitOverflow(list, 8);
+    expect(list).toEqual(items(9));
   });
 });
 
