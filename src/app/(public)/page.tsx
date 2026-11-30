@@ -62,34 +62,35 @@ export default async function HomePage() {
           <h1 className={styles.title}>{t('heading')}</h1>
           <p className={styles.tagline}>{t('tagline')}</p>
           {root === undefined ? null : (
-            <SearchForm
-              variant="hero"
-              action={SEARCH_PATH}
-              formLabel={tSearch('formLabel')}
-              fieldLabel={t('searchLabel')}
-              button={t('searchButton')}
-              hint={t('searchHint')}
-              value={null}
-              car={slug}
-            />
-          )}
-          {root === undefined ? null : (
-            <div className={styles.car}>
-              <HomeCarAction
-                car={carProps.car}
-                options={carProps.options}
-                links={{ select: carProps.links.select, change: carProps.links.change }}
-                browseHref={carProps.car === null ? null : withCar(categoryPath(root.slug), slug)}
-                strings={{
-                  label: tCar('groupLabel'),
-                  select: tCar('select'),
-                  change: tCar('change'),
-                  changeLabel: tCar('changeLabel'),
-                  hint: t('carHint'),
-                  browse: t('carBrowse'),
-                  dialog: carProps.strings.dialog,
-                }}
+            // The right column from 52rem: the search panel and the car panel in one block (D-28).
+            <div className={styles.aside}>
+              <SearchForm
+                variant="hero"
+                action={SEARCH_PATH}
+                formLabel={tSearch('formLabel')}
+                fieldLabel={t('searchLabel')}
+                button={t('searchButton')}
+                hint={t('searchHint')}
+                value={null}
+                car={slug}
               />
+              <div className={styles.car}>
+                <HomeCarAction
+                  car={carProps.car}
+                  options={carProps.options}
+                  links={{ select: carProps.links.select, change: carProps.links.change }}
+                  browseHref={carProps.car === null ? null : withCar(categoryPath(root.slug), slug)}
+                  strings={{
+                    label: tCar('groupLabel'),
+                    select: tCar('select'),
+                    change: tCar('change'),
+                    changeLabel: tCar('changeLabel'),
+                    hint: t('carHint'),
+                    browse: t('carBrowse'),
+                    dialog: carProps.strings.dialog,
+                  }}
+                />
+              </div>
             </div>
           )}
           {figuresText === null ? null : (

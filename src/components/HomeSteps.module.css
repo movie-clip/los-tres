@@ -116,3 +116,13 @@
   composes: allLink from '../app/(public)/page.module.css';
   margin-top: var(--space-2);
 }
+
+/* The chevron stays on the right of the text; the text wraps beside it, as in the category
+   tiles. Two classes: the composed `.allLink` sets `flex-wrap: wrap` with one. */
+.section .link {
+  flex-wrap: nowrap;
+}
+
+.section .link::after {
+  flex: none;
+}
