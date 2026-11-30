@@ -51,9 +51,9 @@ A list row (`ProductCard`) is a grid of its two wrappers, `.head` and `.footer`;
 
 A row state that follows a child (the best-price band) is a `:has()` selector on the row, not a second class set in TSX, so the band and the tag cannot disagree (issue 399).
 
-A page module places a child component's root by element (`.panelInner > form`), and keys a layout on its presence with `:has(> form)`, since it cannot name the child module's class (issue 399).
+A page module places a child component's root by element (`> form`), and keys a layout on its presence with `:has(> form)`, since it cannot name the child module's class (issue 399); the home module no longer has an example of it (its right column is its own `div.aside`).
 
-The home masthead is a grid from 52rem (`minmax(0, 1fr) 22rem`) only when it holds the hero form; from 52rem the grid areas are notice / title search / tagline search / . car / figures car; the car slot is `div.car`, the figures `p.figures` at the column bottom; the hero form draws the panel chrome itself from 52rem (issue 399, S17.4).
+The home masthead is a grid from 52rem (`minmax(0, 1fr) 22rem`) only when it holds `div.aside` (the hero form and `div.car`, one block spanning every row, so the notice cannot move it); the left areas are notice / title / tagline / figures / 1fr, the figures `p.figures` directly under the tagline at 36rem; the hero form draws the panel chrome itself from 52rem (issue 399, S17.4, D-26, D-28).
 
 A second car control on a page (`HomeCarAction`, S17.4) is not a `role="group"` named "Tu coche" (the header's stays the only one), uses `home-` test ids, and picks through `pickCar` from `car-pick.ts`; the header's focus effect stays in `CarControl`.
 
