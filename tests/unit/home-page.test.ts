@@ -296,6 +296,59 @@ describe('the home page with an unrecognised car (AC 17)', () => {
   });
 });
 
+// D-28 (fix round): from 52rem the search panel and the car panel are one block in the masthead's right column,
+// so the unknown-car notice, which sits in the left column, cannot push the search down. That works only while
+// the form and the car action share one wrapper and the notice, the headline and the figures stay outside it.
+// The wrapper is a generic div, so it is found by its module class (`_aside_<hash>`); where it sits on screen
+// is ux-review's, never a test's (15-ux checks 29 and 30).
+describe('the masthead right column is one wrapper (D-28)', () => {
+  /** The markup of the first `<div class="_aside_...">`, cut at its own closing tag by counting div depth. */
+  const asideOf = (html: string): string => {
+    const start = at(html, '<div class="_aside_');
+    let depth = 0;
+    for (const tag of html.slice(start).matchAll(/<(\/?)div\b[^>]*>/g)) {
+      depth += tag[1] === '' ? 1 : -1;
+      if (depth === 0) return html.slice(start, start + tag.index + tag[0].length);
+    }
+    throw new Error('the aside wrapper is never closed');
+  };
+
+  it.each([
+    ['no car', null],
+    ['a recognised car', CAR],
+    ['an unrecognised car', 'unknown' as const],
+  ] as const)('holds the hero form and the car action, and only them, with %s', async (_state, car) => {
+    const html = await renderHome(car);
+    const aside = asideOf(html);
+
+    expect(aside).toContain('data-testid="home-search"');
+    expect(aside).toContain('data-testid="home-car-action"');
+    expect(aside.match(/data-testid="home-search"/g)).toHaveLength(1);
+    expect(aside).not.toContain('<h1');
+    expect(aside).not.toContain(messages.Home.tagline);
+    expect(aside).not.toContain('data-testid="home-figures"');
+    expect(aside).not.toContain(messages.Car.unknownNotice);
+    // The wrapper sits in the masthead, with the form first and the car action after it.
+    expect(at(html, 'data-testid="home-panel"')).toBeLessThan(at(html, '<div class="_aside_'));
+    expect(at(aside, 'data-testid="home-search"')).toBeLessThan(at(aside, 'data-testid="home-car-action"'));
+  });
+
+  it('keeps the unknown-car notice outside the wrapper, before the headline', async () => {
+    const html = await renderHome('unknown');
+    const aside = asideOf(html);
+
+    expect(html).toContain(messages.Car.unknownNotice);
+    expect(at(html, messages.Car.unknownNotice)).toBeLessThan(at(html, '<div class="_aside_'));
+    expect(aside).not.toContain(messages.Car.unknownNotice);
+  });
+
+  it('has no wrapper when the catalogue has no category, since it has neither form nor car action', async () => {
+    const html = await renderHome(null, { tree: [], figures: null });
+    expect(html).not.toContain('<div class="_aside_');
+    expect(html).not.toContain('data-testid="home-car-action"');
+  });
+});
+
 describe('the figures sentence on the page (ACs 21, 26, 27, 29)', () => {
   it('reads "N productos de M tiendas" in one paragraph in the masthead, numbers in bold', async () => {
     const html = await renderHome();
