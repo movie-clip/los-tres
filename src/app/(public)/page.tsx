@@ -5,10 +5,13 @@ import { CarNotice } from '@/components/CarNotice';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
 import { toIllustrationKey } from '@/components/CategoryIllustration';
 import { CategoryTiles } from '@/components/CategoryTiles';
+import { HomeCarAction } from '@/components/HomeCarAction';
+import { HomeSteps } from '@/components/HomeSteps';
 import { SearchForm } from '@/components/SearchForm';
+import { getCarControlProps } from '@/app/PublicChrome';
 import { getPublicOrigin } from '@/config/site';
 import { getCarContext, openedWithCoche, selectedSlug } from '@/server/car/context';
-import { getPublicCategoryTree } from '@/server/catalogue/category-tree';
+import { getHomeCatalogue } from '@/server/catalogue/home-catalogue';
 import { categoryPath, SEARCH_PATH, withCar } from '@/server/catalogue/paths';
 import { pageSeo } from '@/server/catalogue/seo';
 
@@ -24,17 +27,28 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HomePage() {
-  const [t, tSearch, tCar, groups, car] = await Promise.all([
+  // The car action reads the header's own props: one React-cached build per request (S17.4).
+  const [t, tSearch, tCar, tFooter, { tree, figures }, car, carProps] = await Promise.all([
     getTranslations('Home'),
     getTranslations('Search'),
     getTranslations('Car'),
-    getPublicCategoryTree(),
+    getTranslations('Footer'),
+    getHomeCatalogue(),
     getCarContext(),
+    getCarControlProps(),
   ]);
 
-  const root = groups[0];
+  const root = tree[0];
   // What every internal link carries: the selected car, else nothing (D11).
   const slug = selectedSlug(car);
+  // The figures sentence, numbers in bold; the shops part only when the read gave a figure.
+  const bold = (chunks: React.ReactNode) => <strong className={styles.figure}>{chunks}</strong>;
+  const figuresText =
+    figures === null
+      ? null
+      : figures.shops === null
+        ? t.rich('figuresProducts', { products: figures.products, b: bold })
+        : t.rich('figuresBoth', { products: figures.products, shops: figures.shops, b: bold });
 
   return (
     <main>
@@ -58,6 +72,30 @@ export default async function HomePage() {
               value={null}
               car={slug}
             />
+          )}
+          {root === undefined ? null : (
+            <div className={styles.car}>
+              <HomeCarAction
+                car={carProps.car}
+                options={carProps.options}
+                links={{ select: carProps.links.select, change: carProps.links.change }}
+                browseHref={carProps.car === null ? null : withCar(categoryPath(root.slug), slug)}
+                strings={{
+                  label: tCar('groupLabel'),
+                  select: tCar('select'),
+                  change: tCar('change'),
+                  changeLabel: tCar('changeLabel'),
+                  hint: t('carHint'),
+                  browse: t('carBrowse'),
+                  dialog: carProps.strings.dialog,
+                }}
+              />
+            </div>
+          )}
+          {figuresText === null ? null : (
+            <p className={styles.figures} data-testid="home-figures">
+              {figuresText}
+            </p>
           )}
         </div>
       </section>
@@ -87,6 +125,15 @@ export default async function HomePage() {
                 count: t('productCount', { count: child.productCount }),
                 illustration: toIllustrationKey(child.slug),
               }))}
+            />
+            <HomeSteps
+              heading={t('stepsHeading')}
+              steps={[
+                { title: t('step1Title'), body: t('step1Body') },
+                { title: t('step2Title'), body: t('step2Body') },
+                { title: t('step3Title'), body: t('step3Body') },
+              ]}
+              link={{ href: withCar('/como-nos-financiamos', slug), label: tFooter('funding') }}
             />
           </>
         )}

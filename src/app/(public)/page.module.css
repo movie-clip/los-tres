@@ -25,19 +25,36 @@
 }
 
 /* From 52rem, with a search form, the masthead is two columns: the headline and tagline
-   at the left, the 22rem search panel at the right spanning both rows. DOM order is
-   unchanged. Without a form (no category) it stays one column (issue 399). */
+   at the left, the 22rem search panel at the right spanning both rows, the car panel under
+   it, and the figures at the bottom of the left column, level with the car panel's bottom
+   edge (S17.4). DOM order is unchanged. Without a form (no category) it stays one column
+   (issue 399). */
 @media (min-width: 52rem) {
   .panelInner:has(> form) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 22rem;
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto auto 1fr auto;
     grid-template-areas:
       'notice notice'
       'title search'
-      'tagline search';
+      'tagline search'
+      '. car'
+      'figures car';
     column-gap: var(--space-4);
     row-gap: 0;
+  }
+
+  .panelInner > .car {
+    grid-area: car;
+    align-self: start;
+  }
+
+  /* Three classes: the sentence's own rule (two classes) sits later in the sheet. */
+  .panel .panelInner > .figures {
+    grid-area: figures;
+    align-self: end;
+    max-width: none;
+    padding-bottom: 0;
   }
 
   .panelInner > .notice {
@@ -85,6 +102,29 @@
   height: var(--space-0);
   margin: var(--space-2) 0;
   background: var(--color-accent);
+}
+
+/* The car action's slot in the masthead: the action draws its own hairline or panel. */
+.car {
+  min-width: 0;
+}
+
+/* The figures sentence on the frame: one phrase, muted, the two numbers light and bold, under
+   a hairline. It wraps inside the column and never overflows. */
+.panel .figures {
+  max-width: 40rem;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-on-frame-line);
+  color: var(--color-on-frame-muted);
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.figure {
+  color: var(--color-on-frame);
+  font-weight: var(--weight-bold);
 }
 
 /* Two classes: `.page p` (0,1,1) would otherwise grey the tagline. */

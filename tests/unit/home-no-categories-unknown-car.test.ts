@@ -15,8 +15,19 @@ vi.mock('@/server/car/context', async () => {
     selectedSlug: state.selectedSlug,
   };
 });
-vi.mock('@/server/catalogue/category-tree', () => ({
-  getPublicCategoryTree: async () => [],
+vi.mock('@/server/catalogue/home-catalogue', () => ({
+  getHomeCatalogue: async () => ({ tree: [], figures: null }),
+}));
+// S17.4: the page reads the header's car props for its car action; no vehicles read here.
+vi.mock('@/app/PublicChrome', () => ({
+  getCarControlProps: async () => ({
+    car: null,
+    unrecognised: 'no-existe',
+    cochePresent: true,
+    options: [],
+    links: { select: '/mi-coche', change: null, remove: null },
+    strings: { dialog: {} },
+  }),
 }));
 
 describe('home page with no public category and an unrecognised car', () => {

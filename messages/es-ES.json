@@ -13,7 +13,18 @@
     "allLink": "Ver todo el catálogo",
     "productCount": "{count, plural, one {# producto} other {# productos}}",
     "emptyHeading": "Estamos preparando el catálogo",
-    "emptyBody": "Todavía no hay productos que comparar. Vuelve pronto."
+    "emptyBody": "Todavía no hay productos que comparar. Vuelve pronto.",
+    "carHint": "Los productos compatibles aparecen primero.",
+    "carBrowse": "Ver productos para tu coche",
+    "figuresBoth": "<b>{products, number}</b> {products, plural, one {producto} other {productos}} de <b>{shops, number}</b> tiendas",
+    "figuresProducts": "<b>{products, number}</b> {products, plural, one {producto} other {productos}}",
+    "stepsHeading": "Cómo funciona",
+    "step1Title": "Busca tu producto",
+    "step1Body": "Escribe su nombre, su referencia o su EAN, o elige una categoría.",
+    "step2Title": "Compara las tiendas",
+    "step2Body": "Ves las tiendas que lo venden, de menor a mayor precio, con el IVA incluido y la fecha de cada precio.",
+    "step3Title": "Ve a la tienda",
+    "step3Body": "Pulsas el enlace y compras allí. La compra, el envío y la garantía son de la tienda."
   },
   "NotFound": {
     "heading": "Página no encontrada",
