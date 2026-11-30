@@ -90,6 +90,8 @@ If it is not 200, run `npm run stack:up` and then
 `docker compose run --rm app import-feeds` for the demo data. Leave the stack
 running when you finish.
 
+When the 3010 image is stale, build on the host: `node --env-file` fails inside `next build`, so export `.env` with `set -a` (quote `SITE_NAME`), run `npx next build`, then `npx next start -p <port> -H 127.0.0.1` with `SITE_URL` set to that origin.
+
 Take screenshots from the repo root with Playwright's CLI, which the repo
 already installs:
 
@@ -120,6 +122,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | a product with offers | `/producto/demo-filtro-de-aceite-oc-1234` (demo data, two shops) |
 | not found | `/producto/no-existe` |
 | home, populated | `/` (the home lists only categories that hold products, so the empty fuel category is not on it; four of the five children are populated, so the five-tile home is not producible; report not checked) |
+| home, S17.4 layout A | `/` (50 productos de 4 tiendas; `home-*` test ids); with a car `/?coche=seat-leon-iii-2012-2020-1-6-tdi-115cv`; the empty catalogue, one shop and one product are not producible on the demo, report not checked |
 | home, form | `/` (the hero form with the hint "Por nombre, referencia o EAN" and no header box); `/?q=filtro` renders the plain home, no note |
 | category root, subcategory links (S4.3) | `/categoria/mantenimiento-del-coche` shows four links (Aceite de motor, Filtros de aceite, Filtros de aire, Filtros de habitáculo; Filtros de combustible is empty so absent); five-link layout only by DOM-injecting a fifth `li` in a Playwright script (labelled synthetic) |
 | category root group heights | four links: 145 px at 390 (label 22.4, tiles 44 then 62.8, gaps 8), 164 at 360, 287 at 195, 74 at 1280; count line at y 690 at 390 with the demo notice |
@@ -201,7 +204,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | search, car, all left out | `/buscar?q=bosch%20aire&coche=<car>` (2 hidden) |
 | category all left out without a brand, search left-out-only plus a fits group naming the longest car | not producible on the demo data; report not checked |
 | car picker, steps without script | a Playwright context with `javaScriptEnabled: false`, open any page, press the car link: it lands on `/mi-coche?volver=...`; the make and model steps add `marca` and `modelo` (`/mi-coche?marca=seat&modelo=seat-leon-iii`; slugs are `makeSlug` and `modelSlug` in `src/db/vehicle-catalogue.ts`) |
-| car picker, dialog | with script, click `[data-testid=car-select]` (or `car-change` with a car); wait for `aria-haspopup="dialog"` first, since before hydration it is a link |
+| car picker, dialog | with script, click `[data-testid=car-select]` (or `car-change` with a car); wait for `aria-haspopup="dialog"` first, since before hydration it is a link; then wait for `dialog[open]` (a native dialog, no `role` attribute); the home action's ids are `home-car-select` and `home-car-change` |
 | car header on the 404 and error page | with a stored car, the page reloads once to `?coche=` (D-18); the error page cannot resolve a car without a database, so it is not e2e-reachable with one |
 | car header heights | no car (category page), measured on 9b82172 (issue 399: 3 px rule, 52 px row, 1 px hairline): one 56 px row from 390 px up (field 80.6 px at 390, placeholder "Buscar" whole, name, field, button, car glyph and switch all on one y), 104 px two rows from 352 to 389 px (measured at 389 and 360) with car and switch right-aligned on row 2; 195 px wide is 210.5 px; home, `/buscar` and `/mi-coche` are one 56 px row at 390 and 1280 (no header search); a selected car is 104 px at 390 and 1280 (car row at y 55, switch on row 1). The 5.1 px of slack at 390 holds for the Windows Chromium system-ui font only; a device font about 7 percent wider can wrap the group to 104 px, a known limit and not a failure. Not re-measured on 399: the selected-car heights at 320 to 351 px (S11.1 gave 138.4 px, 160.8 px at 320 with the longest car) |
 | car dialog, full-page capture | a fixed dialog and its scrim cover only the first viewport, so a full-page PNG shows the dialog over the top 844 px and the bare page below; take the dialog with a viewport-sized capture (no `fullPage`) when the dialog itself is judged (issue 399) |
