@@ -24,20 +24,39 @@
   margin-bottom: 0;
 }
 
-/* From 52rem, with a search form, the masthead is two columns: the headline and tagline
-   at the left, the 22rem search panel at the right spanning both rows. DOM order is
-   unchanged. Without a form (no category) it stays one column (issue 399). */
+/* From 52rem, with a search form, the masthead is two columns. The right column is one block,
+   the search panel and the car panel, spanning every row, so nothing in the left column (the
+   notice, a longer headline) can move it. The left column is one top-aligned stack: notice,
+   headline, tagline, then the figures directly under the tagline (S17.4, D-26). The 1fr row
+   absorbs the height the block needs. DOM order is unchanged. Without a form (no category)
+   it stays one column (issue 399). */
 @media (min-width: 52rem) {
-  .panelInner:has(> form) {
+  .panelInner:has(> .aside) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 22rem;
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto auto auto 1fr;
     grid-template-areas:
-      'notice notice'
-      'title search'
-      'tagline search';
+      'notice aside'
+      'title aside'
+      'tagline aside'
+      'figures aside'
+      '. aside';
     column-gap: var(--space-4);
     row-gap: 0;
+  }
+
+  .panelInner > .aside {
+    grid-area: aside;
+    align-self: start;
+    min-width: 0;
+  }
+
+  /* Three classes: the sentence's own rule (two classes) sits later in the sheet. */
+  .panel .panelInner > .figures {
+    grid-area: figures;
+    align-self: start;
+    max-width: 36rem;
+    padding-bottom: 0;
   }
 
   .panelInner > .notice {
@@ -51,11 +70,6 @@
 
   .panelInner > .tagline {
     grid-area: tagline;
-    align-self: start;
-  }
-
-  .panelInner > form {
-    grid-area: search;
     align-self: start;
   }
 }
@@ -85,6 +99,30 @@
   height: var(--space-0);
   margin: var(--space-2) 0;
   background: var(--color-accent);
+}
+
+/* The car action's slot in the masthead: the action draws its own hairline or panel. */
+.car {
+  min-width: 0;
+}
+
+/* The figures sentence on the frame: one phrase, muted, the two numbers light and bold, under
+   a hairline. It wraps inside the column and never overflows. */
+.panel .figures {
+  max-width: 40rem;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-on-frame-line);
+  color: var(--color-on-frame-muted);
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.figure {
+  color: var(--color-on-frame);
+  font-weight: var(--weight-bold);
 }
 
 /* Two classes: `.page p` (0,1,1) would otherwise grey the tagline. */

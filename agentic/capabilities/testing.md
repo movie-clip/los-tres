@@ -62,7 +62,7 @@ E2E canonical, robots and sitemap checks read the `baseURL` origin, which equals
 
 The default e2e host port is 3020 (`E2E_APP_PORT`, with the next three ports used by the variant apps) and may be taken, so never write a literal base URL: specs use the `baseURL` and `request` fixtures (a context made from `browser` gets no config base URL: `browser.newContext({ baseURL: origin('app') })`), and only `playwright.config.ts` computes it from `.env`; `origin(service)` of `tests/support/e2e-stack.ts` gives a variant's origin.
 
-Home e2e selects `home-panel`, `home-search[-input|-button|-notice]`, `home-all-link`, `home-all-count`, `category-tiles`, `category-tile[-link|-name|-count]` and `site-header-link`; the home count text is `icuPlural(messages.Home.productCount, n)`. Demo state is four tiles (the empty fuel category has none, in position order); the five-tile and one-tile states are unit renders (S11.3).
+Home e2e selects `home-panel`, `home-search[-input|-button|-notice]`, `home-all-link`, `home-all-count`, `category-tiles`, `category-tile[-link|-name|-count]`, `home-figures`, `home-car-action`, `home-car-select`, `home-car-change`, `home-funding-link`, `home-steps` and `site-header-link` (S17.4; the figures sentence is read with `innerText` and its N is compared to `home-all-count`); the home count text is `icuPlural(messages.Home.productCount, n)`. Demo state is four tiles (the empty fuel category has none, in position order); the five-tile and one-tile states are unit renders (S11.3).
 
 `search-privacy.spec.ts` runs in project `chromium` and reads the e2e stack through `tests/support/e2e-stack.ts`: app logs by `serviceLogs`, the failing server is the `app-no-db` service (a database address that cannot be reached), and the `pg_dump --data-only` goes through `execIn('db', ...)`. It starts no container.
 
@@ -343,6 +343,13 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 - A file with `beforeEach(resetDatabase)` (missing-page.test.ts) wipes a world built in `beforeAll`: build the world inside each it and group assertions per it.
 - The real category page renders in integration over the real loader: mock next-intl/server with a factory returning a real createTranslator per namespace (dynamic imports), next/headers as nextHeadersModule, `startRequest()` first, then renderToStaticMarkup(await Page(...)).
 - A SQL bind parameter in `${slug}::text || g` needs the cast; `${slug} || g` over generate_series does not resolve.
+- Home S1 aria template (S17.4): the figures `p` is `- paragraph:` with `strong` and text children; the steps are `- region <stepsHeading>:`, each `li` `- text: /1 <title>/` then `- paragraph:`.
+- Public header car locators are scoped with `page.getByRole('banner')` (S17.4 J6); the home action is `getByTestId('home-car-action')` then `getByRole('button')`, which waits for hydration.
+- The whole home renders in unit (`home-page.test.ts`): mock `next/headers`, `@/server/car/vehicles`, `next-intl/server` (a real `createTranslator`) and `@/server/catalogue/home-catalogue`; mock `@/db/client` `getDb` to throw, to prove no path opens it.
+- A `_mut` wrapper cannot mutate a module the test already `vi.mock`s: mutate the module below it (`offerOnSiteWhere` of `@/server/visibility`).
+- es-ES formats 1234 as `1234` and 12345 as `12.345` (minimum grouping digits 2): compare with the `productCount` rendering plus one five-digit literal.
+- React `cache()` does not memoise in Vitest: a `cache()` pin mocks `react` with `importOriginal` and a recording, memoising `cache` (a `vi.hoisted` list, `vi.resetModules` per test), then asserts the export is recorded and two reads build once (`tests/unit/car-control-props-cache.test.ts`); a source scan of `cache(` was rejected.
+- The home masthead wrapper is pinned in `home-page.test.ts`, describe "the masthead right column is one wrapper (D-28)"; its on-screen position is ux-review's.
 
 ## Definition of done for this lane
 

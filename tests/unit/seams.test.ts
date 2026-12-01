@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -1652,5 +1652,97 @@ describe('seams (guardrails 1, 2 and 3, S15.3 attribute store)', () => {
       mayWriteStore,
     );
     expect(found).toEqual(['src/app/admin/(shell)/productos/actions.ts', 'src/server/admin/products.ts', 'src/server/seed/index.ts']);
+  });
+});
+
+// S17.4 (guardrails 1 and 2; ACs 35, 54, 56; 06-design § Lanes item 3): the home's shops figure. The shops count
+// is the one definition of "a number of shops" and is read under the one visibility scope the product page uses,
+// so a future cause of hiding reaches it with no change to it. The home's catalogue call holds no SQL of its own.
+describe('seams (guardrails 1 and 2, S17.4 the home figures)', () => {
+  const SHOP_COUNT = 'src/server/catalogue/shop-count.ts';
+  const HOME_CATALOGUE = 'src/server/catalogue/home-catalogue.ts';
+  const HOME_PAGE = 'src/app/(public)/page.tsx';
+  const codeOf = (file: string) => sources().find((entry) => entry.file === file)?.code ?? '';
+
+  // Every word of a flag the visibility scope owns: approval, hide, review, removal, the demo and the collected
+  // marker, the source type, and the local flag (its module and its variable).
+  const flagWord =
+    /\b(is_approved|isApproved|is_hidden|isHidden|in_review|inReview|is_removed|isRemoved|isDemo|is_demo|isCollected|is_collected|sourceType|source_type|collectedRowsShown|local-flag|LOCAL_COLLECTED_DATA)\b/;
+  const mappedTest = /isNotNull\(\s*products\.categoryId\s*\)|categor(y_id|yId)\s+is\s+not\s+null/i;
+  const ownSql = /\bsql\s*`|\bgetDb\b|from\s+['"][^'"]*\/db\/|drizzle-orm|\.execute\(/;
+  const caching = /\bunstable_cache\b|['"]use cache['"]|\bcache\s*\(|\brevalidate\b/;
+  const countsDistinctShops = /count\(\s*distinct\s+\$\{\s*shops\.id\s*\}\s*\)/;
+
+  it('finds the files it scans', () => {
+    for (const file of [SHOP_COUNT, HOME_CATALOGUE, HOME_PAGE]) expect(codeOf(file).length, file).toBeGreaterThan(0);
+  });
+
+  it('reads the shops count under offerOnSiteWhere() and names no flag word and no mapped condition (AC 35)', () => {
+    const code = codeOf(SHOP_COUNT);
+    expect(code).toContain('offerOnSiteWhere()');
+    expect(code).toMatch(/from\s+['"]\.\.\/visibility['"]/);
+    expect(code).not.toMatch(flagWord);
+    expect(code).not.toMatch(mappedTest);
+  });
+
+  it('keeps the shops count read-only and uncached (AC 30)', () => {
+    const code = codeOf(SHOP_COUNT);
+    expect(code).not.toMatch(/\.(insert|update|delete)\(/);
+    expect(code).not.toMatch(caching);
+  });
+
+  it('counts distinct shops in one module only, so a second definition of a number of shops fails (D-20)', () => {
+    expect(offenders(countsDistinctShops, (file) => file === SHOP_COUNT)).toEqual([]);
+    expect(codeOf(SHOP_COUNT)).toMatch(countsDistinctShops);
+  });
+
+  it('keeps the home catalogue call free of SQL, of the database and of any cache (AC 54)', () => {
+    const code = codeOf(HOME_CATALOGUE);
+    expect(code).not.toMatch(ownSql);
+    expect(code).not.toMatch(caching);
+    expect(code).not.toMatch(flagWord);
+    expect(code).toMatch(/getPublicCategoryTree\(\)/);
+    expect(code).toMatch(/countPublicShops\(\)/);
+  });
+
+  it('has the home page read the catalogue only through getHomeCatalogue, and answer on every request (ACs 30, 54)', () => {
+    const code = codeOf(HOME_PAGE);
+    expect(code).toMatch(/import\s*\{\s*getHomeCatalogue\s*\}\s*from\s*'@\/server\/catalogue\/home-catalogue'/);
+    expect(code).not.toMatch(/category-tree|shop-count|countPublicShops|getPublicCategoryTree/);
+    expect(code).not.toMatch(ownSql);
+    expect(code).not.toMatch(flagWord);
+    expect(code).toMatch(/export const dynamic = 'force-dynamic'/);
+    expect(code).not.toMatch(caching);
+  });
+
+  it('has no prototype route and no prototype switch under src (AC 56)', () => {
+    expect(existsSync(path.join(root, 'src/app/(public)/prototipo-inicio'))).toBe(false);
+    expect(offenders(/prototipo|[?&]proto\b|searchParams[^;\n]*\bproto\b/, () => false)).toEqual([]);
+  });
+
+  it('keeps the patterns above able to fail (non-vacuity)', () => {
+    for (const word of ['isApproved', 'is_hidden', 'inReview', 'isRemoved', 'isDemo', 'isCollected', 'sourceType', 'collectedRowsShown', 'LOCAL_COLLECTED_DATA']) {
+      expect(flagWord.test(`where(eq(feeds.${word}, true))`), word).toBe(true);
+    }
+    expect(flagWord.test("import { x } from '@/config/local-flag'")).toBe(true);
+    expect(flagWord.test('offerOnSiteWhere()')).toBe(false);
+    expect(mappedTest.test('isNotNull(products.categoryId)')).toBe(true);
+    for (const text of ["sql`select 1`", 'getDb()', "from '../../db/client'", "from 'drizzle-orm'", 'db.execute(x)']) {
+      expect(ownSql.test(text), text).toBe(true);
+    }
+    expect(ownSql.test('countPublicShops()')).toBe(false);
+    for (const text of ['unstable_cache(fn)', "'use cache'", 'cache(async () => 1)', 'export const revalidate = 60']) {
+      expect(caching.test(text), text).toBe(true);
+    }
+    expect(countsDistinctShops.test('sql`count(distinct ${shops.id})::int`')).toBe(true);
+    expect(countsDistinctShops.test('sql`count(${offers.id})::int`')).toBe(false);
+    const planted = [
+      { file: 'src/server/catalogue/other.ts', code: 'sql`count(distinct ${shops.id})`' },
+      { file: SHOP_COUNT, code: 'sql`count(distinct ${shops.id})`' },
+    ]
+      .filter(({ code }) => countsDistinctShops.test(code))
+      .map(({ file }) => file)
+      .filter((file) => file !== SHOP_COUNT);
+    expect(planted).toEqual(['src/server/catalogue/other.ts']);
   });
 });

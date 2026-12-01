@@ -13,6 +13,9 @@ import { CAR, CAR_STORAGE_KEY, cocheValues, selectedText, storageOf } from '../s
 test.describe('stored car journey (#339)', () => {
   const ROOT_CATEGORY = '/categoria/mantenimiento-del-coche';
   const picker = (page: Page) => page.getByRole('dialog', { name: messages.CarPicker.title });
+  // The home page holds a second car control in its body (S17.4), with the same "Selecciona tu coche" and "Cambiar mi coche"
+  // names: every locator of the header's control is scoped to the banner, and the home's own action is found by its test id.
+  const header = (page: Page) => page.getByRole('banner');
   const startingWith = (text: string): RegExp => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
 
   test('J6: a link with a car stores nothing, the picker stores the slug only, a later visit restores it with no history entry, and Quitar removes it', async ({
@@ -21,16 +24,24 @@ test.describe('stored car journey (#339)', () => {
   }) => {
     // A shared link that carries a car shows it and writes nothing.
     await page.goto(`/?coche=${CAR.slug}`);
-    await expect(page.getByRole('button', { name: messages.Car.changeLabel })).toBeVisible();
+    await expect(header(page).getByRole('button', { name: messages.Car.changeLabel })).toBeVisible();
+    expect(await storageOf(page)).toEqual({});
+
+    // The car action in the body of the home opens the same picker dialog as the header control, and writes nothing
+    // until a car is picked (S17.4 ACs 9, 15, 60). Asking for the button waits for hydration: before it the action is a link.
+    await page.getByTestId('home-car-action').getByRole('button', { name: messages.Car.changeLabel }).click();
+    await expect(picker(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(picker(page)).toHaveCount(0);
     expect(await storageOf(page)).toEqual({});
 
     // The picker writes the slug, and only the slug, under the one key.
     await page.goto(ROOT_CATEGORY);
-    await page.getByRole('button', { name: messages.Car.select }).click();
+    await header(page).getByRole('button', { name: messages.Car.select }).click();
     await picker(page).getByRole('button', { name: CAR.make, exact: true }).click();
     await picker(page).getByRole('button', { name: startingWith(`${CAR.model} ${CAR.generation}`) }).click();
     await picker(page).getByRole('button', { name: startingWith(CAR.engine) }).click();
-    await expect(page.getByRole('group', { name: messages.Car.groupLabel })).toContainText(selectedText(CAR));
+    await expect(header(page).getByRole('group', { name: messages.Car.groupLabel })).toContainText(selectedText(CAR));
     expect(await storageOf(page)).toEqual({ [CAR_STORAGE_KEY]: CAR.slug });
     // Another key of the site's own is left alone by everything below.
     await page.evaluate(() => window.localStorage.setItem('otra-clave', 'valor'));
@@ -42,22 +53,30 @@ test.describe('stored car journey (#339)', () => {
     await page.waitForURL((url) => url.searchParams.get('coche') === CAR.slug);
     const restored = new URL(page.url());
     expect(restored.pathname + restored.search + restored.hash).toBe(`/buscar?q=filtro&coche=${CAR.slug}#resultados`);
-    await expect(page.getByRole('group', { name: messages.Car.groupLabel })).toContainText(selectedText(CAR));
+    await expect(header(page).getByRole('group', { name: messages.Car.groupLabel })).toContainText(selectedText(CAR));
     expect(await page.evaluate(() => window.history.length)).toBe(entriesBefore + 1);
     expect(await storageOf(page)).toEqual({ [CAR_STORAGE_KEY]: CAR.slug, 'otra-clave': 'valor' });
 
     // Quitar drops the car from the address (the query stays) and from storage (the other key stays).
-    await page.getByRole('link', { name: messages.Car.removeLabel }).click();
+    await header(page).getByRole('link', { name: messages.Car.removeLabel }).click();
     await page.waitForURL((url) => !url.searchParams.has('coche'));
     expect(new URL(page.url()).search).toBe('?q=filtro');
-    await expect(page.getByRole('button', { name: messages.Car.select })).toBeVisible();
+    await expect(header(page).getByRole('button', { name: messages.Car.select })).toBeVisible();
     expect(await storageOf(page)).toEqual({ 'otra-clave': 'valor' });
 
     // And it stays removed: after a reload has hydrated, no car is put back.
     await page.reload();
-    await expect(page.getByRole('button', { name: messages.Car.select })).toBeVisible();
+    await expect(header(page).getByRole('button', { name: messages.Car.select })).toBeVisible();
     await page.waitForLoadState('networkidle');
     expect(cocheValues(page.url())).toEqual([]);
+
+    // With no car, the home's own select action opens the picker too.
+    await page.goto('/');
+    await page.getByTestId('home-car-action').getByRole('button', { name: messages.Car.select }).click();
+    await expect(picker(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(picker(page)).toHaveCount(0);
+    expect(await storageOf(page)).toEqual({ 'otra-clave': 'valor' });
     expect(await context.cookies()).toEqual([]);
   });
 });

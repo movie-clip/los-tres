@@ -1,0 +1,90 @@
+/* The home car action, on the frame under the hero search (S17.4, layout A). Below 52rem it
+   is a block of the masthead column under a hairline, as wide as the hero form (40rem);
+   from 52rem it is the car panel under the search panel: a hairline box with no amber edge,
+   the same 22rem column the page places it in. 3rem is the hero field and button height. */
+.action {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+  max-width: 40rem;
+  min-width: 0;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-on-frame-line);
+}
+
+@media (min-width: 52rem) {
+  .action {
+    max-width: none;
+    margin-top: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--color-on-frame-line);
+    border-radius: var(--radius-lg);
+  }
+}
+
+.label {
+  color: var(--color-on-frame);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+}
+
+/* The car name: bold, wraps anywhere, never clamped. */
+.name {
+  color: var(--color-on-frame);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+/* The outlined frame button of the header car control, full width and as tall as the
+   hero search field. Its hover, pressed and focus rules come with the composed class. */
+.button {
+  composes: button from './CarControl.module.css';
+  gap: var(--space-1);
+  width: 100%;
+  min-height: 3rem;
+  box-sizing: border-box;
+}
+
+.glyph {
+  composes: glyph from './CarControl.module.css';
+}
+
+.action .hint {
+  margin: 0;
+  color: var(--color-on-frame-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+/* "Cambiar": a text link on the frame, a full tap target tall, left aligned. The button
+   form (with script) drops the native button chrome so both forms look the same. */
+.change {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  min-height: var(--tap-target);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-on-frame);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.change:hover {
+  text-decoration-thickness: 2px;
+}
+
+.change:focus-visible {
+  outline: var(--focus-ring-on-ink);
+  outline-offset: var(--focus-offset);
+}

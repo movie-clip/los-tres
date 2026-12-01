@@ -4,12 +4,11 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 
 import type { PickerMake } from '@/server/car/picker';
 
+import { FOCUS_KEY, hrefWithCar, pickCar } from './car-pick';
 import styles from './CarControl.module.css';
-import { clearStoredCar, readStoredCar, storeCar } from './car-storage';
+import { clearStoredCar, readStoredCar } from './car-storage';
 import { CarPickerDialog, type CarDialogStrings } from './CarPickerDialog';
 
-/** The key in `history.state` that asks the next load to focus the car label. */
-const FOCUS_KEY = 'carFocus';
 const PICKER_PATH = '/mi-coche';
 
 /** Finished strings: the control reads no message file. */
@@ -43,26 +42,6 @@ export type CarControlProps = {
 type DialogOpen = { startAtCar: boolean; n: number };
 
 const subscribeNever = () => () => {};
-
-function queryParamName(part: string): string {
-  const raw = part.split('=')[0].replace(/\+/g, ' ');
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-}
-
-/** The current page address with `coche` set once, last; every other parameter and the fragment kept. */
-function hrefWithCar(slug: string): string {
-  const { pathname, search, hash } = window.location;
-  const kept = search
-    .replace(/^\?/, '')
-    .split('&')
-    .filter((part) => part !== '' && queryParamName(part) !== 'coche');
-  kept.push(`coche=${slug}`);
-  return `${pathname}?${kept.join('&')}${hash}`;
-}
 
 /**
  * The car control of the public header (S5.7): a group named "Tu coche" with either
@@ -117,13 +96,6 @@ export function CarControl({ car, unrecognised, cochePresent, options, links, st
   function closeDialog() {
     setDialog(null);
     openerRef.current?.focus();
-  }
-
-  function pick(slug: string) {
-    storeCar(slug);
-    const state = window.history.state as Record<string, unknown> | null;
-    window.history.replaceState({ ...state, [FOCUS_KEY]: 'car' }, '', hrefWithCar(slug));
-    window.location.reload();
   }
 
   return (
@@ -204,7 +176,7 @@ export function CarControl({ car, unrecognised, cochePresent, options, links, st
           startAtCar={dialog.startAtCar}
           strings={strings.dialog}
           onClose={closeDialog}
-          onPick={pick}
+          onPick={pickCar}
         />
       )}
     </>

@@ -57,6 +57,17 @@ describe('messages/es-ES.json (C-8)', () => {
     'Home.productCount',
     'Home.emptyHeading',
     'Home.emptyBody',
+    'Home.carHint',
+    'Home.carBrowse',
+    'Home.figuresBoth',
+    'Home.figuresProducts',
+    'Home.stepsHeading',
+    'Home.step1Title',
+    'Home.step1Body',
+    'Home.step2Title',
+    'Home.step2Body',
+    'Home.step3Title',
+    'Home.step3Body',
     'NotFound.heading',
     'NotFound.body',
     'NotFound.backHome',
@@ -80,6 +91,76 @@ describe('messages/es-ES.json (C-8)', () => {
     expect(message).toMatch(/^\{count, plural,/);
     expect(message).toMatch(/one\s*\{[^}]*#[^}]*\}/);
     expect(message).toMatch(/other\s*\{[^}]*#[^}]*\}/);
+  });
+
+  it('pins the eleven Home keys of the S17.4 home by containment, so a later key does not break it', () => {
+    expect(Object.keys(messages.Home)).toEqual(
+      expect.arrayContaining([
+        'carHint',
+        'carBrowse',
+        'figuresBoth',
+        'figuresProducts',
+        'stepsHeading',
+        'step1Title',
+        'step1Body',
+        'step2Title',
+        'step2Body',
+        'step3Title',
+        'step3Body',
+      ]),
+    );
+  });
+
+  it.each(['Home.figuresBoth', 'Home.figuresProducts'])(
+    'writes %s as an ICU plural of the products, with both numbers as {x, number} and bold as <b> (S17.4 D-21)',
+    (key) => {
+      const message = lookup(key) as string;
+      expect(message).toMatch(/\{products, plural,/);
+      expect(message).toMatch(/one\s*\{[^}]*\}/);
+      expect(message).toMatch(/other\s*\{[^}]*\}/);
+      // A bare {products} prints 12345 unformatted and a 0 as empty: the number is `{products, number}`.
+      expect(message).toContain('<b>{products, number}</b>');
+      expect(message).not.toMatch(/\{products\}/);
+      expect(message).not.toMatch(/\{shops\}/);
+    },
+  );
+
+  it('writes the shops number of Home.figuresBoth as {shops, number} in bold, and Home.figuresProducts names no shop', () => {
+    expect(lookup('Home.figuresBoth')).toContain('<b>{shops, number}</b>');
+    expect(lookup('Home.figuresProducts')).not.toMatch(/shops|tienda/i);
+  });
+
+  it('reuses the car and footer strings for the home car action and the financing link, with no Home copy of them (S17.4 D-E)', () => {
+    const home = messages.Home as Record<string, string>;
+    for (const duplicate of ['carLabel', 'carSelect', 'carChange', 'carChangeLabel', 'fundingLink']) {
+      expect(home[duplicate]).toBeUndefined();
+    }
+    expect(messages.Car.groupLabel).toBe('Tu coche');
+    expect(messages.Car.select).toBe('Selecciona tu coche');
+    expect(messages.Car.change).toBe('Cambiar');
+    expect(messages.Car.changeLabel).toBe('Cambiar mi coche');
+    expect(messages.Footer.funding).toBe('Cómo nos financiamos');
+  });
+
+  it('writes none of the S17.4 home strings inline in the page or its two new components (AC 51)', () => {
+    const files = ['src/app/(public)/page.tsx', 'src/components/HomeCarAction.tsx', 'src/components/HomeSteps.tsx'];
+    // The plain strings of the Home namespace and of the Car and Footer strings the home reuses; the ICU ones carry placeholders.
+    const strings = [
+      ...Object.values(messages.Home).filter((text) => !/[{}<]/.test(text)),
+      messages.Car.groupLabel,
+      messages.Car.select,
+      messages.Car.change,
+      messages.Car.changeLabel,
+      messages.Footer.funding,
+    ];
+    for (const file of files) {
+      // Comments may quote a string; only code is scanned.
+      const code = readFileSync(path.resolve(process.cwd(), file), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/(^|\s)\/\/.*$/gm, '$1');
+      expect(code.length, file).toBeGreaterThan(0);
+      for (const text of strings) expect(code, `${file}: ${text}`).not.toContain(text);
+    }
   });
 
   it('contains the code name in no message', () => {

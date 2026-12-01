@@ -57,64 +57,74 @@ export async function getPickerLabels(): Promise<CarStrings['dialog']['picker']>
 }
 
 /**
+ * The car control's props, finished, once per request: the header's control and the home's
+ * car action (S17.4) both read this one build, so the vehicles read, the links and the strings
+ * exist once. Always returns props; the chrome decides itself whether the header draws them.
+ */
+export const getCarControlProps = cache(async (): Promise<CarControlProps> => {
+  const [tCar, tPicker, car, options, pickerLabels] = await Promise.all([
+    getTranslations('Car'),
+    getTranslations('CarPicker'),
+    getCarContext(),
+    getPickerOptions(),
+    getPickerLabels(),
+  ]);
+  return {
+    car:
+      car.state === 'selected'
+        ? {
+            slug: car.vehicle.slug,
+            makeSlug: car.vehicle.makeSlug,
+            modelSlug: car.vehicle.modelSlug,
+            name: car.vehicle.name,
+          }
+        : null,
+    unrecognised: car.state === 'unrecognised' ? car.raw : null,
+    cochePresent: openedWithCoche(car),
+    options,
+    links: carLinks(car),
+    strings: {
+      groupLabel: tCar('groupLabel'),
+      select: tCar('select'),
+      selected:
+        car.state === 'selected'
+          ? tCar.rich('selected', {
+              car: car.vehicle.name,
+              name: (chunks) => <strong>{chunks}</strong>,
+            })
+          : null,
+      change: tCar('change'),
+      changeLabel: tCar('changeLabel'),
+      remove: tCar('remove'),
+      removeLabel: tCar('removeLabel'),
+      dialog: {
+        title: tPicker('title'),
+        close: tPicker('close'),
+        closeLabel: tPicker('closeLabel'),
+        picker: pickerLabels,
+      },
+    },
+  };
+});
+
+/**
  * The public header and footer around a page. Shared by (public)/layout.tsx and
  * the root not-found.tsx, which sits outside that layout. Also hands the public
  * error boundary its finished strings. Not a route file.
  */
 export async function PublicChrome({ children }: { children: React.ReactNode }) {
-  const [t, tError, tNotFound, tSearch, tCar, tPicker, tTheme, car, options, pickerLabels] =
-    await Promise.all([
-      getTranslations('Footer'),
-      getTranslations('Error'),
-      getTranslations('NotFound'),
-      getTranslations('Search'),
-      getTranslations('Car'),
-      getTranslations('CarPicker'),
-      getTranslations('Theme'),
-      getCarContext(),
-      getPickerOptions(),
-      getPickerLabels(),
-    ]);
+  const [t, tError, tNotFound, tSearch, tTheme, car, carProps] = await Promise.all([
+    getTranslations('Footer'),
+    getTranslations('Error'),
+    getTranslations('NotFound'),
+    getTranslations('Search'),
+    getTranslations('Theme'),
+    getCarContext(),
+    getCarControlProps(),
+  ]);
   // The car control of header row 2. The picker page is the picker itself, so it has none.
   const onPickerPage = car.path !== null && car.path.split('?')[0] === PICKER_PATH;
-  const carControl: CarControlProps | null = onPickerPage
-    ? null
-    : {
-        car:
-          car.state === 'selected'
-            ? {
-                slug: car.vehicle.slug,
-                makeSlug: car.vehicle.makeSlug,
-                modelSlug: car.vehicle.modelSlug,
-                name: car.vehicle.name,
-              }
-            : null,
-        unrecognised: car.state === 'unrecognised' ? car.raw : null,
-        cochePresent: openedWithCoche(car),
-        options,
-        links: carLinks(car),
-        strings: {
-          groupLabel: tCar('groupLabel'),
-          select: tCar('select'),
-          selected:
-            car.state === 'selected'
-              ? tCar.rich('selected', {
-                  car: car.vehicle.name,
-                  name: (chunks) => <strong>{chunks}</strong>,
-                })
-              : null,
-          change: tCar('change'),
-          changeLabel: tCar('changeLabel'),
-          remove: tCar('remove'),
-          removeLabel: tCar('removeLabel'),
-          dialog: {
-            title: tPicker('title'),
-            close: tPicker('close'),
-            closeLabel: tPicker('closeLabel'),
-            picker: pickerLabels,
-          },
-        },
-      };
+  const carControl: CarControlProps | null = onPickerPage ? null : carProps;
   // What every internal link carries: the selected car's slug, else nothing (D11).
   const slug = selectedSlug(car);
   // The three legal pages, in the owner's order. Plain paths, no configuration.

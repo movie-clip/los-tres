@@ -21,6 +21,14 @@ test.describe('home smoke and journey (#339)', () => {
         - search:
           - searchbox "${messages.Home.searchLabel}"
           - button "${messages.Home.searchButton}"
+        - text: ${messages.Car.groupLabel}
+        - button "${messages.Car.select}"
+        - paragraph: ${messages.Home.carHint}
+        - paragraph:
+          - strong: /^[\d.]+$/
+          - text: /productos? de/
+          - strong: /^[\d.]+$/
+          - text: /tiendas/
         - heading "${messages.Home.categoriesHeading}" [level=2]
         - link /${messages.Home.allLink} ${PRODUCTS}/:
           - /url: /categoria/${ROOT}
@@ -31,6 +39,20 @@ test.describe('home smoke and journey (#339)', () => {
           - listitem:
             - link /${DEMO_CATEGORY_NAMES['filtros-de-aceite']} ${PRODUCTS}/:
               - /url: /categoria/filtros-de-aceite
+        - region "${messages.Home.stepsHeading}":
+          - heading "${messages.Home.stepsHeading}" [level=2]
+          - list:
+            - listitem:
+              - text: /1 ${messages.Home.step1Title}/
+              - paragraph: ${JSON.stringify(messages.Home.step1Body)}
+            - listitem:
+              - text: /2 ${messages.Home.step2Title}/
+              - paragraph: ${JSON.stringify(messages.Home.step2Body)}
+            - listitem:
+              - text: /3 ${messages.Home.step3Title}/
+              - paragraph: ${JSON.stringify(messages.Home.step3Body)}
+          - link "${messages.Footer.funding}":
+            - /url: /como-nos-financiamos
       `,
     );
   });
@@ -38,7 +60,20 @@ test.describe('home smoke and journey (#339)', () => {
   test('J2: from the home page to a category to a product through the category tree', async ({ page }) => {
     const leaf = 'filtros-de-aceite';
     await page.goto('/');
-    const tile = page.getByRole('link', { name: new RegExp(`^${DEMO_CATEGORY_NAMES[leaf]} \\d+ productos?$`) });
+
+    // The products number of the figures sentence is the count beside "Ver todo el catálogo" (AC 22).
+    const figures = page.getByTestId('home-figures');
+    await expect(figures).toBeVisible();
+    const figure = /^([\d.]+) productos?(?: de [\d.]+ tiendas)?$/.exec((await figures.innerText()).trim());
+    expect(figure, 'the figures sentence').not.toBeNull();
+    const figureProducts = Number((figure?.[1] ?? '').replace(/\./g, ''));
+    expect(figureProducts).toBeGreaterThan(0);
+    await expect(page.getByTestId('home-all-count')).toHaveText(icuPlural(messages.Home.productCount, figureProducts));
+
+    // The tile is found inside the tiles list: the new blocks hold no link named like a tile.
+    const tile = page
+      .getByTestId('category-tiles')
+      .getByRole('link', { name: new RegExp(`^${DEMO_CATEGORY_NAMES[leaf]} \\d+ productos?$`) });
     const shown = Number(/(\d+)/.exec(await tile.innerText())?.[1]);
     expect(shown).toBeGreaterThan(0);
 

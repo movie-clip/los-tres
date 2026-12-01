@@ -51,9 +51,15 @@ A list row (`ProductCard`) is a grid of its two wrappers, `.head` and `.footer`;
 
 A row state that follows a child (the best-price band) is a `:has()` selector on the row, not a second class set in TSX, so the band and the tag cannot disagree (issue 399).
 
-A page module places a child component's root by element (`.panelInner > form`), and keys a layout on its presence with `:has(> form)`, since it cannot name the child module's class (issue 399).
+A page module places a child component's root by element (`> form`), and keys a layout on its presence with `:has(> form)`, since it cannot name the child module's class (issue 399); the home module no longer has an example of it (its right column is its own `div.aside`).
 
-The home masthead is a grid from 52rem (`minmax(0, 1fr) 22rem`, areas notice / title search / tagline search) only when it holds the hero form; the hero form draws the panel chrome itself from 52rem (issue 399).
+The home masthead is a grid from 52rem (`minmax(0, 1fr) 22rem`) only when it holds `div.aside` (the hero form and `div.car`, one block spanning every row, so the notice cannot move it); the left areas are notice / title / tagline / figures / 1fr, the figures `p.figures` directly under the tagline at 36rem; the hero form draws the panel chrome itself from 52rem (issue 399, S17.4, D-26, D-28).
+
+A second car control on a page (`HomeCarAction`, S17.4) is not a `role="group"` named "Tu coche" (the header's stays the only one), uses `home-` test ids, and picks through `pickCar` from `car-pick.ts`; the header's focus effect stays in `CarControl`.
+
+`getCarControlProps()` (React `cache()`, `src/app/PublicChrome.tsx`) is the one builder of the car control's props; a page that needs car strings, links or picker options reads it and never rebuilds them.
+
+A page module's link look is reusable from a component by `composes: allLink from '../app/(public)/page.module.css'` (`HomeSteps`).
 
 `SubcategoryLinks` (props `label`, `links: {key,href,name}[]`; `nav` aria-labelledby a visible block `span`, id `subcategory-links-label`; testids `subcategory-links` / `subcategory-link`; null for none; root category page only, between the title block and `CategoryResultsPanel`; S4.3). The category page reads the root's children with `getPublicSubcategories` inside its translations `Promise.all`, only when `ancestors` is empty and the state is not `empty-category`; a unit test rendering that page mocks `@/server/catalogue/category-tree`.
 
@@ -147,6 +153,7 @@ Working-copy files are CRLF on Windows (autocrlf): edit existing files with the 
 - Listing pages read `?pagina` through `parsePageParam`, call `notFound()` on a null read, link page 1 as the clean path with no `?pagina=1`, and use plain `<a>` (not `next/link`) for every internal link in the public site; a soft navigation would keep a stale car header (D8). A public navigation that can change the selected car is a full document load (plain `<a>`, `location.replace`, `location.reload`): the `(public)` layout is not re-rendered on a soft navigation.
 - A server component may pass `t.rich(...)` output (a ReactNode) as a prop to a client component; `CarControl` receives `Car.selected` that way, so the client needs no message provider.
 - Dev checks of a client component through Playwright must open the dev server as `localhost`, not `127.0.0.1`: Next blocks the HMR resources for the other origin and the page never hydrates.
+- Playwright with `javaScriptEnabled: false` against `next dev` never reached `load`; check no-script markup with `curl` on dev or against a production build.
 
 ## Guardrails, in code terms
 
