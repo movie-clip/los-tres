@@ -141,17 +141,10 @@ or a host port.
 
 **Admin sign-in (S2.1).** There is no sign-up: an admin is created by
 `create-admin`, which takes **no arguments** (any argument prints a usage line
-and exits 2) and reads the email, then the password, from stdin. On a terminal
-it prompts `Email:` then `Password:` and does not echo the password. Piped, line
-1 is the email and line 2 the password:
-`printf 'admin@example.test\npassword\n' | docker compose run --rm -T --no-deps app create-admin`.
-Passwords are at least 6 and at most 128 characters. It prints
-`create-admin: created` or, when the email already exists,
-`create-admin: updated, sessions ended` (the password is replaced and all of
-that admin's sessions end; this is also the password recovery). Exit 0 on
-success, 2 on a refusal (missing or invalid email, missing or short or long
-password, any argument; nothing is written and the output never repeats the
-input), 1 on a failure (an error code only).
+and exits 2) and reads the email, then the password, from stdin (prompted on a terminal, lines 1
+and 2 when piped; prompts, limits, output and exit codes are in
+`src/cli/create-admin.ts`). Running it for an existing email replaces the password
+and ends that admin's sessions: this is also the password recovery.
 
 `.env` needs two settings for the admin area, both written by `npm run env:init`:
 `AUTH_SECRET` (generated, at least 32 characters) and `SITE_URL`
@@ -299,7 +292,7 @@ deploy it must be the public https origin**, or all of them point at
 | timing tests | `npm run test:timing` (`vitest run --config vitest.timing.config.mts`: the files `tests/timing/**/*.timing.test.ts`, one worker, one file at a time; writes its tables to `timing-results/`, git- and docker-ignored; no gate step runs it) | `npm run db:up`; not beside another Vitest run, its setup drops every integration database and the next integration run rebuilds them |
 | migrate | `npm run db:migrate` (applies `src/db/migrations` to the database in `.env`, then upserts the fixed category tree from `src/db/category-tree.ts` and the vehicle list from `src/db/vehicle-catalogue.ts`; every migrate path does both, whatever `SEED_DEMO_DATA` says; 0015) | `npm run db:up`, `.env` |
 | seed | `npm run db:seed` (demo network, shops, feeds and feed-category mappings; creates no category and no products, and fails if the fixed tree is missing, so migrate first; prints `seed: networks=N shops=N feeds=N categoryMappings=N`; always seeds, whatever `SEED_DEMO_DATA` says) | `npm run db:up`, migrated database, `.env` |
-| import feeds | `npm run import-feeds` (imports every approved feed, CSV or XML, plain or gzip, detected from the bytes, and prints counts and rejected rows; each imported feed line reads `... offers_created=<n> offers_updated=<n> offers_removed=<n> rejected=<n> unknown_vehicles=<n>` and ends `unknown_vehicles=<n>`, followed by `  fitment: unknown vehicle <slug> rows=<n>` lines, at most 20 per feed, and one `  fitment: unknown vehicle values not shown rows=<n>` line when some are not listed; a row that became its own product because of an EAN or brand + part number conflict or ambiguity prints `  record <n>: own_product <reason>` (S7.1; one of `ean_brand_conflict`, `ambiguous_ean`, `brand_part_number_ean_conflict`, `ambiguous_brand_part_number`; after the rejected lines, no row text, never fails the run); when the import filled the empty EAN of products (S7.6) the feed prints `  ean: filled=<n>`, only when n is above 0, after the `own_product` lines and before the `fitment:` lines, with no row text or EAN, and it never changes the exit code; when accepted rows carried a value of the five engine-oil attributes that did not read (S15.3; a blank is not counted) the feed prints `  attributes: unparsed <column>=<n> ...`, only the columns above 0, in the order `viscosity`, `volume_l`, `acea`, `oil_type`, `approvals`, after the `fitment:` lines and before the `removal:` line, with no row text, value or record number, and it never changes the exit code; when the removal guard skips removal (S3.3, decision 0018) the last indented line of that feed is `  removal: skipped <reason> missing=<n> current=<n>`, `<reason>` being `empty_import` or `small_import`, and the skip does not change the exit code (exit 1 still means a feed failed); `npm run import-feeds -- --feed <id>` imports one, and `npm run import-feeds -- --feed <id> --allow-large-removal` also lifts `small_import` for that feed (any other argument form prints `usage: import-feeds [--feed <id> [--allow-large-removal]]` and exits 2); a catalogue-file feed (S3.7) is read from `catalogue-files/`, see the Catalogue file paragraph of § Commands) | `npm run db:up`, migrated and seeded database, `.env`; for a catalogue-file feed also the file in `catalogue-files/` |
+| import feeds | `npm run import-feeds` (imports every approved feed, CSV or XML, plain or gzip, detected from the bytes, and prints counts and rejected rows; the per-feed output lines (`own_product`, `ean: filled`, `attributes: unparsed`, `removal: skipped`) and the failure codes are specified in `docs/feeds/catalogue-file.md`, and none of them changes the exit code except a failed feed (exit 1); `npm run import-feeds -- --feed <id>` imports one, `--allow-large-removal` after it lifts the `small_import` removal guard (0018), and any other argument form exits 2 with a usage line; a catalogue-file feed (S3.7) is read from `catalogue-files/`, see the Catalogue file paragraph of § Commands) | `npm run db:up`, migrated and seeded database, `.env`; for a catalogue-file feed also the file in `catalogue-files/` |
 | new migration | `npm run db:generate -- --name <name>` (`drizzle-kit generate`, writes SQL from `src/db/schema` to `src/db/migrations`; commit it) | nothing, no database |
 | build CLI | `npm run cli:build` (`tsc -p tsconfig.cli.json`, output in `dist/`, git-ignored) | nothing; the three verbs above run it first |
 | create admin | `npm run create-admin` (email, then password, on stdin; no arguments; prints `created` or `updated, sessions ended`) | `npm run db:up`, migrated database, `.env` with `AUTH_SECRET` |
@@ -384,50 +377,10 @@ artifact for 7 days; the `e2e` copies of `gate-repeat.yml` do the same from an
 identical step (#361). A trace may hold the ephemeral CI admin session and test credentials, in
 a public repository's artifacts (#361).
 
-**Repeat run (`gate-repeat`, 0006 rule 7).** `.github/workflows/gate-repeat.yml`
-starts only by hand (its one trigger is `workflow_dispatch`): on GitHub, Actions,
-workflow `gate-repeat`, Run workflow. It takes two inputs:
-
-- `runs`: how many copies, a whole number from 1 to 10, default 5.
-- `pr`: optional, a pull request number, digits only. Blank tests the branch the
-  run was started on. A number tests the merge commit `refs/pull/<pr>/merge`
-  pointed at when the run began (what the `gate` check tests), and every job
-  checks out that one commit.
-
-A bad value, or a pull request with no merge ref (closed, merged or
-conflicting), fails the first job and nothing else starts. The workflow then
-runs, in parallel on separate runners:
-
-- **`runs` copies of the gate**, each three jobs, named `repeat <n> static`,
-  `repeat <n> integration` and `repeat <n> e2e` (ids `copy-static`,
-  `copy-integration`, `copy-e2e`). Each runs the steps of the matching job of
-  `gate.yml`, with that job's runner and timeout (15, 15 and 30 minutes); the
-  checkout `ref` is the only difference. Copy n is green when its three jobs are
-  green; there is no aggregator here. `runs=10` starts 30 copy jobs, plus `plan`
-  and `timing`. One red copy does not stop the others. A pin in
-  `tests/unit/gate-determinism.test.ts` fails when a copy job and its `gate.yml`
-  job drift apart.
-- **One `timing` job**, which runs `npm run test:timing` twice, alone
-  (`TIMING_LABEL=alone`) and beside three busy loops (`TIMING_LABEL=cpu-load`),
-  and prints in its summary the commit, the runner's CPU count and model, for
-  each run the exit code of `test:timing` and the load averages before and after,
-  and the tables from `timing-results/`. It records the exit code instead of
-  failing on it, so a slow or failing timing does not turn the job red; the job
-  fails only when its setup fails (`npm ci`, `env:init`, the database).
-
-With `pr` set, the jobs run that pull request's own code in this repository:
-its `npm ci` scripts, `package.json` scripts, tests and `compose.yaml`. The
-workflow references no secret and its token has `contents: read` only. For a
-pull request from a fork, read its diff first and start the run from a branch
-other than `main`: GitHub scopes the Actions cache by the ref a run starts on
-(GitHub's documented behaviour, not something the repository checks), so cache
-writes from the fork's code then stay in that branch's scope.
-
-The workflow is never a required check: the required check is `gate`, from
-`gate.yml`, and no job of `gate-repeat` is named `gate`. Use it before merging a
-pull request that changes how tests execute (§ Git and tickets). At the time of
-writing the workflow has not been run on GitHub: it can be started only once its
-file is on `main`, so its first run, on `main`, is also its first check.
+**Repeat run (`gate-repeat`, 0006 rule 7).** How to start and read `.github/workflows/gate-repeat.yml`
+is the `gate-repeat` skill (`.claude/skills/gate-repeat/SKILL.md`). It is never a
+required check. For a pull request from a fork, read its diff first and start the run
+from a branch other than `main`.
 
 Helpers:
 
