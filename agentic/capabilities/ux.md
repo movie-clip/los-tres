@@ -150,7 +150,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | category, one brand | `/categoria/filtros-de-aire?marca=bosch` (2 cards) |
 | category, no match (200) | `/categoria/filtros-de-aire?marca=no-existe` |
 | category, sorted | `?orden=precio-desc`, `?orden=nombre` on any populated category |
-| category, brand overflow closed and open | `/categoria/mantenimiento-del-coche` (at 40rem and up 8 chips plus "Más marcas (7)"; below 40rem "Todas las marcas", 2 brands and "Más marcas (13)" in `brand-chips-narrow`, press its summary, 15 chips inside); `?marca=total` opens it on load; "Más marcas (13)" at narrow widths stays, and a narrow list never shows "Más marcas (1)" after D-2 |
+| category, brand overflow closed and open | `/categoria/mantenimiento-del-coche`: the root shows six brand options and Más marcas (9) in the one Marca group, at every width (S17.1); `brand-chips-narrow` and `brand-chips` testids no longer exist; `?marca=total` opens it on load |
 | not found | `/categoria/no-existe` and `/categoria/mantenimiento-del-coche?pagina=4` (404) |
 | not found, nested | `/categoria/no-existe` and `/producto/no-existe` render one header, one footer and one h1; no longer reproducible |
 | old category slug (404, no redirect) | `/categoria/filtros`, `/categoria/automovil`, `/categoria/herramientas` |
@@ -238,12 +238,14 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | filters, all left out by the car (D-11) | not producible on the demo (the one car-hidden oil product holds no attribute); in a scratch database `insert into fitments(product_id, vehicle_id, feed_id)` for the Shell 10W-40 product with vehicle 26, then `?coche=<seat-leon>&viscosidad=10w-40` |
 | filters, group with no option, list empty (D-1) | `?viscosidad=5w-30&volumen=5000` on a fresh demo database shows the ACEA group as the line "Sin opciones con tu selección." and no chip (replaces the lone "Cualquier norma" of the earlier D-9 row) |
 | filters, group with no option, list not empty (D-1) | scratch database only: `update products set attr_acea = null` on the Castrol and Mobil 5W-30 4 l products (Shell and Repsol keep A3/B4 and C3, so ACEA still draws), then `?volumen=4000` lists 2 cards with the line in the ACEA group |
-| brand chips, one hidden brand (D-2) | `/categoria/aceite-de-motor?viscosidad=5w-30` at 390 shows Todas las marcas, Castrol 1, Mobil 1, Repsol 1 and no control; `?marca=repsol&viscosidad=5w-30` shows Repsol selected in the row |
-| brand chips, two hidden brands, unchanged (D-2) | `/categoria/filtros-de-aire?coche=<car>` at 390 shows two brand chips then "Más marcas (2)" |
+| category, selected brand at 0 under a car (D-19) | `/categoria/filtros-de-aire?coche=<car>&marca=bosch` (S17.1): the selected brand keeps its chip at count 0, "1 seleccionado", a strip chip and the all-left-out card |
+| category, unknown marca (D-18) | `/categoria/filtros-de-aire?marca=no-existe` (S17.1): the panel shows nothing selected, no strip, no count chip, and the card says "No hay productos de esta marca" (the loader no-match stays, D-23) |
 | filters, long group overflow, real render | a scratch database with 14 distinct grades in `attr_viscosity` gives 8 then "Más viscosidades (6)" in the bar and 6 then "(8)" in the column; no DOM injection needed |
 | demo notice | shown on the demo product, `/categoria/mantenimiento-del-coche`, `?pagina=2`, `/categoria/aceite-de-motor`; absent on home, the empty category, 404 and the legal pages |
 
-Filter test ids (S15.5): `filter-bar`, `filter-bar-summary`, `filter-column`, `filter-group` (`data-group`), `filter-option`, `filter-option-all`, `filter-more`, `filter-active`, `filter-active-remove`, `filter-remove-all`, `filter-note`. Bar and column are two renders of the groups and one is display none, so scope every query to one container.
+Filter test ids (S15.5, S17.1): `filter-bar`, `filter-bar-summary`, `filter-column`, `filter-group` (`data-group` brand, viscosity, volume or acea), `filter-option`, `filter-more`, `filter-active`, `filter-active-remove`, `filter-remove-all`, `filter-note`. `filter-active` is the strip, outside the bar; `filter-option-all` no longer exists. Bar and column are two renders of the groups and one is display none, so scope every query to one container.
+
+Take full-page phone shots clipped to the top 1250 px (the `clip` option of `page.screenshot`): a full page of 16 rows is unreadable when the viewer downsizes it. For focus, press Tab with a Playwright keyboard script and clip each focused box; the CLI cannot.
 
 The dev image on 3010 is stale and a dev database imported before 2dfaf31 holds Repsol 5 l, so the volume group reads 4 l 2, 5 l 2 with no 4,5 l; for the spec's values review on a fresh database (create database, migrate, seed, import-feeds) and a host `next dev`.
 
