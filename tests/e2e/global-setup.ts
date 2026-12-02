@@ -3,8 +3,8 @@ import { compose, E2E_ADMIN, type E2EService, verb } from '../support/e2e-stack'
 import { removeStack } from './global-teardown';
 
 // Runs once before the whole e2e run (Playwright `globalSetup`, TD-38, #363). The e2e run owns its stack:
-// the Compose project `los-tres-e2e` (compose.yaml plus tests/e2e/compose.e2e.yaml; the name, the files and
-// the ports come from playwright.config.ts). This builds the app image, starts the database, the app and
+// the Compose project named by the development project's name followed by `-e2e` (compose.yaml plus
+// tests/e2e/compose.e2e.yaml; the name, the files and the ports come from playwright.config.ts). This builds the app image, starts the database, the app and
 // the three variant apps on a fresh volume, imports the demo feeds through the real `import-feeds` verb,
 // and creates the one admin. Nothing here touches the development stack. tests/e2e/global-teardown.ts
 // removes the project afterwards, on every exit path; the removal at the start of this setup is for a

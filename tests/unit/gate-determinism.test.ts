@@ -3,8 +3,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { configDefaults } from 'vitest/config';
+
+import { e2eProject } from '../support/e2e-stack';
 
 // Time in tests (decision 0006; runs 2026-11-23-no-clock-in-gate S-1 and
 // 2026-11-23-time-in-tests-rule S-2, 02-design § Rule text and § Enforcement).
@@ -277,8 +279,8 @@ describe('npm run check is the first part of the gate (0006 rule 8, issue #338)'
   });
 
   it('reaches no development-stack script, and the e2e script is Playwright alone', () => {
-    // The e2e step builds, starts and removes the Compose project `los-tres-e2e` itself (global setup and
-    // teardown), so a gate that also ran stack:up would rebuild and start the development app for nothing.
+    // The e2e step builds, starts and removes its own Compose project, the development project's name followed
+    // by `-e2e` (global setup and teardown), so a gate that also ran stack:up would rebuild and start the development app for nothing.
     const reached = scriptsReached(scripts, ['gate']);
     expect(reached.has('stack:up')).toBe(false);
     expect(reached.has('stack:down')).toBe(false);
@@ -1668,7 +1670,9 @@ function serialListProblems(listed: string[], specs: Record<string, string>): st
 }
 
 // The e2e run owns its stack (#363, run 2026-11-24-363-e2e-own-stack, 03-design § Scripts and pins, items a to c).
-// `playwright test` builds, starts and removes the Compose project `los-tres-e2e` itself (global setup and teardown);
+// `playwright test` builds, starts and removes its own Compose project (global setup and teardown), named by the
+// development project's name followed by `-e2e` (`los-tres-e2e` when `.env` does not name the development project;
+// run 2026-12-02-e2e-project-name, 02-design § The pin after the change);
 // the project identity is written once, by playwright.config.ts, and every docker call a spec or helper makes
 // inherits it, through tests/support/e2e-stack.ts. The config is read as text, as the pin above does.
 // Items a to c: the stack identity and the one docker caller. Items d to h: no spec or helper builds, starts or
@@ -1678,33 +1682,95 @@ const GLOBAL_SETUP_LINE = "globalSetup: './tests/e2e/global-setup.ts'";
 const GLOBAL_TEARDOWN_LINE = "globalTeardown: './tests/e2e/global-teardown.ts'";
 const E2E_OVERRIDE_FILE = 'tests/e2e/compose.e2e.yaml';
 const E2E_STACK_FILE = 'tests/support/e2e-stack.ts';
-const PROJECT_NAME_ASSIGNMENT = /process\.env\.COMPOSE_PROJECT_NAME = '([^']*)';/g;
+/**
+ * The development project's name: lowercase letters and digits joined by single `-` or `_`. Stricter than Compose's
+ * own rule on purpose (Compose accepts `ab_`, which would make the image `ab_-e2e-app`, no valid reference). The
+ * config tests the same pattern, and the default in the config is held to it here.
+ */
+const DEVELOPMENT_NAME = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
+/** The one failure message of the naming rule: one line, `e2e config:` prefix, and never the value (a malformed `.env` line can swallow a secret). */
+const E2E_PROJECT_MESSAGE = 'e2e config: COMPOSE_PROJECT_NAME in .env must be lowercase letters and digits joined by single - or _, and must not end in -e2e';
+const PROJECT_DEFAULT_DECLARATION = /const DEFAULT_DEVELOPMENT_PROJECT = '([^']*)';/g;
+// The lines of the naming rule in the config, compared after trimming each line. The read line is the whole
+// expression, so the `.env` guard, the `.trim()` and the blank-means-default `||` are pinned with it.
+const PROJECT_DECLARATION_LINE = 'const developmentProject =';
+const PROJECT_READ_LINE =
+  "(existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')).COMPOSE_PROJECT_NAME?.trim() : undefined) || DEFAULT_DEVELOPMENT_PROJECT;";
+const PROJECT_CHECK_LINE = `if (!/${DEVELOPMENT_NAME.source}/.test(developmentProject) || developmentProject.endsWith('-e2e')) {`;
+const PROJECT_THROW_LINE = `throw new Error('${E2E_PROJECT_MESSAGE}');`;
+const PROJECT_NAME_LINE = 'process.env.COMPOSE_PROJECT_NAME = `${developmentProject}-e2e`;';
+/** What every `image:` line of the override must be: Compose supplies the variable from the project, so it is always defined. */
+const PROJECT_IMAGE = '${COMPOSE_PROJECT_NAME}-app';
+
+/** The config's lines, each trimmed, CRLF or LF. */
+const trimmedLines = (text: string): string[] => text.split(/\r?\n/).map((line) => line.trim());
+/** How many times `needle` occurs in `text`. */
+const occurrences = (text: string, needle: string): number => text.split(needle).length - 1;
 
 /**
- * What is wrong with the way the config, `compose.yaml` and the override name the e2e project: the project is
- * assigned exactly once, as a literal that is a valid name and not the development project's, the file list names
- * both files, and every image of the override is the tag the app build writes.
+ * What is wrong with the way the config, `compose.yaml` and the override name the e2e project. The rule: the
+ * development project's name (the `.env` file's entry, else the default) followed by `-e2e`.
+ * 1. one assignment, in the derived form;
+ * 2. the default is a valid name, not ending in `-e2e`, and equal to the `name:` of compose.yaml;
+ * 3. the entry is read from the `.env` file text once and no other line of code names the variable, so a worker
+ *    that already holds the e2e name cannot derive it again;
+ * 4. the validation (pattern and `-e2e` ending) and its one message line exist, never echo the value and come
+ *    before the assignment;
+ * 5. the file list names both files;
+ * 6. every image of the override follows the project.
  */
 function projectProblems(config: string, composeYaml: string, override: string): string[] {
   const problems: string[] = [];
-  const names = [...config.matchAll(PROJECT_NAME_ASSIGNMENT)].map((match) => match[1] ?? '');
-  const anyAssignment = [...config.matchAll(/COMPOSE_PROJECT_NAME\s*=(?!=)/g)];
-  if (names.length !== 1 || anyAssignment.length !== 1) {
-    problems.push(`COMPOSE_PROJECT_NAME is assigned ${anyAssignment.length} times, ${names.length} as a single-quoted literal; expected once`);
+  const lines = trimmedLines(config);
+  const lineCount = (wanted: string): number => lines.filter((line) => line === wanted).length;
+
+  // 1. One assignment site, in the derived form.
+  const anyAssignment = [...config.matchAll(/COMPOSE_PROJECT_NAME\s*=(?!=)/g)].length;
+  const derived = lineCount(PROJECT_NAME_LINE);
+  if (anyAssignment !== 1 || derived !== 1) {
+    problems.push(`COMPOSE_PROJECT_NAME is assigned ${anyAssignment} times, ${derived} in the derived form; expected once, as \`\${developmentProject}-e2e\``);
   }
-  const project = names[0] ?? '';
+
+  // 2. The default is the development default.
+  const defaults = [...config.matchAll(PROJECT_DEFAULT_DECLARATION)].map((match) => match[1] ?? '');
   const development = /^name: (\S+)$/m.exec(composeYaml)?.[1] ?? '';
-  if (!/^[a-z0-9][a-z0-9_-]*$/.test(project)) problems.push(`project name '${project}' is not a valid Compose project name`);
   if (development === '') problems.push('compose.yaml has no top-level name');
-  if (project === development) problems.push(`project name '${project}' is the development project's`);
+  if (defaults.length !== 1) {
+    problems.push(`DEFAULT_DEVELOPMENT_PROJECT is declared ${defaults.length} times; expected once`);
+  } else {
+    const fallback = defaults[0] ?? '';
+    if (!DEVELOPMENT_NAME.test(fallback)) problems.push(`the default project name '${fallback}' is not lowercase letters and digits joined by single - or _`);
+    if (fallback.endsWith('-e2e')) problems.push(`the default project name '${fallback}' ends in -e2e`);
+    if (development !== '' && fallback !== development) problems.push(`the default project name '${fallback}' is not the development default, the name: of compose.yaml ('${development}')`);
+  }
+
+  // 3. No stray read: one `.env` text read, and no other code line names the variable.
+  const declaration = lines.indexOf(PROJECT_DECLARATION_LINE);
+  if (lineCount(PROJECT_DECLARATION_LINE) !== 1 || lineCount(PROJECT_READ_LINE) !== 1 || lines[declaration + 1] !== PROJECT_READ_LINE) {
+    problems.push('the development project is not read once, as the parseEnv read of the .env file text, with the default for a blank entry');
+  }
+  const codeNames = lines.filter((line) => !line.startsWith('//')).reduce((sum, line) => sum + occurrences(line, 'COMPOSE_PROJECT_NAME'), 0);
+  // The three are the read line, the message line and the assignment.
+  if (codeNames !== 3) problems.push(`code names COMPOSE_PROJECT_NAME ${codeNames} times; expected 3: the .env read, the message and the assignment`);
+
+  // 4. The validation, its message, and their place before the assignment.
+  if (lineCount(PROJECT_CHECK_LINE) !== 1) problems.push('the validation (pattern and -e2e ending) is missing or changed');
+  if (lineCount(PROJECT_THROW_LINE) !== 1) problems.push('the failure message line is missing, changed, or repeats a value');
+  if (lines.indexOf(PROJECT_CHECK_LINE) < 0 || lines.indexOf(PROJECT_CHECK_LINE) > lines.indexOf(PROJECT_NAME_LINE)) {
+    problems.push('the validation does not come before the assignment');
+  }
+
+  // 5. The file list.
   const fileAssignment = /process\.env\.COMPOSE_FILE = (.*);/.exec(config)?.[1] ?? '';
   for (const file of ["'compose.yaml'", `'${E2E_OVERRIDE_FILE}'`]) {
     if (!fileAssignment.includes(file)) problems.push(`COMPOSE_FILE does not name ${file}`);
   }
+
+  // 6. Every image follows the project.
   const images = [...override.matchAll(/^\s+image: (\S+)\s*$/gm)].map((match) => match[1] ?? '');
   if (images.length === 0) problems.push('the override sets no image');
   for (const image of images) {
-    if (image !== `${project}-app`) problems.push(`override image '${image}' is not '${project}-app'`);
+    if (image !== PROJECT_IMAGE) problems.push(`override image '${image}' is not '${PROJECT_IMAGE}'`);
   }
   return problems;
 }
@@ -1744,8 +1810,28 @@ describe('the e2e run owns its stack: one project, set in the config (#363)', ()
     expect(existsSync(path.resolve(process.cwd(), 'tests/e2e/global-teardown.ts'))).toBe(true);
   });
 
-  it('(b) the project is assigned once, is not the development project, and the files and the image follow it', () => {
+  it('(b) the project is the development name followed by -e2e, derived and assigned once, and the files and the image follow it', () => {
     expect(projectProblems(config, read('compose.yaml'), read(E2E_OVERRIDE_FILE))).toEqual([]);
+  });
+
+  it('(b) the stack helper refuses a project that does not end in -e2e, and accepts one that does', () => {
+    const was = process.env.COMPOSE_PROJECT_NAME;
+    try {
+      for (const refused of ['', '   ', 'los-tres', 'lostres-b', 'e2e', 'los-tres-e2e-x']) {
+        vi.stubEnv('COMPOSE_PROJECT_NAME', refused);
+        expect(() => e2eProject(), JSON.stringify(refused)).toThrow(/^e2e: run through playwright test/);
+      }
+      vi.stubEnv('COMPOSE_PROJECT_NAME', undefined);
+      expect(() => e2eProject()).toThrow(/^e2e: run through playwright test/);
+      for (const accepted of ['los-tres-e2e', 'lostres-b-e2e', ' lostres-b-e2e ']) {
+        vi.stubEnv('COMPOSE_PROJECT_NAME', accepted);
+        expect(e2eProject(), accepted).toBe(accepted.trim());
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    // The helper leaves the environment as it found it.
+    expect(process.env.COMPOSE_PROJECT_NAME).toBe(was);
   });
 
   it('(c) no spec or helper assigns the project, names the old base URL or passes a project flag; only e2e-stack.ts reads the project and starts docker', () => {
@@ -1807,25 +1893,88 @@ describe('the e2e run owns its stack: one project, set in the config (#363)', ()
 
   it('the checks above can fail', () => {
     const composeYaml = 'name: los-tres\n\nservices:\n';
-    const override = 'services:\n  app:\n    image: los-tres-e2e-app\n  app-no-db:\n    image: los-tres-e2e-app\n';
-    const good =
-      "process.env.COMPOSE_PROJECT_NAME = 'los-tres-e2e';\nprocess.env.COMPOSE_FILE = [path.resolve('compose.yaml'), path.resolve('tests/e2e/compose.e2e.yaml')].join(path.delimiter);\n";
+    const override = `services:\n  app:\n    image: ${PROJECT_IMAGE}\n  app-no-db:\n    image: ${PROJECT_IMAGE}\n`;
+    const fileLine = "process.env.COMPOSE_FILE = [path.resolve('compose.yaml'), path.resolve('tests/e2e/compose.e2e.yaml')].join(path.delimiter);";
+    const goodLines = [
+      "const DEFAULT_DEVELOPMENT_PROJECT = 'los-tres';",
+      PROJECT_DECLARATION_LINE,
+      `  ${PROJECT_READ_LINE}`,
+      PROJECT_CHECK_LINE,
+      `  ${PROJECT_THROW_LINE}`,
+      '}',
+      PROJECT_NAME_LINE,
+      fileLine,
+    ];
+    const joined = (lines: string[]): string => lines.join('\n') + '\n';
+    const good = joined(goodLines);
+    /** The good config with one line replaced (or removed, when `to` is null). */
+    const without = (from: string, to: string | null): string => {
+      const at = goodLines.findIndex((line) => line.trim() === from);
+      expect(at, from).toBeGreaterThanOrEqual(0);
+      return joined(to === null ? goodLines.filter((_, index) => index !== at) : goodLines.map((line, index) => (index === at ? to : line)));
+    };
+    const withDefault = (name: string): string => without("const DEFAULT_DEVELOPMENT_PROJECT = 'los-tres';", `const DEFAULT_DEVELOPMENT_PROJECT = '${name}';`);
+    const problemsOf = (config: string, yaml = composeYaml, over = override): string => projectProblems(config, yaml, over).join('\n');
     expect(projectProblems(good, composeYaml, override)).toEqual([]);
+    // CRLF text reads the same as LF.
+    expect(projectProblems(good.replaceAll('\n', '\r\n'), composeYaml, override)).toEqual([]);
 
-    // The project assigned twice, not as a literal, not at all, as the development project, or with a bad name.
-    expect(projectProblems(good + "process.env.COMPOSE_PROJECT_NAME = 'other';\n", composeYaml, override)).toHaveLength(1);
-    expect(projectProblems(good.replace("'los-tres-e2e'", 'name'), composeYaml, override)[0]).toMatch(/expected once/);
-    expect(projectProblems(good.replace(/process\.env\.COMPOSE_PROJECT_NAME = .*\n/, ''), composeYaml, override)[0]).toMatch(/expected once/);
-    expect(projectProblems(good.replace('los-tres-e2e', 'los-tres'), composeYaml, override.replaceAll('los-tres-e2e', 'los-tres'))).toEqual([
-      "project name 'los-tres' is the development project's",
+    // 1. The assignment twice, as the old literal, in no derived form, or not at all.
+    expect(problemsOf(good + "process.env.COMPOSE_PROJECT_NAME = 'other';\n")).toMatch(/assigned 2 times, 1 in the derived form; expected once/);
+    expect(problemsOf(without(PROJECT_NAME_LINE, "process.env.COMPOSE_PROJECT_NAME = 'los-tres-e2e';"))).toMatch(/assigned 1 times, 0 in the derived form; expected once/);
+    expect(problemsOf(without(PROJECT_NAME_LINE, 'process.env.COMPOSE_PROJECT_NAME = developmentProject;'))).toMatch(/0 in the derived form/);
+    expect(problemsOf(without(PROJECT_NAME_LINE, null))).toMatch(/assigned 0 times, 0 in the derived form/);
+
+    // 2. The default: not the development default, not a valid name, ending in -e2e, declared twice, no name in compose.yaml.
+    expect(projectProblems(withDefault('other'), composeYaml, override)).toEqual([
+      "the default project name 'other' is not the development default, the name: of compose.yaml ('los-tres')",
     ]);
-    expect(projectProblems(good.replace('los-tres-e2e', 'Los Tres'), composeYaml, override.replaceAll('los-tres-e2e', 'Los Tres'))[0]).toMatch(/not a valid/);
+    expect(problemsOf(withDefault('Los Tres'))).toMatch(/'Los Tres' is not lowercase letters and digits joined by single - or _/);
+    expect(problemsOf(withDefault('ab_'))).toMatch(/'ab_' is not lowercase letters/);
+    expect(problemsOf(withDefault('x-e2e'), 'name: x-e2e\n')).toMatch(/'x-e2e' ends in -e2e/);
+    expect(problemsOf(good + "const DEFAULT_DEVELOPMENT_PROJECT = 'los-tres';\n")).toMatch(/declared 2 times; expected once/);
+    expect(problemsOf(without("const DEFAULT_DEVELOPMENT_PROJECT = 'los-tres';", null))).toMatch(/declared 0 times; expected once/);
     expect(projectProblems(good, 'services:\n', override)).toEqual(['compose.yaml has no top-level name']);
-    // A file list that drops either file, an image that is not the project's tag, and an override with no image.
+
+    // 3. A stray read of the process environment, the `.env` text read removed or changed, no default for a blank entry,
+    //    the read moved off its declaration, and a second code line naming the variable.
+    expect(problemsOf(good + 'const shell = process.env.COMPOSE_PROJECT_NAME?.trim();\n')).toMatch(/code names COMPOSE_PROJECT_NAME 4 times; expected 3/);
+    expect(problemsOf(good + "const { COMPOSE_PROJECT_NAME: shell } = process.env;\n")).toMatch(/code names COMPOSE_PROJECT_NAME 4 times/);
+    expect(problemsOf(without(PROJECT_READ_LINE, PROJECT_READ_LINE.replace("parseEnv(readFileSync('.env', 'utf8')).COMPOSE_PROJECT_NAME", 'process.env.COMPOSE_PROJECT_NAME')))).toMatch(
+      /not read once, as the parseEnv read of the \.env file text/,
+    );
+    expect(problemsOf(without(PROJECT_READ_LINE, PROJECT_READ_LINE.replace(' || DEFAULT_DEVELOPMENT_PROJECT', '')))).toMatch(/not read once/);
+    expect(problemsOf(without(PROJECT_READ_LINE, PROJECT_READ_LINE.replace('?.trim()', '')))).toMatch(/not read once/);
+    expect(problemsOf(without(PROJECT_READ_LINE, null))).toMatch(/not read once/);
+    // A comment that names the variable is not a read.
+    expect(projectProblems(good + '// COMPOSE_PROJECT_NAME is derived above\n', composeYaml, override)).toEqual([]);
+
+    // 4. The pattern or the ending dropped, the message changed or echoing a value, the validation after the assignment.
+    expect(problemsOf(without(PROJECT_CHECK_LINE, PROJECT_CHECK_LINE.replace(" || developmentProject.endsWith('-e2e')", '')))).toMatch(/validation \(pattern and -e2e ending\) is missing/);
+    expect(problemsOf(without(PROJECT_CHECK_LINE, PROJECT_CHECK_LINE.replace(`!/${DEVELOPMENT_NAME.source}/.test(developmentProject) || `, '')))).toMatch(
+      /validation \(pattern and -e2e ending\) is missing/,
+    );
+    expect(problemsOf(without(PROJECT_CHECK_LINE, null))).toMatch(/validation \(pattern and -e2e ending\) is missing/);
+    expect(problemsOf(without(PROJECT_THROW_LINE, PROJECT_THROW_LINE.replace('must not end in -e2e', 'must be valid')))).toMatch(/failure message line is missing, changed/);
+    expect(problemsOf(without(PROJECT_THROW_LINE, 'throw new Error(`e2e config: COMPOSE_PROJECT_NAME ${developmentProject} is refused`);'))).toMatch(/failure message line is missing, changed, or repeats a value/);
+    expect(problemsOf(without(PROJECT_THROW_LINE, null))).toMatch(/failure message line is missing/);
+    const reordered = goodLines.slice();
+    const [assignment] = reordered.splice(6, 1);
+    reordered.splice(3, 0, assignment ?? '');
+    expect(problemsOf(joined(reordered))).toMatch(/validation does not come before the assignment/);
+
+    // 5. A file list that drops either file.
     expect(projectProblems(good.replace("path.resolve('compose.yaml'), ", ''), composeYaml, override)).toEqual(["COMPOSE_FILE does not name 'compose.yaml'"]);
     expect(projectProblems(good.replace('tests/e2e/compose.e2e.yaml', 'x.yaml'), composeYaml, override)).toEqual([`COMPOSE_FILE does not name '${E2E_OVERRIDE_FILE}'`]);
-    expect(projectProblems(good, composeYaml, override.replace('los-tres-e2e-app', 'los-tres-app'))).toEqual(["override image 'los-tres-app' is not 'los-tres-e2e-app'"]);
+
+    // 6. An image that is the old literal, the development tag, or any other name, and an override with no image.
+    expect(projectProblems(good, composeYaml, override.replace(PROJECT_IMAGE, 'los-tres-e2e-app'))).toEqual([`override image 'los-tres-e2e-app' is not '${PROJECT_IMAGE}'`]);
+    expect(projectProblems(good, composeYaml, override.replace(PROJECT_IMAGE, 'los-tres-app'))).toEqual([`override image 'los-tres-app' is not '${PROJECT_IMAGE}'`]);
     expect(projectProblems(good, composeYaml, 'services:\n')).toEqual(['the override sets no image']);
+
+    // The development name pattern: accepts what Compose accepts and a real image reference needs, refuses a trailing or doubled separator.
+    for (const name of ['los-tres', 'lostres-b', 'a', 'a_b1', 'x-y-z']) expect(DEVELOPMENT_NAME.test(name), name).toBe(true);
+    for (const name of ['', 'ab_', '_ab', '-ab', 'a--b', 'a__b', 'a-_b', 'Los Tres', 'los tres', 'a.b']) expect(DEVELOPMENT_NAME.test(name), name).toBe(false);
 
     for (const source of [
       "process.env.COMPOSE_PROJECT_NAME = 'x';",

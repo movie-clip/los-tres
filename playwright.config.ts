@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { parseEnv } from 'node:util';
 
 import { defineConfig, devices } from '@playwright/test';
 
@@ -11,10 +12,24 @@ import { defineConfig, devices } from '@playwright/test';
 // inherits the environment set below (#363, tests/support/e2e-stack.ts).
 if (existsSync('.env')) process.loadEnvFile('.env');
 
-// The e2e run builds, starts and removes a Compose project of its own, `los-tres-e2e`, from compose.yaml
-// plus tests/e2e/compose.e2e.yaml. It never touches the development stack (`los-tres`, `name:` in
-// compose.yaml): the project name is assigned here, after `.env`, whatever the shell holds.
-process.env.COMPOSE_PROJECT_NAME = 'los-tres-e2e';
+// The e2e run builds, starts and removes a Compose project of its own, from compose.yaml plus
+// tests/e2e/compose.e2e.yaml. Its name is the development project's name followed by `-e2e`, and the
+// image tag is that name followed by `-app` (the four `image:` lines of the override). The development
+// project's name is the entry of `.env` that Compose itself reads for `db:up` and `stack:up`, so two
+// checkouts that name their development projects differently get two e2e projects, and one that does not
+// name it keeps `los-tres` (`name:` in compose.yaml) and so `los-tres-e2e`.
+// The entry is read from the text of the `.env` file and never from the process environment: Playwright
+// runs this file again in every worker, which already holds the e2e name, so reading the environment
+// would add `-e2e` a second time. A blank entry counts as absent, as it does for Compose. A shell value
+// is ignored. The name is assigned here once, after `.env`, and the message never repeats the value: a
+// malformed `.env` line can swallow the next one, which may be a secret.
+const DEFAULT_DEVELOPMENT_PROJECT = 'los-tres';
+const developmentProject =
+  (existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')).COMPOSE_PROJECT_NAME?.trim() : undefined) || DEFAULT_DEVELOPMENT_PROJECT;
+if (!/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(developmentProject) || developmentProject.endsWith('-e2e')) {
+  throw new Error('e2e config: COMPOSE_PROJECT_NAME in .env must be lowercase letters and digits joined by single - or _, and must not end in -e2e');
+}
+process.env.COMPOSE_PROJECT_NAME = `${developmentProject}-e2e`;
 process.env.COMPOSE_PATH_SEPARATOR = path.delimiter;
 process.env.COMPOSE_FILE = [path.resolve('compose.yaml'), path.resolve('tests/e2e/compose.e2e.yaml')].join(path.delimiter);
 
