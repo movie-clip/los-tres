@@ -1,17 +1,18 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import {
-  BrandChips,
-  NARROW_BRAND_CHIPS,
-  VISIBLE_BRAND_CHIPS,
   splitOverflow,
-  type BrandChip,
-} from '@/components/BrandChips';
-import { VISIBLE_FILTER_OPTIONS_BAR, VISIBLE_FILTER_OPTIONS_COLUMN } from '@/components/CategoryFilters';
+  VISIBLE_BRAND_OPTIONS,
+  VISIBLE_FILTER_OPTIONS_BAR,
+  VISIBLE_FILTER_OPTIONS_COLUMN,
+} from '@/components/CategoryFilters';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
-import { CategoryResultsPanel } from '@/components/CategoryResultsPanel';
+import { CategoryResultsPanel, type CategoryResultsPanelProps } from '@/components/CategoryResultsPanel';
 import { CategorySort } from '@/components/CategorySort';
 import { Pagination } from '@/components/Pagination';
 import { ProductCard, type ProductCardProps } from '@/components/ProductCard';
@@ -240,260 +241,16 @@ describe('CategoryEmpty action (S11.4)', () => {
   });
 });
 
-describe('BrandChips (S11.4)', () => {
-  const chip = (n: number, selected = false): BrandChip => ({
-    key: `m${n}`,
-    href: `/categoria/x?marca=m${n}`,
-    label: `Marca ${n}`,
-    count: String(n),
-    ariaLabel: `Marca ${n}: ${n} productos`,
-    selected,
-  });
-  // BrandChips renders a narrow and a wide list (S11.6). These cases exercise one list, so the
-  // narrow list is empty here and its block is cut from the markup; the two-list cases are the test lane's.
-  const render = (props: { chips: BrandChip[]; more?: BrandChip[]; allSelected?: boolean }) =>
-    renderToStaticMarkup(
-      createElement(BrandChips, {
-        groupLabel: 'Marca',
-        all: { href: '/categoria/x', label: 'Todas las marcas', selected: props.allSelected ?? true },
-        narrow: { chips: [], moreChips: [], moreLabel: '' },
-        wide: {
-          chips: props.chips,
-          moreChips: props.more ?? [],
-          moreLabel: `Más marcas (${(props.more ?? []).length})`,
-        },
-      }),
-    ).replace(/<div[^>]*brand-chips-narrow.*?<\/ul><\/div>/s, '');
-
-  it('keeps 8 chips in the row before the overflow', () => {
-    expect(VISIBLE_BRAND_CHIPS).toBe(8);
-  });
-
-  it('labels the list by the visible group label', () => {
-    const html = render({ chips: [chip(1), chip(2)] });
-    const id = /<span id="([^"]+)"[^>]*>Marca<\/span>/.exec(html)?.[1];
-    expect(id).toBeDefined();
-    expect(html).toContain(`aria-labelledby="${id}"`);
-  });
-
-  it('puts "all brands" first, as a link', () => {
-    const html = render({ chips: [chip(1), chip(2)] });
-    expect(html.indexOf('brand-chip-all')).toBeLessThan(html.indexOf('data-testid="brand-chip"'));
-    expect(html).toMatch(/<a\b[^>]*href="\/categoria\/x"[^>]*data-testid="brand-chip-all"/);
-  });
-
-  it('marks exactly the selected chip with aria-current', () => {
-    const html = render({ chips: [chip(1), chip(2, true), chip(3)], allSelected: false });
-    expect(html.match(/aria-current="true"/g)).toHaveLength(1);
-    const selected = /<a\b[^>]*aria-current="true"[^>]*>/.exec(html)?.[0] ?? '';
-    expect(selected).toContain('href="/categoria/x?marca=m2"');
-    expect(selected).toContain('aria-label="Marca 2: 2 productos"');
-  });
-
-  it('marks "all brands" and no other chip when no brand is selected', () => {
-    const html = render({ chips: [chip(1), chip(2)] });
-    expect(html.match(/aria-current="true"/g)).toHaveLength(1);
-    expect(/<a\b[^>]*aria-current="true"[^>]*>/.exec(html)?.[0]).toContain('brand-chip-all');
-  });
-
-  it('marks no chip at all when none is selected, "all brands" included', () => {
-    expect(render({ chips: [chip(1), chip(2)], allSelected: false })).not.toContain('aria-current');
-  });
-
-  it('renders no overflow control without overflow chips', () => {
-    expect(render({ chips: [chip(1), chip(2)] })).not.toMatch(/<details|brand-more/);
-  });
-
-  it('renders the overflow in a closed native details when no chip in it is selected', () => {
-    const html = render({ chips: [chip(1)], more: [chip(2), chip(3)] });
-    expect(html).toContain('data-testid="brand-more"');
-    expect(html).not.toMatch(/<details[^>]*\bopen\b/);
-    expect(html).toContain('Más marcas (2)');
-    expect(html.match(/data-testid="brand-chip"/g)).toHaveLength(3);
-  });
-
-  it('opens the overflow when the selected chip is inside it', () => {
-    const html = render({ chips: [chip(1)], more: [chip(2), chip(3, true)], allSelected: false });
-    expect(html).toMatch(/<details[^>]*\bopen\b/);
-  });
-
-  it('renders links only: no button, no script, no form', () => {
-    const html = render({ chips: [chip(1), chip(2, true)], more: [chip(3)] });
-    expect(html).not.toMatch(/<button\b|<script\b|<form\b/);
-  });
-
-  it('shows the name and the count, and keeps the full name in aria-label', () => {
-    const html = render({ chips: [chip(7)] });
-    expect(html).toContain('>Marca 7</span>');
-    expect(html).toContain('>7</span>');
-    expect(html).toContain('aria-label="Marca 7: 7 productos"');
-  });
-
-  it('escapes a brand label as text', () => {
-    const html = render({ chips: [{ ...chip(1), label: '<b>x</b>' }] });
-    expect(html).not.toContain('<b>');
-    expect(html).toContain('&lt;b&gt;');
-  });
-});
-
-describe('BrandChips two lists (S11.6)', () => {
-  const chip = (n: number, selected = false): BrandChip => ({
-    key: `m${n}`,
-    href: `/categoria/x?marca=m${n}`,
-    label: `Marca ${n}`,
-    count: String(n),
-    ariaLabel: `Marca ${n}: ${n} productos`,
-    selected,
-  });
-  const range = (from: number, to: number, selected = 0) =>
-    Array.from({ length: to - from + 1 }, (_, i) => chip(from + i, from + i === selected));
-
-  /** The page's own split: the first N chips in the row, the rest behind "more". */
-  const list = (all: BrandChip[], visible: number) => ({
-    chips: all.slice(0, visible),
-    moreChips: all.slice(visible),
-    moreLabel: `Más marcas (${Math.max(all.length - visible, 0)})`,
-  });
-
-  const render = (brands: BrandChip[], allSelected = true) =>
-    renderToStaticMarkup(
-      createElement(BrandChips, {
-        groupLabel: 'Marca',
-        all: { href: '/categoria/x', label: 'Todas las marcas', selected: allSelected },
-        narrow: list(brands, NARROW_BRAND_CHIPS),
-        wide: list(brands, VISIBLE_BRAND_CHIPS),
-      }),
-    );
-
-  /** The markup of one wrapper, from its testid to the start of the other wrapper or the end. */
-  const block = (html: string, which: 'narrow' | 'wide') => {
-    const start = html.indexOf(`data-testid="brand-chips-${which}"`);
-    expect(start, which).toBeGreaterThan(-1);
-    const other = which === 'narrow' ? 'wide' : 'narrow';
-    const otherStart = html.indexOf(`data-testid="brand-chips-${other}"`);
-    return otherStart > start ? html.slice(start, otherStart) : html.slice(start);
-  };
-  const chipsIn = (html: string) => html.match(/data-testid="brand-chip"/g)?.length ?? 0;
-
-  it('pins the two row sizes: 2 below 40rem, 8 from it', () => {
-    expect(NARROW_BRAND_CHIPS).toBe(2);
-    expect(VISIBLE_BRAND_CHIPS).toBe(8);
-  });
-
-  it('renders the narrow and the wide list once each, under one shared label', () => {
-    const html = render(range(1, 5));
-    expect(html.match(/data-testid="brand-chips-narrow"/g)).toHaveLength(1);
-    expect(html.match(/data-testid="brand-chips-wide"/g)).toHaveLength(1);
-    expect(html.match(/id="brand-chips-label"/g)).toHaveLength(1);
-    expect(html.match(/aria-labelledby="brand-chips-label"/g)?.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('gives each list its own "all brands" chip', () => {
-    const html = render(range(1, 5));
-    expect(block(html, 'narrow').match(/data-testid="brand-chip-all"/g)).toHaveLength(1);
-    expect(block(html, 'wide').match(/data-testid="brand-chip-all"/g)).toHaveLength(1);
-  });
-
-  it('shows 2 chips in the narrow row and 8 in the wide row for 13 brands, the rest behind "more"', () => {
-    const html = render(range(1, 13));
-    const narrow = block(html, 'narrow');
-    const wide = block(html, 'wide');
-    // Each count is the total chips in the block, "more" ones included; the row is what sits outside the details.
-    const rowOf = (b: string) => chipsIn(b.slice(0, b.indexOf('<details')));
-    expect(rowOf(narrow)).toBe(2);
-    expect(rowOf(wide)).toBe(8);
-    expect(chipsIn(narrow)).toBe(13);
-    expect(chipsIn(wide)).toBe(13);
-  });
-
-  it('counts the overflow per list: 11 behind "more" on narrow, 5 on wide', () => {
-    const html = render(range(1, 13));
-    expect(block(html, 'narrow')).toContain('Más marcas (11)');
-    expect(block(html, 'wide')).toContain('Más marcas (5)');
-  });
-
-  it('renders no control in the wide list when 8 or fewer brands fit its row, but keeps one in the narrow list', () => {
-    const html = render(range(1, 6));
-    expect(block(html, 'wide')).not.toMatch(/<details|brand-more/);
-    expect(block(html, 'narrow')).toContain('data-testid="brand-more"');
-    expect(block(html, 'narrow')).toContain('Más marcas (4)');
-  });
-
-  it('renders no control in either list when 2 or fewer brands exist', () => {
-    const html = render(range(1, 2));
-    expect(html).not.toMatch(/<details|brand-more/);
-  });
-
-  it('opens the narrow control only when the selected chip sits behind it in that list', () => {
-    // Brand 5: behind "more" on narrow (rows hold 1-2), in the row on wide (rows hold 1-8).
-    const html = render(range(1, 13, 5), false);
-    expect(block(html, 'narrow')).toMatch(/<details[^>]*\bopen\b/);
-    expect(block(html, 'wide')).not.toMatch(/<details[^>]*\bopen\b/);
-  });
-
-  it('opens the wide control only when the selected chip sits behind it in that list', () => {
-    // Brand 11 is behind "more" on both lists.
-    const html = render(range(1, 13, 11), false);
-    expect(block(html, 'narrow')).toMatch(/<details[^>]*\bopen\b/);
-    expect(block(html, 'wide')).toMatch(/<details[^>]*\bopen\b/);
-  });
-
-  it('opens neither control when the selected chip is in the row of both lists', () => {
-    const html = render(range(1, 13, 1), false);
-    expect(html).not.toMatch(/<details[^>]*\bopen\b/);
-  });
-
-  it('opens neither control when no brand is selected', () => {
-    expect(render(range(1, 13))).not.toMatch(/<details[^>]*\bopen\b/);
-  });
-
-  it('marks the selected chip with aria-current in each list, and no more', () => {
-    const html = render(range(1, 13, 5), false);
-    expect(block(html, 'narrow').match(/aria-current="true"/g)).toHaveLength(1);
-    expect(block(html, 'wide').match(/aria-current="true"/g)).toHaveLength(1);
-  });
-
-  // S11.7 (D-4): the demo data has 15 brands at most, so 16 or more is proven here only.
-  describe('more than 15 brands', () => {
-    it.each([16, 20, 40])('with %d brands keeps 2 and 8 in the rows and every other chip behind "more"', (total) => {
-      const html = render(range(1, total));
-      const narrow = block(html, 'narrow');
-      const wide = block(html, 'wide');
-      const rowOf = (b: string) => chipsIn(b.slice(0, b.indexOf('<details')));
-      expect(rowOf(narrow)).toBe(NARROW_BRAND_CHIPS);
-      expect(rowOf(wide)).toBe(VISIBLE_BRAND_CHIPS);
-      expect(chipsIn(narrow)).toBe(total);
-      expect(chipsIn(wide)).toBe(total);
-      expect(narrow).toContain(`Más marcas (${total - NARROW_BRAND_CHIPS})`);
-      expect(wide).toContain(`Más marcas (${total - VISIBLE_BRAND_CHIPS})`);
-    });
-
-    it('opens the control of each list for the last of 16 brands and marks it once per list', () => {
-      const html = render(range(1, 16, 16), false);
-      expect(block(html, 'narrow')).toMatch(/<details[^>]*\bopen\b/);
-      expect(block(html, 'wide')).toMatch(/<details[^>]*\bopen\b/);
-      expect(block(html, 'narrow').match(/aria-current="true"/g)).toHaveLength(1);
-      expect(block(html, 'wide').match(/aria-current="true"/g)).toHaveLength(1);
-    });
-
-    it('renders no brand twice within a list', () => {
-      const html = render(range(1, 16));
-      for (const which of ['narrow', 'wide'] as const) {
-        const hrefs = block(html, which).match(/href="\/categoria\/x\?marca=m\d+"/g) ?? [];
-        expect(new Set(hrefs).size, which).toBe(hrefs.length);
-      }
-    });
-  });
-});
-
 // D-2, D-6, D-7 (2026-11-29): one split for every chip list with an overflow control. An overflow that would hide
-// exactly one item draws it in the row; two or more is the plain split. The four row sizes are the four callers.
+// exactly one item draws it in the row; two or more is the plain split. S17.1 (A-2) leaves three row sizes: the
+// brand group's six in both renders, and the attribute groups' 8 in the bar and 6 in the column. The brand chips and
+// their 2 and 8 of S11.6 are gone with the component; the brand group is read as a group in
+// category-filters-components.test.ts.
 describe('splitOverflow', () => {
   const items = (n: number) => Array.from({ length: n }, (_, index) => index + 1);
 
   describe.each([
-    ['narrow brands', NARROW_BRAND_CHIPS, 2],
-    ['wide brands', VISIBLE_BRAND_CHIPS, 8],
+    ['brand', VISIBLE_BRAND_OPTIONS, 6],
     ['bar', VISIBLE_FILTER_OPTIONS_BAR, 8],
     ['column', VISIBLE_FILTER_OPTIONS_COLUMN, 6],
   ] as const)('for the %s row (%i)', (_name, visible, expected) => {
@@ -525,6 +282,36 @@ describe('splitOverflow', () => {
 
     it('draws a list shorter than the row as it is', () => {
       expect(splitOverflow(items(visible - 1), visible)).toEqual({ shown: items(visible - 1), more: [] });
+    });
+  });
+
+  // AC 17 and 18: the brand row is six, a group of seven draws all seven, eight draw six and a count of two, and the
+  // root's 15 brands (the demo data) draw six and nine. S11.7 (D-4): 16 or more is proven here only.
+  describe('with the brand row of six (AC 17, 18)', () => {
+    const brandNames = (n: number) => Array.from({ length: n }, (_, index) => `Marca ${index + 1}`);
+
+    it.each([
+      [6, 6, 0],
+      [7, 7, 0],
+      [8, 6, 2],
+      [15, 6, 9],
+      [16, 6, 10],
+      [20, 6, 14],
+      [40, 6, 34],
+    ])('splits %i brands into %i in the row and %i behind the control, never one', (total, shown, more) => {
+      const result = splitOverflow(brandNames(total), VISIBLE_BRAND_OPTIONS);
+      expect([result.shown.length, result.more.length]).toEqual([shown, more]);
+      expect(result.more).not.toHaveLength(1);
+      expect([...result.shown, ...result.more]).toEqual(brandNames(total));
+    });
+
+    it('keeps the selected brand in the part that opens the control: behind it only when it is past the row', () => {
+      const names = brandNames(15);
+      const behind = splitOverflow(names, VISIBLE_BRAND_OPTIONS).more;
+      expect(behind.includes('Marca 15')).toBe(true);
+      expect(behind.includes('Marca 2')).toBe(false);
+      // The seventh of seven is folded into the row, so a selected seventh brand opens nothing.
+      expect(splitOverflow(brandNames(7), VISIBLE_BRAND_OPTIONS).more).toEqual([]);
     });
   });
 
@@ -636,39 +423,80 @@ describe('CategorySort (S11.4)', () => {
   });
 });
 
-describe('CategoryResultsPanel (S11.4)', () => {
+// S17.1 (AC 4, 29): the card holds the count and the sort only; the brand options moved into the filter panel, so
+// the S11.4 brand slot, its slot-order case and its null case are gone.
+describe('CategoryResultsPanel (S17.1)', () => {
   const slot = (id: string) => createElement('div', { 'data-testid': id }, id);
-  const panel = (o: { brands?: boolean; sort?: boolean }) =>
+  const panel = (o: { sort?: boolean } = {}) =>
     renderToStaticMarkup(
       createElement(CategoryResultsPanel, {
-        brands: o.brands === false ? null : slot('slot-brands'),
         count: '12 productos',
         sort: o.sort === false ? null : slot('slot-sort'),
       }),
     );
 
   it('renders the count under category-summary inside the panel', () => {
-    const html = panel({});
+    const html = panel();
     expect(html).toContain('data-testid="category-panel"');
     expect(html).toContain('data-testid="category-summary">12 productos<');
   });
 
-  it('puts the brand slot before the count, and the sort slot after it', () => {
-    const html = panel({});
-    expect(html.indexOf('slot-brands')).toBeLessThan(html.indexOf('category-summary'));
+  it('puts the count first and the sort after it, in one row element (AC 29)', () => {
+    const html = panel();
     expect(html.indexOf('category-summary')).toBeLessThan(html.indexOf('slot-sort'));
+    const bar = /<div class="_bar_[^"]*">([\s\S]*)<\/div><\/section>/.exec(html)?.[1] ?? '';
+    expect(bar.startsWith('<p ')).toBe(true);
+    expect(bar).toContain('data-testid="slot-sort"');
   });
 
-  it('renders no brand slot when brands is null, and the count stays', () => {
-    const html = panel({ brands: false });
+  it('has no brand slot: a brands element handed to it is not rendered (AC 4)', () => {
+    const props = { brands: slot('slot-brands'), count: '12 productos', sort: slot('slot-sort') };
+    const html = renderToStaticMarkup(createElement(CategoryResultsPanel, props as unknown as CategoryResultsPanelProps));
     expect(html).not.toContain('slot-brands');
     expect(html).toContain('category-summary');
+    expect(html).toContain('slot-sort');
+  });
+
+  it('holds the count and the sort and nothing else: no list, no link, no hairline, no group (AC 4)', () => {
+    const html = panel();
+    expect(html).not.toMatch(/<ul\b|<li\b|<a\b|<hr\b|<details\b/);
+    expect(html).not.toContain('filter-');
+    expect(html).not.toContain('brand-');
   });
 
   it('renders no sort slot when sort is null, and the count stays', () => {
     const html = panel({ sort: false });
     expect(html).not.toContain('slot-sort');
     expect(html).toContain('category-summary');
+  });
+
+  describe('its stylesheet (AC 29, DD-11)', () => {
+    const css = readFileSync(path.join(process.cwd(), 'src/components/CategoryResultsPanel.module.css'), 'utf8').replaceAll('\r\n', '\n');
+    const rule = (source: string, selector: string) =>
+      new RegExp(`(?:^|\\n)[ ]*${selector.replaceAll('.', '\\.')} \\{([^}]*)\\}`).exec(source)?.[1] ?? '';
+    const media = /@media \(min-width: 64rem\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+
+    it('stacks the count above the sort at the start below 64rem', () => {
+      const bar = rule(css.replace(media, ''), '.bar');
+      expect(bar).toMatch(/flex-direction:\s*column/);
+      expect(bar).toMatch(/align-items:\s*flex-start/);
+    });
+
+    it('puts the count left and the sort right, in a wrapping row, from 64rem', () => {
+      expect(media).not.toBe('');
+      const bar = rule(media, '.bar');
+      expect(bar).toMatch(/flex-direction:\s*row/);
+      expect(bar).toMatch(/flex-wrap:\s*wrap/);
+      expect(bar).toMatch(/justify-content:\s*space-between/);
+    });
+
+    it('has no rule for a brand slot any more, and 64rem is the only breakpoint it adds', () => {
+      expect(css).not.toMatch(/\.brands\b/);
+      expect([...css.matchAll(/@media[^{]*\{/g)].map((match) => match[0])).toEqual([
+        '@media (max-width: 14rem) {',
+        '@media (min-width: 64rem) {',
+      ]);
+    });
   });
 });
 

@@ -255,7 +255,7 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     'Category.emptyHeading',
     'Category.emptyBody',
     'Category.brandGroupLabel',
-    'Category.brandAll',
+    'Category.brandGroupName',
     'Category.brandChipLabel',
     'Category.brandChipSelectedLabel',
     'Category.brandMore',
@@ -299,6 +299,22 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     },
   );
 
+  // S17.1 (AC 46, DD-12): the "all" options are gone with their strings, and the brand's name for the remove chip is new.
+  it('has no Category.brandAll: "Todas las marcas" is retired with the option (AC 14, 46)', () => {
+    const category = (messages as Record<string, unknown>).Category as Record<string, unknown>;
+    expect(category).not.toHaveProperty('brandAll');
+    expect(collectStrings(category).join(' | ')).not.toMatch(/Todas las marcas|Cualquier/);
+  });
+
+  it('names the brand group "marca" for the remove chip, a lower-case noun like the three group names (AC 23, 46)', () => {
+    expect(lookup('Category.brandGroupName')).toBe('marca');
+    expect(lookup('Category.brandGroupLabel')).toBe('Marca');
+  });
+
+  it('adds no "Aplicar" string: the panel applies at once (AC 9, 46, D-14)', () => {
+    expect(collectStrings((messages as Record<string, unknown>).Category).join(' | ')).not.toMatch(/Aplicar/);
+  });
+
   it('puts no price and no mention of shipping in the copy', () => {
     const category = collectStrings((messages as Record<string, unknown>).Category).join(' | ');
     expect(category).not.toMatch(/\d+[.,]\d{2}\s*€/);
@@ -310,7 +326,7 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
 // view tests read these strings from the file, so a key renamed in both places would pass there; this pins the keys.
 describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {
   const GROUP_KEYS = ['acea', 'viscosity', 'volume'];
-  const PER_GROUP = ['filterAll', 'filterDataName', 'filterGroup', 'filterGroupName', 'filterMore'];
+  const PER_GROUP = ['filterDataName', 'filterGroup', 'filterGroupName', 'filterMore'];
   const SCALARS = [
     'filtersLabel',
     'filtersSelected',
@@ -372,6 +388,24 @@ describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {
       expect(message).toMatch(/other\s*\{[^}]*#/);
     },
   );
+
+  // S17.1 (AC 46, DD-12): the "Cualquier ..." strings left with the "all" options; the exact-set pin above proves the
+  // key is gone, this names it.
+  it('has no Category.filterAll: "Cualquier viscosidad", "Cualquier volumen" and "Cualquier norma" are retired (AC 14, 46)', () => {
+    expect(category).not.toHaveProperty('filterAll');
+  });
+
+  it('words the strip as "Quitar:" and "Quitar todos", the accessible name of the second being "Quitar todos los filtros" (AC 24, 46)', () => {
+    expect(lookup('Category.filterActiveLabel')).toBe('Quitar:');
+    expect(lookup('Category.filterRemoveAll')).toBe('Quitar todos');
+    expect(lookup('Category.filterRemoveAllLabel')).toBe('Quitar todos los filtros');
+    // The accessible name begins with the visible text, so a voice command that says the visible text reaches it.
+    expect((lookup('Category.filterRemoveAllLabel') as string).startsWith(lookup('Category.filterRemoveAll') as string)).toBe(true);
+  });
+
+  it('writes the remove-chip name over a group and a value, the group being the brand\'s "marca" too (AC 23)', () => {
+    expect(lookup('Category.filterRemoveLabel')).toBe('Quitar filtro: {group} {value}');
+  });
 
   it('writes the line of an empty group (D-1) as plain text, one sentence, with no placeholder', () => {
     const line = lookup('Category.filterNoOptions') as string;
