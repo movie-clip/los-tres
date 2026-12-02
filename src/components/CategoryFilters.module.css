@@ -1,57 +1,169 @@
-/* The engine-oil filters (S15.5): the bar below 64rem, the column from 64rem.
-   Both draw the same groups; the stylesheet hides the other with display none,
-   so it is not read and not tabbed. The chips are the brand chips, composed from
-   their module with no copied rules, so every state of the brand chip (hover,
-   selected, pressed, focus, overflow) applies unchanged. 3.25rem is the bar
-   height, 15rem the column width (set by the page grid), 1rem the sticky offset,
-   0.75rem the cross and 0.875 by 0.5rem the chevron: sizes of this component. */
+/* The filter panel (S15.5, S17.1): the bar below 64rem, the column from 64rem,
+   and the strip above the results card. The bar and the column draw the same
+   groups, brand first; the stylesheet hides the other with display none, so it
+   is not read and not tabbed. 3.25rem is the bar height, 15rem the column width
+   (set by the page grid), 1rem the sticky offset, 0.75rem the cross, 0.875rem
+   the check and 0.875 by 0.5rem the chevron: sizes of this component. */
 
+/* A group: a visible label above a wrapping list of pill links. */
 .group {
-  composes: group from './BrandChips.module.css';
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .label {
-  composes: label from './BrandChips.module.css';
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
 }
 
+/* An option list: chips in wrapping rows, a quarter step between two rows and
+   a half step between two chips (C1 rhythm); every chip stays a tap target tall. */
 .list {
-  composes: list from './BrandChips.module.css';
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-0) var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.chip {
-  composes: chip from './BrandChips.module.css';
+.list > li {
+  min-width: 0;
+  max-width: 100%;
 }
 
-.selected {
-  composes: selected from './BrandChips.module.css';
+/* An interactive chip: white, a strong edge, ink text. Hover only changes the
+   edge and the fill, so nothing shifts. The long name wraps inside the chip. */
+.chip,
+.summary {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--tap-target);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  text-decoration: none;
 }
 
-.check {
-  composes: check from './BrandChips.module.css';
+.chip:hover,
+.summary:hover {
+  border-color: var(--color-ink);
+  background: var(--color-chip-bg);
+}
+
+.chip:focus-visible,
+.summary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 
 .name {
-  composes: name from './BrandChips.module.css';
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .count {
-  composes: count from './BrandChips.module.css';
+  color: var(--color-muted);
+  font-weight: var(--weight-regular);
 }
 
+/* Selected: ink fill, light text, a leading check. The same box as the others. */
+.selected,
+.selected:hover {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+
+.selected .count {
+  color: var(--color-on-ink-muted);
+}
+
+.selected:hover .name {
+  text-decoration: underline;
+}
+
+/* The check and the chevrons are filled shapes clipped from empty boxes:
+   decorative, no text. */
+.check {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  background: var(--color-on-ink);
+  clip-path: polygon(0 55%, 15% 40%, 38% 62%, 85% 10%, 100% 25%, 38% 92%);
+}
+
+/* The overflow control. Closed it is one more pill in the row; open it takes its
+   own full row, so the summary sits at the left edge and the extra chips wrap
+   flush left under it. Native details state, no script. */
 .more {
-  composes: more from './BrandChips.module.css';
+  flex: 0 1 auto;
+}
+
+.more:has(> .details[open]) {
+  flex: 1 0 100%;
 }
 
 .details {
-  composes: details from './BrandChips.module.css';
+  min-width: 0;
 }
 
 .summary {
-  composes: summary from './BrandChips.module.css';
+  cursor: pointer;
+  list-style: none;
 }
 
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Two shapes, down closed and up open; nothing turns. */
 .chevron {
-  composes: chevron from './BrandChips.module.css';
+  flex: none;
+  width: 0.875rem;
+  height: 0.5rem;
+  background: var(--color-ink);
+  clip-path: polygon(0 0, 0 35%, 50% 100%, 100% 35%, 100% 0, 50% 65%);
+}
+
+.details[open] .chevron {
+  clip-path: polygon(0 100%, 0 65%, 50% 0, 100% 65%, 100% 100%, 50% 35%);
+}
+
+.details[open] > .list {
+  margin-top: var(--space-1);
+}
+
+/* Pressed: written after hover and selected so it beats both. Same box, so
+   nothing shifts; the amber fill needs the dark text on the count, name, check,
+   chevron and cross. */
+.chip:active,
+.summary:active {
+  border-color: var(--color-ink);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.chip:active .count,
+.chip:active .name,
+.summary:active .name {
+  color: var(--color-on-accent);
+}
+
+.chip:active .check,
+.summary:active .chevron {
+  background: var(--color-on-accent);
 }
 
 /* A group left with no option and no selection (D-1): one line of text in place of
@@ -140,15 +252,11 @@
   display: none;
 }
 
-/* Open, or with the strip under it, the summary is square at the bottom. */
-.barDetails[open] > .barSummary,
-.bar:has(> .strip) .barSummary {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
+/* Open, the summary is square at the bottom, a hairline above the groups. */
 .barDetails[open] > .barSummary {
   border-bottom: 1px solid var(--color-border);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 .barSummary:hover,
@@ -191,21 +299,19 @@
   padding: var(--space-2) var(--card-padding) var(--card-padding);
 }
 
-/* The strip: the second row of the card while the bar is closed. */
+/* The strip: no fill, the first row of the results column at every width, a
+   half step to the results card under it (the bar's own margin sets the step
+   above it below 64rem). Label, chips and "Quitar todos" wrap as one row. */
 .strip {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   align-items: center;
-  padding: var(--space-1) var(--card-padding);
-  border-top: 1px solid var(--color-border);
-}
-
-.barDetails[open] + .strip {
-  display: none;
+  margin-bottom: var(--space-2);
 }
 
 .strip > .list {
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -235,20 +341,15 @@
   display: none;
 }
 
+/* The heading row: "Filtros" and the count chip, a hairline under it. */
 .columnHead {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  margin-bottom: var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.headingRow {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   align-items: center;
+  margin-bottom: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .heading {

@@ -1,25 +1,32 @@
 import { LOCALE } from '@/i18n/locale';
+import type { CategoryBrand } from '@/server/catalogue/category-page';
 import type { AttributeSelection } from '@/server/catalogue/category-query';
 import type { CategoryAttributeFilter } from '@/server/catalogue/filter-groups';
 import type { FilterAttributeKey } from '@/server/category-attributes';
 
-import { splitOverflow } from './BrandChips';
 import {
+  splitOverflow,
+  VISIBLE_BRAND_OPTIONS,
   VISIBLE_FILTER_OPTIONS_BAR,
   VISIBLE_FILTER_OPTIONS_COLUMN,
   type CategoryFiltersView,
   type FilterGroupView,
+  type FilterRemoveView,
 } from './CategoryFilters';
 
-/** The Category messages the filters read, as the page's `getTranslations('Category')` gives them. */
+/** The Category messages the panel reads, as the page's `getTranslations('Category')` gives them. */
 export type FilterTranslator = (
   key:
     | 'filtersLabel'
     | 'filtersSelected'
+    | 'brandGroupLabel'
+    | 'brandGroupName'
+    | 'brandChipLabel'
+    | 'brandChipSelectedLabel'
+    | 'brandMore'
     | `filterGroup.${FilterAttributeKey}`
     | `filterGroupName.${FilterAttributeKey}`
     | `filterDataName.${FilterAttributeKey}`
-    | `filterAll.${FilterAttributeKey}`
     | `filterMore.${FilterAttributeKey}`
     | 'filterNoOptions'
     | 'filterOptionLabel'
@@ -50,24 +57,73 @@ export function filterLeftOutText(
 }
 
 /**
- * The one view model of the filters, which FilterBar and FilterColumn both render
- * (05-design § Page renders). Every string is finished here. Every href comes
- * from the page, built with categoryListingPath and withCar, so the brand, the
- * sort and the car are kept and the page number is dropped: `href` for a
- * selection, `removeAllHref` for no attribute selection at all. `formatCount`
- * formats a visible count (four digits keep their separator).
+ * The one view model of the panel (S17.1), which FilterBar, FilterColumn and
+ * FilterStrip all render: the brand group first, then the attribute groups.
+ * Every string is finished here. Every href comes from the page, built with
+ * categoryListingPath and withCar, so the other selections, the sort and the car
+ * are kept and the page number is dropped. `formatCount` formats a visible count
+ * (four digits keep their separator). Null when no group draws: no panel, no
+ * strip, no wrapper (AC 3).
  */
 export function filtersView(
   t: FilterTranslator,
-  filter: CategoryAttributeFilter,
+  input: {
+    /** The loader's brands: whole subtree, ordered, counts already narrowed by car and attributes. */
+    brands: readonly CategoryBrand[];
+    /** The loader's selected brand; null for no `marca` or a slug that names no brand (D-18). */
+    selectedBrand: CategoryBrand | null;
+    /** The loader's attribute filter; null off aceite-de-motor. */
+    attributes: CategoryAttributeFilter | null;
+  },
   links: {
-    href: (selection: AttributeSelection) => string;
+    /** Listing with this brand (null: no brand); attributes, sort and car kept, page dropped. */
+    brandHref: (brandSlug: string | null) => string;
+    /** Listing with this attribute selection; brand, sort and car kept, page dropped. */
+    attributeHref: (selection: AttributeSelection) => string;
+    /** Listing with no brand and no attribute; sort and car kept, page dropped. */
     removeAllHref: string;
     formatCount: (count: number) => string;
   },
-): CategoryFiltersView {
-  const { href, removeAllHref, formatCount } = links;
-  const groups = filter.groups.map((group): FilterGroupView => {
+): CategoryFiltersView | null {
+  const { brands, selectedBrand, attributes } = input;
+  const { brandHref, attributeHref, removeAllHref, formatCount } = links;
+  const selectedBrandSlug = selectedBrand?.slug ?? null;
+
+  // Zero-count brands are dropped, except the selected one, which keeps its option even at 0 (DD-5, D-19).
+  const brandOptions = brands
+    .filter((brand) => brand.productCount > 0 || brand.slug === selectedBrandSlug)
+    .map((brand) => {
+      const selected = brand.slug === selectedBrandSlug;
+      const values = { brand: brand.label, count: brand.productCount };
+      return {
+        key: brand.slug,
+        // The selected option clears the brand; the others select theirs.
+        href: brandHref(selected ? null : brand.slug),
+        label: brand.label,
+        count: formatCount(brand.productCount),
+        ariaLabel: selected ? t('brandChipSelectedLabel', values) : t('brandChipLabel', values),
+        selected,
+      };
+    });
+  // A choice needs two brands; a selected brand always draws its group, so it can be removed (A-1).
+  const brandMore = t('brandMore', {
+    count: splitOverflow(brandOptions, VISIBLE_BRAND_OPTIONS).more.length,
+  });
+  const brandGroup: FilterGroupView[] =
+    brandOptions.length >= 2 || selectedBrand !== null
+      ? [
+          {
+            key: 'brand',
+            label: t('brandGroupLabel'),
+            options: brandOptions,
+            noOptions: null,
+            visible: { bar: VISIBLE_BRAND_OPTIONS, column: VISIBLE_BRAND_OPTIONS },
+            moreLabels: { bar: brandMore, column: brandMore },
+          },
+        ]
+      : [];
+
+  const attributeGroups = (attributes?.groups ?? []).map((group): FilterGroupView => {
     const groupName = t(`filterGroupName.${group.key}`);
     // The count of the options behind the control in that render, by the one-item rule.
     const moreLabel = (visible: number) =>
@@ -75,16 +131,11 @@ export function filtersView(
     return {
       key: group.key,
       label: t(`filterGroup.${group.key}`),
-      all: {
-        href: href(group.cleared),
-        label: t(`filterAll.${group.key}`),
-        selected: group.selected === null,
-      },
       options: group.options.map((option) => {
         const values = { value: option.label, group: groupName, count: option.count };
         return {
           key: option.value,
-          href: href(option.selection),
+          href: attributeHref(option.selection),
           label: option.label,
           count: formatCount(option.count),
           ariaLabel: option.selected
@@ -93,9 +144,10 @@ export function filtersView(
           selected: option.selected,
         };
       }),
-      // D-1: nothing selected and nothing to choose; the "all" chip alone would link here.
+      // D-1: nothing selected and nothing to choose.
       noOptions:
         group.options.length === 0 && group.selected === null ? t('filterNoOptions') : null,
+      visible: { bar: VISIBLE_FILTER_OPTIONS_BAR, column: VISIBLE_FILTER_OPTIONS_COLUMN },
       moreLabels: {
         bar: moreLabel(VISIBLE_FILTER_OPTIONS_BAR),
         column: moreLabel(VISIBLE_FILTER_OPTIONS_COLUMN),
@@ -103,14 +155,31 @@ export function filtersView(
     };
   });
 
-  // One remove chip per selection, in group order; a selection always has its drawn group.
-  const removeChips = filter.groups.flatMap((group) =>
+  const groups = [...brandGroup, ...attributeGroups];
+  if (groups.length === 0) return null;
+
+  // One remove chip per selection: brand first, then the attribute groups in group order.
+  const brandChip: FilterRemoveView[] =
+    selectedBrand === null
+      ? []
+      : [
+          {
+            key: 'brand',
+            href: brandHref(null),
+            label: selectedBrand.label,
+            ariaLabel: t('filterRemoveLabel', {
+              group: t('brandGroupName'),
+              value: selectedBrand.label,
+            }),
+          },
+        ];
+  const attributeChips = (attributes?.groups ?? []).flatMap((group): FilterRemoveView[] =>
     group.selected === null
       ? []
       : [
           {
             key: group.key,
-            href: href(group.cleared),
+            href: attributeHref(group.cleared),
             label: group.selected.label,
             ariaLabel: t('filterRemoveLabel', {
               group: t(`filterGroupName.${group.key}`),
@@ -119,7 +188,8 @@ export function filtersView(
           },
         ],
   );
-  const selectedCount = filter.activeKeys.length;
+  const removeChips = [...brandChip, ...attributeChips];
+  const selectedCount = (selectedBrand === null ? 0 : 1) + (attributes?.activeKeys.length ?? 0);
 
   return {
     heading: t('filtersLabel'),

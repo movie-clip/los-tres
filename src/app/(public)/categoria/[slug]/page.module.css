@@ -16,9 +16,10 @@
   font-size: var(--text-md);
 }
 
-/* With a filter group drawn (S15.5): from 64rem the filters column beside the
-   results column (panel, note, list, pagination); below it one column, the
-   filters column hidden. Without a group the page has no wrapper at all. */
+/* With a panel drawn (S15.5, S17.1): from 64rem the filters column beside the
+   results column (strip, results card, note, list, pagination); below it one
+   column, the filters column hidden. Without a panel the page has no wrapper at
+   all. */
 .results {
   min-width: 0;
 }

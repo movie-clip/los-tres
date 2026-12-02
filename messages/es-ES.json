@@ -47,7 +47,7 @@
     "emptyBody": "Estamos añadiendo productos y tiendas. Vuelve pronto.",
     "subcategoriesLabel": "Ir a una categoría",
     "brandGroupLabel": "Marca",
-    "brandAll": "Todas las marcas",
+    "brandGroupName": "marca",
     "brandChipLabel": "{brand}: {count, plural, one {# producto} other {# productos}}",
     "brandChipSelectedLabel": "{brand}: {count, plural, one {# producto} other {# productos}}. Seleccionada, pulsa para quitar el filtro",
     "brandMore": "Más marcas ({count})",
@@ -78,11 +78,6 @@
       "volume": "el volumen",
       "acea": "la norma ACEA"
     },
-    "filterAll": {
-      "viscosity": "Cualquier viscosidad",
-      "volume": "Cualquier volumen",
-      "acea": "Cualquier norma"
-    },
     "filterMore": {
       "viscosity": "Más viscosidades ({count})",
       "volume": "Más volúmenes ({count})",
@@ -94,7 +89,7 @@
     "filterActiveLabel": "Quitar:",
     "filterRemoveLabel": "Quitar filtro: {group} {value}",
     "filterRemoveAll": "Quitar todos",
-    "filterRemoveAllLabel": "Quitar todos los filtros de características",
+    "filterRemoveAllLabel": "Quitar todos los filtros",
     "filterLeftOutNote": "{count, plural, one {# producto no aparece porque no indica {what}.} other {# productos no aparecen porque no indican {what}.}}",
     "filterNoMatchHeading": "No hay productos con estos filtros",
     "filterNoMatchBody": "Prueba con otra combinación o quita los filtros para ver todos los productos.",
