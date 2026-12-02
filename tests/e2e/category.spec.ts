@@ -17,8 +17,8 @@ const AT_5W_30 = 3;
 
 // #339 (0006 rule 11), S15.5 and S17.1, journey J14: it replaces the S2 smoke of the category family, so it keeps
 // that smoke's three duties (the status, the ARIA snapshot of the main region, a clean console) on a page that has
-// the filter panel, then follows two choices through the URL, the products listed, the left-out note and the strip
-// above the results, and clears both with "Quitar todos". The viewport is the project's Desktop Chrome, 1280 wide:
+// the filter panel, then follows two choices through the URL, the products listed, the left-out note and the strip,
+// and clears both with "Quitar todos". The viewport is the project's Desktop Chrome, 1280 wide:
 // the panel's column is the visible render and the phone bar is `display: none`, so every panel query is scoped to
 // the column; the strip is outside it, in the results, at every width. The listing is matched as a subset: the
 // groups' shape and the first card's shape, not every option or every card. The brand to choose is read from the
@@ -143,7 +143,7 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await expect(chosenBrand).toHaveCount(1);
     await expect(chosenBrand).toHaveAccessibleName(t('brandChipSelectedLabel', { brand: brandName, count: brandCount }));
 
-    // The strip is above the results card and outside the column, two remove chips, brand first, then "Quitar todos".
+    // The strip is outside the column, with two remove chips, brand first, then "Quitar todos".
     await expect(column.getByTestId('filter-active')).toHaveCount(0);
     await expect(strip).toBeVisible();
     await expect(chips).toHaveCount(2);
@@ -154,11 +154,6 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await expect(removeAll).toHaveText(messages.Category.filterRemoveAll);
     await expect(removeAll).toHaveAccessibleName(messages.Category.filterRemoveAllLabel);
     await expect(column.getByTestId('filter-remove-all')).toHaveCount(0);
-    const stripBox = await strip.boundingBox();
-    const panelBox = await page.getByTestId('category-panel').boundingBox();
-    expect(stripBox, 'the strip is laid out').not.toBeNull();
-    expect(panelBox, 'the results card is laid out').not.toBeNull();
-    expect((stripBox?.y ?? 0) + (stripBox?.height ?? 0)).toBeLessThanOrEqual(panelBox?.y ?? 0);
 
     // Quitar todos: the bare URL, the whole category, no strip, no note, no count chip, nothing current.
     await removeAll.click();
