@@ -3,17 +3,10 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
-import {
-  BrandChips,
-  NARROW_BRAND_CHIPS,
-  VISIBLE_BRAND_CHIPS,
-  splitOverflow,
-  type BrandChip,
-} from '@/components/BrandChips';
 import { Breadcrumb } from '@/components/Breadcrumb';
 import { CarNotice } from '@/components/CarNotice';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
-import { FilterBar, FilterColumn, FilterNote } from '@/components/CategoryFilters';
+import { FilterBar, FilterColumn, FilterNote, FilterStrip } from '@/components/CategoryFilters';
 import { CategoryResultsPanel } from '@/components/CategoryResultsPanel';
 import { CategorySort } from '@/components/CategorySort';
 import { toIllustrationKey } from '@/components/CategoryIllustration';
@@ -182,65 +175,6 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       ? { href: pageHref(category.page + 1), label: t('nextPage') }
       : null;
 
-  // With a car or an attribute selection a chip counts what the page lists under them, so a brand
-  // with nothing listed has no chip; under an attribute selection the selected brand keeps its chip (A-3).
-  const listedBrands =
-    carFit === null && !attributesActive
-      ? category.brands
-      : category.brands.filter(
-          (brand) =>
-            brand.productCount > 0 || (attributesActive && brand.slug === selectedBrandSlug),
-        );
-  const toChip = (brand: (typeof category.brands)[number]): BrandChip => {
-    const selected = brand.slug === selectedBrandSlug;
-    const values = { brand: brand.label, count: brand.productCount };
-    return {
-      key: brand.slug,
-      // The selected chip toggles the filter off; the others select their brand. Both start at page 1.
-      href: withCar(
-        categoryListingPath(category.slug, {
-          brand: selected ? null : brand.slug,
-          sort,
-          attributes,
-        }),
-        carSlug,
-      ),
-      label: brand.label,
-      count: countFormat.format(brand.productCount),
-      ariaLabel: selected ? t('brandChipSelectedLabel', values) : t('brandChipLabel', values),
-      selected,
-    };
-  };
-  const brandChips = listedBrands.map(toChip);
-  // Two lists: a short one below 40rem and the long one from 40rem (BrandChips renders both).
-  // One hidden brand is drawn in the row instead of behind "Más marcas (1)" (splitOverflow).
-  const toList = (visible: number) => {
-    const { shown, more: moreChips } = splitOverflow(brandChips, visible);
-    return {
-      chips: shown,
-      moreChips,
-      moreLabel: t('brandMore', { count: moreChips.length }),
-    };
-  };
-  // The brand group is for a choice: two brands or more. Under an attribute selection it also
-  // stays while a brand is selected, so that brand can always be removed (A-4, 04-ux § Components 7).
-  const brands =
-    listedBrands.length >= 2 || (attributesActive && selectedBrandSlug !== null) ? (
-      <BrandChips
-        groupLabel={t('brandGroupLabel')}
-        // No chip is selected when the filter matched nothing: the way out is the action button.
-        all={{
-          href: withCar(categoryListingPath(category.slug, { sort, attributes }), carSlug),
-          label: t('brandAll'),
-          selected:
-            (category.state === 'results' || category.state === 'all-left-out') &&
-            selectedBrandSlug === null,
-        }}
-        narrow={toList(NARROW_BRAND_CHIPS)}
-        wide={toList(VISIBLE_BRAND_CHIPS)}
-      />
-    ) : null;
-
   // Nothing to sort with no results.
   const sortControl =
     category.state === 'results' ? (
@@ -283,26 +217,34 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       />
     );
 
-  // Both ways out drop the brand and every attribute, and keep the sort and the car (AC 27).
+  // Listing with no brand and no attribute, keeping the sort and the car: the empty states' way out
+  // and the strip's "Quitar todos" (AC 24, 27).
+  const clearedHref = withCar(categoryListingPath(category.slug, { sort }), carSlug);
   const removeFilter = {
-    href: withCar(categoryListingPath(category.slug, { sort }), carSlug),
+    href: clearedHref,
     label: attributesActive ? t('filterNoMatchAction') : t('noMatchAction'),
   };
 
-  // The filters: one view, drawn as the bar below 64rem and the column from 64rem. No group, no filters.
-  const filtersHref = (selection: AttributeSelection) =>
+  // The panel: one view, brand first, drawn as the bar below 64rem and the column from 64rem,
+  // and its strip above the results card. Null when no group draws: no panel, no strip (AC 3).
+  // Every link keeps the selections it does not change, the sort and the car, and drops the page.
+  const brandHref = (brandSlug: string | null) =>
+    withCar(categoryListingPath(category.slug, { brand: brandSlug, sort, attributes }), carSlug);
+  const attributeHref = (selection: AttributeSelection) =>
     withCar(
       categoryListingPath(category.slug, { brand: selectedBrandSlug, sort, attributes: selection }),
       carSlug,
     );
-  const filters =
-    filter !== null && filter.groups.length > 0
-      ? filtersView(t, filter, {
-          href: filtersHref,
-          removeAllHref: filtersHref(NO_ATTRIBUTE_SELECTION),
-          formatCount: (count) => countFormat.format(count),
-        })
-      : null;
+  const panel = filtersView(
+    t,
+    { brands: category.brands, selectedBrand: category.selectedBrand, attributes: filter },
+    {
+      brandHref,
+      attributeHref,
+      removeAllHref: clearedHref,
+      formatCount: (count) => countFormat.format(count),
+    },
+  );
   // The left-out note: with a selection and a product it left out, on every page and when empty.
   const note =
     filter !== null && filter.activeKeys.length > 0 && filter.leftOutCount > 0 ? (
@@ -388,10 +330,11 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     listing = <ProductGrid cards={category.products.map(toCard)} />;
   }
 
-  // Panel, note, listing and pagination: beside the filters column when one is drawn, else as before.
+  // Strip, results card, note, listing and pagination: beside the panel's column when one is drawn, else as before.
   const results = (
     <>
-      <CategoryResultsPanel brands={brands} count={countsLine} sort={sortControl} />
+      {panel === null ? null : <FilterStrip view={panel} />}
+      <CategoryResultsPanel count={countsLine} sort={sortControl} />
       {note}
       {listing}
       {category.state === 'results' && category.pageCount > 1 ? (
@@ -423,13 +366,13 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
           name: child.name,
         }))}
       />
-      {filters === null ? (
+      {panel === null ? (
         results
       ) : (
         <>
-          <FilterBar view={filters} />
+          <FilterBar view={panel} />
           <div className={styles.withFilters}>
-            <FilterColumn view={filters} />
+            <FilterColumn view={panel} />
             <div className={styles.results}>{results}</div>
           </div>
         </>

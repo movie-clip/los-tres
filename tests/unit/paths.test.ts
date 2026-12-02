@@ -185,6 +185,88 @@ describe('categoryListingParams and categoryListingPath with a selection (S15.5)
   });
 });
 
+// S17.1 (AC 39): the links of the one filter panel, its strip and "Quitar todos" are built by these same functions, so
+// the URL contract is the one above: no new parameter, the order marca, viscosidad, volumen, acea, orden, pagina, then
+// coche last and once; a change of choice never carries pagina. The page wiring is in
+// tests/unit/category-filters-components.test.ts, which reads the hrefs a rendered page writes.
+describe('the links of the filter panel (S17.1, AC 39)', () => {
+  const CAT = 'aceite-de-motor';
+  const ATTRS = { viscosity: '5W-30', volumeMl: 4500, acea: 'A3/B4' };
+  const CAR = 'seat-leon';
+
+  it('removes the brand and keeps every attribute, the sort and the car (AC 15, 23)', () => {
+    expect(withCar(categoryListingPath(CAT, { brand: null, sort: 'name', attributes: ATTRS }), CAR)).toBe(
+      '/categoria/aceite-de-motor?viscosidad=5w-30&volumen=4500&acea=a3-b4&orden=nombre&coche=seat-leon',
+    );
+  });
+
+  it('sets a brand and keeps every attribute, the sort and the car, with the brand first (AC 16)', () => {
+    expect(withCar(categoryListingPath(CAT, { brand: 'mobil', sort: 'price-desc', attributes: ATTRS }), CAR)).toBe(
+      '/categoria/aceite-de-motor?marca=mobil&viscosidad=5w-30&volumen=4500&acea=a3-b4&orden=precio-desc&coche=seat-leon',
+    );
+  });
+
+  it('is the listing with no brand and no attribute for "Quitar todos", keeping the sort and the car (AC 24, D-3)', () => {
+    expect(categoryListingPath(CAT, { sort: 'name' })).toBe('/categoria/aceite-de-motor?orden=nombre');
+    expect(withCar(categoryListingPath(CAT, { sort: 'name' }), CAR)).toBe('/categoria/aceite-de-motor?orden=nombre&coche=seat-leon');
+    expect(withCar(categoryListingPath(CAT, { sort: 'price-asc' }), CAR)).toBe('/categoria/aceite-de-motor?coche=seat-leon');
+    expect(categoryListingPath(CAT, { sort: 'price-asc' })).toBe('/categoria/aceite-de-motor');
+  });
+
+  it('carries no pagina on a link built without a page, however deep the listing the visitor is on (AC 15, 16, 39)', () => {
+    for (const state of [
+      { brand: 'castrol', sort: 'name' as const, attributes: ATTRS },
+      { brand: null, sort: 'name' as const, attributes: ATTRS },
+      { sort: 'name' as const },
+    ]) {
+      expect(namesOfPath(withCar(categoryListingPath(CAT, state), CAR))).not.toContain('pagina');
+    }
+    // The pagination of the same state is the one link that carries it.
+    expect(namesOfPath(categoryListingPath(CAT, { brand: 'castrol', sort: 'name', attributes: ATTRS, page: 3 }))).toEqual([
+      'marca',
+      'viscosidad',
+      'volumen',
+      'acea',
+      'orden',
+      'pagina',
+    ]);
+  });
+
+  it('keeps the order of the parameters for every mix of brand and attributes, with coche last and once (AC 39)', () => {
+    const order = ['marca', 'viscosidad', 'volumen', 'acea', 'orden', 'coche'];
+    const brands = [null, 'castrol'];
+    const attributeSets = [
+      NO_ATTRIBUTE_SELECTION,
+      { ...NO_ATTRIBUTE_SELECTION, viscosity: '5W-30' },
+      { ...NO_ATTRIBUTE_SELECTION, volumeMl: 4500, acea: 'C3' },
+      ATTRS,
+    ];
+    for (const brand of brands) {
+      for (const attributes of attributeSets) {
+        // Even when the link already holds a coche of another car, the selected car replaces it once, at the end.
+        const link = withCar(`${categoryListingPath(CAT, { brand, sort: 'name', attributes })}&coche=otro`, CAR);
+        const names = namesOfPath(link);
+        expect(names, link).toEqual(order.filter((name) => names.includes(name)));
+        expect(names.at(-1), link).toBe('coche');
+        expect(names.filter((name) => name === 'coche'), link).toHaveLength(1);
+        expect(names, link).toContain('orden');
+      }
+    }
+  });
+
+  it('adds no parameter beyond the seven of the contract, whatever the state (AC 39)', () => {
+    const names = namesOfPath(
+      withCar(categoryListingPath(CAT, { brand: 'castrol', sort: 'name', page: 2, attributes: ATTRS }), CAR),
+    );
+    expect([...names].sort()).toEqual(['acea', 'coche', 'marca', 'orden', 'pagina', 'viscosidad', 'volumen']);
+  });
+});
+
+/** The parameter names of a path or a path with a query, in order. */
+function namesOfPath(link: string): string[] {
+  return [...new URL(link, 'http://h.invalid').searchParams.keys()];
+}
+
 describe('searchPath (S5.4, AC 21, 22)', () => {
   it('is the bare search path for an empty term, and keeps a page above 1', () => {
     expect(SEARCH_PATH).toBe('/buscar');

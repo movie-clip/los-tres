@@ -639,6 +639,7 @@ describe('values the public must not see are no option, no count and no selectio
 
 describe('with a selected car: the car narrows the listed set, then the selection narrows it (AC 14, 37, 52)', () => {
   let carId = 0;
+  let carSlug = '';
   const CAR_WORLD: (OilSpec & { fit: 'fits' | 'unknown' | 'no-fit' })[] = [
     { slug: 'c1', brand: 'Castrol', viscosity: '5W-30', volumeMl: 4000, acea: ['C3'], fit: 'fits' },
     { slug: 'c2', brand: 'Castrol', viscosity: '10W-40', volumeMl: 5000, acea: ['A3/B4'], fit: 'fits' },
@@ -650,7 +651,9 @@ describe('with a selected car: the car narrows the listed set, then the selectio
 
   beforeAll(async () => {
     await resetDatabase();
-    carId = (await insertVehicle()).id;
+    const car = await insertVehicle();
+    carId = car.id;
+    carSlug = car.slug;
     const otherId = (await insertVehicle()).id;
     const fitFeed = await insertFeed((await insertShop()).id);
     const feedId = await insertFeed((await insertShop()).id);
@@ -725,13 +728,33 @@ describe('with a selected car: the car narrows the listed set, then the selectio
     const page = await carPage(select({ viscosity: '5W-30' }));
     expect(Object.fromEntries(brandsOf(page))).toEqual({ castrol: 1, mobil: 1, shell: 0 });
   });
+
+  // S17.1 D-19 (DD-5): a selected brand keeps its option in the panel at count 0 under a car, so it can be removed;
+  // Shell fits another vehicle only, so under this car it counts 0 and its listing is all left out.
+  it('keeps the selected brand as an option at count 0 under the car, its link and its strip chip removing it (A-1, D-19)', async () => {
+    const page = await carPage(NO_ATTRIBUTE_SELECTION, { brand: 'shell' });
+    expect(page.selectedBrand).toMatchObject({ slug: 'shell', productCount: 0 });
+    const html = await renderOil({ marca: 'shell' }, { 'x-car-slug': carSlug });
+    const column = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
+    const brand = column.slice(column.indexOf('data-group="brand"'), column.indexOf('data-group="viscosity"'));
+    expect([...brand.matchAll(/aria-label="([^"]*)"[^>]*data-testid="filter-option"/g)].map((match) => match[1])).toEqual([
+      'Castrol: 2 productos',
+      'Mobil: 2 productos',
+      'Shell: 0 productos. Seleccionada, pulsa para quitar el filtro',
+    ]);
+    // Pressing the selected option leaves the brand and keeps the car, once, last.
+    expect(brand).toContain(`href="/categoria/aceite-de-motor?coche=${carSlug}"`);
+    expect([...html.matchAll(/aria-label="([^"]*)" data-testid="filter-active-remove"/g)].map((match) => match[1])).toEqual([
+      'Quitar filtro: marca Shell',
+    ]);
+  });
 });
 
 // ---------------------------------------------------------------------------
 // The moved check (D-6, AC 4 to 6, 39): a category without filters draws none.
 // ---------------------------------------------------------------------------
 
-describe('a category without filters draws none and ignores the parameters (AC 4, 5, 6, 39)', () => {
+describe('a category without attribute filters draws no attribute group and ignores the parameters (AC 3, 4, 5, 6, 39, 45, 51)', () => {
   let others: string[] = [];
   let root = '';
   let carId = 0;
@@ -797,29 +820,65 @@ describe('a category without filters draws none and ignores the parameters (AC 4
     },
   );
 
-  it.each(['filtros-de-aceite', 'filtros-de-aire', 'filtros-de-combustible', 'filtros-de-habitaculo', 'mantenimiento-del-coche'])(
-    '%s builds no link, no form field and no filter markup from them',
-    async (slug) => {
-      startRequest();
-      const { default: CategoryPage } = await import('@/app/(public)/categoria/[slug]/page');
-      const html = renderToStaticMarkup(
-        await CategoryPage({
-          params: Promise.resolve({ slug }),
-          searchParams: Promise.resolve({ viscosidad: '5w-30', volumen: '4000', acea: 'c3', marca: 'bosch', orden: 'nombre' }),
-        }),
-      );
-      expect(html).toContain('data-testid="category-card"');
-      const names = [
-        ...[...html.matchAll(/href="([^"]*)"/g)].flatMap((match) => [...new URL(match[1].replaceAll('&amp;', '&'), 'http://h.invalid').searchParams.keys()]),
-        ...[...html.matchAll(/<input[^>]*name="([^"]*)"/g)].map((match) => match[1]),
-      ];
-      expect(names.length).toBeGreaterThan(0);
-      for (const name of names) expect(['viscosidad', 'volumen', 'acea'], name).not.toContain(name);
-      for (const testId of ['filter-bar', 'filter-column', 'filter-group', 'filter-note']) {
-        expect(html, `${slug} ${testId}`).not.toContain(`data-testid="${testId}"`);
-      }
-    },
-  );
+  const OTHER_PAGES = ['filtros-de-aceite', 'filtros-de-aire', 'filtros-de-combustible', 'filtros-de-habitaculo', 'mantenimiento-del-coche'];
+  const renderCategory = async (slug: string, query: CategorySearchParams): Promise<string> => {
+    startRequest();
+    const { default: CategoryPage } = await import('@/app/(public)/categoria/[slug]/page');
+    return renderToStaticMarkup(await CategoryPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(query) }));
+  };
+  const parameterNames = (html: string): string[] => [
+    ...[...html.matchAll(/href="([^"]*)"/g)].flatMap((match) => [...new URL(match[1].replaceAll('&amp;', '&'), 'http://h.invalid').searchParams.keys()]),
+    ...[...html.matchAll(/<input[^>]*name="([^"]*)"/g)].map((match) => match[1]),
+  ];
+  const groupsIn = (html: string): string[] => [...html.matchAll(/data-testid="filter-group" data-group="([a-z]+)"/g)].map((match) => match[1]);
+
+  // S17.1 AC 45: with a brand selected the panel of these pages holds Marca alone, and the three attribute
+  // parameters change nothing and reach no link. Each holds one brand (Bosch), so the selection is what draws it (A-1).
+  it.each(OTHER_PAGES)('%s with a brand selected draws the Marca group alone, and builds no link or form field from the attribute parameters (AC 5, 6, 28, 45)', async (slug) => {
+    const html = await renderCategory(slug, { viscosidad: '5w-30', volumen: '4000', acea: 'c3', marca: 'bosch', orden: 'nombre' });
+    expect(html).toContain('data-testid="category-card"');
+    const names = parameterNames(html);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(['viscosidad', 'volumen', 'acea'], name).not.toContain(name);
+    // The bar and the column both, each with the brand group and no other.
+    expect(countOf(html, 'data-testid="filter-bar"')).toBe(1);
+    expect(countOf(html, 'data-testid="filter-column"')).toBe(1);
+    expect(groupsIn(html)).toEqual(['brand', 'brand']);
+    expect(countOf(html, 'data-testid="filter-note"')).toBe(0);
+    // The one selection is the brand: one remove chip named for it, and no "Quitar todos".
+    expect(countOf(html, 'data-testid="filter-active-remove"')).toBe(1);
+    expect(html).toContain('aria-label="Quitar filtro: marca Bosch"');
+    expect(countOf(html, 'data-testid="filter-remove-all"')).toBe(0);
+    expect(html).toContain('1 seleccionado');
+  });
+
+  // S17.1 AC 3 and 51, D-4, D-18: one brand and no attribute group is no panel, no strip and no empty box, and a marca
+  // that names no brand is no selection, so it does not draw the panel either (the listing is the loader's no-match
+  // state, unchanged). The real loader and the real page.
+  const PANEL_IDS = ['filter-bar', 'filter-column', 'filter-group', 'filter-option', 'filter-active', 'filter-remove-all', 'filter-note'];
+  it.each(OTHER_PAGES)('%s holds one brand, so with no brand selected it draws no panel, no strip and a full-width list (AC 3, 51)', async (slug) => {
+    for (const query of [{}, { viscosidad: '5w-30', volumen: '4000', acea: 'c3', orden: 'nombre' }]) {
+      const html = await renderCategory(slug, query);
+      const label = `${slug} ${JSON.stringify(query)}`;
+      expect(html, label).toContain('data-testid="category-card"');
+      expect(html, label).toContain('data-testid="category-panel"');
+      for (const testId of PANEL_IDS) expect(html, `${label} ${testId}`).not.toContain(`data-testid="${testId}"`);
+      expect(html, label).not.toMatch(/class="_withFilters_/);
+      expect(html, label).not.toMatch(/seleccionad/);
+      for (const name of parameterNames(html)) expect(['viscosidad', 'volumen', 'acea', 'marca'], `${label} ${name}`).not.toContain(name);
+    }
+  });
+
+  it.each(OTHER_PAGES)('%s counts a marca that names no brand as no selection: no panel, no strip, no count (AC 3, 26, D-18)', async (slug) => {
+    for (const query of [{ marca: 'no-existe' }, { marca: 'no-existe', viscosidad: '5w-30' }]) {
+      const html = await renderCategory(slug, query);
+      const label = `${slug} ${JSON.stringify(query)}`;
+      expect(html, label).toContain('data-testid="category-panel"');
+      for (const testId of PANEL_IDS) expect(html, `${label} ${testId}`).not.toContain(`data-testid="${testId}"`);
+      expect(html, label).not.toMatch(/seleccionad/);
+      expect(html, label).not.toContain('no-existe');
+    }
+  });
 
   it('shows no engine-oil value of a foreign category on the engine-oil page itself (AC 39)', async () => {
     // The engine-oil category holds nothing here: no group, no option, no listing from the others' stored values.
@@ -836,8 +895,8 @@ describe('a category without filters draws none and ignores the parameters (AC 4
 // The page over the real loader, and what a filtered page tells search engines.
 // ---------------------------------------------------------------------------
 
-async function renderOil(query: CategorySearchParams): Promise<string> {
-  startRequest();
+async function renderOil(query: CategorySearchParams, headers: Record<string, string> = {}): Promise<string> {
+  startRequest(headers);
   const { default: CategoryPage } = await import('@/app/(public)/categoria/[slug]/page');
   return renderToStaticMarkup(
     await CategoryPage({ params: Promise.resolve({ slug: OIL }), searchParams: Promise.resolve(query) }),
@@ -891,6 +950,70 @@ describe('the page over the real loader (AC 5, 8, 15, 46, 47)', () => {
     expect(html).toContain('No hay productos con estos filtros');
     expect(html).toContain('2 productos no aparecen porque no indican la viscosidad SAE.');
     await expect(renderOil({ viscosidad: '15w-40', pagina: '2' })).rejects.toBeDefined();
+  });
+
+  // S17.1: the panel over the real loader. The numbers and hrefs are the unit tests'; here the real brand list and
+  // the real `selectedBrand` feed the real page, so the brand group, the strip and the count agree with the data.
+  const groupOrder = (html: string): string[] => [...html.matchAll(/data-testid="filter-group" data-group="([a-z]+)"/g)].map((match) => match[1]);
+  const brandLabels = (html: string): string[] => {
+    const column = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
+    const brand = column.slice(column.indexOf('data-group="brand"'), column.indexOf('data-group="viscosity"'));
+    return [...brand.matchAll(/aria-label="([^"]*)"[^>]*data-testid="filter-option"/g)].map((match) => match[1]);
+  };
+  const removeChips = (html: string): string[] => [...html.matchAll(/aria-label="([^"]*)" data-testid="filter-active-remove"/g)].map((match) => match[1]);
+
+  it('draws the brand group first in the bar and in the column, with every brand and its count and no "all" option (AC 1, 14, 40)', async () => {
+    const html = await renderOil({});
+    expect(groupOrder(html)).toEqual(['brand', 'viscosity', 'volume', 'acea', 'brand', 'viscosity', 'volume', 'acea']);
+    expect(brandLabels(html)).toEqual(['Castrol: 3 productos', 'Shell: 3 productos', 'Mobil: 2 productos']);
+    expect(html).not.toMatch(/Todas las marcas|Cualquier|filter-option-all/);
+    expect(countOf(html, 'data-testid="filter-active"')).toBe(0);
+  });
+
+  it('counts the brand with the attribute selections, and strips them brand first with "Quitar todos" (AC 6, 20, 24, D-3)', async () => {
+    const html = await renderOil({ marca: 'castrol', viscosidad: '5w-30' });
+    expect(countOf(html, 'data-testid="category-card"')).toBe(2);
+    expect(countOf(html, '2 seleccionados')).toBe(2);
+    expect(removeChips(html)).toEqual(['Quitar filtro: marca Castrol', 'Quitar filtro: viscosidad SAE 5W-30']);
+    expect(countOf(html, 'data-testid="filter-remove-all"')).toBe(1);
+    expect(html).toMatch(/href="\/categoria\/aceite-de-motor"[^>]*data-testid="filter-remove-all"/);
+  });
+
+  it('strips one brand with no "Quitar todos", and one attribute alike (AC 25, D-3)', async () => {
+    const brand = await renderOil({ marca: 'castrol' });
+    expect(removeChips(brand)).toEqual(['Quitar filtro: marca Castrol']);
+    expect(countOf(brand, 'data-testid="filter-remove-all"')).toBe(0);
+    expect(countOf(brand, '1 seleccionado')).toBe(2);
+    const attribute = await renderOil({ viscosidad: '5w-30' });
+    expect(removeChips(attribute)).toEqual(['Quitar filtro: viscosidad SAE 5W-30']);
+    expect(countOf(attribute, 'data-testid="filter-remove-all"')).toBe(0);
+  });
+
+  it('counts a marca that names no brand as no selection: no chip, no count, no selected option (D-18, AC 26)', async () => {
+    const plain = await renderOil({});
+    const unknown = await renderOil({ marca: 'no-existe' });
+    // The panel is the one of the plain page: the same brands, none selected, no strip.
+    expect(brandLabels(unknown)).toEqual(brandLabels(plain));
+    // The listing is the loader's no-match state, so only the brand group draws beside it.
+    expect(groupOrder(unknown)[0]).toBe('brand');
+    expect(countOf(unknown, 'data-testid="filter-active"')).toBe(0);
+    expect(countOf(unknown, 'seleccionad')).toBe(0);
+    expect(countOf(unknown, 'aria-current="true"')).toBe(0);
+    expect(unknown).not.toContain('no-existe');
+    // Beside a real selection it adds nothing: one chip, no "Quitar todos".
+    const beside = await renderOil({ marca: 'no-existe', viscosidad: '5w-30' });
+    expect(removeChips(beside)).toEqual(['Quitar filtro: viscosidad SAE 5W-30']);
+    expect(countOf(beside, 'data-testid="filter-remove-all"')).toBe(0);
+    expect(beside).not.toContain('no-existe');
+  });
+
+  it('keeps the selected brand as an option when the selection leaves it at zero, so it can be removed (A-1, D-19)', async () => {
+    // Shell holds no 5W-30: no product, and the brand stays as the selected option with its strip chip.
+    const html = await renderOil({ marca: 'shell', viscosidad: '5w-30' });
+    expect(countOf(html, 'data-testid="category-card"')).toBe(0);
+    expect(brandLabels(html)).toContain('Shell: 0 productos. Seleccionada, pulsa para quitar el filtro');
+    expect(removeChips(html)).toEqual(['Quitar filtro: marca Shell', 'Quitar filtro: viscosidad SAE 5W-30']);
+    expect(countOf(html, 'data-testid="filter-remove-all"')).toBe(1);
   });
 });
 

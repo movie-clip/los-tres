@@ -3,18 +3,22 @@ import { createTranslator } from 'use-intl/core';
 
 import messages from '../../messages/es-ES.json';
 import {
+  VISIBLE_BRAND_OPTIONS,
   VISIBLE_FILTER_OPTIONS_BAR,
   VISIBLE_FILTER_OPTIONS_COLUMN,
+  type CategoryFiltersView,
 } from '../../src/components/CategoryFilters';
 import { filterLeftOutText, filtersView, type FilterTranslator } from '../../src/components/category-filter-copy';
+import type { CategoryBrand } from '../../src/server/catalogue/category-page';
 import { NO_ATTRIBUTE_SELECTION, type AttributeSelection } from '../../src/server/catalogue/category-query';
 import { buildFilterGroups, type AttributeFacets } from '../../src/server/catalogue/filter-groups';
 import { categoryListingPath } from '../../src/server/catalogue/paths';
 
-// S15.5 (04-ux § Copy, AC 46, AC 47, AC 60): the text that is logic. The note's plural and its list of what
-// the products lack, and the one view model the bar and the column both render. The translator is the real
-// es-ES message file, so a key renamed in either place fails here. The note is nested inside a plural, so
-// `icuPlural` of the support module cannot read it: the real translator renders it.
+// S15.5 and S17.1 (03-ux § Copy, AC 1 to 3, 6, 13 to 17, 20, 23 to 26, 28, 39, 46): the text that is logic. The
+// note's plural and its list of what the products lack, and the one view model the bar, the column and the strip
+// all render: the brand group first, then the attribute groups. The translator is the real es-ES message file, so a
+// key renamed in either place fails here. The note is nested inside a plural, so `icuPlural` of the support module
+// cannot read it: the real translator renders it.
 
 const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' }) as unknown as FilterTranslator;
 const DATA = messages.Category.filterDataName;
@@ -81,17 +85,53 @@ const FACETS: AttributeFacets = {
   ],
   leftOutCount: 12,
 };
+const OIL = 'aceite-de-motor';
+const brand = (slug: string, label: string, productCount: number): CategoryBrand => ({ slug, label, productCount });
+const CASTROL = brand('castrol', 'Castrol', 3);
+const MOBIL = brand('mobil', 'Mobil', 2);
+
 const select = (over: Partial<AttributeSelection>): AttributeSelection => ({ ...NO_ATTRIBUTE_SELECTION, ...over });
-const href = (selection: AttributeSelection) => categoryListingPath('aceite-de-motor', { attributes: selection });
-const view = (selection: AttributeSelection, facets: AttributeFacets = FACETS) =>
-  filtersView(t, buildFilterGroups(facets, selection), {
-    href,
-    removeAllHref: href(NO_ATTRIBUTE_SELECTION),
-    formatCount: (count) => String(count),
-  });
+
+type World = {
+  brands?: readonly CategoryBrand[];
+  selectedBrand?: CategoryBrand | null;
+  selection?: AttributeSelection;
+  /** null: a category with no attribute filter (the page passes `attributeFilter: null`). */
+  facets?: AttributeFacets | null;
+  formatCount?: (count: number) => string;
+};
+
+/** The view of a world as the page builds it: links through the real listing builder, the way page.tsx does. */
+function view(world: World = {}): CategoryFiltersView | null {
+  const { brands = [CASTROL, MOBIL], selectedBrand = null, selection = NO_ATTRIBUTE_SELECTION, facets = FACETS } = world;
+  const selectedSlug = selectedBrand?.slug ?? null;
+  return filtersView(
+    t,
+    { brands, selectedBrand, attributes: facets === null ? null : buildFilterGroups(facets, selection) },
+    {
+      brandHref: (slug) => categoryListingPath(OIL, { brand: slug, attributes: selection }),
+      attributeHref: (next) => categoryListingPath(OIL, { brand: selectedSlug, attributes: next }),
+      removeAllHref: categoryListingPath(OIL, {}),
+      formatCount: world.formatCount ?? ((count) => String(count)),
+    },
+  );
+}
+
+/** A view the case expects to be drawn. */
+function drawn(world: World = {}): CategoryFiltersView {
+  const built = view(world);
+  if (built === null) throw new Error('the panel was not drawn');
+  return built;
+}
+
+const groupOf = (built: CategoryFiltersView, key: string) => {
+  const found = built.groups.find((group) => group.key === key);
+  if (found === undefined) throw new Error(`no ${key} group`);
+  return found;
+};
 
 describe('filtersView with no selection', () => {
-  const none = view(NO_ATTRIBUTE_SELECTION);
+  const none = drawn();
 
   it('has the heading, no count chip, no strip and no "Quitar todos"', () => {
     expect(none.heading).toBe(messages.Category.filtersLabel);
@@ -100,25 +140,28 @@ describe('filtersView with no selection', () => {
     expect(none.removeAll).toBeNull();
   });
 
-  it('has one group per drawn group, in group order, with the visible label of the message file', () => {
-    expect(none.groups.map((group) => group.key)).toEqual(['viscosity', 'volume', 'acea']);
+  it('puts the brand group first, then the attribute groups in group order (AC 1, D-10)', () => {
+    expect(none.groups.map((group) => group.key)).toEqual(['brand', 'viscosity', 'volume', 'acea']);
     expect(none.groups.map((group) => group.label)).toEqual([
+      messages.Category.brandGroupLabel,
       messages.Category.filterGroup.viscosity,
       messages.Category.filterGroup.volume,
       messages.Category.filterGroup.acea,
     ]);
   });
 
-  it('selects the "all" chip of every group, with its own label and the group-cleared link and no count', () => {
+  it('has no "all" option in any group, whatever the group (AC 14, D-6)', () => {
     for (const group of none.groups) {
-      expect(group.all.selected).toBe(true);
-      expect(group.all.label).toBe(messages.Category.filterAll[group.key as 'viscosity' | 'volume' | 'acea']);
-      expect(group.all.href).toBe('/categoria/aceite-de-motor');
+      expect(group, group.key).not.toHaveProperty('all');
+      expect(group.options.some((option) => option.selected), group.key).toBe(false);
     }
+    // No "Todas las marcas" and no "Cualquier ...": the strings are gone from the file as well.
+    expect(messages.Category).not.toHaveProperty('brandAll');
+    expect(messages.Category).not.toHaveProperty('filterAll');
   });
 
-  it('gives each option its written value, formatted count and a link that sets it (AC 19)', () => {
-    const viscosity = none.groups[0];
+  it('gives each option its written value, formatted count and a link that sets it (AC 16)', () => {
+    const viscosity = groupOf(none, 'viscosity');
     expect(viscosity.options.map((option) => [option.label, option.count, option.selected])).toEqual([
       ['5W-30', '3', false],
       ['10W-40', '1', false],
@@ -127,58 +170,215 @@ describe('filtersView with no selection', () => {
       '/categoria/aceite-de-motor?viscosidad=5w-30',
       '/categoria/aceite-de-motor?viscosidad=10w-40',
     ]);
-    expect(none.groups[1].options.map((option) => option.label)).toEqual(['4 l', '4,5 l']);
+    expect(groupOf(none, 'volume').options.map((option) => option.label)).toEqual(['4 l', '4,5 l']);
   });
 
-  it('names an option by its value first, then its group in lower case and its count (AC 60)', () => {
-    const [first] = none.groups[0].options;
+  it('names an option by its value first, then its group in lower case and its count (AC 13, AC 60)', () => {
+    const [first, second] = groupOf(none, 'viscosity').options;
     expect(first.ariaLabel).toBe('5W-30, viscosidad SAE: 3 productos');
     expect(first.ariaLabel.startsWith(first.label)).toBe(true);
     // One product is singular.
-    expect(none.groups[0].options[1].ariaLabel).toBe('10W-40, viscosidad SAE: 1 producto');
-    expect(none.groups[2].options[0].ariaLabel).toBe('A3/B4, norma ACEA: 1 producto');
+    expect(second.ariaLabel).toBe('10W-40, viscosidad SAE: 1 producto');
+    expect(groupOf(none, 'acea').options[0].ariaLabel).toBe('A3/B4, norma ACEA: 1 producto');
   });
 
   it('formats the visible count with the formatter the page gives, and the name with the plural', () => {
-    const marked = filtersView(t, buildFilterGroups(FACETS, NO_ATTRIBUTE_SELECTION), {
-      href,
-      removeAllHref: href(NO_ATTRIBUTE_SELECTION),
-      formatCount: (count) => `~${count}`,
-    });
-    expect(marked.groups[0].options[0].count).toBe('~3');
-    expect(marked.groups[0].options[0].ariaLabel).toBe('5W-30, viscosidad SAE: 3 productos');
+    const marked = drawn({ formatCount: (count) => `~${count}` });
+    expect(groupOf(marked, 'viscosity').options[0].count).toBe('~3');
+    expect(groupOf(marked, 'viscosity').options[0].ariaLabel).toBe('5W-30, viscosidad SAE: 3 productos');
+    expect(groupOf(marked, 'brand').options.map((option) => option.count)).toEqual(['~3', '~2']);
+  });
+});
+
+describe('filtersView: the brand group (AC 1, 2, 13, 15, 16)', () => {
+  it('is one group with the key brand, the label Marca and one option per brand in the loader order', () => {
+    const group = groupOf(drawn(), 'brand');
+    expect(group.label).toBe('Marca');
+    expect(group.options.map((option) => [option.key, option.label, option.count, option.selected])).toEqual([
+      ['castrol', 'Castrol', '3', false],
+      ['mobil', 'Mobil', '2', false],
+    ]);
+    expect(group.noOptions).toBeNull();
+  });
+
+  it('names a brand option by its name first, then its count, and says so when it is selected (AC 13)', () => {
+    const unselected = groupOf(drawn(), 'brand').options;
+    expect(unselected[0].ariaLabel).toBe('Castrol: 3 productos');
+    expect(unselected[0].ariaLabel.startsWith(unselected[0].label)).toBe(true);
+    const selected = groupOf(drawn({ selectedBrand: CASTROL }), 'brand').options[0];
+    expect(selected.selected).toBe(true);
+    expect(selected.ariaLabel).toBe('Castrol: 3 productos. Seleccionada, pulsa para quitar el filtro');
+    expect(selected.ariaLabel.startsWith(selected.label)).toBe(true);
+    // One product is singular.
+    expect(groupOf(drawn({ brands: [brand('x', 'Equis', 1), MOBIL] }), 'brand').options[0].ariaLabel).toBe('Equis: 1 producto');
+  });
+
+  it('links an unselected brand to the listing with that brand and the selections kept (AC 16)', () => {
+    const built = drawn({ selection: select({ viscosity: '5W-30' }) });
+    expect(groupOf(built, 'brand').options.map((option) => option.href)).toEqual([
+      '/categoria/aceite-de-motor?marca=castrol&viscosidad=5w-30',
+      '/categoria/aceite-de-motor?marca=mobil&viscosidad=5w-30',
+    ]);
+  });
+
+  it('replaces the brand: the other brand carries its own slug, never the selected one (AC 16)', () => {
+    const built = drawn({ selectedBrand: CASTROL });
+    const [selected, other] = groupOf(built, 'brand').options;
+    expect(other.href).toBe('/categoria/aceite-de-motor?marca=mobil');
+    expect(selected.href).not.toContain('marca=mobil');
+  });
+
+  it('links the selected brand to the listing without a brand and the attributes kept (AC 15)', () => {
+    const built = drawn({ selectedBrand: CASTROL, selection: select({ viscosity: '5W-30', volumeMl: 4000 }) });
+    const selected = groupOf(built, 'brand').options.find((option) => option.selected);
+    expect(selected?.href).toBe('/categoria/aceite-de-motor?viscosidad=5w-30&volumen=4000');
+  });
+
+  it('keeps the brand in an attribute option link (AC 16)', () => {
+    const built = drawn({ selectedBrand: CASTROL });
+    expect(groupOf(built, 'viscosity').options.map((option) => option.href)).toEqual([
+      '/categoria/aceite-de-motor?marca=castrol&viscosidad=5w-30',
+      '/categoria/aceite-de-motor?marca=castrol&viscosidad=10w-40',
+    ]);
+  });
+
+  it('has no selected option and no strip chip for a brand when none is selected', () => {
+    const built = drawn();
+    expect(groupOf(built, 'brand').options.filter((option) => option.selected)).toEqual([]);
+    expect(built.active).toBeNull();
+  });
+});
+
+describe('filtersView: when the panel draws (AC 2, 3, 28, 51; D-4, A-1)', () => {
+  it('is null for one brand, no attribute group and no selection: no panel, no strip, no wrapper (AC 3)', () => {
+    expect(view({ brands: [CASTROL], facets: null })).toBeNull();
+  });
+
+  it('is null for no brand at all and no attribute group', () => {
+    expect(view({ brands: [], facets: null })).toBeNull();
+  });
+
+  it('is null when the only second brand holds no product: a zero-count brand is not a choice (AC 2)', () => {
+    expect(view({ brands: [CASTROL, brand('shell', 'Shell', 0)], facets: null })).toBeNull();
+  });
+
+  it('draws the attribute groups alone for one brand, with no brand group (AC 2)', () => {
+    const built = drawn({ brands: [CASTROL] });
+    expect(built.groups.map((group) => group.key)).toEqual(['viscosity', 'volume', 'acea']);
+  });
+
+  it('draws the brand group alone for two brands and no attribute group, the shape of the four other categories (AC 45)', () => {
+    const built = drawn({ facets: null });
+    expect(built.groups.map((group) => group.key)).toEqual(['brand']);
+    expect(built.selectedText).toBeNull();
+    expect(built.active).toBeNull();
+  });
+
+  it('draws the brand group for one brand when it is the selected one, so it can be removed (A-1, AC 28)', () => {
+    const built = drawn({ brands: [CASTROL], selectedBrand: CASTROL, facets: null });
+    expect(built.groups.map((group) => group.key)).toEqual(['brand']);
+    expect(built.groups[0].options.map((option) => [option.label, option.selected])).toEqual([['Castrol', true]]);
+    expect(built.selectedText).toBe('1 seleccionado');
+    expect(built.active?.chips.map((chip) => chip.key)).toEqual(['brand']);
+    expect(built.removeAll).toBeNull();
+  });
+
+  it('keeps the brand group first beside the attribute groups for one selected brand with an attribute selection', () => {
+    const built = drawn({ brands: [CASTROL], selectedBrand: CASTROL, selection: select({ viscosity: '5W-30' }) });
+    expect(built.groups.map((group) => group.key)).toEqual(['brand', 'viscosity', 'volume', 'acea']);
+  });
+});
+
+describe('filtersView: a brand at zero and a brand that is not there (D-18, D-19)', () => {
+  const SHELL_AT_ZERO = brand('shell', 'Shell', 0);
+
+  it('drops a brand at count 0 that is not selected (AC 40)', () => {
+    const labels = groupOf(drawn({ brands: [CASTROL, MOBIL, SHELL_AT_ZERO] }), 'brand').options.map((option) => option.label);
+    expect(labels).toEqual(['Castrol', 'Mobil']);
+  });
+
+  it('keeps the selected brand at count 0, selected, with its count shown and its link removing it (D-19)', () => {
+    const built = drawn({ brands: [CASTROL, MOBIL, SHELL_AT_ZERO], selectedBrand: SHELL_AT_ZERO });
+    const options = groupOf(built, 'brand').options;
+    expect(options.map((option) => [option.label, option.count, option.selected])).toEqual([
+      ['Castrol', '3', false],
+      ['Mobil', '2', false],
+      ['Shell', '0', true],
+    ]);
+    expect(options[2].href).toBe('/categoria/aceite-de-motor');
+    expect(options[2].ariaLabel).toBe('Shell: 0 productos. Seleccionada, pulsa para quitar el filtro');
+    expect(built.selectedText).toBe('1 seleccionado');
+    expect(built.active?.chips.map((chip) => chip.label)).toEqual(['Shell']);
+  });
+
+  it('keeps the selected brand at count 0 as the only option, and the group with it (D-19, AC 28)', () => {
+    const built = drawn({ brands: [SHELL_AT_ZERO], selectedBrand: SHELL_AT_ZERO, facets: null });
+    expect(groupOf(built, 'brand').options.map((option) => [option.label, option.count, option.selected])).toEqual([
+      ['Shell', '0', true],
+    ]);
+  });
+
+  it('counts no selection for a brand the loader did not find: no chip, no count, nothing selected (D-18)', () => {
+    // The loader answers selectedBrand null for a `marca` that names no brand; the panel reads only that.
+    const built = drawn({ selectedBrand: null });
+    expect(built.selectedText).toBeNull();
+    expect(built.active).toBeNull();
+    expect(built.removeAll).toBeNull();
+    expect(groupOf(built, 'brand').options.some((option) => option.selected)).toBe(false);
+  });
+
+  it('counts only the attribute selection when the brand is unknown (D-18)', () => {
+    const built = drawn({ selectedBrand: null, selection: select({ viscosity: '5W-30' }) });
+    expect(built.selectedText).toBe('1 seleccionado');
+    expect(built.active?.chips.map((chip) => chip.key)).toEqual(['viscosity']);
+    expect(built.removeAll).toBeNull();
   });
 });
 
 describe('filtersView with a selection', () => {
-  it('shows the count chip text: one, then several', () => {
-    expect(view(select({ viscosity: '5W-30' })).selectedText).toBe('1 seleccionado');
-    expect(view(select({ viscosity: '5W-30', volumeMl: 4000 })).selectedText).toBe('2 seleccionados');
-    expect(view(select({ viscosity: '5W-30', volumeMl: 4000, acea: 'C3' })).selectedText).toBe('3 seleccionados');
+  it('shows the count chip text: one, then several, the brand counted (AC 6)', () => {
+    expect(drawn({ selection: select({ viscosity: '5W-30' }) }).selectedText).toBe('1 seleccionado');
+    expect(drawn({ selection: select({ viscosity: '5W-30', volumeMl: 4000 }) }).selectedText).toBe('2 seleccionados');
+    expect(drawn({ selection: select({ viscosity: '5W-30', volumeMl: 4000, acea: 'C3' }) }).selectedText).toBe('3 seleccionados');
+    expect(drawn({ selectedBrand: CASTROL }).selectedText).toBe('1 seleccionado');
+    expect(drawn({ selectedBrand: CASTROL, selection: select({ viscosity: '5W-30' }) }).selectedText).toBe('2 seleccionados');
+    expect(
+      drawn({ selectedBrand: CASTROL, selection: select({ viscosity: '5W-30', volumeMl: 4000, acea: 'C3' }) }).selectedText,
+    ).toBe('4 seleccionados');
   });
 
-  it('marks the selected option, names it as selected, and links it to the group cleared (AC 20, AC 60)', () => {
+  it('marks the selected option, names it as selected, and links it to the group cleared (AC 15, AC 60)', () => {
     const selection = select({ viscosity: '5W-30', volumeMl: 4000 });
-    const built = view(selection);
-    const selected = built.groups[0].options.find((option) => option.selected);
+    const built = drawn({ selection });
+    const selected = groupOf(built, 'viscosity').options.find((option) => option.selected);
     expect(selected?.label).toBe('5W-30');
     expect(selected?.href).toBe('/categoria/aceite-de-motor?volumen=4000');
     expect(selected?.ariaLabel).toBe('5W-30, viscosidad SAE: 3 productos. Seleccionado, pulsa para quitar el filtro');
     expect(selected?.ariaLabel.startsWith(selected?.label ?? '?')).toBe(true);
-    // The "all" chip is no longer the current choice of the group that holds a selection.
-    expect(built.groups[0].all.selected).toBe(false);
-    expect(built.groups[2].all.selected).toBe(true);
+    // A group with no selection has no selected option: there is no "all" chip to be current.
+    expect(groupOf(built, 'acea').options.some((option) => option.selected)).toBe(false);
   });
 
-  it('keeps the other selections in an unselected option link', () => {
-    const built = view(select({ viscosity: '5W-30' }));
-    const other = built.groups[1].options.find((option) => option.label === '4,5 l');
+  it('keeps the other selections in an unselected option link (AC 16)', () => {
+    const built = drawn({ selection: select({ viscosity: '5W-30' }) });
+    const other = groupOf(built, 'volume').options.find((option) => option.label === '4,5 l');
     expect(other?.href).toBe('/categoria/aceite-de-motor?viscosidad=5w-30&volumen=4500');
   });
 
-  it('draws the strip: one remove chip per selection in group order, each linking to its group cleared (AC 26)', () => {
-    const built = view(select({ acea: 'C3', viscosity: '5W-30' }));
-    expect(built.active?.label).toBe(messages.Category.filterActiveLabel);
+  it('keeps a selected value that no listed product holds as a removable option and chip (A-4, AC 26)', () => {
+    const built = drawn({ selection: select({ viscosity: '15W-40' }) });
+    expect(built.active?.chips.map((chip) => chip.label)).toEqual(['15W-40']);
+    expect(groupOf(built, 'viscosity').options.find((option) => option.selected)?.count).toBe('0');
+  });
+});
+
+describe('filtersView: the strip (AC 20, 23, 26)', () => {
+  it('has the label of the message file', () => {
+    expect(drawn({ selection: select({ acea: 'C3' }) }).active?.label).toBe(messages.Category.filterActiveLabel);
+  });
+
+  it('has one remove chip per selection in group order, each linking to its group cleared', () => {
+    const built = drawn({ selection: select({ acea: 'C3', viscosity: '5W-30' }) });
     expect(built.active?.chips.map((chip) => [chip.key, chip.label])).toEqual([
       ['viscosity', '5W-30'],
       ['acea', 'C3'],
@@ -193,21 +393,77 @@ describe('filtersView with a selection', () => {
     for (const chip of built.active?.chips ?? []) expect(chip.ariaLabel).toContain(chip.label);
   });
 
-  it('offers "Quitar todos" only from two selections, leading to no attribute selection', () => {
-    expect(view(select({ viscosity: '5W-30' })).removeAll).toBeNull();
-    const two = view(select({ viscosity: '5W-30', volumeMl: 4000 }));
-    expect(two.removeAll).toEqual({
+  it('puts the brand chip first, then viscosity, volume and ACEA, whatever the order the selection is written in', () => {
+    const built = drawn({
+      selectedBrand: CASTROL,
+      selection: select({ acea: 'C3', volumeMl: 4000, viscosity: '5W-30' }),
+    });
+    expect(built.active?.chips.map((chip) => chip.key)).toEqual(['brand', 'viscosity', 'volume', 'acea']);
+    expect(built.active?.chips.map((chip) => chip.label)).toEqual(['Castrol', '5W-30', '4 l', 'C3']);
+  });
+
+  it('names the brand chip by the group "marca" and the brand ("Quitar filtro: marca Castrol", AC 23)', () => {
+    const [chip] = drawn({ selectedBrand: CASTROL }).active?.chips ?? [];
+    expect(chip.ariaLabel).toBe('Quitar filtro: marca Castrol');
+    expect(chip.ariaLabel).toContain(messages.Category.brandGroupName);
+    expect(chip.ariaLabel).toContain(chip.label);
+  });
+
+  it('links each chip to the listing without that selection only, the others kept (AC 23)', () => {
+    const built = drawn({ selectedBrand: CASTROL, selection: select({ viscosity: '5W-30', volumeMl: 4000 }) });
+    expect(built.active?.chips.map((chip) => [chip.key, chip.href])).toEqual([
+      ['brand', '/categoria/aceite-de-motor?viscosidad=5w-30&volumen=4000'],
+      ['viscosity', '/categoria/aceite-de-motor?marca=castrol&volumen=4000'],
+      ['volume', '/categoria/aceite-de-motor?marca=castrol&viscosidad=5w-30'],
+    ]);
+  });
+
+  it('draws no chip for a group with no selection and none at all with no selection (AC 22)', () => {
+    expect(drawn().active).toBeNull();
+    expect(drawn({ selection: select({ volumeMl: 4000 }) }).active?.chips.map((chip) => chip.key)).toEqual(['volume']);
+  });
+});
+
+describe('filtersView: "Quitar todos" from two selections only (AC 24, 25; D-3)', () => {
+  const removeAllOf = (world: World) => drawn(world).removeAll;
+
+  it('is absent with no selection and with exactly one, whichever group it is in', () => {
+    expect(removeAllOf({})).toBeNull();
+    expect(removeAllOf({ selectedBrand: CASTROL })).toBeNull();
+    expect(removeAllOf({ selection: select({ viscosity: '5W-30' }) })).toBeNull();
+    expect(removeAllOf({ selection: select({ volumeMl: 4000 }) })).toBeNull();
+    expect(removeAllOf({ selection: select({ acea: 'C3' }) })).toBeNull();
+  });
+
+  it('is present from two selections: brand and one attribute, or two attributes', () => {
+    expect(removeAllOf({ selectedBrand: CASTROL, selection: select({ viscosity: '5W-30' }) })).not.toBeNull();
+    expect(removeAllOf({ selection: select({ viscosity: '5W-30', volumeMl: 4000 }) })).not.toBeNull();
+  });
+
+  it('is present with three and with four selections', () => {
+    expect(removeAllOf({ selection: select({ viscosity: '5W-30', volumeMl: 4000, acea: 'C3' }) })).not.toBeNull();
+    expect(
+      removeAllOf({ selectedBrand: CASTROL, selection: select({ viscosity: '5W-30', volumeMl: 4000, acea: 'C3' }) }),
+    ).not.toBeNull();
+  });
+
+  it('counts a brand the loader did not find as no selection: one attribute and an unknown brand has none (D-18)', () => {
+    expect(removeAllOf({ selectedBrand: null, selection: select({ viscosity: '5W-30' }) })).toBeNull();
+  });
+
+  it('carries the label, the accessible name and the href the page gives, with no brand and no attribute', () => {
+    expect(removeAllOf({ selectedBrand: CASTROL, selection: select({ viscosity: '5W-30' }) })).toEqual({
       href: '/categoria/aceite-de-motor',
       label: messages.Category.filterRemoveAll,
       ariaLabel: messages.Category.filterRemoveAllLabel,
     });
-    expect(view(select({ viscosity: '5W-30', volumeMl: 4000, acea: 'C3' })).removeAll).not.toBeNull();
   });
 
-  it('keeps a selected value that no listed product holds as a removable chip (A-4, AC 26)', () => {
-    const built = view(select({ viscosity: '15W-40' }));
-    expect(built.active?.chips.map((chip) => chip.label)).toEqual(['15W-40']);
-    expect(built.groups[0].options.find((option) => option.selected)?.count).toBe('0');
+  it('has the visible text "Quitar todos" and the name "Quitar todos los filtros" (AC 24, AC 46)', () => {
+    const removeAll = removeAllOf({ selectedBrand: CASTROL, selection: select({ viscosity: '5W-30' }) });
+    expect(removeAll?.label).toBe('Quitar todos');
+    expect(removeAll?.ariaLabel).toBe('Quitar todos los filtros');
+    expect(removeAll?.ariaLabel.startsWith(removeAll?.label ?? '?')).toBe(true);
   });
 });
 
@@ -223,27 +479,30 @@ describe('filtersView: the overflow labels', () => {
   it('counts the options behind the control in each render, the bar after 8 and the column after 6', () => {
     expect(VISIBLE_FILTER_OPTIONS_BAR).toBe(8);
     expect(VISIBLE_FILTER_OPTIONS_COLUMN).toBe(6);
-    const [group] = view(NO_ATTRIBUTE_SELECTION, many(12)).groups;
+    const group = groupOf(drawn({ facets: many(12) }), 'viscosity');
     expect(group.options).toHaveLength(12);
+    expect(group.visible).toEqual({ bar: 8, column: 6 });
     expect(group.moreLabels.bar).toBe('Más viscosidades (4)');
     expect(group.moreLabels.column).toBe('Más viscosidades (6)');
   });
 
   it('never counts below zero when every option fits', () => {
-    const [group] = view(NO_ATTRIBUTE_SELECTION, many(5)).groups;
+    const group = groupOf(drawn({ facets: many(5) }), 'viscosity');
     expect(group.moreLabels.bar).toBe('Más viscosidades (0)');
     expect(group.moreLabels.column).toBe('Más viscosidades (0)');
   });
 
   it('names each group by its own noun', () => {
-    const built = view(NO_ATTRIBUTE_SELECTION, {
-      viscosity: many(12).viscosity,
-      volume: Array.from({ length: 10 }, (_, index) => ({ value: 1000 * (index + 1), count: 1 })),
-      acea: Array.from({ length: 10 }, (_, index) => ({ value: ['A1/B1', 'A3/B3', 'A3/B4', 'A5/B5', 'A7/B7', 'C1', 'C2', 'C3', 'C4', 'C5'][index], count: 1 })),
-      leftOutCount: 0,
+    const built = drawn({
+      facets: {
+        viscosity: many(12).viscosity,
+        volume: Array.from({ length: 10 }, (_, index) => ({ value: 1000 * (index + 1), count: 1 })),
+        acea: Array.from({ length: 10 }, (_, index) => ({ value: ['A1/B1', 'A3/B3', 'A3/B4', 'A5/B5', 'A7/B7', 'C1', 'C2', 'C3', 'C4', 'C5'][index], count: 1 })),
+        leftOutCount: 0,
+      },
     });
-    expect(built.groups[1].moreLabels.bar).toBe('Más volúmenes (2)');
-    expect(built.groups[2].moreLabels.bar).toBe('Más normas (2)');
+    expect(groupOf(built, 'volume').moreLabels.bar).toBe('Más volúmenes (2)');
+    expect(groupOf(built, 'acea').moreLabels.bar).toBe('Más normas (2)');
   });
 
   // D-6: the count is what is behind the control by the one-item rule, so it is never 1.
@@ -251,7 +510,7 @@ describe('filtersView: the overflow labels', () => {
     ['bar', VISIBLE_FILTER_OPTIONS_BAR],
     ['column', VISIBLE_FILTER_OPTIONS_COLUMN],
   ] as const)('counts 0, 0 and 2 for as many options as fit in the %s, one more and two more (D-6)', (variant, visible) => {
-    const label = (n: number) => view(NO_ATTRIBUTE_SELECTION, many(n)).groups[0].moreLabels[variant];
+    const label = (n: number) => groupOf(drawn({ facets: many(n) }), 'viscosity').moreLabels[variant];
     expect(label(visible)).toBe('Más viscosidades (0)');
     expect(label(visible + 1)).toBe('Más viscosidades (0)');
     expect(label(visible + 2)).toBe('Más viscosidades (2)');
@@ -259,11 +518,48 @@ describe('filtersView: the overflow labels', () => {
 
   it('never reads "(1)" in either render, whatever the number of options', () => {
     for (let n = 2; n <= 12; n += 1) {
-      const group = view(NO_ATTRIBUTE_SELECTION, many(n)).groups.find((built) => built.key === 'viscosity');
-      expect(group, `viscosity group of ${n}`).toBeDefined();
-      expect(group?.moreLabels.bar, `bar ${n}`).not.toContain('(1)');
-      expect(group?.moreLabels.column, `column ${n}`).not.toContain('(1)');
+      const group = groupOf(drawn({ facets: many(n) }), 'viscosity');
+      expect(group.moreLabels.bar, `bar ${n}`).not.toContain('(1)');
+      expect(group.moreLabels.column, `column ${n}`).not.toContain('(1)');
     }
+  });
+});
+
+describe('filtersView: the brand overflow, six options in both renders (AC 17, 18; A-2)', () => {
+  const brandsOf = (n: number) =>
+    Array.from({ length: n }, (_, index) => brand(`marca-${index + 1}`, `Marca ${index + 1}`, 5));
+
+  it('pins six visible brand options, the same in the bar and in the column', () => {
+    expect(VISIBLE_BRAND_OPTIONS).toBe(6);
+    const group = groupOf(drawn({ brands: brandsOf(3), facets: null }), 'brand');
+    expect(group.visible).toEqual({ bar: 6, column: 6 });
+  });
+
+  it('reads "Más marcas (n)" with the same n in both renders', () => {
+    const group = groupOf(drawn({ brands: brandsOf(15), facets: null }), 'brand');
+    expect(group.moreLabels).toEqual({ bar: 'Más marcas (9)', column: 'Más marcas (9)' });
+  });
+
+  it('counts 0, 0 and 2 for six, seven and eight brands (the one-item rule with six)', () => {
+    const label = (n: number) => groupOf(drawn({ brands: brandsOf(n), facets: null }), 'brand').moreLabels.bar;
+    expect(label(6)).toBe('Más marcas (0)');
+    expect(label(7)).toBe('Más marcas (0)');
+    expect(label(8)).toBe('Más marcas (2)');
+  });
+
+  it('never reads "(1)", whatever the number of brands', () => {
+    for (let n = 2; n <= 20; n += 1) {
+      const group = groupOf(drawn({ brands: brandsOf(n), facets: null }), 'brand');
+      expect(group.moreLabels.bar, `brands ${n}`).not.toContain('(1)');
+      expect(group.moreLabels.column, `brands ${n}`).not.toContain('(1)');
+    }
+  });
+
+  it('keeps every brand in the view, for the component to split, selected one included', () => {
+    const brands = brandsOf(12);
+    const group = groupOf(drawn({ brands, selectedBrand: brands[11], facets: null }), 'brand');
+    expect(group.options).toHaveLength(12);
+    expect(group.options.filter((option) => option.selected).map((option) => option.label)).toEqual(['Marca 12']);
   });
 });
 
@@ -277,23 +573,29 @@ describe('filtersView: the group with no option (D-1)', () => {
     ],
   };
 
-  it('is null in every group while each has options', () => {
-    expect(view(NO_ATTRIBUTE_SELECTION).groups.map((group) => group.noOptions)).toEqual([null, null, null]);
-    expect(view(select({ viscosity: '5W-30', acea: 'C3' })).groups.map((group) => group.noOptions)).toEqual([null, null, null]);
+  it('is null in every group while each has options, the brand group included', () => {
+    expect(drawn().groups.map((group) => group.noOptions)).toEqual([null, null, null, null]);
+    expect(drawn({ selection: select({ viscosity: '5W-30', acea: 'C3' }) }).groups.map((group) => group.noOptions)).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
   });
 
   it('is the message of the file for a group left with no option and no selection, and only for that group', () => {
-    const built = view(select({ viscosity: '5W-30' }), EMPTY_ACEA);
+    const built = drawn({ selection: select({ viscosity: '5W-30' }), facets: EMPTY_ACEA });
     expect(built.groups.map((group) => [group.key, group.noOptions])).toEqual([
+      ['brand', null],
       ['viscosity', null],
       ['volume', null],
       ['acea', messages.Category.filterNoOptions],
     ]);
-    expect(built.groups[2].options).toEqual([]);
+    expect(groupOf(built, 'acea').options).toEqual([]);
   });
 
   it('is null for a group that holds a selection, even at count 0 (AC 34)', () => {
-    const acea = view(select({ acea: 'C3' }), EMPTY_ACEA).groups[2];
+    const acea = groupOf(drawn({ selection: select({ acea: 'C3' }), facets: EMPTY_ACEA }), 'acea');
     expect(acea.options.map((option) => [option.label, option.count, option.selected])).toEqual([['C3', '0', true]]);
     expect(acea.noOptions).toBeNull();
   });
@@ -310,16 +612,21 @@ describe('filtersView: the group with no option (D-1)', () => {
       ...filter,
       groups: filter.groups.map((group) => (group.key === 'acea' ? { ...empty, selected: held.selected } : group)),
     };
-    const built = filtersView(t, forged, {
-      href,
-      removeAllHref: href(NO_ATTRIBUTE_SELECTION),
-      formatCount: (count) => String(count),
-    });
-    expect(built.groups[2].noOptions).toBeNull();
+    const built = filtersView(
+      t,
+      { brands: [CASTROL, MOBIL], selectedBrand: null, attributes: forged },
+      {
+        brandHref: (slug) => categoryListingPath(OIL, { brand: slug }),
+        attributeHref: (next) => categoryListingPath(OIL, { attributes: next }),
+        removeAllHref: categoryListingPath(OIL, {}),
+        formatCount: (count) => String(count),
+      },
+    );
+    expect(built === null ? null : groupOf(built, 'acea').noOptions).toBeNull();
   });
 
   it('keeps the group, its label and its overflow label, so the group is still drawn in its place (AC 35)', () => {
-    const acea = view(select({ viscosity: '5W-30' }), EMPTY_ACEA).groups[2];
+    const acea = groupOf(drawn({ selection: select({ viscosity: '5W-30' }), facets: EMPTY_ACEA }), 'acea');
     expect(acea.label).toBe(messages.Category.filterGroup.acea);
     expect(acea.moreLabels.bar).toBe('Más normas (0)');
   });
