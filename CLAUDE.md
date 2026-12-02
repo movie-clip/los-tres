@@ -96,6 +96,34 @@ The run stops with one line, before it starts anything, if one of the four equal
 the run with `e2e config: E2E_BASE_URL is no longer read; the e2e run starts its
 own stack (#363). Remove it from .env`.
 
+**Two checkouts running the gate at once.** The development project of a
+checkout is named by `COMPOSE_PROJECT_NAME` in its `.env` (`los-tres`, the
+`name:` of `compose.yaml`, when the entry is absent or blank), and the e2e
+project and image names follow it (see the e2e row below), so two checkouts
+need three things different in `.env`: `COMPOSE_PROJECT_NAME` (a name in at
+least one of them, and not the other's name), so each has its own containers,
+network, volumes and image tags (otherwise the second build retags the first's
+image and each e2e cleanup removes the other's stack); `DB_HOST_PORT` together
+with the port inside `DATABASE_URL` (the second must equal the first, or the
+integration tests run against the other checkout's database and drop its test
+databases); and `E2E_APP_PORT`, with the two four-port ranges disjoint (starts
+at least 4 apart) and clear of the other checkout's `DB_HOST_PORT` and any
+running `APP_PORT`. No code checks the database port, the `DATABASE_URL` port
+or an overlap between two checkouts (the run checks only its own checkout's
+`APP_PORT` and `DB_HOST_PORT`); a clash fails the later start on a taken port.
+The name must be lowercase letters and digits joined by single `-` or `_`, and
+must not end in `-e2e` (so no development name equals an e2e name); otherwise
+the run stops before it starts anything with `e2e config: COMPOSE_PROJECT_NAME
+in .env must be lowercase letters and digits joined by single - or _, and must
+not end in -e2e`, which never repeats the value. The e2e names read the
+`.env` file only, and a `COMPOSE_PROJECT_NAME` held in the shell is ignored for
+them (Compose still prefers it for the development stack, so set the name in
+`.env`). Leave the first checkout unset and name only the second: adding the
+name to a `.env` that has run before moves that checkout's development stack to
+a new project with an empty database (migrate, seed and import again), and the
+old `los-tres` containers keep running and holding their ports until
+`docker compose -p los-tres down`.
+
 After `npm run env:init`, fill in the owner identity in `.env` for the legal
 pages: `OWNER_NAME`, `OWNER_NIF`, `OWNER_ADDRESS` and `CONTACT_EMAIL` are
 required, and `OWNER_REGISTRY` is optional (blank omits the "Datos registrales"
@@ -296,7 +324,7 @@ deploy it must be the public https origin**, or all of them point at
 | new migration | `npm run db:generate -- --name <name>` (`drizzle-kit generate`, writes SQL from `src/db/schema` to `src/db/migrations`; commit it) | nothing, no database |
 | build CLI | `npm run cli:build` (`tsc -p tsconfig.cli.json`, output in `dist/`, git-ignored) | nothing; the three verbs above run it first |
 | create admin | `npm run create-admin` (email, then password, on stdin; no arguments; prints `created` or `updated, sessions ended`) | `npm run db:up`, migrated database, `.env` with `AUTH_SECRET` |
-| e2e | `npm run test:e2e` (`playwright test`; its global setup builds and starts its own Compose project, `los-tres-e2e`, and its teardown removes it; see below) | Docker running, `.env` with `SEED_DEMO_DATA=true`, four free loopback ports from `E2E_APP_PORT` (3020), Playwright browser; the development stack is not needed |
+| e2e | `npm run test:e2e` (`playwright test`; its global setup builds and starts its own Compose project, `los-tres-e2e` by default, and its teardown removes it; see below) | Docker running, `.env` with `SEED_DEMO_DATA=true`, four free loopback ports from `E2E_APP_PORT` (3020), Playwright browser; the development stack is not needed |
 | check | `npm run check` (`lint`, `typecheck`, `db:up`, `test`: all of Vitest; no image build, no Playwright; budget 90 s, 0006 rule 13) | Docker running, `.env` |
 | **gate** | `npm run gate` (`npm run check && npm run test:e2e`; CI runs the same steps in three jobs, see CI below) | Docker running, `.env` with `SEED_DEMO_DATA=true`, Playwright browser |
 
@@ -304,9 +332,12 @@ deploy it must be the public https origin**, or all of them point at
 `test:e2e`. It has no `stack:up` step: it neither starts, rebuilds nor leaves up
 the development app, and the development database is not read or written by the
 e2e (`check` still runs `db:up`, so the `db` service is up after it, for the
-integration tests below). The e2e global setup (#363) builds the app image
-`los-tres-e2e-app` (a cache hit when the development image is current), then
-starts the Compose project `los-tres-e2e` from `compose.yaml` plus
+integration tests below). The e2e project is the development project's name
+followed by `-e2e`, and its image that name followed by `-app`: `los-tres-e2e`
+and `los-tres-e2e-app` unless `.env` sets `COMPOSE_PROJECT_NAME`, `<name>-e2e`
+and `<name>-e2e-app` when it does. The e2e global setup (#363) builds the app
+image (a cache hit when the development image is current), then
+starts the e2e Compose project from `compose.yaml` plus
 `tests/e2e/compose.e2e.yaml`: a fresh database on a fresh volume (no host port),
 the app on `127.0.0.1:<E2E_APP_PORT>` and three variant apps on the next three
 ports (no database, local flag off, local flag on). It imports the demo feeds
@@ -316,7 +347,8 @@ teardown writes `test-results/e2e-stack.log`, removes the project with its volum
 of the project is left. It runs after a green run, a failed test, a setup that
 threw and Ctrl-C, so the run leaves nothing behind. After a run that was killed
 (a second Ctrl-C, a closed terminal) the next run's setup removes the leftovers
-first; by hand: `docker compose -p los-tres-e2e down --volumes --remove-orphans`.
+first; by hand: `docker compose -p <e2e project> down --volumes --remove-orphans`
+(`los-tres-e2e`, or the `COMPOSE_PROJECT_NAME` of `.env` followed by `-e2e`).
 No spec starts or stops a container between the first and the last browser test:
 verbs and probes run by `docker compose exec` in the running stack, through
 `tests/support/e2e-stack.ts`. Playwright has two projects, `chromium` (every
