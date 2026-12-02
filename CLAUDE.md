@@ -99,14 +99,15 @@ own stack (#363). Remove it from .env`.
 **Two checkouts running the gate at once.** The development project of a
 checkout is named by `COMPOSE_PROJECT_NAME` in its `.env` (`los-tres`, the
 `name:` of `compose.yaml`, when the entry is absent or blank), and the e2e
-project and image names follow it (see the e2e row below), so two checkouts
+project and image names follow it (see the gate paragraph after the command table), so two checkouts
 need three things different in `.env`: `COMPOSE_PROJECT_NAME` (a name in at
 least one of them, and not the other's name), so each has its own containers,
 network, volumes and image tags (otherwise the second build retags the first's
-image and each e2e cleanup removes the other's stack); `DB_HOST_PORT` together
-with the port inside `DATABASE_URL` (the second must equal the first, or the
-integration tests run against the other checkout's database and drop its test
-databases); and `E2E_APP_PORT`, with the two four-port ranges disjoint (starts
+image and each e2e cleanup removes the other's stack); `DB_HOST_PORT`,
+different from the other checkout's, with the port inside the same `.env`'s
+`DATABASE_URL` set to the same value (a `DATABASE_URL` left on the other
+checkout's port runs the integration tests against that checkout's database and
+drops its test databases); and `E2E_APP_PORT`, with the two four-port ranges disjoint (starts
 at least 4 apart) and clear of the other checkout's `DB_HOST_PORT` and any
 running `APP_PORT`. No code checks the database port, the `DATABASE_URL` port
 or an overlap between two checkouts (the run checks only its own checkout's
