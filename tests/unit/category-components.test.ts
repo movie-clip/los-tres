@@ -477,7 +477,8 @@ describe('CategorySort (S11.4)', () => {
     { value: 'precio-desc', label: 'Mayor precio' },
     { value: 'nombre', label: 'Nombre (A a Z)' },
   ];
-  const render = (props: { selected?: string; hidden?: { name: string; value: string }[] } = {}) =>
+  const HINT = 'Pulsa Intro para aplicar el orden elegido.';
+  const render = (props: { selected?: string; hidden?: { name: string; value: string }[]; applyHint?: string | null } = {}) =>
     renderToStaticMarkup(
       createElement(CategorySort, {
         action: '/categoria/x',
@@ -487,15 +488,57 @@ describe('CategorySort (S11.4)', () => {
         options,
         selected: props.selected ?? 'precio-asc',
         hidden: props.hidden ?? [],
+        ...(props.applyHint === undefined ? {} : { applyHint: props.applyHint }),
       }),
     );
+  const buttonTag = (html: string) => /<button\b[^>]*>/.exec(html)?.[0] ?? '';
 
-  it('is a GET form to the given path with a submit button, so it needs no script', () => {
+  // S17.1b (AC 10, 11): the server render is the no-script control. With script off, and until the script is ready, the
+  // form, the select, the hidden fields and the button are all there and nothing hides or disables the button.
+  it('is a GET form to the given path with a submit button, so it works with no script (AC 10)', () => {
     const html = render();
     expect(html).toMatch(/<form\b[^>]*action="\/categoria\/x"/);
     expect(html).toMatch(/<form\b[^>]*method="get"/i);
     expect(html).toMatch(/<button\b[^>]*type="submit"[^>]*>Ordenar<\/button>/);
-    expect(html).not.toMatch(/<script\b|onchange/i);
+    expect(html).toContain('data-testid="category-sort-submit"');
+    expect(html.match(/<button\b/g)).toHaveLength(1);
+  });
+
+  it.each([
+    ['no hint', {}],
+    ['a hint', { applyHint: HINT }],
+  ])('draws the button with nothing hiding or disabling it in the server markup, given %s (AC 10, 11)', (_name, props) => {
+    const tag = buttonTag(render(props));
+    expect(tag).not.toBe('');
+    expect(tag).not.toMatch(/\shidden(=|\s|>)/);
+    expect(tag).not.toMatch(/\sdisabled(=|\s|>)|aria-disabled|aria-hidden|\sstyle=|tabindex/);
+  });
+
+  it('keeps the select, the hidden fields and the button in that order inside the one form (AC 10)', () => {
+    const html = render({ hidden: [{ name: 'marca', value: 'bosch' }] });
+    const form = html.slice(html.indexOf('<form'), html.indexOf('</form>'));
+    expect(form.indexOf('<select')).toBeGreaterThan(-1);
+    expect(form.indexOf('<select')).toBeLessThan(form.indexOf('name="marca"'));
+    expect(form.indexOf('name="marca"')).toBeLessThan(form.indexOf('<button'));
+  });
+
+  it('has no hint and no description on the server render, so a page with script off carries neither (AC 10, 24)', () => {
+    for (const html of [render(), render({ applyHint: null }), render({ applyHint: HINT })]) {
+      expect(html).not.toContain('aria-describedby');
+      expect(html).not.toContain('category-sort-hint');
+      expect(html).not.toContain(HINT);
+      expect(html).not.toMatch(/<script\b/);
+    }
+  });
+
+  it('draws the same markup whether or not a hint is given: the hint is a scripted state only (AC 10)', () => {
+    expect(render({ applyHint: HINT })).toBe(render());
+  });
+
+  it('keeps the stylesheet from hiding the button: no rule, in any state, removes it from the page (AC 10)', () => {
+    const css = readFileSync(path.join(process.cwd(), 'src/components/CategorySort.module.css'), 'utf8');
+    expect(css).toMatch(/\.button\s*\{/);
+    expect(css).not.toMatch(/display:\s*none|visibility:\s*hidden|\[hidden\]|opacity:\s*0|clip(-path)?:/);
   });
 
   it('labels the select and names it by the query parameter', () => {

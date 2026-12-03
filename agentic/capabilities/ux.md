@@ -152,6 +152,9 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | category, one brand | `/categoria/filtros-de-aire?marca=bosch` (2 cards) |
 | category, no match (200) | `/categoria/filtros-de-aire?marca=no-existe` |
 | category, sorted | `?orden=precio-desc`, `?orden=nombre` on any populated category |
+| category, scripted sort control (S17.1b) | wait for `aria-describedby="category-sort-hint"` on the select (`#category-sort`): the "Ordenar" button is absent after it and present before it; script off is a context with `javaScriptEnabled: false` |
+| category, sort control, opened list (S17.1b) | Playwright keys to an opened list reach the popup, not the select; a change fires when the list closes (Enter, Escape, Tab or a click away), and the list then applies the option it shows (the owner accepted this in S17.1b); steps on the closed select never apply |
+| header height, script on versus off (S17.1b) | with script the header gains 52 px at 240 and 195 wide (the theme switch wraps: 152 to 204 and 158.5 to 210.5 measured), so a no-script versus script page comparison at those widths moves everything by 52 |
 | category, brand overflow closed and open | `/categoria/mantenimiento-del-coche`: the root shows six brand options and Más marcas (9) in the one Marca group, at every width (S17.1); `brand-chips-narrow` and `brand-chips` testids no longer exist; `?marca=total` opens it on load |
 | not found | `/categoria/no-existe` and `/categoria/mantenimiento-del-coche?pagina=4` (404) |
 | not found, nested | `/categoria/no-existe` and `/producto/no-existe` render one header, one footer and one h1; no longer reproducible |
