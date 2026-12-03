@@ -36,7 +36,7 @@ A config that must reuse `vitest.config.mts` imports it as `./vitest.config.mjs`
 
 Integration run time no longer depends on the previous run: `resetDatabase` deletes rows instead of truncating, so it leaves no new relation files and the next run's first `drop database` forces a checkpoint of about 3 s (measured 2.8 s after a full run, 87 s with the TRUNCATE reset). `pg_stat_checkpointer.sync_time` shows it. A run right after another takes the same 40 to 50 s as one after idle.
 
-No Playwright test is tagged and no project filters by grep: CI runs the gate's steps in three jobs (`static`, `integration`, `e2e`, plus the aggregator `gate`), the same steps and the same browser tests as the local gate. `tests/unit/gate-determinism.test.ts` (describe 'CI and the local gate run the same browser tests') fails on grep or grepInvert in the config, `@layout` in a spec, a `gate:ci` or `test:e2e:ci` script, or either name in a workflow's non-comment lines.
+No Playwright test is tagged and no project filters by grep: CI runs the gate's steps in three jobs (`static`, `integration`, `e2e`, plus the aggregator `gate`), the same steps and the same browser tests as the local gate, and the `e2e` job is where the full browser suite runs for a pull request (0006 amendment 2026-12-03): a test lane runs only the specs it added or changed, for example `npx playwright test <spec files>`, which still starts the e2e stack through global setup (a `serial` spec needs `--project serial --no-deps`, below), and leaves the whole suite to the `gate` check. `tests/unit/gate-determinism.test.ts` (describe 'CI and the local gate run the same browser tests') fails on grep or grepInvert in the config, `@layout` in a spec, a `gate:ci` or `test:e2e:ci` script, or either name in a workflow's non-comment lines.
 
 `collected-public`, `collected-start` and `entrypoint` are chromium specs: they run every verb in `app-no-db` and write only the variant databases through `app.psql(`. The only serial specs are `admin`, `admin-categories`, `admin-feeds`, `admin-products` and `catalogue-file-flow`.
 
@@ -372,7 +372,7 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 
 ## Definition of done for this lane
 
-- [ ] Verified with `npm run check` (not the full gate, which the integration review runs); each new test sits at the level 0006 rule 9 names
+- [ ] Verified with `npm run check` (not the full gate, which CI runs on the pull request), plus a run of the browser specs you added or changed (§ Running tests); each new test sits at the level 0006 rule 9 names
 - [ ] Every seam the slice touched has its guardrail test above
 - [ ] Tests assert the contract, not the implementation
 - [ ] Any runner, fixture or command convention you established written as a

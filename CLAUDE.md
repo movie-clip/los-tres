@@ -76,10 +76,14 @@ line here is the owner's call: propose it and stop.
 
 ## Commands
 
-npm and Node 22 (`.nvmrc`). **`npm run gate` is the gate**: the
-integration review runs it, it runs before every pull request, CI runs the same steps in three jobs, and a
-story is not done until it exits 0. Build lanes verify with `npm run check`
-while they build (0006 rule 8).
+npm and Node 22 (`.nvmrc`). **The pull request's `gate` check is the gate**
+(0006, amendment 2026-12-03): CI runs the steps of `npm run gate` in three jobs,
+`static`, `integration` and `e2e`, and the required check `gate` is green only
+when all three are. The integration review runs `npm run check` and its review,
+and `npm run gate` or `npm run test:e2e` only to reproduce a red check it is
+sent. Build lanes verify with `npm run check` while they build (0006 rule 8); a
+test lane also runs the browser specs it added or changed. `npm run gate` stays
+the local form of the same steps.
 
 First run on a fresh clone: `npm ci`, `npm run env:init`,
 `npm run test:e2e:install`. The gate also needs Docker running and a free host
@@ -376,7 +380,9 @@ not read for it. A value that is not a positive whole number fails the run.
 
 Budgets on the dev machine (0006 rules 13 to 15): `check` 90 s, integration
 60 s, e2e 90 s, full gate 4 min; the integration review reports the measured
-times and the tests added and removed per level.
+`check` and integration times and the tests added and removed per level (the
+e2e and full-gate times are not measured in every run, 0006 amendment
+2026-12-03).
 
 **Time in tests (0006, § Amendment 2026-11-23).** The unit, integration and
 support test files do not use `Date.now()`, `performance.now()`,
@@ -401,8 +407,9 @@ Do not make `static`, `integration` or `e2e` required checks. The `e2e` job
 caches the Playwright browser (`~/.cache/ms-playwright`) on the
 `@playwright/test` version locked in `package-lock.json`, with no `restore-keys`;
 `gate.yml` runs only on pull requests, so the cache is scoped to each pull
-request's own ref: its first run misses and its later pushes hit. A story is
-still not done until the local `npm run gate` exits 0. When the e2e job fails, it
+request's own ref: its first run misses and its later pushes hit. The full
+browser suite is the `e2e` job of this check; a red one is fixed on the pull
+request. When the e2e job fails, it
 uploads `test-results/` (the trace and screenshot of each
 failing test, which `playwright.config.ts` keeps on failure only, and
 `e2e-stack.log`, the e2e stack's logs) as a workflow
