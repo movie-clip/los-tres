@@ -143,11 +143,11 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | product with one offer | `/producto/demo-filtro-de-aire-bosch-af-2287` |
 | product with a long title | `/producto/demo-filtro-de-habitaculo-de-carbon-activo-con-triple-capa-para-varios-modelos-d` (Referencia FH-4000, no EAN) |
 | product with EAN only, two offers | `/producto/demo-aceite-shell-10w-40-mineral-5-l` (tag on row 1) |
-| product, five attributes (S15.3) | `/producto/demo-aceite-shell-10w-40-mineral-5-l` (EAN only in the hero, 10 approvals: 8 shown, "Mostrar 2 más"); also `demo-aceite-castrol-5w-30-sintetico-4-l` (card plus Vehículos compatibles) and `demo-aceite-repsol-5w-30-sintetico-5-l` (Volumen "4,5 l") |
+| product, five attributes (S15.3) | `/producto/demo-aceite-shell-10w-40-mineral-5-l` (EAN only in the hero, 10 approvals: 8 shown, "Mostrar 2 más"); also `demo-aceite-castrol-5w-30-sintetico-4-l` (card plus Vehículos compatibles) and `demo-aceite-repsol-5w-30-sintetico-5-l` (Volumen "4,5 L"; a volume is written "4 L", "5 L", with U+00A0 before the capital L) |
 | product, four attributes, no approvals row; no card (S15.3) | four attributes, no approvals row: `/producto/demo-aceite-mobil-5w-30-sintetico-4-l`; no card: `demo-aceite-castrol-0w-40-sintetico-4-l` (oil) and `demo-filtro-de-aceite-oc-1234` (filter); only 4 of 16 demo oil products hold attributes: 12 of 16 hold none and none holds a partial set, so a partial row and a long-ACEA row exist only in a scratch database. A long-ACEA row (S17.2): on a scratch database `UPDATE products SET attr_acea` to all twelve closed-set tokens (tag 208 px wide, "+9"); after CR-1 the tag wraps inside its column at 225 to 320 px (225: 4 lines, 61 to 80 px tall; 256 to 310: 2 lines, 42 px; row 247 px at 256, 229 px at 290 to 310, 312 to 331 px at 225). A held ACEA list is stored in closed-set order, so a scratch list A3/B4, A5/B5, C3, C2, C4 is stored and shown as A3/B4, A5/B5, C2 (+2), not the order typed |
 | root category and tagged oil rows (S17.2) | root category page 1 at the default sort holds no tagged oil row (the oils sit on `?pagina=2`); use `/categoria/mantenimiento-del-coche?pagina=2` for the mixed list with tags |
 | a tag, hovered or pressed (S17.2) | a tag cannot be hovered in Playwright, because the row's stretched link intercepts the pointer (that is the design); read the tag's computed style and `elementFromPoint` instead |
-| product, approvals above 8, decimal-comma volume (S15.3) | producible on the demo: approvals above 8 on `/producto/demo-aceite-shell-10w-40-mineral-5-l` (10, "Mostrar 2 más"); decimal-comma volume on `/producto/demo-aceite-repsol-5w-30-sintetico-5-l` ("4,5 l"). A dev database imported before 2dfaf31 keeps the old values (2 approvals, "5 l"), because a held attribute is never rewritten: use a fresh database |
+| product, approvals above 8, decimal-comma volume (S15.3) | producible on the demo: approvals above 8 on `/producto/demo-aceite-shell-10w-40-mineral-5-l` (10, "Mostrar 2 más"); decimal-comma volume on `/producto/demo-aceite-repsol-5w-30-sintetico-5-l` ("4,5 L"). A dev database imported before 2dfaf31 keeps the old values (2 approvals, "5 L"), because a held attribute is never rewritten: use a fresh database |
 | category, empty (200) | `/categoria/filtros-de-combustible` |
 | category, one brand | `/categoria/filtros-de-aire?marca=bosch` (2 cards) |
 | category, no match (200) | `/categoria/filtros-de-aire?marca=no-existe` |
@@ -230,7 +230,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | product, list, 12 vehicles, collapsed and open | `/producto/<bosch>` (12 vehicles, 6 makes; 10 shown, the control is the `summary` under the tenth tile, 2 behind it; the group that straddles the tenth tile is Dacia Sandero III); the collapsed card is 1167 px tall at 390 |
 | product, no list | `/producto/demo-filtro-de-aceite-oc-1234` |
 | product, selected car marked in the list | `/producto/<bosch>?coche=<car>` (one tile carries "Tu coche") |
-| filters, no selection | `/categoria/aceite-de-motor` (viscosity 5W-30 3 and 10W-40 1; volume 4 l 2, 4,5 l 1, 5 l 1; ACEA A3/B4 1 and C3 3) |
+| filters, no selection | `/categoria/aceite-de-motor` (viscosity 5W-30 3 and 10W-40 1; volume 4 L 2, 4,5 L 1, 5 L 1; ACEA A3/B4 1 and C3 3) |
 | filters, one selection | press the 5W-30 chip (3 products, note "12 productos"); typed form `?viscosidad=5w-30` |
 | filters, nothing held | `?viscosidad=0w-20` gives the neutral empty card |
 | filters, group drawn for its selection (A-4) | brand Castrol plus viscosity 5W-30, only the viscosity group draws |
@@ -249,7 +249,7 @@ Filter test ids (S15.5, S17.1): `filter-bar`, `filter-bar-summary`, `filter-colu
 
 Take full-page phone shots clipped to the top 1250 px (the `clip` option of `page.screenshot`): a full page of 16 rows is unreadable when the viewer downsizes it. For focus, press Tab with a Playwright keyboard script and clip each focused box; the CLI cannot.
 
-The dev image on 3010 is stale and a dev database imported before 2dfaf31 holds Repsol 5 l, so the volume group reads 4 l 2, 5 l 2 with no 4,5 l; for the spec's values review on a fresh database (create database, migrate, seed, import-feeds) and a host `next dev`.
+The dev image on 3010 is stale and a dev database imported before 2dfaf31 holds Repsol 5 l, so the volume group reads 4 L 2, 5 L 2 with no 4,5 L; for the spec's values review on a fresh database (create database, migrate, seed, import-feeds) and a host `next dev`.
 
 Every demo category is demo-only, so a rendered page never carries a canonical (noindex, no canonical): the canonical half of any check on `?marca=` is not observable in a screenshot or curl; the integration test carries it.
 
