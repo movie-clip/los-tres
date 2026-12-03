@@ -152,28 +152,35 @@ describe('ProductAttributes: the approvals list and its control (AC 36; 06-ux St
     expect(card([row])).not.toContain('<details');
   });
 
-  it('9 approvals: 8 in the first list and one behind a closed native details', () => {
+  // S17.3 (D-21, DL-13): one list, then a closed summary-only native details after it. The items after the
+  // eighth are in the same list, in order, each marked `extra` (hidden by CSS while the control is closed), so
+  // DOM order equals visual order and the control is the last element, open or closed.
+  it('9 approvals: one list of 9, the ninth marked extra, then one closed native details holding only its summary', () => {
     const html = card([approvals(items(9))]);
     expect(countOf(html, /<li\b/g)).toBe(9);
-    expect(countOf(html, /<ul\b/g)).toBe(2);
+    expect(countOf(html, /<ul\b/g)).toBe(1);
     expect(countOf(html, /<details\b/g)).toBe(1);
     expect(html).not.toMatch(/<details[^>]*\bopen\b/);
     expect(html).toContain('data-testid="product-attributes-more"');
     expect(html).toContain('data-testid="product-attributes-toggle"');
     const [shown, rest] = html.split('<details');
-    expect(countOf(shown, /<li\b/g)).toBe(8);
-    expect(countOf(rest, /<li\b/g)).toBe(1);
-    expect(shown).toContain('Homologación demo 8');
-    expect(shown).not.toContain('Homologación demo 9');
-    expect(rest).toContain('Homologación demo 9');
+    const lis = shown.match(/<li\b[^>]*>[^<]*<\/li>/g) ?? [];
+    expect(lis).toHaveLength(9);
+    expect(lis.slice(0, 8).some((li) => li.includes('_extra_'))).toBe(false);
+    expect(lis[8]).toContain('_extra_');
+    expect(lis[8]).toContain('Homologación demo 9');
+    expect(shown.indexOf('Homologación demo 8')).toBeLessThan(shown.indexOf('Homologación demo 9'));
+    expect(countOf(rest, /<li\b/g)).toBe(0);
+    expect(rest).toMatch(/^[^>]*><summary\b[\s\S]*<\/summary><\/details><\/dd>/);
     expect(rest).toContain('>Mostrar 1 más</span>');
   });
 
-  it('20 approvals: 8 drawn, 12 behind the control, and the control names the number behind it, with both labels in the summary', () => {
+  it('20 approvals: 8 drawn, 12 marked extra in the same list, and the control after it names the number behind it, with both labels in the summary', () => {
     const html = card([approvals(items(20))]);
     const [shown, rest] = html.split('<details');
-    expect(countOf(shown, /<li\b/g)).toBe(8);
-    expect(countOf(rest, /<li\b/g)).toBe(12);
+    expect(countOf(shown, /<li\b/g)).toBe(20);
+    expect(countOf(shown, /_extra_/g)).toBe(12);
+    expect(countOf(rest, /<li\b/g)).toBe(0);
     expect(rest).toContain(`>${t('approvalsMore', { count: 12 })}</span>`);
     expect(rest).toContain('>Mostrar 12 más</span>');
     expect(rest).toContain(`>${messages.Product.approvalsFewer}</span>`);

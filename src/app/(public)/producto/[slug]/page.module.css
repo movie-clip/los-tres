@@ -1,8 +1,43 @@
-/* One column at every width: hero, offers, description. The breadcrumb sits
-   above this block, outside it. Each component sets its own breakpoints. The
+/* One column at every width: hero, offers, description, similar block. The breadcrumb
+   sits above this block, outside it. Each component sets its own breakpoints. The
    sections are a step apart, not the list gap (issue 399). */
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
+}
+
+/* Hero, fit banner and offers, on every product page. With the same gap as the page
+   it stacks exactly as before, so nothing moves where there is no card. */
+.lead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.side {
+  min-width: 0;
+}
+
+/* Engine oil with its card (S17.3 D-20, D-26, D-30): from 64rem the card is a 20rem
+   column beside hero, fit banner and offers; everything after spans both columns.
+   20rem is this page's own size, like the hero's 15rem. Below 64rem nothing changes. */
+@media (min-width: 64rem) {
+  .withCard {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+
+  .withCard > * {
+    grid-column: 1 / -1;
+  }
+
+  .withCard > .lead {
+    grid-column: 1;
+  }
+
+  .withCard > .side {
+    grid-column: 2;
+  }
 }

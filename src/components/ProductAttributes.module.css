@@ -105,9 +105,12 @@
   composes: chevron from './VehicleList.module.css';
 }
 
-/* Opened, the rest follow under the control, as in the Vehicle list. */
-.rest {
-  margin-top: var(--space-2);
+/* The approvals after the eighth (S17.3, D-21): while the control after the list is
+   closed they are not drawn, so not read either; open, they follow the eighth in the
+   one list and the control comes last. Where :has() is not supported every approval
+   shows. */
+.listValue:has(> .more:not([open])) .extra {
+  display: none;
 }
 
 /* Below 40rem the approvals row stacks: the term sits above the list, takes only

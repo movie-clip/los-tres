@@ -21,8 +21,13 @@ export type ProductHeroProps = {
   priceLabel: string | null;
   /** Formatted lowest price, IVA included, for example "10,49 €". */
   price: string;
-  /** Already pluralised, for example "4 tiendas". */
-  shopCount: string;
+  /**
+   * How the shops are written (S17.3, D-16): `chip` is the one-shop chip in the price
+   * row ("1 tienda"); `line` is the summary line under the price group, for two or more
+   * shops ("2 tiendas, hasta 1,50 € de diferencia" or "…, todas al mismo precio"),
+   * and then no chip is drawn. Never both, never neither.
+   */
+  shops: { kind: 'chip'; text: string } | { kind: 'line'; text: string };
   /** "Precios con IVA incluido." The only place the page says it. */
   vatNote: string;
   /**
@@ -31,12 +36,17 @@ export type ProductHeroProps = {
    * litro' is visually hidden. Null or omitted: no line and no gap.
    */
   perLitre?: { text: string; spoken: string } | null;
+  /**
+   * Beside the engine-oil card (S17.3, D-20, D-26): from 64rem the hero keeps its
+   * stacked form instead of three columns. Below 64rem it changes nothing. Default false.
+   */
+  stackOnWide?: boolean;
 };
 
 /**
  * What identifies the product and its headline price: image, brand line,
  * title, identifying details, lowest price, its per-litre figure when there is
- * one, shop count and the VAT note.
+ * one, the one-shop chip or the shops summary line, and the VAT note.
  * Display strings only; the page formats the price and picks the label.
  */
 export function ProductHero({
@@ -47,12 +57,13 @@ export function ProductHero({
   details,
   priceLabel,
   price,
-  shopCount,
+  shops,
   vatNote,
   perLitre = null,
+  stackOnWide = false,
 }: ProductHeroProps) {
   return (
-    <section className={styles.hero}>
+    <section className={stackOnWide ? `${styles.hero} ${styles.stackOnWide}` : styles.hero}>
       <div className={styles.head}>
         <div className={styles.image}>
           <ImagePlaceholder label={imageLabel} illustration={illustration} />
@@ -90,10 +101,17 @@ export function ProductHero({
               </span>
             )}
           </div>
-          <span className={styles.shops} data-testid="shop-count">
-            {shopCount}
-          </span>
+          {shops.kind === 'chip' ? (
+            <span className={styles.shops} data-testid="shop-count">
+              {shops.text}
+            </span>
+          ) : null}
         </div>
+        {shops.kind === 'line' ? (
+          <p className={styles.shopLine} data-testid="shop-line">
+            {shops.text}
+          </p>
+        ) : null}
         <p className={styles.vat}>{vatNote}</p>
       </div>
     </section>

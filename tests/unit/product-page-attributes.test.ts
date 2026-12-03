@@ -14,7 +14,11 @@ import messages from '../../messages/es-ES.json';
 // number behind the approvals control, where the card sits, and that a null reader answer draws nothing. The
 // reader itself (category gate, held values) is integration/product-page.test.ts. No database.
 
-const { productHolder } = vi.hoisted(() => ({ productHolder: { current: null as unknown } }));
+const { productHolder, similarHolder } = vi.hoisted(() => ({
+  productHolder: { current: null as unknown },
+  // The similar read (S17.3): [] by default, so no block; without this mock the real reader would reach getDb().
+  similarHolder: { current: [] as unknown[] },
+}));
 
 vi.mock('next-intl/server', async () => {
   const { createTranslator: create } = await import('use-intl/core');
@@ -36,6 +40,9 @@ vi.mock('@/server/catalogue/product-fit', () => ({
 }));
 vi.mock('@/server/catalogue/product-page', () => ({
   getPublicProductBySlug: async () => productHolder.current,
+}));
+vi.mock('@/server/catalogue/similar-products', () => ({
+  getSimilarProducts: async () => similarHolder.current,
 }));
 
 const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Product' });
@@ -92,6 +99,7 @@ const textOf = (html: string) => html.replace(/<[^>]+>/g, '');
 
 beforeEach(() => {
   productHolder.current = null;
+  similarHolder.current = [];
 });
 
 describe('the product page builds the Características card from product.attributes (AC 36, 38)', () => {
@@ -170,8 +178,17 @@ describe('an absent attribute draws no row, and none held draws no card (AC 37, 
   it('keeps every other part of the page when a card is drawn: the offers, prices, description and structured data (AC 40)', async () => {
     const without = await render(product(null));
     const withCard = await render(product(ALL));
-    // The page with the card, minus the card, is the page without it.
-    expect(withCard.replace(card(withCard), '')).toBe(without);
+    // The page with the card, minus the card, its side wrapper and the two layout hooks the card brings
+    // (S17.3 D-20: `withCard` on the layout, `stackOnWide` on the hero), is the page without it.
+    expect(withCard).toMatch(/ _withCard_\w+/);
+    expect(withCard).toMatch(/ _stackOnWide_\w+/);
+    expect(without).not.toMatch(/_withCard_|_stackOnWide_|_side_/);
+    const minusCard = withCard
+      .replace(card(withCard), '')
+      .replace(/<div class="_side_\w+"><\/div>/, '')
+      .replace(/ _withCard_\w+/, '')
+      .replace(/ _stackOnWide_\w+/, '');
+    expect(minusCard).toBe(without);
     expect(without).toContain(messages.Product.offersHeading);
     expect(without).toContain('Texto plano de la descripcion');
     expect(without).toContain('application/ld+json');
@@ -195,7 +212,12 @@ describe('the approvals control is wired from the number held (06-ux States)', (
     expect(section).toContain(`>${t('approvalsMore', { count: behind })}</span>`);
     expect(section).toContain(`>${messages.Product.approvalsFewer}</span>`);
     expect(section.match(/<li\b/g)).toHaveLength(n);
-    expect(section.split('<details')[0].match(/<li\b/g)).toHaveLength(8);
+    // One list, then the control after it (S17.3 D-21, DL-13): every item before the details, the ones past
+    // the eighth marked extra, none inside it.
+    const [list, control] = section.split('<details');
+    expect(list.match(/<li\b/g)).toHaveLength(n);
+    expect(list.match(/_extra_/g)).toHaveLength(behind);
+    expect(control).not.toMatch(/<li\b/);
   });
 });
 

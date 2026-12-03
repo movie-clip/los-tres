@@ -21,7 +21,7 @@ function details(props: Partial<Parameters<typeof ProductHero>[0]> = {}) {
       illustration: null,
       priceLabel: null,
       price: '10,49 €',
-      shopCount: '1 tienda',
+      shops: { kind: 'chip', text: '1 tienda' },
       vatNote: 'Con IVA',
       ...props,
     }),
@@ -69,10 +69,11 @@ describe('ProductHero price block (S11.5)', () => {
     expect(details({ priceLabel: null })).not.toContain('Desde');
   });
 
-  it('renders the price, the shop count and the VAT note once each', () => {
-    const html = details({ price: '10,49 €', shopCount: '4 tiendas', vatNote: 'Con IVA' });
+  it('renders the price, the one-shop chip and the VAT note once each', () => {
+    const html = details({ price: '10,49 €', shops: { kind: 'chip', text: '1 tienda' }, vatNote: 'Con IVA' });
     expect(html).toMatch(/data-testid="product-price"[^>]*>10,49 €</);
-    expect(html).toMatch(/data-testid="shop-count"[^>]*>4 tiendas</);
+    expect(html).toMatch(/data-testid="shop-count"[^>]*>1 tienda</);
+    expect(html).not.toContain('data-testid="shop-line"');
     expect(html.match(/Con IVA/g)).toHaveLength(1);
   });
 });
@@ -82,14 +83,16 @@ describe('ProductHero price block (S11.5)', () => {
 describe('ProductHero per-litre line (S17.2)', () => {
   const perLitre = { text: '7,37\u00a0€/L', spoken: '7,37\u00a0€ por litro' };
 
-  it('draws one line right after the price, before the shop count and the VAT note', () => {
-    const html = details({ price: '29,49\u00a0€', priceLabel: 'Desde', shopCount: '3 tiendas', vatNote: 'Con IVA', perLitre });
+  it('draws one line right after the price, before the shops summary line and the VAT note', () => {
+    const html = details({ price: '29,49\u00a0€', priceLabel: 'Desde', shops: { kind: 'line', text: '3 tiendas, hasta 6,50 € de diferencia' }, vatNote: 'Con IVA', perLitre });
     expect(html.match(/data-testid="product-price-per-litre"/g)).toHaveLength(1);
     const at = (needle: string) => html.indexOf(needle);
     expect(at('Desde')).toBeLessThan(at('data-testid="product-price"'));
     expect(at('data-testid="product-price"')).toBeLessThan(at('data-testid="product-price-per-litre"'));
-    expect(at('data-testid="product-price-per-litre"')).toBeLessThan(at('data-testid="shop-count"'));
-    expect(at('data-testid="shop-count"')).toBeLessThan(at('Con IVA'));
+    expect(at('data-testid="product-price-per-litre"')).toBeLessThan(at('data-testid="shop-line"'));
+    expect(at('data-testid="shop-line"')).toBeLessThan(at('Con IVA'));
+    // Two or more shops: the line replaces the chip (S17.3 D-16).
+    expect(html).not.toContain('data-testid="shop-count"');
   });
 
   it('hides the visible figure from assistive technology and leaves the spoken twin to them, never a paragraph', () => {
@@ -101,7 +104,7 @@ describe('ProductHero per-litre line (S17.2)', () => {
   });
 
   it('draws one line with one shop and no "Desde" label', () => {
-    const html = details({ priceLabel: null, shopCount: '1 tienda', perLitre });
+    const html = details({ priceLabel: null, shops: { kind: 'chip', text: '1 tienda' }, perLitre });
     expect(html).toContain('data-testid="product-price-per-litre"');
     expect(html).not.toContain('Desde');
   });
