@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { eq } from 'drizzle-orm';
 
 import { closeDb, getDb } from '@/db/client';
-import { categories, products } from '@/db/schema';
+import { categories, offers, products } from '@/db/schema';
 import { importFeeds } from '@/server/importer';
 import { getPublicProductBySlug, type PublicProductPage } from '@/server/catalogue/product-page';
 
@@ -18,6 +18,7 @@ import {
   insertShop,
   productBySlug,
 } from '../support/catalogue';
+import { insertOilProduct } from '../support/attributes';
 import { fiveTargets } from '../support/categories';
 import { resetDatabase } from '../support/db';
 import { fixtureDeps } from '../support/feeds';
@@ -80,6 +81,7 @@ describe('getPublicProductBySlug shape (C-11)', () => {
       demoOnly: false,
       indexable: true,
       attributes: null,
+      pricePerLitreCents: null,
     } satisfies PublicProductPage);
     expect(page?.offers[0].priceUpdatedAt).toBeInstanceOf(Date);
     expect(Number.isInteger(page?.offers[0].priceCents)).toBe(true);
@@ -447,7 +449,7 @@ describe('getPublicProductBySlug attributes (S15.3, AC 36, 37, 39)', () => {
 
     expect(page?.attributes).toEqual({
       viscosity: '10W-40',
-      volume: '1,5 l',
+      volume: '1,5\u00a0L',
       acea: ['A3/B4', 'C2'],
       oilType: 'semi-synthetic',
       approvals: ['VW 504 00', 'MB 229.51'],
@@ -457,7 +459,7 @@ describe('getPublicProductBySlug attributes (S15.3, AC 36, 37, 39)', () => {
   it('AC 37: an attribute the product does not hold is null, and each of the five can be the only one held', async () => {
     const one: [string, Partial<typeof products.$inferInsert>, Record<string, unknown>][] = [
       ['viscosity', { attrViscosity: '0W-20' }, { viscosity: '0W-20' }],
-      ['volume', { attrVolumeMl: 100 }, { volume: '0,1 l' }],
+      ['volume', { attrVolumeMl: 100 }, { volume: '0,1\u00a0L' }],
       ['acea', { attrAcea: ['C5'] }, { acea: ['C5'] }],
       ['oil type', { attrOilType: 'mineral' }, { oilType: 'mineral' }],
       ['approvals', { attrApprovals: ['VW 504 00'] }, { approvals: ['VW 504 00'] }],
@@ -486,7 +488,7 @@ describe('getPublicProductBySlug attributes (S15.3, AC 36, 37, 39)', () => {
     await inCategory('aceite-de-motor', { ...HELD, attrViscosity: '10w-40', attrAcea: ['Z9', 'C2'], attrOilType: 'otro' });
     expect((await getPublicProductBySlug('aceite-prueba'))?.attributes).toEqual({
       viscosity: null,
-      volume: '1,5 l',
+      volume: '1,5\u00a0L',
       acea: ['C2'],
       oilType: null,
       approvals: ['VW 504 00', 'MB 229.51'],
@@ -573,5 +575,72 @@ describe('the store of the attributes: its three structural checks (S15.3, C4)',
   it('does not repeat the closed sets: a value outside a set is the importer\'s to refuse, not the database\'s (rule 1: the code is their one home)', async () => {
     await insertWith({ attrViscosity: '99W-999', attrOilType: 'otro', attrAcea: ['Z9'] });
     expect((await productBySlug('comprobacion')).attrViscosity).toBe('99W-999');
+  });
+});
+
+// S17.2 (US-17.2) ACs 11, 18, 20: the product page's per-litre amount, integer cents, from the lowest visible offer's
+// price and the stored volume, for an engine-oil product only. The line it feeds is unit/product-components.test.ts and
+// unit/product-page-attributes.test.ts; the arithmetic is unit/price-per-litre.test.ts.
+describe('getPublicProductBySlug price per litre (S17.2, AC 11, 18, 20)', () => {
+  const perLitre = async (slug: string) => (await getPublicProductBySlug(slug))?.pricePerLitreCents;
+
+  it('AC 18: is the lowest visible offer\'s price over the stored volume, in whole cents: 2949 over 4 000 ml is 737', async () => {
+    await insertOilProduct({ slug: 'aceite-dos-tiendas', volumeMl: 4000, prices: [3339, 2949] });
+    const page = await getPublicProductBySlug('aceite-dos-tiendas');
+    expect(page?.offers[0].priceCents).toBe(2949);
+    expect(page?.pricePerLitreCents).toBe(737);
+    expect(Number.isInteger(page?.pricePerLitreCents)).toBe(true);
+  });
+
+  it('AC 18: is the same with one shop, and rounds half up on a tie (1595 over 2 000 ml is 798)', async () => {
+    await insertOilProduct({ slug: 'aceite-una-tienda', volumeMl: 2000, prices: [1595] });
+    expect(await perLitre('aceite-una-tienda')).toBe(798);
+  });
+
+  it.each([
+    ['hidden', { isHidden: true }],
+    ['removed', { isRemoved: true }],
+    ['in review', { inReview: true }],
+  ] as const)('AC 11: a cheaper offer that is %s is not the price and is not the figure: it follows the next offer', async (_name, state) => {
+    const product = await insertOilProduct({ slug: 'aceite-oferta', volumeMl: 4000, prices: [1000, 3339] });
+    await getDb().update(offers).set(state).where(eq(offers.id, product.offerIds[0]));
+    const page = await getPublicProductBySlug('aceite-oferta');
+    expect(page?.offers.map((offer) => offer.priceCents)).toEqual([3339]);
+    expect(page?.pricePerLitreCents).toBe(835);
+  });
+
+  it('AC 11: a cheaper offer of an unapproved feed or shop is not the figure either', async () => {
+    const product = await insertOilProduct({ slug: 'aceite-sin-aprobar', volumeMl: 4000, prices: [3339] });
+    await insertOffer({ productId: product.id, feedId: await insertFeed((await insertShop()).id, { isApproved: false }), priceCents: 1000 });
+    await insertOffer({ productId: product.id, feedId: await insertFeed((await insertShop({ isApproved: false })).id), priceCents: 900 });
+    expect(await perLitre('aceite-sin-aprobar')).toBe(835);
+  });
+
+  it('AC 20: is null for an engine oil holding no volume, with the other attributes held', async () => {
+    await insertOilProduct({ slug: 'aceite-sin-volumen', viscosity: '5W-30', acea: ['C3'], volumeMl: null, prices: [2949] });
+    const page = await getPublicProductBySlug('aceite-sin-volumen');
+    expect(page?.attributes).not.toBeNull();
+    expect(page?.pricePerLitreCents).toBeNull();
+  });
+
+  it('AC 20: is null for a product that is not an engine oil, whatever volume is stored for it (A-4)', async () => {
+    const filter = (await fiveTargets()).find((target) => target.slug === 'filtros-de-aceite');
+    await insertListedProduct({ slug: 'filtro-con-valor', prices: [2949], categoryId: filter?.id, extra: { attrVolumeMl: 4000 } });
+    expect(await perLitre('filtro-con-valor')).toBeNull();
+  });
+
+  it('AC 19: is on the page and never on an offer: the offer rows keep their own fields', async () => {
+    await insertOilProduct({ slug: 'aceite-ofertas', volumeMl: 4000, prices: [3339, 2949] });
+    const page = await getPublicProductBySlug('aceite-ofertas');
+    for (const offer of page?.offers ?? []) {
+      expect(Object.keys(offer).sort()).toEqual(['isBestPrice', 'offerId', 'priceCents', 'priceUpdatedAt', 'shopName']);
+    }
+  });
+
+  it('AC 21: writes the Volumen row in the new form beside the figure: "4 L" with a non-breaking space', async () => {
+    await insertOilProduct({ slug: 'aceite-forma', volumeMl: 4500, prices: [3195] });
+    const page = await getPublicProductBySlug('aceite-forma');
+    expect(page?.attributes?.volume).toBe('4,5\u00a0L');
+    expect(page?.pricePerLitreCents).toBe(710);
   });
 });

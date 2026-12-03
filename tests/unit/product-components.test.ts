@@ -77,6 +77,44 @@ describe('ProductHero price block (S11.5)', () => {
   });
 });
 
+// S17.2 (AC 14, 18 to 20): the hero's per-litre line, from finished strings. Where the amount comes from and the
+// category gate are the reader's (integration/product-page.test.ts); how the page wires it is product-page-attributes.test.ts.
+describe('ProductHero per-litre line (S17.2)', () => {
+  const perLitre = { text: '7,37\u00a0€/L', spoken: '7,37\u00a0€ por litro' };
+
+  it('draws one line right after the price, before the shop count and the VAT note', () => {
+    const html = details({ price: '29,49\u00a0€', priceLabel: 'Desde', shopCount: '3 tiendas', vatNote: 'Con IVA', perLitre });
+    expect(html.match(/data-testid="product-price-per-litre"/g)).toHaveLength(1);
+    const at = (needle: string) => html.indexOf(needle);
+    expect(at('Desde')).toBeLessThan(at('data-testid="product-price"'));
+    expect(at('data-testid="product-price"')).toBeLessThan(at('data-testid="product-price-per-litre"'));
+    expect(at('data-testid="product-price-per-litre"')).toBeLessThan(at('data-testid="shop-count"'));
+    expect(at('data-testid="shop-count"')).toBeLessThan(at('Con IVA'));
+  });
+
+  it('hides the visible figure from assistive technology and leaves the spoken twin to them, never a paragraph', () => {
+    const html = details({ perLitre });
+    const line = /<span\b[^>]*data-testid="product-price-per-litre"[^>]*>([\s\S]*?)<\/span><\/span>/.exec(html)?.[1] ?? '';
+    expect(line).toMatch(/^<span aria-hidden="true">7,37\u00a0€\/L<\/span><span class="[^"]+">7,37\u00a0€ por litro$/);
+    expect(line).not.toContain('Desde');
+    expect(html.match(/<p\b/g)).toHaveLength(1);
+  });
+
+  it('draws one line with one shop and no "Desde" label', () => {
+    const html = details({ priceLabel: null, shopCount: '1 tienda', perLitre });
+    expect(html).toContain('data-testid="product-price-per-litre"');
+    expect(html).not.toContain('Desde');
+  });
+
+  it.each([['null', { perLitre: null }], ['omitted', {}]])('draws no line, no element and no gap when it is %s (AC 20)', (_name, props) => {
+    const html = details(props);
+    expect(html).not.toContain('per-litre');
+    expect(html).not.toMatch(/€\/L|por litro/);
+    // The markup is the markup of today: the same string with and without the prop's absence spelled out.
+    expect(html).toBe(details());
+  });
+});
+
 describe('Breadcrumb (S11.5)', () => {
   const items = [
     { name: 'Mantenimiento del coche', href: '/categoria/mantenimiento-del-coche' },

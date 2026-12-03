@@ -39,6 +39,26 @@ export function formatEuroCents(cents: number): string {
 }
 
 /**
+ * Cents per litre of a pack, nearest cent, half up (S17.2 D-13):
+ * floor((2·p·1000 + v) / (2·v)), for example 2949 cents over 4000 ml gives 737
+ * and 1595 over 2000 gives 798. BigInt throughout, so no step makes a fraction
+ * or a float. A display figure only: never stored, summed, logged or sent as a
+ * price. Throws `RangeError` unless `priceCents` is an integer >= 0 and
+ * `volumeMl` an integer >= 1.
+ */
+export function pricePerLitreCents(priceCents: number, volumeMl: number): number {
+  if (!Number.isInteger(priceCents) || priceCents < 0) {
+    throw new RangeError('priceCents must be a non-negative integer');
+  }
+  if (!Number.isInteger(volumeMl) || volumeMl < 1) {
+    throw new RangeError('volumeMl must be a positive integer');
+  }
+  const p = BigInt(priceCents);
+  const v = BigInt(volumeMl);
+  return Number((2n * p * 1000n + v) / (2n * v));
+}
+
+/**
  * Formats integer cents as the machine decimal text schema.org takes, for
  * example `1999` gives `19.99` and `5` gives `0.05`: always a dot, always two
  * decimals, no thousands separator. By digit slicing, with no division and no

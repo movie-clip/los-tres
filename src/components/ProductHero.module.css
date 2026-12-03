@@ -113,6 +113,29 @@
   white-space: nowrap;
 }
 
+/* The per-litre of the lowest price (S17.2): smaller than the headline price, in the
+   price colour, one line. */
+.perLitre {
+  color: var(--color-price);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  white-space: nowrap;
+}
+
+/* Visually hidden, not removed: the spoken twin of the per-litre figure. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* The shop count is a static chip: a tag carrying one fact. */
 .shops {
   padding: 0.125rem 0.625rem;
@@ -121,6 +144,12 @@
   color: var(--color-chip-text);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+}
+
+/* Phone, with a per-litre line: the chip stays level with the price line, not with the
+   per-litre line under it: it is lifted by exactly that line's height. */
+.priceRow:has(.perLitre) .shops {
+  margin-bottom: calc(var(--text-md) * var(--leading-snug));
 }
 
 .summary .vat {
@@ -144,6 +173,11 @@
   .priceRow {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  /* The chip is under the price group here, so nothing lifts it. */
+  .priceRow:has(.perLitre) .shops {
+    margin-bottom: 0;
   }
 
   /* The term sits above its value, so the value gets the whole line. */
@@ -187,5 +221,10 @@
   .priceRow {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  /* The chip is under the price group in the column, so nothing lifts it. */
+  .priceRow:has(.perLitre) .shops {
+    margin-bottom: 0;
   }
 }

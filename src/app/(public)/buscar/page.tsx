@@ -11,6 +11,7 @@ import { DemoNotice } from '@/components/DemoNotice';
 import { fitMarkKind } from '@/components/FitMark';
 import { ListingGroup, groupRuns } from '@/components/ListingGroup';
 import { groupCopy } from '@/components/listing-group-copy';
+import { oilRowTags, perLitreCopy, type OilRowFormat } from '@/components/oil-row-copy';
 import { ListingNote } from '@/components/ListingNote';
 import { Pagination, type PaginationLink } from '@/components/Pagination';
 import { ProductGrid } from '@/components/ProductGrid';
@@ -25,11 +26,15 @@ import { productPath, SEARCH_PATH, searchPath, withCar } from '@/server/catalogu
 import { getPublicSearchPage } from '@/server/catalogue/search-page';
 import { parseSearchTerm } from '@/server/catalogue/search-query';
 import { pageSeo } from '@/server/catalogue/seo';
+import { formatVolumeMl } from '@/server/category-attributes';
 import { formatEuroCents } from '@/server/money';
 
 import styles from './page.module.css';
 
 export const dynamic = 'force-dynamic';
+
+// The one euro and volume writers, for the engine-oil row strings (S17.2).
+const OIL_FORMAT: OilRowFormat = { euros: formatEuroCents, volume: formatVolumeMl };
 
 // Counts can reach four digits; es-ES drops the separator there unless asked.
 const countFormat = new Intl.NumberFormat(LOCALE, { useGrouping: 'always' });
@@ -230,6 +235,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           ? null
           : { kind, label: kind === 'fits' ? tFit('markFits') : tFit('markNoFit') },
       headingLevel: product.fitGroup === null ? (2 as const) : (3 as const),
+      // Engine oil only: the tags and the per-litre the loader gave (null off aceite-de-motor).
+      tags: oilRowTags(tCategory, product.oil, OIL_FORMAT),
+      perLitre: perLitreCopy(tCategory, product.oil?.pricePerLitreCents ?? null, OIL_FORMAT),
     };
   };
 

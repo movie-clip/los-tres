@@ -39,7 +39,7 @@ function approvals(list: string[]): ProductAttributeRow {
 }
 
 const VISCOSITY: ProductAttributeRow = { key: 'viscosity', kind: 'value', label: label('viscosity'), value: '10W-40' };
-const VOLUME: ProductAttributeRow = { key: 'volume', kind: 'value', label: label('volume'), value: '1,5 l' };
+const VOLUME: ProductAttributeRow = { key: 'volume', kind: 'value', label: label('volume'), value: '1,5\u00a0L' };
 const ACEA: ProductAttributeRow = { key: 'acea', kind: 'tokens', label: label('acea'), tokens: ['A3/B4', 'C2'] };
 const OIL_TYPE: ProductAttributeRow = { key: 'oilType', kind: 'value', label: label('oilType'), value: t('oilType.semi-synthetic') };
 
@@ -64,10 +64,10 @@ describe('ProductAttributes: all five present (AC 36, 38)', () => {
     expect(terms(html)).toEqual(['Viscosidad SAE', 'Volumen', 'Norma ACEA', 'Tipo de aceite', 'Homologaciones']);
   });
 
-  it('draws each value as held: 10W-40, 1,5 l, A3/B4, C2 and the Spanish word of the oil family', () => {
+  it('draws each value as held: 10W-40, 1,5 L, A3/B4, C2 and the Spanish word of the oil family', () => {
     const text = textOf(html);
     expect(text).toContain('10W-40');
-    expect(text).toContain('1,5 l');
+    expect(text).toContain('1,5\u00a0L');
     expect(text).toContain('A3/B4, C2');
     expect(text).toContain('Semisintético');
     for (const item of ['VW 504 00', 'VW 507 00', 'MB-Freigabe 229.51']) expect(text).toContain(item);

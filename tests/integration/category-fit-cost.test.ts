@@ -1,6 +1,7 @@
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { closeDb } from '@/db/client';
+import { closeDb, getDb } from '@/db/client';
 import { CATEGORY_PAGE_SIZE, getPublicCategoryPage } from '@/server/catalogue/category-page';
 import type { CategorySort } from '@/server/catalogue/category-query';
 
@@ -142,5 +143,46 @@ describe('the filtered engine-oil listing on 5,000 products (S15.5, AC 64)', () 
     // Most calls answer a real page (not an empty one that happens to be cheap), and every one stayed in the ceiling.
     expect(calls).toBeGreaterThanOrEqual(20);
     expect(listed).toBeGreaterThanOrEqual(calls - 4);
+
+    // S17.2 (AC 49, D-33): the per-litre sort on the same 5,000 products stays under the same ceiling and costs the same
+    // statements as the default sort of the same call (the order is a term of the one row query, and the no-volume count
+    // a column of the one facets statement), with and without a selection and a car; and it orders the whole list by the
+    // exact ratio, read against an oracle over the rows the database holds.
+    let perLitreCalls = 0;
+    for (const selection of SELECTIONS) {
+      for (const car of cars) {
+        const label = `per litre, ${selection.label}, ${car === null ? 'no car' : 'with car'}`;
+        const call = (page: number, sort: CategorySort) =>
+          getPublicCategoryPage(slug, page, null, sort, car, selection.viscosity, selection.volumeMl, selection.acea);
+        const last = (await call(1, 'price-per-litre'))?.pageCount ?? 1;
+        for (const page of last > 1 ? [1, last] : [1]) {
+          const litre = await captureQueries(() => call(page, 'price-per-litre'));
+          const price = await captureQueries(() => call(page, 'price-asc'));
+          expect(litre.result, `${label}, page ${page}`).not.toBeNull();
+          expect(litre.queries.length, `${label}, page ${page}`).toBeLessThanOrEqual(MAX_QUERIES_PER_CALL);
+          expect(litre.queries.length, `${label}, page ${page}`).toBe(price.queries.length);
+          perLitreCalls += 1;
+        }
+      }
+    }
+    expect(perLitreCalls).toBeGreaterThanOrEqual(12);
+
+    const held = await getDb().execute<{ slug: string; id: number; volume: number | null; price: number }>(sql`
+      select p.slug, p.id::int as id, p.attr_volume_ml as volume, min(o.price_cents)::int as price
+      from products p join offers o on o.product_id = p.id group by p.id
+    `);
+    type Held = (typeof held.rows)[number];
+    const before = (a: Held, b: Held): boolean => BigInt(a.price) * BigInt(b.volume ?? 0) < BigInt(b.price) * BigInt(a.volume ?? 0);
+    const withVolume = held.rows.filter((row) => row.volume !== null).sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : a.id - b.id));
+    const without = held.rows.filter((row) => row.volume === null).sort((a, b) => a.price - b.price || a.id - b.id);
+    const wanted = [...withVolume, ...without].map((row) => row.slug);
+    expect(wanted).toHaveLength(FIT_COST_PRODUCTS);
+    // The third that hold nothing is real, so the tail of the order is the rows with no volume.
+    expect(without.length).toBeGreaterThan(1000);
+    const pages = Math.ceil(FIT_COST_PRODUCTS / CATEGORY_PAGE_SIZE);
+    for (const page of [1, 2, Math.ceil(pages / 3), Math.ceil(pages / 2), pages - Math.ceil(without.length / CATEGORY_PAGE_SIZE), pages]) {
+      const got = await getPublicCategoryPage(slug, page, null, 'price-per-litre');
+      expect(got?.products.map((card) => card.slug), `page ${page}`).toEqual(wanted.slice((page - 1) * CATEGORY_PAGE_SIZE, page * CATEGORY_PAGE_SIZE));
+    }
   }, 600000);
 });

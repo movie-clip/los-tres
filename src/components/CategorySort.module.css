@@ -74,6 +74,16 @@
   outline-offset: var(--focus-offset);
 }
 
+/* The sort note (S17.2): small muted text under the row, no tint. Inside the form, so
+   it takes the form's width limits and wraps instead of widening the panel. Its margin
+   and the form's gap make --space-1 above it. */
+.note {
+  margin: var(--space-0) 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 /* Below 14rem (a 195 px phone): the select and the button each take a full row,
    and the select drops to the small size so the longest option is readable. */
 @media (max-width: 14rem) {

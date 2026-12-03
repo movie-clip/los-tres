@@ -64,6 +64,7 @@ const card = (fitGroup: CategoryProductCard['fitGroup']): CategoryProductCard =>
   categorySlug: CHILDREN[1].slug,
   partNumber: null,
   fitGroup,
+  oil: null,
 });
 
 /** A root or a child in the given state, shaped as the loader returns it. */
@@ -94,6 +95,7 @@ function categoryIn(
     demoOnly: false,
     indexable: true,
     attributeFilter: null,
+    withoutVolumeCount: null,
   };
 }
 

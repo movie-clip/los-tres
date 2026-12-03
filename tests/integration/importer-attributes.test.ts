@@ -118,15 +118,20 @@ describe('what a feed can carry (AC 1 to 5)', () => {
     expect(attributeLines(report)).toEqual([]);
     expect((await getPublicProductBySlug(product.slug))?.attributes).toEqual({
       viscosity: '10W-40',
-      volume: '4 l',
+      volume: '4\u00a0L',
       acea: ['A3/B4', 'C2'],
       oilType: 'synthetic',
       approvals: ['VW 504 00', 'VW 507 00'],
     });
-    // AC 40: they are in no search result and no sitemap (the listing carries the product, never a value).
+    // AC 40, as S17.2 (AC 1, 4, 38) amends it: a search row carries the viscosity, the volume and the
+    // ACEA with the per-litre figure (1000 cents / 4000 ml = 250), never the oil type or the approvals;
+    // no sitemap carries a value.
     const found = await getPublicSearchPage(parseSearchTerm('Producto'), 1);
     expect(found?.state === 'results' ? found.products.map((card) => card.slug) : []).toEqual([product.slug]);
-    expect(JSON.stringify(found)).not.toMatch(/10W-40|VW 504 00|A3\/B4|Sintético|volumeMl|attributes/);
+    expect(found?.state === 'results' ? found.products.map((card) => card.oil) : []).toEqual([
+      { viscosity: '10W-40', volumeMl: 4000, acea: ['A3/B4', 'C2'], pricePerLitreCents: 250 },
+    ]);
+    expect(JSON.stringify(found)).not.toMatch(/VW 504 00|VW 507 00|Sintético|synthetic|oilType|approvals|attributes/);
     expect(await sitemapProducts()).toEqual([product.slug]);
   });
 
@@ -472,7 +477,7 @@ describe('the category order (AC 28; D-26: stored by the entry, shown only in th
 
     const [product] = await allProducts();
     expect(product.categoryId).not.toBeNull();
-    expect((await getPublicProductBySlug(product.slug))?.attributes).toMatchObject({ viscosity: '10W-40', volume: '4 l' });
+    expect((await getPublicProductBySlug(product.slug))?.attributes).toMatchObject({ viscosity: '10W-40', volume: '4\u00a0L' });
   });
 
   it('AC 28: a category mapped between two imports: the creating row already held the attributes, the second import sets the category, and nothing else is needed', async () => {

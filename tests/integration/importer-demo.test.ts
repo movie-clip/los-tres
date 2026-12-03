@@ -5,11 +5,13 @@ import { closeDb, getDb } from '@/db/client';
 import { categories, feeds, fitments, offers, products } from '@/db/schema';
 import { formatImportReport, importExitCode, importFeeds } from '@/server/importer';
 import { readFitStates, readProductVehicles } from '@/server/catalogue/fit-state';
+import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
 import { seedDemoData } from '@/server/seed';
 
 import {
   DEMO_BOSCH,
+  DEMO_CATEGORY_COUNTS,
   DEMO_COUNTS,
   DEMO_DRILL,
   DEMO_FEED_ROWS,
@@ -292,19 +294,19 @@ describe('the demo attributes (S15.3, AC 42, 43)', () => {
   const DEMO_ATTRIBUTES = [
     {
       ean: '2000000100050',
-      page: { viscosity: '5W-30', volume: '4 l', acea: ['C3'], oilType: 'synthetic', approvals: ['Homologación demo 501', 'Homologación demo 502'] },
+      page: { viscosity: '5W-30', volume: '4\u00a0L', acea: ['C3'], oilType: 'synthetic', approvals: ['Homologación demo 501', 'Homologación demo 502'] },
     },
     {
       ean: '2000000100067',
-      page: { viscosity: '5W-30', volume: '4 l', acea: ['C3'], oilType: 'synthetic', approvals: null },
+      page: { viscosity: '5W-30', volume: '4\u00a0L', acea: ['C3'], oilType: 'synthetic', approvals: null },
     },
     {
       ean: '2000000100104',
-      page: { viscosity: '5W-30', volume: '4,5 l', acea: ['C3'], oilType: 'synthetic', approvals: ['Homologación demo 503'] },
+      page: { viscosity: '5W-30', volume: '4,5\u00a0L', acea: ['C3'], oilType: 'synthetic', approvals: ['Homologación demo 503'] },
     },
     {
       ean: '2000000100142',
-      page: { viscosity: '10W-40', volume: '5 l', acea: ['A3/B4'], oilType: 'mineral', approvals: [
+      page: { viscosity: '10W-40', volume: '5\u00a0L', acea: ['A3/B4'], oilType: 'mineral', approvals: [
         'Homologación demo 504',
         'Homologación demo 505',
         'Homologación demo 506',
@@ -354,5 +356,42 @@ describe('the demo attributes (S15.3, AC 42, 43)', () => {
     for (const report of [first, second]) expect(formatImportReport(report)).not.toMatch(/attributes/);
     expect(await allProducts()).toEqual(productsBefore);
     expect(productsBefore.some((product) => heldOf(product).viscosity !== null)).toBe(true);
+  });
+});
+
+// S17.2 (US-17.2, AC 53; the figures of AC 13): what the demo data gives the per-litre sort of the engine-oil category,
+// read from the shipped files by the real import, so the order the browser test expects (tests/e2e/category.spec.ts,
+// J14) is checked here and not assumed. Four of the sixteen oils hold a volume (the demo attributes above): the
+// cheapest shop of each is its row price, and the exact ratio puts Castrol 5W-30 (648,75 a litre), Repsol 5W-30 at
+// 4,5 L (710), Mobil 5W-30 (737,25) and Shell 10W-40 (989,8) in that order; the other twelve follow, none dropped.
+describe('the demo engine oils by price per litre (S17.2, AC 13, 53)', () => {
+  it('lists the four oils holding a volume first, by the exact ratio, then the twelve that do not', async () => {
+    await seedDemoData(getDb());
+    await importFeeds(getDb());
+
+    const page = await getPublicCategoryPage('aceite-de-motor', 1, null, 'price-per-litre');
+
+    expect(page?.productCount).toBe(DEMO_CATEGORY_COUNTS['aceite-de-motor']);
+    expect(page?.withoutVolumeCount).toBe(12);
+    const rows = page?.products ?? [];
+    expect(rows.slice(0, 4).map((card) => [card.brand, card.oil?.viscosity, card.oil?.volumeMl, card.lowestPriceCents, card.oil?.pricePerLitreCents])).toEqual([
+      ['Castrol', '5W-30', 4000, 2595, 649],
+      ['Repsol', '5W-30', 4500, 3195, 710],
+      ['Mobil', '5W-30', 4000, 2949, 737],
+      ['Shell', '10W-40', 5000, 4949, 990],
+    ]);
+    // Every row after them holds no volume and no figure, in the default order among themselves: price, then id.
+    const rest = rows.slice(4);
+    expect(rest).toHaveLength(12);
+    for (const card of rest) expect(card.oil, card.slug).toMatchObject({ volumeMl: null, pricePerLitreCents: null });
+    expect(rest.map((card) => card.lowestPriceCents)).toEqual([...rest.map((card) => card.lowestPriceCents)].sort((a, b) => a - b));
+  });
+
+  it('holds, for the demo, the same set of products under the default order and the per-litre order', async () => {
+    await seedDemoData(getDb());
+    await importFeeds(getDb());
+    const byPrice = await getPublicCategoryPage('aceite-de-motor', 1, null, 'price-asc');
+    const byLitre = await getPublicCategoryPage('aceite-de-motor', 1, null, 'price-per-litre');
+    expect([...(byLitre?.products ?? []).map((card) => card.slug)].sort()).toEqual([...(byPrice?.products ?? []).map((card) => card.slug)].sort());
   });
 });

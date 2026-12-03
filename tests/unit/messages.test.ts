@@ -322,6 +322,54 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
   });
 });
 
+// S17.2 (AC 52): the eight strings of the engine-oil row, the per-litre sort and its note. The component tests read
+// them from the file, so a key renamed in both places would pass there; this pins the keys, the placeholders and the
+// words the story gives, and that no volume or per-litre text is written in a message (AC 21, 52).
+describe('messages/es-ES.json Category per-litre keys (S17.2, AC 52)', () => {
+  const KEYS = [
+    'Category.sortPricePerLitre',
+    'Category.sortNoVolumeNote',
+    'Category.pricePerLitre',
+    'Category.pricePerLitreSpoken',
+    'Category.tagsLabel',
+    'Category.tagAcea',
+    'Category.tagAceaMore',
+    'Category.tagAceaMoreSpoken',
+  ];
+
+  it.each(KEYS)('has a non-empty string at %s', (key) => {
+    const value = lookup(key);
+    expect(typeof value).toBe('string');
+    expect((value as string).trim().length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['Category.sortPricePerLitre', 'Menor precio por litro'],
+    ['Category.sortNoVolumeNote', 'Los productos sin volumen indicado aparecen al final.'],
+    ['Category.pricePerLitre', '{price}/L'],
+    ['Category.pricePerLitreSpoken', '{price} por litro'],
+    ['Category.tagsLabel', 'Características'],
+    ['Category.tagAcea', 'ACEA {tokens}'],
+    ['Category.tagAceaMore', '+{count}'],
+  ])('writes %s as the story gives it', (key, text) => {
+    expect(lookup(key)).toBe(text);
+  });
+
+  it('writes the spoken twin of "+N" as an ICU plural: "y 1 norma más", "y 2 normas más"', () => {
+    const message = lookup('Category.tagAceaMoreSpoken') as string;
+    expect(message).toMatch(/\{count, plural,/);
+    // The real translator reads it: icuPlural of the support module stops at the first closing brace.
+    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
+    expect(t('tagAceaMoreSpoken', { count: 1 })).toBe('y 1 norma más');
+    expect(t('tagAceaMoreSpoken', { count: 2 })).toBe('y 2 normas más');
+  });
+
+  it('keeps the unit "L" and the written volume out of the messages: the one formatter writes a volume (AC 21, 22)', () => {
+    const category = collectStrings((messages as Record<string, unknown>).Category).join(' | ');
+    expect(category).not.toMatch(/\d+(?:,\d+)?\s?[lL]\b(?!\w)/);
+  });
+});
+
 // S15.5 (04-ux § Copy) and D-1 of the 2026-11-29 run: the filter copy of the Category namespace. The component and
 // view tests read these strings from the file, so a key renamed in both places would pass there; this pins the keys.
 describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {

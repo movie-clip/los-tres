@@ -25,6 +25,11 @@ export type CategorySortProps = {
    * car (`coche`). Empty adds none.
    */
   hidden: { name: string; value: string }[];
+  /**
+   * The sort note under the select row (S17.2), for example "Los productos sin volumen
+   * indicado aparecen al final.". Null or omitted: no note.
+   */
+  note?: string | null;
 };
 
 const SELECT_ID = 'category-sort';
@@ -32,7 +37,8 @@ const SELECT_ID = 'category-sort';
 /**
  * The sort control: a GET form with a labelled native select and a submit
  * button, so it works with no script. Page is never submitted, so a change of
- * sort lands on page 1. Display strings only.
+ * sort lands on page 1. The note, when given, sits inside the form, so it keeps
+ * the form's width limits and wraps. Display strings only.
  */
 export function CategorySort({
   action,
@@ -42,6 +48,7 @@ export function CategorySort({
   options,
   selected,
   hidden,
+  note = null,
 }: CategorySortProps) {
   return (
     <form action={action} method="get" className={styles.form} data-testid="category-sort">
@@ -69,6 +76,11 @@ export function CategorySort({
           {submitLabel}
         </button>
       </div>
+      {note === null ? null : (
+        <p className={styles.note} data-testid="category-sort-note">
+          {note}
+        </p>
+      )}
     </form>
   );
 }

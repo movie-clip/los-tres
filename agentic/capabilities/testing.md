@@ -357,6 +357,11 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 - es-ES formats 1234 as `1234` and 12345 as `12.345` (minimum grouping digits 2): compare with the `productCount` rendering plus one five-digit literal.
 - React `cache()` does not memoise in Vitest: a `cache()` pin mocks `react` with `importOriginal` and a recording, memoising `cache` (a `vi.hoisted` list, `vi.resetModules` per test), then asserts the export is recorded and two reads build once (`tests/unit/car-control-props-cache.test.ts`); a source scan of `cache(` was rejected.
 - The home masthead wrapper is pinned in `home-page.test.ts`, describe "the masthead right column is one wrapper (D-28)"; its on-screen position is ux-review's.
+- `tests/support/messages.ts` has no `renderMessage`: read a message with `createTranslator({ locale: 'es-ES', messages, namespace })` and use `icuPlural` only for plural counts (S17.2).
+- Edit a CRLF test file with Python `open(newline='')`, joining inserted lines with `chr(13)+chr(10)`; the Write and sed conversion and the Bash heredoc backslash mangling are in the working-tree bullet above (S17.2).
+- `Write` on an existing file needs a prior `Read` of that file in the same session, else it fails.
+- Per-litre tests (S17.2): `unit/price-per-litre.test.ts` (arithmetic, scale bound), `unit/oil-row.test.ts` (row data, copy) and `integration/category-per-litre.test.ts` (order, count, fallback, page); the demo order is in `importer-demo.test.ts`.
+- Mutation check of a SQL helper (S17.2): a temporary integration file that `vi.mock()`s the module, replaces the helper by env var, then awaits import of the real test file; delete it afterwards (the `_mut` pattern above).
 
 ## Definition of done for this lane
 

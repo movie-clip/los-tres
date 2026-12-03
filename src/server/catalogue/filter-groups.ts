@@ -22,7 +22,7 @@ import {
 export type CategoryFilterOption = {
   /** URL value: '5w-30', '4500', 'a3-b4'. Unique in its group. */
   value: string;
-  /** Written form, never empty: '5W-30', '4,5 l' (formatVolumeMl), 'A3/B4'. */
+  /** Written form, never empty: '5W-30', '4,5 L' (formatVolumeMl, U+00A0), 'A3/B4'. */
   label: string;
   /**
    * Distinct products the page would list with this option chosen and every

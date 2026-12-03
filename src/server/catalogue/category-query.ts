@@ -6,19 +6,34 @@
 // tables below are the one place that maps them, and only the parsers and the
 // link builder read them.
 
+import { ENGINE_OIL_CATEGORY } from '../category-attributes';
 import { toSlugWords } from '../slug';
 import { parsePageParam } from './page-param';
 
-export type CategorySort = 'price-asc' | 'price-desc' | 'name';
+export type CategorySort = 'price-asc' | 'price-per-litre' | 'price-desc' | 'name';
 
 export const DEFAULT_CATEGORY_SORT: CategorySort = 'price-asc';
 
 /** CategorySort to its public `orden` URL value. */
 const SORT_URL_VALUES: Record<CategorySort, string> = {
   'price-asc': 'precio-asc',
+  'price-per-litre': 'precio-litro',
   'price-desc': 'precio-desc',
   name: 'nombre',
 };
+
+const ENGINE_OIL_SORTS: readonly CategorySort[] = ['price-asc', 'price-per-litre', 'price-desc', 'name'];
+const DEFAULT_SORTS: readonly CategorySort[] = ['price-asc', 'price-desc', 'name'];
+
+/**
+ * The sorts a category offers, in select order (S17.2 DL-6): the per-litre sort
+ * on aceite-de-motor only, second; every other slug, the root included, the
+ * three of before. The one home of "which sorts a category offers"; the loader
+ * treats a sort outside it as the default.
+ */
+export function categorySorts(categorySlug: string): readonly CategorySort[] {
+  return categorySlug === ENGINE_OIL_CATEGORY ? ENGINE_OIL_SORTS : DEFAULT_SORTS;
+}
 
 const BRAND_SLUG_FORMAT = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const BRAND_SLUG_MAX_LENGTH = 64;
@@ -26,7 +41,8 @@ const BRAND_SLUG_MAX_LENGTH = 64;
 /**
  * `?orden` value to a CategorySort. A single string equal to a URL value of
  * the table returns its sort; anything else (absent, repeated, empty, unknown,
- * other case) is the default. Never throws.
+ * other case) is the default. Category-blind: whether the category offers the
+ * sort is categorySorts', applied by the loader. Never throws.
  */
 export function parseSortParam(value: string | string[] | undefined): CategorySort {
   if (typeof value !== 'string') return DEFAULT_CATEGORY_SORT;

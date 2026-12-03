@@ -8,6 +8,7 @@ import { getPublicProductBySlug } from '@/server/catalogue/product-page';
 import { getPublicSearchPage, SEARCH_PAGE_SIZE } from '@/server/catalogue/search-page';
 import { parseSearchTerm } from '@/server/catalogue/search-query';
 
+import { insertOilProduct } from '../support/attributes';
 import {
   insertCategory,
   insertCategoryMapping,
@@ -21,6 +22,7 @@ import {
   insertVehicle,
   insertVisibleOffer,
 } from '../support/catalogue';
+import { fiveTargets } from '../support/categories';
 import { resetDatabase } from '../support/db';
 import { fixtureDeps } from '../support/feeds';
 import { unusedPort } from '../support/net';
@@ -426,6 +428,7 @@ describe('the card (AC 16, 20)', () => {
       offerCount: 3,
       categorySlug: 'aceites',
       fitGroup: null,
+      oil: null,
     });
   });
 
@@ -829,6 +832,7 @@ describe('without a car the shape is unchanged (S5.8, AC 30)', () => {
           offerCount: 1,
           categorySlug: expect.any(String),
           fitGroup: null,
+          oil: null,
         },
       ],
       demoOnly: false,
@@ -1135,5 +1139,62 @@ describe('with a selected car: a failed read (S5.8, AC 31, guardrail 5)', () => 
     await expect(getPublicSearchPage('filtro', 1, 9_999_999_999_999)).rejects.toThrow(/^search: failed$/);
     expect(errors).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(errors.mock.calls)).not.toContain('9999999999999');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// S17.2 (US-17.2) ACs 1, 6, 11, 15, 38: a search row of an engine oil carries the data its tags and per-litre line
+// are made from, and nothing else about the search changes: the order is the one of S5.4 (code match, then price, then
+// id) and there is no sort. The markup of the row is unit/category-components.test.ts; the arithmetic of the figure is
+// unit/price-per-litre.test.ts; the same rows on the category page are integration/category-per-litre.test.ts.
+describe('the engine-oil row data on a search row (S17.2, AC 1, 6, 11, 15, 38)', () => {
+  const cardsOf = (result: Result) => (result?.state === 'results' ? result.products : []);
+  const oilOf = (result: Result, slug: string) => cardsOf(result).find((card) => card.slug === slug)?.oil;
+
+  it('AC 1, 11: carries the viscosity, the volume, the ACEA and the per-litre of the lowest visible offer', async () => {
+    await insertOilProduct({ slug: 'aceite-uno', brand: 'Castrol', viscosity: '5W-30', volumeMl: 4000, acea: ['A3/B4', 'C2'], prices: [3339, 2949] });
+    const found = await search('castrol');
+    expect(cardsOf(found).map((card) => [card.slug, card.lowestPriceCents])).toEqual([['aceite-uno', 2949]]);
+    expect(oilOf(found, 'aceite-uno')).toEqual({ viscosity: '5W-30', volumeMl: 4000, acea: ['A3/B4', 'C2'], pricePerLitreCents: 737 });
+  });
+
+  it('AC 11: a cheaper offer the public must not see is not the price and not the figure of the row', async () => {
+    const product = await insertOilProduct({ slug: 'aceite-oculto', brand: 'Castrol', volumeMl: 4000, prices: [1000, 3339] });
+    await getDb().update(offers).set({ isHidden: true }).where(eq(offers.id, product.offerIds[0]));
+    const found = await search('castrol');
+    expect(cardsOf(found)[0]).toMatchObject({ lowestPriceCents: 3339, oil: { pricePerLitreCents: 835 } });
+  });
+
+  it('AC 15: an oil holding no volume has a row with no figure, and its other values are still carried', async () => {
+    await insertOilProduct({ slug: 'aceite-sin-volumen', brand: 'Castrol', viscosity: '10W-40', volumeMl: null, prices: [2949] });
+    expect(oilOf(await search('castrol'), 'aceite-sin-volumen')).toEqual({ viscosity: '10W-40', volumeMl: null, acea: null, pricePerLitreCents: null });
+  });
+
+  it('AC 6: a product outside aceite-de-motor has no oil data, whatever is stored for it, in a list that mixes both', async () => {
+    const filter = (await fiveTargets()).find((target) => target.slug === 'filtros-de-aceite');
+    await insertOilProduct({ slug: 'aceite-mixto', brand: 'Castrol', viscosity: '5W-30', volumeMl: 4000, prices: [3000] });
+    await insertListedProduct({ slug: 'filtro-mixto', brand: 'Castrol', prices: [900], categoryId: filter?.id, extra: { attrViscosity: '5W-30', attrVolumeMl: 4000, attrAcea: ['C3'] } });
+    const found = await search('castrol');
+    expect(cardsOf(found).map((card) => card.slug)).toEqual(['filtro-mixto', 'aceite-mixto']);
+    expect(oilOf(found, 'filtro-mixto')).toBeNull();
+    expect(oilOf(found, 'aceite-mixto')).toMatchObject({ volumeMl: 4000, pricePerLitreCents: 750 });
+    expect(JSON.stringify(cardsOf(found).find((card) => card.slug === 'filtro-mixto'))).not.toMatch(/pricePerLitre|volumeMl|viscosity/);
+  });
+
+  it('AC 38: keeps the search order, price then id, whatever the per-litre order of the oils would be', async () => {
+    // 1 000 cents in 1 000 ml is 1 000 a litre; 2 000 in 4 000 ml is 500: the per-litre order is the reverse of the price order.
+    await insertOilProduct({ slug: 'aceite-b-caro-litro', brand: 'Castrol', volumeMl: 1000, prices: [1000] });
+    await insertOilProduct({ slug: 'aceite-a-barato-litro', brand: 'Castrol', volumeMl: 4000, prices: [2000] });
+    await insertOilProduct({ slug: 'aceite-c-sin-volumen', brand: 'Castrol', volumeMl: null, prices: [500] });
+    const found = await search('castrol');
+    expect(cardsOf(found).map((card) => card.slug)).toEqual(['aceite-c-sin-volumen', 'aceite-b-caro-litro', 'aceite-a-barato-litro']);
+    expect(cardsOf(found).map((card) => card.lowestPriceCents)).toEqual([500, 1000, 2000]);
+  });
+
+  it('AC 38: has no sort and no count of products without a volume: the page answers the rows of a search only', async () => {
+    await insertOilProduct({ slug: 'aceite-solo', brand: 'Castrol', volumeMl: null, prices: [2000] });
+    const found = await search('castrol');
+    expect(found).not.toHaveProperty('sort');
+    expect(found).not.toHaveProperty('withoutVolumeCount');
   });
 });

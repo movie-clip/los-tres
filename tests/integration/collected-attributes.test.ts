@@ -234,7 +234,7 @@ describe('the local flag decides what is shown, never whether a fill happens (AC
 
     const page = await getPublicProductBySlug(marked.slug);
     if (shown) {
-      expect(page?.attributes).toMatchObject({ viscosity: '10W-40', volume: '4 l', acea: ['A3/B4', 'C2'] });
+      expect(page?.attributes).toMatchObject({ viscosity: '10W-40', volume: '4\u00a0L', acea: ['A3/B4', 'C2'] });
       expect(slugsOf(await search(TITLE))).toEqual([marked.slug]);
     } else {
       expect(page).toBeNull();
