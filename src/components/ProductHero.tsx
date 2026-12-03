@@ -25,11 +25,18 @@ export type ProductHeroProps = {
   shopCount: string;
   /** "Precios con IVA incluido." The only place the page says it. */
   vatNote: string;
+  /**
+   * The per-litre of the lowest price (S17.2), under the price and above the VAT note:
+   * `text` '7,37 €/L' is shown and hidden from assistive technology, `spoken` '7,37 € por
+   * litro' is visually hidden. Null or omitted: no line and no gap.
+   */
+  perLitre?: { text: string; spoken: string } | null;
 };
 
 /**
  * What identifies the product and its headline price: image, brand line,
- * title, identifying details, lowest price, shop count and the VAT note.
+ * title, identifying details, lowest price, its per-litre figure when there is
+ * one, shop count and the VAT note.
  * Display strings only; the page formats the price and picks the label.
  */
 export function ProductHero({
@@ -42,6 +49,7 @@ export function ProductHero({
   price,
   shopCount,
   vatNote,
+  perLitre = null,
 }: ProductHeroProps) {
   return (
     <section className={styles.hero}>
@@ -75,6 +83,12 @@ export function ProductHero({
             <span className={styles.price} data-testid="product-price">
               {price}
             </span>
+            {perLitre === null ? null : (
+              <span className={styles.perLitre} data-testid="product-price-per-litre">
+                <span aria-hidden="true">{perLitre.text}</span>
+                <span className={styles.hidden}>{perLitre.spoken}</span>
+              </span>
+            )}
           </div>
           <span className={styles.shops} data-testid="shop-count">
             {shopCount}

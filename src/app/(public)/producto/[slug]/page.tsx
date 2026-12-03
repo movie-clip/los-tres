@@ -18,6 +18,7 @@ import {
 import { ProductDescription } from '@/components/ProductDescription';
 import { ProductHero, type ProductDetail } from '@/components/ProductHero';
 import { VehicleList } from '@/components/VehicleList';
+import { perLitreCopy } from '@/components/oil-row-copy';
 import { VEHICLE_LIST_VISIBLE, type VehicleListRow } from '@/components/vehicle-list-groups';
 import { getPublicOrigin, getSiteName } from '@/config/site';
 import { getCarContext, openedWithCoche, selectedSlug } from '@/server/car/context';
@@ -26,6 +27,7 @@ import { getProductFit, type ProductFitBanner } from '@/server/catalogue/product
 import { buildProductJsonLd } from '@/server/catalogue/product-jsonld';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
 import { pageSeo } from '@/server/catalogue/seo';
+import { formatVolumeMl } from '@/server/category-attributes';
 import { goPath } from '@/server/clicks/go-path';
 import { formatEuroCents } from '@/server/money';
 
@@ -202,6 +204,11 @@ export default async function ProductPage({ params }: ProductPageProps) {
             price={formatEuroCents(product.offers[0].priceCents)}
             shopCount={t('shopCount', { count: product.offers.length })}
             vatNote={t('vatIncluded')}
+            // The per-litre of the lowest price: engine oil with a volume only, else no line (S17.2).
+            perLitre={perLitreCopy(tCategory, product.pricePerLitreCents, {
+              euros: formatEuroCents,
+              volume: formatVolumeMl,
+            })}
           />
           {fit.banner !== null && (
             <FitBanner

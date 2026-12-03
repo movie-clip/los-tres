@@ -16,6 +16,7 @@ import { fitMarkKind } from '@/components/FitMark';
 import { ListingGroup, groupRuns } from '@/components/ListingGroup';
 import { filterLeftOutText, filtersView } from '@/components/category-filter-copy';
 import { groupCopy } from '@/components/listing-group-copy';
+import { oilRowTags, perLitreCopy, type OilRowFormat } from '@/components/oil-row-copy';
 import { ListingNote } from '@/components/ListingNote';
 import { Pagination, type PaginationLink } from '@/components/Pagination';
 import { ProductGrid } from '@/components/ProductGrid';
@@ -29,6 +30,7 @@ import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 import { getPublicSubcategories } from '@/server/catalogue/category-tree';
 import {
   categoryPageArgs,
+  categorySorts,
   NO_ATTRIBUTE_SELECTION,
   parseCategoryListingQuery,
   sortParamValue,
@@ -44,18 +46,27 @@ import {
   withCar,
 } from '@/server/catalogue/paths';
 import { pageSeo } from '@/server/catalogue/seo';
+import { formatVolumeMl } from '@/server/category-attributes';
 import { formatEuroCents } from '@/server/money';
 
 import styles from './page.module.css';
 
 export const dynamic = 'force-dynamic';
 
-// The order of the sort options, and the message key of each label.
-const SORT_OPTIONS: { sort: CategorySortValue; labelKey: 'sortPriceAsc' | 'sortPriceDesc' | 'sortName' }[] = [
-  { sort: 'price-asc', labelKey: 'sortPriceAsc' },
-  { sort: 'price-desc', labelKey: 'sortPriceDesc' },
-  { sort: 'name', labelKey: 'sortName' },
-];
+// The message key of each sort's label. The options and their order are categorySorts(slug);
+// a sort added there without a label here fails tsc.
+const SORT_LABEL_KEYS: Record<
+  CategorySortValue,
+  'sortPriceAsc' | 'sortPricePerLitre' | 'sortPriceDesc' | 'sortName'
+> = {
+  'price-asc': 'sortPriceAsc',
+  'price-per-litre': 'sortPricePerLitre',
+  'price-desc': 'sortPriceDesc',
+  name: 'sortName',
+};
+
+// The one euro and volume writers, for the engine-oil row strings (S17.2).
+const OIL_FORMAT: OilRowFormat = { euros: formatEuroCents, volume: formatVolumeMl };
 
 // Counts can reach four digits; es-ES drops the separator there unless asked.
 const countFormat = new Intl.NumberFormat(LOCALE, { useGrouping: 'always' });
@@ -183,11 +194,17 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
         label={t('sortLabel')}
         submitLabel={t('sortSubmit')}
         name="orden"
-        options={SORT_OPTIONS.map((option) => ({
-          value: sortParamValue(option.sort),
-          label: t(option.labelKey),
+        options={categorySorts(category.slug).map((option) => ({
+          value: sortParamValue(option),
+          label: t(SORT_LABEL_KEYS[option]),
         }))}
         selected={sortParamValue(sort)}
+        // The per-litre sort lists the products with no volume last, and says so when there is one (AC 36, 37).
+        note={
+          sort === 'price-per-litre' && (category.withoutVolumeCount ?? 0) > 0
+            ? t('sortNoVolumeNote')
+            : null
+        }
         // The listing parameters the sort keeps, by the links' own builder, then the car.
         hidden={[
           ...categoryListingParams({ brand: selectedBrandSlug, attributes }).map(
@@ -271,6 +288,9 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
           ? null
           : { kind, label: kind === 'fits' ? tFit('markFits') : tFit('markNoFit') },
       headingLevel: product.fitGroup === null ? (2 as const) : (3 as const),
+      // Engine oil only: the tags and the per-litre the loader gave (null off aceite-de-motor).
+      tags: oilRowTags(t, product.oil, OIL_FORMAT),
+      perLitre: perLitreCopy(t, product.oil?.pricePerLitreCents ?? null, OIL_FORMAT),
     };
   };
 

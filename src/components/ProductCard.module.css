@@ -122,6 +122,57 @@
   overflow-wrap: anywhere;
 }
 
+/* An engine-oil row with tags (S17.2): the spec line and the tag list in one wrapper.
+   On a phone they stack, with the text column's own gap, so the tags sit on their own
+   line under the Ref line (or under the title when there is no Ref). From 40rem they
+   share a line (see the media query at the end). */
+.specLine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  min-width: 0;
+}
+
+/* The tags: a list of static chips, wrapping, never wider than the text column. */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-0);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The shop count and an engine-oil tag are the same static chip: a tag carrying one
+   fact, a fill with no edge. Not a link, not focusable, no hover of its own. */
+.shops,
+.tag {
+  padding: 0.125rem 0.625rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-chip-bg);
+  color: var(--color-chip-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+/* Above 14rem a tag never wraps inside itself; a long ACEA tag drops to its own line. */
+.tag {
+  white-space: nowrap;
+}
+
+/* Visually hidden, not removed: the spoken twin of the per-litre figure and of "+N". */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Phone: the price group at the left, the chip at the right, on one line under the
    head. */
 .footer {
@@ -134,11 +185,13 @@
 }
 
 /* Phone: the label sits on the price's baseline, left of it; it is absent for one
-   shop. */
+   shop. The per-litre line, when there is one, wraps to a line of its own under them,
+   starting at the group's left edge with or without the label. */
 .priceGroup {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-1);
+  gap: 0 var(--space-1);
   white-space: nowrap;
 }
 
@@ -159,14 +212,30 @@
   white-space: nowrap;
 }
 
-/* The shop count is a static chip: a tag carrying one fact. */
-.shops {
-  padding: 0.125rem 0.625rem;
-  border-radius: var(--radius-pill);
-  background: var(--color-chip-bg);
-  color: var(--color-chip-text);
+/* The price per litre (S17.2): smaller than the pack price, in the price colour, one
+   line. */
+.perLitre {
+  flex-basis: 100%;
+  color: var(--color-price);
   font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
   font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  white-space: nowrap;
+}
+
+/* Phone, a row with a per-litre line: the price group takes the room left of the chip,
+   so the chip never wraps under it, and the chip stays level with the price line, not
+   with the per-litre line under it: it is lifted by exactly that line's height. */
+@media (max-width: 39.99rem) {
+  .footer:has(.perLitre) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .footer:has(.perLitre) .shops {
+    margin-bottom: calc(var(--text-sm) * var(--leading-snug));
+  }
 }
 
 /* Below 14rem (a 390 phone at 200% zoom): the row has no room for the box and
@@ -181,6 +250,28 @@
   .footer {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  /* With a per-litre line too: one column, the chip under the price group, unlifted. */
+  .footer:has(.perLitre) {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .footer:has(.perLitre) .shops {
+    margin-bottom: 0;
+  }
+
+  /* Each tag takes its own line and may wrap its own text. */
+  .tags {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .tag {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 }
 
@@ -225,5 +316,18 @@
     align-items: flex-end;
     gap: 0;
     justify-self: end;
+  }
+
+  /* The per-litre is the group's third line, right aligned, so it ends at the price's x. */
+  .perLitre {
+    flex-basis: auto;
+  }
+
+  /* The tags ride the Ref line, after it, and wrap beneath it when the line is full. */
+  .specLine {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-0) var(--space-1);
   }
 }
