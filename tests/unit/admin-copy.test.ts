@@ -470,3 +470,138 @@ describe('the not-public reason lines of the product screens (US-2.5, AC 30 to 3
     expect(lineOf('unknown')).toContain(nav.categories);
   });
 });
+
+// US-3.9 (T3.9.3), ACs 46 and 47: the 17 keys the feed delete adds to Admin.Sources. All visible text comes from the
+// message file (the inline-string scans above read every admin file, the three the delete changed and the one it
+// adds included), none promises that anything appears on the public site, none holds an address, and the words for
+// delete and for disable name their own action only. The wording is the owner's; these pin the rules, not the sentences.
+const DELETE_KEYS = [
+  'feedDelete',
+  'feedDeleteName',
+  'feedDeleteDisableFirst',
+  'feedDeleteDemoNote',
+  'confirmDeleteFeedTitle',
+  'confirmDeleteFeedBody',
+  'confirmDeleteFeedBodyFile',
+  'confirmDeleteFeedYes',
+  'feedDeleting',
+  'doneFeedDeleted',
+  'deleteRefusedTitle',
+  'deleteRefusedApproved',
+  'deleteRefusedDemo',
+  'deleteRefusedClicks',
+  'deleteGone',
+  'deleteFailedTitle',
+  'deleteFailedBody',
+] as const;
+
+describe('the feed delete copy (S3.9, AC 46, 47)', () => {
+  const sources = messages.Admin.Sources as Record<string, unknown>;
+  const deleteLines = DELETE_KEYS.map((key) => [key, sources[key]] as const);
+  const otherLines = leaves(messages.Admin.Sources, 'Sources').filter(
+    ([key]) => !(DELETE_KEYS as readonly string[]).includes(key.replace(/^Sources\./, '')),
+  );
+
+  it('has the 17 keys, each a non-empty string, under Admin.Sources', () => {
+    expect(new Set(DELETE_KEYS).size).toBe(17);
+    for (const [key, value] of deleteLines) {
+      expect(typeof value, key).toBe('string');
+      expect((value as string).trim(), key).not.toBe('');
+    }
+  });
+
+  it('has none of them in any namespace but Admin, so no public page can read one (AC 46)', () => {
+    const outside = Object.entries(messages)
+      .filter(([namespace]) => namespace !== 'Admin')
+      .flatMap(([namespace, node]) => leaves(node, namespace));
+    const named = outside.filter(([path]) => (DELETE_KEYS as readonly string[]).includes(path.split('.').pop() ?? ''));
+    expect(outside.length).toBeGreaterThan(100);
+    expect(named).toEqual([]);
+    // And none inside Admin but Sources: the keys of another admin screen are not the delete's.
+    const elsewhereInAdmin = Object.entries(messages.Admin)
+      .filter(([namespace]) => namespace !== 'Sources')
+      .flatMap(([namespace, node]) => leaves(node, `Admin.${namespace}`))
+      .filter(([path]) => (DELETE_KEYS as readonly string[]).includes(path.split('.').pop() ?? ''));
+    expect(elsewhereInAdmin).toEqual([]);
+  });
+
+  it('is read by the inline-string scans: the three changed files and the new one are among the admin files they walk (AC 46)', () => {
+    expect(adminSources().map(({ file }) => file)).toEqual(
+      expect.arrayContaining([
+        'src/components/admin/SourceRow.tsx',
+        'src/components/admin/ShopGroup.tsx',
+        'src/components/admin/SourcesList.tsx',
+        'src/components/admin/FeedDeleteResultLine.tsx',
+        'src/app/admin/(shell)/tiendas/page.tsx',
+      ]),
+    );
+  });
+
+  it('says in no delete line that anything appears, is published or is visible on the site (AC 47)', () => {
+    for (const [key, value] of deleteLines) {
+      expect(offerPromises(value as string), key).toEqual([]);
+      expect(value, key).not.toMatch(/p[úu]blic|visible|aparec|muestr|ver[aá]n?\b|sitio/i);
+    }
+  });
+
+  it('uses "eliminar" for the delete only: no other Admin.Sources line says delete, remove or borrar (AC 47)', () => {
+    expect(otherLines.length).toBeGreaterThan(60);
+    expect(otherLines.filter(([, value]) => /elimin|borr|suprim/i.test(value))).toEqual([]);
+    // The delete lines that are not about deleting say "desactivar" only to tell the admin to disable first.
+    const mentioningDisable = deleteLines.filter(([, value]) => /desact[ií]v/i.test(value as string)).map(([key]) => key);
+    expect(mentioningDisable.sort()).toEqual(['deleteRefusedApproved', 'deleteRefusedClicks', 'feedDeleteDisableFirst']);
+  });
+
+  it('never says that disabling a feed deletes it: no disable line says delete, and the disable-first lines say to disable, not that it is deleted', () => {
+    for (const key of ['feedDisable', 'feedDisableName', 'confirmFeedTitle', 'confirmFeedBody', 'confirmFeedYes', 'feedDisabling', 'doneFeedDisabled', 'errorFeedBody'] as const) {
+      expect(messages.Admin.Sources[key], key).not.toMatch(/elimin|borr/i);
+    }
+    expect(messages.Admin.Sources.feedDeleteDisableFirst).toMatch(/^Para eliminar este feed, desactívalo primero\.$/);
+    expect(messages.Admin.Sources.deleteRefusedApproved).toMatch(/^Está aprobado\. Desactívalo primero/);
+  });
+
+  it('holds no address, host, key or other value of a feed: only the ids, the shop, the source line and the counts are placeholders (AC 35)', () => {
+    const ALLOWED = new Set(['id', 'shop', 'source', 'offers', 'offersText', 'mappings', 'mappingsText', 'fitments', 'fitmentsText']);
+    for (const [key, value] of deleteLines) {
+      const names = [...(value as string).matchAll(/\{\s*(\w+)\s*[,}]/g)].map((match) => match[1]);
+      expect(names.filter((name) => !ALLOWED.has(name)), key).toEqual([]);
+      expect(value, key).not.toMatch(/https?:|www\.|:\/\/|\.(?:csv|xml|gz)\b|url|apikey|token/i);
+    }
+    // The shop appears in the names only, and the address nowhere: the source line is built by the page from the host or file name.
+    expect(messages.Admin.Sources.doneFeedDeleted).not.toMatch(/\{shop\}|\{source\}/);
+    for (const key of ['deleteGone', 'deleteFailedTitle', 'deleteFailedBody', 'deleteRefusedTitle', 'deleteRefusedApproved', 'deleteRefusedDemo', 'deleteRefusedClicks'] as const) {
+      expect(messages.Admin.Sources[key], key).not.toMatch(/[{}]/);
+    }
+  });
+
+  it('names the feed in its control and its confirmation, begins its accessible name with the visible text, and says it cannot be undone (AC 23, 25, 26)', () => {
+    const copy = messages.Admin.Sources;
+    expect(copy.feedDeleteName.startsWith(copy.feedDelete)).toBe(true);
+    expect(copy.feedDeleteName).toMatch(/\{id\}.*\{shop\}/);
+    expect(copy.confirmDeleteFeedTitle).toMatch(/\{id\}.*\{shop\}/);
+    for (const body of [copy.confirmDeleteFeedBody, copy.confirmDeleteFeedBodyFile]) {
+      expect(body).toMatch(/^\{source\} · /);
+      expect(body).toContain('No se puede deshacer.');
+      expect(body).toContain('Los productos no se modifican');
+    }
+  });
+
+  it('the file variant says the file is not deleted and the address variant never mentions a file (AC 37)', () => {
+    const copy = messages.Admin.Sources;
+    expect(copy.confirmDeleteFeedBodyFile).toContain('el archivo no se borra');
+    expect(copy.confirmDeleteFeedBody).not.toMatch(/archivo/i);
+  });
+
+  it('the result line counts each of the three kinds of row, with its own singular (AC 27)', () => {
+    const line = messages.Admin.Sources.doneFeedDeleted;
+    for (const [one, other] of [
+      ['oferta', 'ofertas'],
+      ['asignación de categoría', 'asignaciones de categoría'],
+      ['registro de compatibilidad con vehículos', 'registros de compatibilidad con vehículos'],
+    ]) {
+      expect(line).toMatch(new RegExp(`one \\{\\{\\w+\\} ${one}\\}`));
+      expect(line).toMatch(new RegExp(`other \\{\\{\\w+\\} ${other}\\}`));
+    }
+    expect(line).not.toMatch(/\{shop\}/);
+  });
+});

@@ -1,0 +1,4 @@
+/* The CategoryResultLine look: plain text colour, the small size, and a ring on focus, since focus arrives by script. */
+.line {
+  composes: line from './CategoryResultLine.module.css';
+}

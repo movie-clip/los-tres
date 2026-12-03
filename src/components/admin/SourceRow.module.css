@@ -75,6 +75,11 @@
   grid-column: 1 / -1;
 }
 
+/* A delete confirm names a host of up to 253 characters or a file name of 100: it wraps inside the panel. */
+.deletePanel {
+  overflow-wrap: anywhere;
+}
+
 .feedback {
   font-size: var(--text-sm);
 }

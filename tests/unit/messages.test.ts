@@ -749,6 +749,9 @@ describe('messages/es-ES.json Admin namespace (US-2.1, D-8)', () => {
       // S2.4 (Admin.Products): the cleaned search term, the page and the page count, and the product
       // title in the product page's tab title.
       'term', 'page', 'pages', 'title',
+      // S3.9 (Admin.Sources feed delete): the confirmation's source line (host or file name, never the address),
+      // and the counts the delete removed with their grouped text.
+      'source', 'mappings', 'mappingsText', 'fitments', 'fitmentsText',
     ]);
     for (const [key, value] of leaves(admin)) {
       for (const match of value.matchAll(/\{([A-Za-z]+)[,}]/g)) {

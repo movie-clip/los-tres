@@ -262,8 +262,8 @@ describe('listSourcesForAdmin', () => {
         offerCount: 3,
         onSiteOfferCount: 0,
         feeds: [
-          { id: uploadFeed, approved: false, demo: false, source: 'shop_upload', networkId: null, networkName: null, offerCount: 0, onSiteOfferCount: 0, host: 'feeds.example', fileName: null },
-          { id: affiliate.id, approved: true, demo: true, source: 'affiliate_network', networkId: network.id, networkName: 'Red Prueba', offerCount: 3, onSiteOfferCount: 0, host: 'api.example', fileName: null },
+          { id: uploadFeed, approved: false, demo: false, source: 'shop_upload', networkId: null, networkName: null, offerCount: 0, onSiteOfferCount: 0, offerRowCount: 0, host: 'feeds.example', fileName: null },
+          { id: affiliate.id, approved: true, demo: true, source: 'affiliate_network', networkId: network.id, networkName: 'Red Prueba', offerCount: 3, onSiteOfferCount: 0, offerRowCount: 3, host: 'api.example', fileName: null },
         ],
       },
       { id: empty.id, name: 'Beta', slug: empty.slug, approved: true, demo: false, offerCount: 0, onSiteOfferCount: 0, feeds: [] },
@@ -275,7 +275,7 @@ describe('listSourcesForAdmin', () => {
         demo: false,
         offerCount: 0,
         onSiteOfferCount: 0,
-        feeds: [{ id: zetaFeed, approved: true, demo: false, source: 'shop_upload', networkId: null, networkName: null, offerCount: 0, onSiteOfferCount: 0, host: null, fileName: null }],
+        feeds: [{ id: zetaFeed, approved: true, demo: false, source: 'shop_upload', networkId: null, networkName: null, offerCount: 0, onSiteOfferCount: 0, offerRowCount: 0, host: null, fileName: null }],
       },
     ]);
     for (const shop of result) {
@@ -292,6 +292,7 @@ describe('listSourcesForAdmin', () => {
           'networkId',
           'networkName',
           'offerCount',
+          'offerRowCount',
           'onSiteOfferCount',
           'source',
         ]);

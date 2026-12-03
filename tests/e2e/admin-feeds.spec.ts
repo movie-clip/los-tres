@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createTranslator } from 'use-intl/core';
 
 import messages from '../../messages/es-ES.json';
 import { adminTest } from '../support/admin-e2e';
@@ -6,17 +7,22 @@ import { psql } from '../support/e2e-stack';
 import { expectNoSetCookie, stripScripts } from '../support/page-checks';
 
 // US-3.1 against the e2e stack, J9 of 0006 rule 12: the admin registers a network, a shop and a feed through the
-// forms, and approves them (ACs 37 to 43). The pages, the refusals and the writers are integration tests
-// (admin-source-pages.test.ts, admin-source-actions.test.ts, admin-source-writers.test.ts).
+// forms, approves them, disables them again and deletes the feed (US-3.1 ACs 37 to 43, US-3.9). The pages, the
+// refusals and the writers are integration tests (admin-source-pages.test.ts, admin-source-actions.test.ts,
+// admin-source-writers.test.ts, admin-feed-delete-action.test.ts, admin-feed-delete-writer.test.ts).
 //
 // This spec writes to the e2e database, so it is bounded and runs in the `serial` project. The one feed and the
 // one shop it approves are disabled again by the journey itself and, as a safety net, by `releaseRows()` before
-// and after the run, so an approved e2e feed with an https address never reaches an `import-feeds`. There is no
-// delete verb. It signs in as the e2e admin the global setup created.
+// and after the run, so an approved e2e feed with an https address never reaches an `import-feeds`. The journey
+// ends by deleting its own feed (S3.9: a feed with no offers, not approved, through the confirmation), which
+// leaves nothing of it for `releaseRows()` to find; the shop stays, with no feed. It signs in as the e2e admin
+// the global setup created.
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
 const copy = messages.Admin.Sources;
 const form = messages.Admin.Form;
+// The messages with plurals are built by the translator, as the component builds them (`icuPlural` cannot read them).
+const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Admin.Sources' });
 
 /** Un-approves everything this spec may have approved. */
 function releaseRows(): void {
@@ -36,7 +42,8 @@ const SOURCES = '/admin/tiendas';
 // #339 (0006 rule 12): journey J9, an admin registers a network, a shop and an https feed through the forms and
 // approves them, and nothing of it reaches the public site. It signs in once per worker (`adminTest`), uses rows
 // of its own (a fresh e2e database has none, and `releaseRows()` above matches their slug and host patterns), and
-// ends with the feed and the shop disabled again, so nothing is left approved for the next `import-feeds`.
+// ends with the feed and the shop disabled again, so nothing is left approved for the next `import-feeds`, and
+// the feed deleted through its confirmation, with the public pages still as they were (S3.9).
 adminTest.describe('registering and approving a feed journey (#339)', () => {
   const JOURNEY = {
     network: { name: 'Red e2e viaje', slug: 'e2e-red-viaje' },
@@ -45,7 +52,7 @@ adminTest.describe('registering and approving a feed journey (#339)', () => {
     url: 'https://e2e-feeds-viaje.example/privado/KEY-E2E-VIAJE/viaje-datos.csv?token=TOKEN-E2E-VIAJE',
   };
 
-  adminTest('J9: network, shop and feed through the forms; both approved and disabled again; the public site unchanged', async ({
+  adminTest('J9: network, shop and feed through the forms; both approved and disabled again; the feed deleted; the public site unchanged', async ({
     page,
     publicRequest: request,
   }) => {
@@ -128,5 +135,53 @@ adminTest.describe('registering and approving a feed journey (#339)', () => {
     await expect(shop.getByText(copy.doneFeedDisabled, { exact: true })).toBeVisible();
     await expect(shop.getByText(copy.doneShopDisabled, { exact: true })).toBeVisible();
     await expect(shop.getByText(copy.shopNotApproved, { exact: true })).toBeVisible();
+
+    // Delete the feed (S3.9): the control is there now that it is not approved, it names the feed and the shop,
+    // and the confirmation names the feed by its host, says it has no offers and cannot be undone. The page has
+    // never shown a part of the address, and still does not.
+    const deleteName = copy.feedDeleteName.replace('{id}', feedId).replace('{shop}', JOURNEY.shop.name);
+    await shop.getByRole('button', { name: deleteName, exact: true }).click();
+    const confirm = shop.getByTestId('source-delete-confirm');
+    await expect(confirm).toContainText(t('confirmDeleteFeedTitle', { id: feedId, shop: JOURNEY.shop.name }));
+    await expect(confirm).toContainText(`Dominio: ${JOURNEY.host}`);
+    await expect(confirm).toContainText('No tiene ofertas.');
+    await expect(confirm).toContainText('No se puede deshacer.');
+    for (const secret of ['KEY-E2E-VIAJE', 'TOKEN-E2E-VIAJE', '/privado/', 'viaje-datos.csv']) {
+      expect(await confirm.innerText(), secret).not.toContain(secret);
+    }
+    await shop.getByTestId('source-confirm-yes').click();
+
+    // The shop box says what was removed, in words, and the feed row is gone.
+    const result = t('doneFeedDeleted', {
+      id: feedId,
+      offers: 0,
+      offersText: '0',
+      mappings: 0,
+      mappingsText: '0',
+      fitments: 0,
+      fitmentsText: '0',
+    });
+    expect(result).toBe(
+      `Feed ${feedId} eliminado. Se han quitado 0 ofertas, 0 asignaciones de categoría y 0 registros de compatibilidad con vehículos.`,
+    );
+    await expect(shop.getByTestId('shop-delete-result')).toHaveText(result);
+    await expect(shop.getByRole('heading', { level: 3 })).toHaveCount(0);
+    await expect(shop.getByText(copy.shopNoFeeds, { exact: true })).toBeVisible();
+
+    // A fresh load: the feed is not listed, the line is not stored, and its address is nowhere in the page.
+    await page.goto(SOURCES);
+    const after = page.getByRole('listitem').filter({
+      has: page.getByRole('heading', { level: 2, name: JOURNEY.shop.name, exact: true }),
+    });
+    await expect(after.getByRole('heading', { level: 3 })).toHaveCount(0);
+    await expect(after.getByTestId('shop-delete-result')).toHaveCount(0);
+    await expect(after.getByText(copy.shopNoFeeds, { exact: true })).toBeVisible();
+    expect(await page.content()).not.toContain('KEY-E2E-VIAJE');
+
+    // Deleting a feed with no offers changes nothing the public sees.
+    const sitemapAfter = await request.get('/sitemap.xml');
+    expectNoSetCookie(sitemapAfter);
+    expect(await sitemapAfter.text()).toBe(sitemapBefore);
+    expect(stripScripts(await (await request.get('/producto/demo-filtro-de-aceite-oc-1234')).text())).toBe(productBefore);
   });
 });

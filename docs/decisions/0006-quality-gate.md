@@ -255,7 +255,7 @@ Each entry names the spec that holds it today.
 | J6 | the stored car restored on a later visit, and removed | `car-storage.spec.ts` |
 | J7 | with a car: listing to product with its fit banner, `coche` kept on links and through the click-out | `car-links.spec.ts` |
 | J8 | admin sign-in, a refused sign-in, sign-out (also a guardrail e2e) | `admin.spec.ts` |
-| J9 | an admin registers a network, a shop and a feed through the forms and approves them | `admin-feeds.spec.ts` |
+| J9 | an admin registers a network, a shop and a feed through the forms, approves them, disables them again and deletes the feed (S3.9) | `admin-feeds.spec.ts` |
 | J10 | an admin maps a feed category | `admin-categories.spec.ts` |
 | J11 | an admin hides and unhides a product, and the public page follows | `admin-products.spec.ts` |
 | J12 | catalogue file: file placed, feed registered, two approvals, `import-feeds`, mapping, public product, removal | `catalogue-file-flow.spec.ts` |

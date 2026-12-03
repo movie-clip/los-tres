@@ -11,11 +11,13 @@ import {
   createFeed,
   createNetwork,
   createShop,
+  deleteFeed,
   setFeedApproval,
   setShopApproval,
   updateFeed,
   updateNetwork,
   updateShop,
+  type FeedDeleteResult,
   type SourceFieldErrors,
   type SourceWrite,
 } from '@/server/admin/sources';
@@ -31,6 +33,9 @@ import { errorCode } from '@/server/error-code';
 // email, an id, a URL, a form value or an error message (guardrail 5). This
 // file never reads the `url` form field: the writer does, and no state below
 // has a member that could hold one (D-T10).
+//
+// S3.9: delete a feed registered by mistake. The answer carries ids, a reason
+// and counts only; a delete and its refusals log nothing (D-4, AC 31, 32).
 
 export type SourceActionState =
   | { status: 'idle' }
@@ -45,6 +50,12 @@ export type SourceFormState =
   | { status: 'idle' }
   | { status: 'refused'; errors: SourceFieldErrors; values: SourceFormValues }
   | { status: 'failed'; values: SourceFormValues };
+
+/** The delete action's answer (S3.9): the writer's result, or a failure that wrote nothing. */
+export type FeedDeleteState =
+  | { status: 'idle' }
+  | FeedDeleteResult
+  | { status: 'failed'; feedId: number | null };
 
 type Kind = 'shop' | 'feed';
 
@@ -266,4 +277,46 @@ export async function updateFeedAction(
     return { status: 'failed', values: echoedValues(form) };
   }
   return submit(form, updateFeed, (result) => (result.unapproved ? 'feed-sin-aprobar' : 'feed-guardado'));
+}
+
+/**
+ * Deletes one feed by `id` (S3.9). The role check, then the origin, then the
+ * id; no other field is read, so no form value can skip a refusal (AC 4). A
+ * malformed id is `failed` and writes nothing (D-19). A delete or a refusal
+ * logs nothing and revalidates the list; only a refused origin and a failed
+ * write log, the fixed line and a code. No redirect but the sign-in one.
+ */
+export async function deleteFeedAction(
+  _previous: FeedDeleteState,
+  form: FormData,
+): Promise<FeedDeleteState> {
+  const who = await requireAdminAction();
+  if (isAdminRefusal(who)) {
+    if (who.reason === 'unauthenticated') redirect('/admin/acceso?aviso=sesion');
+    return { status: 'failed', feedId: null };
+  }
+
+  try {
+    if (!(await originAllowed())) {
+      console.error('admin-sources: refused (ORIGIN)');
+      return { status: 'failed', feedId: null };
+    }
+  } catch (error) {
+    console.error(`admin-sources: failed (${errorCode(error)})`);
+    return { status: 'failed', feedId: null };
+  }
+
+  const id = parseId(form.get('id'));
+  if (id === null) return { status: 'failed', feedId: null };
+
+  let result: FeedDeleteResult;
+  try {
+    result = await deleteFeed(id);
+  } catch (error) {
+    console.error(`admin-sources: failed (${failureCode(error)})`);
+    return { status: 'failed', feedId: id };
+  }
+
+  revalidatePath('/admin/tiendas');
+  return result;
 }
