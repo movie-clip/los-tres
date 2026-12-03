@@ -126,6 +126,17 @@
   }
 }
 
+/* From 64rem the card is the product page's 20rem column (S17.3 D-20), so the list
+   beside the 8rem term is about 150 px wide: with the Vehicle list control's inline
+   padding the labels need 150 to 158 px and "Mostrar menos" broke in two. The inline
+   padding steps down to --space-1 there, open and closed, so every label is one line.
+   Three classes outrank the composed two-class padding whatever the sheet order. */
+@media (min-width: 64rem) {
+  .listValue .more .summary {
+    padding-inline: var(--space-1);
+  }
+}
+
 /* At 14rem and below (a 390 phone at 200% zoom) every row stacks. */
 @media (max-width: 14rem) {
   .row {

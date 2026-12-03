@@ -155,9 +155,11 @@
 /* The summary line (S17.3, D-16, D-24): two or more shops, under the price group and
    above the VAT note. Body text colour, no fill; the two-class selector outranks the
    muted paragraph rule of globals.css. It wraps at word boundaries; the formatter
-   already keeps the amount with its euro sign. */
+   already keeps the amount with its euro sign. Wrapped, its lines are balanced, so
+   the 15rem column never leaves one word alone on the last line; one line is as is. */
 .summary .shopLine {
   margin: var(--space-0) 0 0;
+  text-wrap: balance;
   color: var(--color-text);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
