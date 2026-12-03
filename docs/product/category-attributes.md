@@ -82,7 +82,8 @@ four categories keep the brand filter and sort and gain nothing.
 ## Attributes by category
 
 Role `filter` is a category-page filter. Role `display` is stored and shown on
-the product page only. Attribute names are the Spanish labels of the owner's
+the product page only; since S17.2 the three filter attributes also show as
+tags on the engine-oil result rows, with the price per litre (D-14). Attribute names are the Spanish labels of the owner's
 local report (see *About the report counts*).
 
 ### aceite-de-motor
@@ -142,20 +143,21 @@ from any feed or from the report.
 ### Volume
 
 - **Written form:** litres in the es-ES way, a decimal comma, trailing zeros
-  dropped, a space and a lower-case `l`. Illustrative: `4 l`, `1,5 l`,
-  `0,5 l`. Exact to one millilitre, held as an exact quantity and never a
+  dropped, a non-breaking space (U+00A0) and a capital `L` (S17.2, D-14),
+  written by `formatVolumeMl` only. Illustrative: `4 L`, `1,5 L`,
+  `0,5 L`. Exact to one millilitre, held as an exact quantity and never a
   binary float.
 - **Accepted raw forms:** a number with an optional unit. Units read: `l`, `L`,
   `lt`, `lts`, `litro`, `litros`, `ml` and `cl`, in any case, with or without
   a space before the unit. `ml` and `cl` are converted to litres:
-  illustratively, `500 ml` is `0,5 l`.
+  illustratively, `500 ml` is `0,5 L`.
 - **A bare number is litres.** The unit sits in the label on some shops and in
   the value on others, so the unit of the feed column is fixed: the column is
   `volume_l`, in litres, and an explicit unit is also accepted. `ml` and `cl`
   must make a whole number of millilitres: `500 ml` reads, `500,5 ml` does not.
 - **Separators:** a dot or a comma followed by one to three digits is the
   decimal separator. Thousands separators are not accepted, because no volume
-  in range needs one: illustratively, `2.000` and `2,000` both read as `2 l`. A
+  in range needs one: illustratively, `2.000` and `2,000` both read as `2 L`. A
   value with both separators does not parse.
 - **Range:** 0,1 l to 220 l. A value outside it does not parse. This also
   resolves a dot followed by exactly three digits, which could otherwise be
@@ -367,7 +369,7 @@ ignored on every other category and on `/buscar`.
 | Parameter | Form | Example |
 |---|---|---|
 | `viscosidad` | the grade in lower case, `<w>w-<n>` | `5w-30` |
-| `volumen` | whole millilitres, no separator | `4500` (shown `4,5 l`) |
+| `volumen` | whole millilitres, no separator | `4500` (shown `4,5 L`) |
 | `acea` | the sequence in lower case, `/` written `-` | `a3-b4`, `c3` |
 
 The links keep the order `marca`, `viscosidad`, `volumen`, `acea`, `orden`,
