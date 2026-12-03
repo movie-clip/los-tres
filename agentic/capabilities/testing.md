@@ -364,6 +364,9 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 - Mutation check of a SQL helper (S17.2): a temporary integration file that `vi.mock()`s the module, replaces the helper by env var, then awaits import of the real test file; delete it afterwards (the `_mut` pattern above).
 - `tests/support/net.ts` `unusedPort()` never returns a port Next (`isPortIsReserved`, imported from `next/dist/lib/helpers/get-reserved-port`) or Node's fetch refuses; `isRefusedPort`, `pickAllowedPort(next, attempts)` and `FETCH_REFUSED_EXTRA_PORTS` (4190, 6679) are exported; `tests/unit/net.test.ts` stubs node:net with a `vi.hoisted` port queue and falls back to the real module when the queue is empty.
 - A refused fetch port rejects with message `fetch failed` and `cause` 'bad port': match the cause, not `error.message`. The check happens before any socket, so a unit test may fetch a refused port.
+- ARIA templates (smoke): a named region is one node, and a list inside it is not a direct child of main. Wrap in `region "<name>":`, then heading, list (`product.spec.ts`, the similar block).
+- The Write tool writes LF into CRLF files: run `sed -i 's/\r$//; s/$/\r/'` after any Write of an existing test file and check with `file(1)`.
+- The Product.specRef text is under `messages.Category.specRef`; a wrong namespace in `createTranslator` prints the key path in the diff, not an error.
 - `tests/unit/product-card-tag-css.test.ts` pins the CR-1 tag wrap rule: `rulesOf(css)` parses every brace-free block, `tagProblems(css)` is the guard, and the file mutates the real CSS in memory. The stand-alone `.tag` rule is the one after the `*/` of its comment; `.shops, .tag` also holds the selector `.tag`.
 
 ## Definition of done for this lane

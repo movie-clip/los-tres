@@ -93,6 +93,8 @@ system setting. The approved system is `docs/design/system.md`; its build is
   out through our redirect (see *Outgoing clicks*). The row at the lowest price
   carries a "Mejor precio" tag when at least two distinct prices exist.
 - **Products with a single offer are shown.** The page says "1 shop".
+- **Saving line** (S17.3, #437). With two or more distinct shops the price summary says "N tiendas, hasta X de diferencia", X being the lowest visible price of the dearest shop minus that of the cheapest, in integer cents; with equal prices it says "N tiendas, todas al mismo precio". It replaces the shop-count chip, which one shop keeps. It counts shops, not offers, and only the offers the page shows; it is never stored, never a percentage and never a promise ("ahorras").
+- **Similar products** (S17.3, #437). Last on the page, up to four public products of the product's own category, never the product itself, as standard result rows: for the filter categories the same brand; for engine oil the same brand and viscosity first, then the same viscosity of other brands, then the same brand, the cheapest first within each. Absent when none exists, and a failed read shows nothing. A selected car changes only the links, not the rows.
 - **Product text** (title, brand, part number, EAN, description and the attributes of *Category attributes*)
   comes from the feeds. When feeds disagree, the first feed's text stays (no
   shop ranking in the MVP). On the product page a blank or whitespace-only

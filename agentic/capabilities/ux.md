@@ -230,6 +230,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | product, list, 12 vehicles, collapsed and open | `/producto/<bosch>` (12 vehicles, 6 makes; 10 shown, the control is the `summary` under the tenth tile, 2 behind it; the group that straddles the tenth tile is Dacia Sandero III); the collapsed card is 1167 px tall at 390 |
 | product, no list | `/producto/demo-filtro-de-aceite-oc-1234` |
 | product, selected car marked in the list | `/producto/<bosch>?coche=<car>` (one tile carries "Tu coche") |
+| S17.3 product page, block and saving states | the demo gives the line on every 2+ shop product, one block row for Bosch AF-2287 and Mahle OF-1124, two for Mann-Filter OF-1873, none for oc-1234; four rows, equal prices, a four-figure saving and a 100-character title need a scratch database with cloned products (migrate, seed, import-feeds, then SQL clones of the demo products) |
 | filters, no selection | `/categoria/aceite-de-motor` (viscosity 5W-30 3 and 10W-40 1; volume 4 L 2, 4,5 L 1, 5 L 1; ACEA A3/B4 1 and C3 3) |
 | filters, one selection | press the 5W-30 chip (3 products, note "12 productos"); typed form `?viscosidad=5w-30` |
 | filters, nothing held | `?viscosidad=0w-20` gives the neutral empty card |
