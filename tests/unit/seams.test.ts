@@ -342,12 +342,44 @@ describe('seams (guardrail 1, S5.1 mapped products)', () => {
     expect(code).not.toMatch(/\.(insert|update|delete)\(\s*(shops|feeds|networks|clicks|fitments)\s*\)/);
   });
 
-  it('writes offers only in the importer and the admin hide writer (S2.4, AC 54)', () => {
+  // Deliberate (S3.9, AC 41): the feed delete writer joins the closed list as a
+  // delete-only writer of offers. It may delete a feed's offer rows and nothing
+  // else: no insert, no update, no raw offers SQL.
+  const FEED_DELETER = 'src/server/admin/sources.ts';
+
+  it('writes offers only in the importer, the admin hide writer and the feed delete writer (S2.4, AC 54; S3.9, AC 41)', () => {
     const found = sources()
       .filter(({ code }) => writesOffers(code))
       .map(({ file }) => file)
       .sort();
-    expect(found).toEqual(['src/server/admin/products.ts', 'src/server/importer/index.ts']);
+    expect(found).toEqual(['src/server/admin/products.ts', FEED_DELETER, 'src/server/importer/index.ts'].sort());
+  });
+
+  const insertsOrUpdatesOffers = (code: string): boolean =>
+    /\.(insert|update)\(\s*offers\s*\)/.test(code) ||
+    /\b(insert\s+into|update|delete\s+from)\s+"?offers\b/i.test(code);
+
+  it('lets the feed delete writer delete offers and nothing more: no insert, update or raw offers SQL (S3.9, AC 41)', () => {
+    const code = codeOf(FEED_DELETER);
+    expect(code).toMatch(/\.delete\(\s*offers\s*\)/);
+    expect(insertsOrUpdatesOffers(code)).toBe(false);
+  });
+
+  it('keeps the feed delete writer\'s offers rule able to fail (S3.9, AC 41)', () => {
+    expect(insertsOrUpdatesOffers('await tx.delete(offers).where(x)')).toBe(false);
+    expect(insertsOrUpdatesOffers('await tx.insert(offers).values(row)')).toBe(true);
+    expect(insertsOrUpdatesOffers('await tx.update( offers ).set({})')).toBe(true);
+    expect(insertsOrUpdatesOffers('DELETE FROM "offers" where 1=1')).toBe(true);
+    expect(insertsOrUpdatesOffers('update offers set is_hidden = true')).toBe(true);
+    // A file outside the three writers deleting offers is still reported.
+    const found = [
+      { file: 'src/server/admin/category-mappings.ts', code: 'await tx.delete(offers).where(x)' },
+      { file: FEED_DELETER, code: 'await tx.delete(offers).where(x)' },
+    ]
+      .filter(({ code }) => writesOffers(code))
+      .map(({ file }) => file)
+      .filter((file) => ![HIDER, FEED_DELETER, 'src/server/importer/index.ts'].includes(file));
+    expect(found).toEqual(['src/server/admin/category-mappings.ts']);
   });
 
   it('has the admin read go through the shared visibility scope and tests no mapped condition of its own (S2.4, AC 10)', () => {
@@ -397,15 +429,40 @@ describe('seams (guardrail 1, S5.1 mapped products)', () => {
     expect(productUpdatesOutsideCategory(codeOf(MAPPER))).toBe(false);
   });
 
-  it('writes feed category mappings only in the seed and the admin mapping writer, which inserts and deletes (S4.2, AC 43)', () => {
+  it('writes feed category mappings only in the seed, the admin mapping writer, which inserts and deletes, and the feed delete writer (S4.2, AC 43; S3.9, AC 41)', () => {
     const found = sources()
       .filter(({ code }) => mappingWrite(code))
       .map(({ file }) => file)
       .sort();
-    expect(found).toEqual([MAPPER, 'src/server/seed/index.ts'].sort());
+    expect(found).toEqual([MAPPER, FEED_DELETER, 'src/server/seed/index.ts'].sort());
     const code = codeOf(MAPPER);
     expect(code).toMatch(/\.insert\(\s*feedCategoryMappings\s*\)/);
     expect(code).toMatch(/\.delete\(\s*feedCategoryMappings\s*\)/);
+  });
+
+  const insertsOrUpdatesMappings = (code: string): boolean =>
+    /\.(insert|update)\(\s*feedCategoryMappings\s*\)/.test(code) ||
+    /\b(insert\s+into|update|delete\s+from)\s+"?feed_category_mappings\b/i.test(code);
+
+  it('lets the feed delete writer delete mappings and nothing more: no insert, update or raw mapping SQL (S3.9, AC 41)', () => {
+    const code = codeOf(FEED_DELETER);
+    expect(code).toMatch(/\.delete\(\s*feedCategoryMappings\s*\)/);
+    expect(insertsOrUpdatesMappings(code)).toBe(false);
+  });
+
+  it('keeps the feed delete writer\'s mapping rule able to fail (S3.9, AC 41)', () => {
+    expect(insertsOrUpdatesMappings('await tx.delete(feedCategoryMappings).where(x)')).toBe(false);
+    expect(insertsOrUpdatesMappings('await tx.insert(feedCategoryMappings).values(row)')).toBe(true);
+    expect(insertsOrUpdatesMappings('await tx.update( feedCategoryMappings ).set({})')).toBe(true);
+    expect(insertsOrUpdatesMappings('DELETE FROM "feed_category_mappings" where 1=1')).toBe(true);
+    const found = [
+      { file: 'src/server/admin/products.ts', code: 'await tx.delete(feedCategoryMappings).where(x)' },
+      { file: FEED_DELETER, code: 'await tx.delete(feedCategoryMappings).where(x)' },
+    ]
+      .filter(({ code }) => mappingWrite(code))
+      .map(({ file }) => file)
+      .filter((file) => ![MAPPER, FEED_DELETER, 'src/server/seed/index.ts'].includes(file));
+    expect(found).toEqual(['src/server/admin/products.ts']);
   });
 
   it('keeps the product update and mapping write rules able to fail (S4.2, AC 42, 43)', () => {
@@ -683,8 +740,10 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
 
   // Deliberate (issue #26, S3.1): the writer of networks, shops and feeds is one
   // admin file next to the seed, the feed address is named in that writer and in
-  // one masking function, and nothing deletes the three tables (D-7). Each rule
-  // is a named predicate, proved below on inline offenders, so it can fail.
+  // one masking function, and nothing deletes shops or networks (D-7). S3.9
+  // (AC 40) narrows the delete rule: that writer, and no other file, deletes from
+  // feeds, through the query builder only. Each rule is a named predicate,
+  // proved below on inline offenders, so it can fail.
   // S3.7 settles the same list: a catalogue-file feed is created and edited by
   // the two shipped writers in sources.ts, so [WRITER, SEED] does not grow, and
   // the file name, which lives in `feeds.url`, is confined by the rules below.
@@ -695,9 +754,19 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
   const writesSourceTable = (code: string): boolean =>
     /\.(insert|update)\(\s*(shops|feeds|networks)\s*\)/.test(code) ||
     /\b(insert\s+into|update)\s+"?(shops|feeds|networks)"?\s/i.test(code);
-  const deletesSourceTable = (code: string): boolean =>
-    /\.delete\(\s*(shops|feeds|networks)\s*\)/.test(code) ||
-    /\bdelete\s+from\s+"?(shops|feeds|networks)\b/i.test(code);
+  const deletesShopOrNetwork = (code: string): boolean =>
+    /\.delete\(\s*(shops|networks)\s*\)/.test(code) ||
+    /\bdelete\s+from\s+"?(shops|networks)\b/i.test(code);
+  const deletesFeedsBuilder = (code: string): boolean => /\.delete\(\s*feeds\s*\)/.test(code);
+  const deletesFeedsRaw = (code: string): boolean => /\bdelete\s+from\s+"?feeds\b/i.test(code);
+  /** Files that break the S3.9 delete rule: any shop or network delete, a raw feeds delete, or a builder feeds delete outside WRITER. */
+  const deleteRuleOffenders = (entries: { file: string; code: string }[]): string[] =>
+    entries
+      .filter(
+        ({ file, code }) =>
+          deletesShopOrNetwork(code) || deletesFeedsRaw(code) || (deletesFeedsBuilder(code) && file !== WRITER),
+      )
+      .map(({ file }) => file);
   const namesFeedUrl = (code: string): boolean => /(feeds|offers)\.url|\burl\s*:/.test(code);
   const namesFeedColumn = (code: string): boolean => /\bfeeds\.url\b/.test(code);
   const isClientFile = (code: string): boolean => /^\s*['"]use client['"]/.test(code);
@@ -815,24 +884,36 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
     expect(clientNamesUrl('const p = { url: x };')).toBe(false);
   });
 
-  it('deletes from the shops, feeds and networks tables nowhere in src, with no allow-list (S3.1, AC 32, D-7)', () => {
-    const found = sources()
-      .filter(({ code }) => deletesSourceTable(code))
-      .map(({ file }) => file);
-    expect(found).toEqual([]);
+  it('deletes from shops and networks nowhere in src, and from feeds only in the admin writer through the query builder (S3.1, AC 32, D-7; S3.9, AC 40)', () => {
+    expect(deleteRuleOffenders(sources())).toEqual([]);
   });
 
-  it('keeps the delete rule able to fail (S3.1, AC 32)', () => {
-    expect(deletesSourceTable('await db.delete(shops).where(x)')).toBe(true);
-    expect(deletesSourceTable('await tx.delete( feeds )')).toBe(true);
-    expect(deletesSourceTable('await db.delete(networks)')).toBe(true);
-    expect(deletesSourceTable('DELETE FROM "feeds" where 1=1')).toBe(true);
-    expect(deletesSourceTable('delete from networks')).toBe(true);
-    expect(deletesSourceTable('await db.delete(fitments).where(x)')).toBe(false);
-    const found = [{ file: WRITER, code: 'await db.delete(shops).where(x)' }]
-      .filter(({ code }) => deletesSourceTable(code))
-      .map(({ file }) => file);
-    expect(found).toEqual([WRITER]);
+  it('finds the admin writer deleting feeds, so the narrowed rule is not vacuous (S3.9, AC 40)', () => {
+    const code = sources().find(({ file }) => file === WRITER)?.code ?? '';
+    expect(deletesFeedsBuilder(code)).toBe(true);
+    expect(deletesShopOrNetwork(code)).toBe(false);
+    expect(deletesFeedsRaw(code)).toBe(false);
+  });
+
+  it('keeps the delete rule able to fail (S3.1, AC 32; S3.9, AC 40)', () => {
+    expect(deletesShopOrNetwork('await db.delete(shops).where(x)')).toBe(true);
+    expect(deletesShopOrNetwork('await db.delete(networks)')).toBe(true);
+    expect(deletesShopOrNetwork('delete from networks')).toBe(true);
+    expect(deletesShopOrNetwork('DELETE FROM "shops" where 1=1')).toBe(true);
+    expect(deletesShopOrNetwork('await tx.delete( feeds )')).toBe(false);
+    expect(deletesFeedsBuilder('await tx.delete( feeds )')).toBe(true);
+    expect(deletesFeedsRaw('DELETE FROM "feeds" where 1=1')).toBe(true);
+    expect(deletesFeedsBuilder('await db.delete(fitments).where(x)')).toBe(false);
+    expect(deletesShopOrNetwork('await db.delete(fitments).where(x)')).toBe(false);
+    // Another file deleting feeds; the writer deleting a shop, a network, or feeds by raw SQL.
+    const found = deleteRuleOffenders([
+      { file: 'src/app/admin/(shell)/tiendas/x.ts', code: 'await db.delete(feeds).where(x)' },
+      { file: WRITER, code: 'await db.delete(shops).where(x)' },
+      { file: WRITER, code: 'await db.delete(networks).where(x)' },
+      { file: WRITER, code: 'await tx.execute(sql`delete from feeds where id = 1`)' },
+      { file: WRITER, code: 'await tx.delete(feeds).where(x)' },
+    ]);
+    expect(found).toEqual(['src/app/admin/(shell)/tiendas/x.ts', WRITER, WRITER, WRITER]);
   });
 
   // S3.7, AC 37: the file name of a catalogue-file feed is shown only through
@@ -967,9 +1048,14 @@ describe('seams (guardrail 1, S5.5 vehicle fitment)', () => {
     expect(code).not.toMatch(/\.(insert|update|delete)\(/);
   });
 
-  it('writes fitments only in the importer\'s fitments.ts: no admin action, route, seed or script (S5.6, AC 20, guardrail 2)', () => {
+  // Deliberate (S3.9, AC 41): the admin feed delete writer may delete a feed's
+  // fitment rows and nothing else; inserting stays the importer's alone.
+  const FITMENT_DELETER = 'src/server/admin/sources.ts';
+
+  it('writes fitments only in the importer\'s fitments.ts, and deletes them there and in the feed delete writer: no other admin action, route, seed or script (S5.6, AC 20, guardrail 2; S3.9, AC 41)', () => {
     const WRITER = 'src/server/importer/fitments.ts';
-    expect(offenders(/\.(insert|delete)\(\s*fitments\s*\)/, (file) => file === WRITER)).toEqual([]);
+    expect(offenders(/\.insert\(\s*fitments\s*\)/, (file) => file === WRITER)).toEqual([]);
+    expect(offenders(/\.delete\(\s*fitments\s*\)/, (file) => file === WRITER || file === FITMENT_DELETER)).toEqual([]);
     expect(offenders(/\.update\(\s*fitments\s*\)/, () => false)).toEqual([]);
     // Raw SQL, which the query builder rule above cannot see.
     expect(offenders(/\b(insert\s+into|delete\s+from|update)\s+"?fitments\b/i, () => false)).toEqual([]);
@@ -994,6 +1080,26 @@ describe('seams (guardrail 1, S5.5 vehicle fitment)', () => {
       .filter(({ code }) => write.test(code))
       .map(({ file }) => file);
     expect(found).toEqual(['src/app/admin/x.ts']);
+  });
+
+  it('finds the feed delete writer deleting fitments and never inserting them, and reports a third deleter (S3.9, AC 41)', () => {
+    const deleter = codeOf(FITMENT_DELETER);
+    expect(deleter).toMatch(/\.delete\(\s*fitments\s*\)/);
+    expect(deleter).not.toMatch(/\.insert\(\s*fitments\s*\)/);
+    const deletes = /\.delete\(\s*fitments\s*\)/;
+    const inserts = /\.insert\(\s*fitments\s*\)/;
+    const found = [
+      { file: 'src/server/admin/products.ts', code: 'await tx.delete(fitments).where(x)' },
+      { file: FITMENT_DELETER, code: 'await tx.insert(fitments).values(r)' },
+      { file: FITMENT_DELETER, code: 'await tx.delete(fitments).where(x)' },
+    ]
+      .filter(
+        ({ file, code }) =>
+          (inserts.test(code) && file !== 'src/server/importer/fitments.ts') ||
+          (deletes.test(code) && file !== 'src/server/importer/fitments.ts' && file !== FITMENT_DELETER),
+      )
+      .map(({ file }) => file);
+    expect(found).toEqual(['src/server/admin/products.ts', FITMENT_DELETER]);
   });
 
   it('keeps the vehicle list free of the server-only marker and the client, so the CLI can run it', () => {

@@ -4,7 +4,16 @@ import { asc, eq, isNotNull, sql } from 'drizzle-orm';
 
 // Relative on purpose: files in src/server import each other relatively.
 import { getDb, type Executor } from '../../db/client';
-import { feeds, networks, offers, products, shops } from '../../db/schema';
+import {
+  clicks,
+  feedCategoryMappings,
+  feeds,
+  fitments,
+  networks,
+  offers,
+  products,
+  shops,
+} from '../../db/schema';
 import {
   checkCatalogueFileName,
   displayableFileName,
@@ -41,6 +50,11 @@ import {
 // S12.2: a collected-file feed is the second file kind. It is created and edited
 // by the same two file writers, parameterised by kind. Its kind is set by the
 // insert and never by an update: no `.set()` below names the source.
+//
+// S3.9: `deleteFeed` is the one delete here, and the only code that deletes a
+// feed: one feed that is not demo, not approved and never clicked, with its
+// offer rows, category mappings and fitment rows, in one transaction. It
+// deletes no shop, network, product or click, and records nothing of the delete.
 
 export type AdminFeedSource = 'affiliate_network' | 'shop_upload' | 'catalogue_file' | 'collected_file';
 
@@ -73,6 +87,12 @@ export type AdminFeed = {
    * public rule reads it. Never above `offerCount`.
    */
   onSiteOfferCount: number;
+  /**
+   * Every offer row of this feed, those the last import removed included
+   * (decision 0018): what a delete would remove (S3.9, AC 24). Never below
+   * `offerCount`. Read with the list; no separate request.
+   */
+  offerRowCount: number;
   /** The host of the stored address, or null when it cannot be read as one (a demo feed, a file name); always null for a catalogue or collected file, which is never read as an address. */
   host: string | null;
   /** A catalogue or collected file only: the stored file name when it is one by the rule, else null; null for every other source. */
@@ -178,6 +198,8 @@ export async function listSourcesForAdmin(): Promise<AdminShop[]> {
       // (the local flag included); this file names no removed flag (S2.6).
       offerCount: sql<number>`(count(${offers.id}) filter (where ${currentOfferWhere()}))::int`,
       onSiteOfferCount: sql<number>`(count(${offers.id}) filter (where ${offerOnSiteWhere()}))::int`,
+      // Every offer row, with no condition: what a delete of the feed removes (S3.9).
+      offerRowCount: sql<number>`count(${offers.id})::int`,
     })
     .from(feeds)
     .leftJoin(networks, eq(feeds.networkId, networks.id))
@@ -200,6 +222,7 @@ export async function listSourcesForAdmin(): Promise<AdminShop[]> {
       networkName: row.networkName,
       offerCount: Number(row.offerCount),
       onSiteOfferCount: Number(row.onSiteOfferCount),
+      offerRowCount: Number(row.offerRowCount),
       host: isFile ? null : feedHost(row.stored),
       fileName: isFile ? displayableFileName(row.stored) : null,
     };
@@ -341,13 +364,23 @@ function checkFeedUrl(trimmed: string): UrlError | null {
   return null;
 }
 
-/** A unique violation of the shop-and-address pair, read from the driver error's code and constraint only. */
-function isFeedUrlConflict(error: unknown): boolean {
+/** Whether a driver error (under a Drizzle wrapper or not) is `code` on `constraint`, read from those two fields only. */
+function isViolation(error: unknown, expectedCode: string, expectedConstraint: string): boolean {
   const cause = typeof error === 'object' && error !== null ? (error as { cause?: unknown }).cause : undefined;
   const source = cause ?? error;
   if (typeof source !== 'object' || source === null) return false;
   const { code, constraint } = source as { code?: unknown; constraint?: unknown };
-  return code === '23505' && constraint === 'feeds_shop_id_url_unique';
+  return code === expectedCode && constraint === expectedConstraint;
+}
+
+/** A unique violation of the shop-and-address pair. */
+function isFeedUrlConflict(error: unknown): boolean {
+  return isViolation(error, '23505', 'feeds_shop_id_url_unique');
+}
+
+/** The click log's restrict on an offer it references: a click landed on an offer of the feed mid-delete (S3.9, AC 19). */
+function isClickRestrict(error: unknown): boolean {
+  return isViolation(error, '23503', 'clicks_offer_id_offers_id_fk');
 }
 
 async function networkExists(db: Executor, id: number | null): Promise<boolean> {
@@ -626,4 +659,77 @@ export async function setFeedApproval(
     .where(sql`${feeds.id} = ${feedId} and ${feeds.shopId} = ${shops.id}`)
     .returning({ feedId: feeds.id, approved: feeds.isApproved, shopApproved: shops.isApproved });
   return rows[0] ?? null;
+}
+
+// ---------------------------------------------------------------- delete
+
+/** Why a feed was not deleted. Order of precedence when several apply: demo, clicks, approved. */
+export type FeedDeleteRefusal = 'demo' | 'clicks' | 'approved' | 'gone';
+
+export type FeedDeleteResult =
+  | { status: 'deleted'; feedId: number; offers: number; mappings: number; fitments: number }
+  | { status: 'refused'; feedId: number; reason: FeedDeleteRefusal };
+
+/**
+ * Deletes one feed that is not demo, not approved and has no click on any of
+ * its offers, with every offer row (removed included), category mapping and
+ * fitment row of it, in one transaction. Touches no product, shop, network or
+ * click. Throws on any other database failure (nothing is changed).
+ *
+ * The feed row is locked first, so an approval, an edit, a mapping save or an
+ * import of the feed waits for this to end or ends before it reads (S3.9,
+ * 05-design § Transaction). A refusal commits a transaction that wrote
+ * nothing. The counts are the rows each delete returned, not the page's.
+ */
+export async function deleteFeed(feedId: number): Promise<FeedDeleteResult> {
+  const refusal = (reason: FeedDeleteRefusal): FeedDeleteResult => ({ status: 'refused', feedId, reason });
+
+  try {
+    return await getDb().transaction(async (tx): Promise<FeedDeleteResult> => {
+      const rows = await tx
+        .select({ id: feeds.id, demo: feeds.isDemo, approved: feeds.isApproved })
+        .from(feeds)
+        .where(eq(feeds.id, feedId))
+        .for('update');
+      const feed = rows[0];
+      if (!feed) return refusal('gone');
+      if (feed.demo) return refusal('demo');
+
+      const clicked = await tx
+        .select({ id: clicks.id })
+        .from(clicks)
+        .innerJoin(offers, eq(clicks.offerId, offers.id))
+        .where(eq(offers.feedId, feedId))
+        .limit(1);
+      if (clicked.length > 0) return refusal('clicks');
+      if (feed.approved) return refusal('approved');
+
+      const removedOffers = await tx
+        .delete(offers)
+        .where(eq(offers.feedId, feedId))
+        .returning({ id: offers.id });
+      const removedMappings = await tx
+        .delete(feedCategoryMappings)
+        .where(eq(feedCategoryMappings.feedId, feedId))
+        .returning({ id: feedCategoryMappings.id });
+      const removedFitments = await tx
+        .delete(fitments)
+        .where(eq(fitments.feedId, feedId))
+        .returning({ id: fitments.id });
+      await tx.delete(feeds).where(eq(feeds.id, feedId)).returning({ id: feeds.id });
+
+      return {
+        status: 'deleted',
+        feedId,
+        offers: removedOffers.length,
+        mappings: removedMappings.length,
+        fitments: removedFitments.length,
+      };
+    });
+  } catch (error) {
+    // A click inserted on one of the offers before the offers delete committed:
+    // the restrict rolled everything back, and the answer is the AC 9 refusal.
+    if (isClickRestrict(error)) return refusal('clicks');
+    throw error;
+  }
 }

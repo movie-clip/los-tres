@@ -51,6 +51,7 @@ function feed(o: Partial<AdminFeed> = {}): AdminFeed {
     networkName: null,
     offerCount: 0,
     onSiteOfferCount: 0,
+    offerRowCount: 0,
     host: null,
     fileName: `archivo-${serial}.csv`,
     ...o,
