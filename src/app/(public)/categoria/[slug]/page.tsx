@@ -193,6 +193,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
         action={categoryPath(category.slug)}
         label={t('sortLabel')}
         submitLabel={t('sortSubmit')}
+        applyHint={t('sortApplyHint')}
         name="orden"
         options={categorySorts(category.slug).map((option) => ({
           value: sortParamValue(option),

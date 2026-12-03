@@ -78,7 +78,6 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
         - paragraph: /${PRODUCTS}/
         - combobox "${messages.Category.sortLabel}":
           - option "${messages.Category.sortPriceAsc}" [selected]
-        - button "${messages.Category.sortSubmit}"
         - list:
           - listitem:
             - heading /DEMO Aceite .+/ [level=2]:
@@ -178,6 +177,19 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     // figure; the twelve others follow, all listed, with no figure, and the note says why they are last.
     const perLitre = page.getByTestId('card-price-per-litre');
     const sortNote = page.getByTestId('category-sort-note');
+    // S17.1b: choosing the option is the whole action, so no step presses the "Ordenar" button. Until the script runs
+    // the control is the server form with its button, and a choice made then would sit unapplied. Each step therefore
+    // first waits for the script's own positive signal, the select described by the keyboard hint, and only then
+    // reads that the button is gone and chooses. The button's absence is never the thing waited on: on a new document
+    // it is absent too while the page is still streaming. The snapshot above has no button line, because that line
+    // flips with the script's readiness. The page with script off is not a browser test: its markup is
+    // tests/unit/category-components.test.ts.
+    const sortSelect = page.getByTestId('category-sort-select');
+    const chooseSort = async (label: string) => {
+      await expect(sortSelect).toHaveAccessibleDescription(messages.Category.sortApplyHint);
+      await expect(page.getByTestId('category-sort-submit')).toHaveCount(0);
+      await sortSelect.selectOption({ label });
+    };
     await expect(sortNote).toHaveCount(0);
     // AC 25, 53: the select offers exactly the four sorts of aceite-de-motor, in this order, and no other.
     await expect(page.getByTestId('category-sort-select').locator('option')).toHaveText([
@@ -186,8 +198,7 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
       messages.Category.sortPriceDesc,
       messages.Category.sortName,
     ]);
-    await page.getByTestId('category-sort-select').selectOption({ label: messages.Category.sortPricePerLitre });
-    await page.getByTestId('category-sort-submit').click();
+    await chooseSort(messages.Category.sortPricePerLitre);
     await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?orden=precio-litro$`));
     await expect(page.getByRole('combobox', { name: messages.Category.sortLabel })).toHaveValue('precio-litro');
     await expect(cards).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);
@@ -207,8 +218,7 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await expect(cards.last().getByTestId('card-price-per-litre')).toHaveCount(0);
 
     // Back to "Menor precio": the note goes with the per-litre order and no figure moves a row.
-    await page.getByTestId('category-sort-select').selectOption({ label: messages.Category.sortPriceAsc });
-    await page.getByTestId('category-sort-submit').click();
+    await chooseSort(messages.Category.sortPriceAsc);
     await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?orden=precio-asc$`));
     await expect(sortNote).toHaveCount(0);
     await expect(cards).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);

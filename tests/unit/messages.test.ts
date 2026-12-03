@@ -261,6 +261,7 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     'Category.brandMore',
     'Category.sortLabel',
     'Category.sortSubmit',
+    'Category.sortApplyHint',
     'Category.sortPriceAsc',
     'Category.sortPriceDesc',
     'Category.sortName',

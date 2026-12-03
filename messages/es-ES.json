@@ -58,6 +58,7 @@
     "sortPricePerLitre": "Menor precio por litro",
     "sortName": "Nombre (A a Z)",
     "sortNoVolumeNote": "Los productos sin volumen indicado aparecen al final.",
+    "sortApplyHint": "Pulsa Intro para aplicar el orden elegido.",
     "pricePerLitre": "{price}/L",
     "pricePerLitreSpoken": "{price} por litro",
     "tagsLabel": "Características",
