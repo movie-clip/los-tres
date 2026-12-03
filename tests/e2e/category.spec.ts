@@ -179,6 +179,13 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     const perLitre = page.getByTestId('card-price-per-litre');
     const sortNote = page.getByTestId('category-sort-note');
     await expect(sortNote).toHaveCount(0);
+    // AC 25, 53: the select offers exactly the four sorts of aceite-de-motor, in this order, and no other.
+    await expect(page.getByTestId('category-sort-select').locator('option')).toHaveText([
+      messages.Category.sortPriceAsc,
+      messages.Category.sortPricePerLitre,
+      messages.Category.sortPriceDesc,
+      messages.Category.sortName,
+    ]);
     await page.getByTestId('category-sort-select').selectOption({ label: messages.Category.sortPricePerLitre });
     await page.getByTestId('category-sort-submit').click();
     await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?orden=precio-litro$`));
