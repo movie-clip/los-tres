@@ -20,6 +20,7 @@ import { visibleOfferWhere, visibleProductWhere } from '../visibility';
 import { bestPriceFlags } from './best-price';
 import { readCategoryTrail, type PublicCategoryCrumb } from './category-trail';
 import { indexableProductWhere } from './demo';
+import { shopSpread } from './shop-count';
 
 // The backend/frontend contract for the product page (C-11). The page formats;
 // this returns integer cents and `Date`, never a formatted amount or date.
@@ -96,6 +97,18 @@ export type PublicProductPage = {
    * is held.
    */
   pricePerLitreCents: number | null;
+  /**
+   * shopSpread(offers).shopCount: distinct shops holding a visible offer (S17.3
+   * D-2). Integer >= 1. Counts shops, never offers.
+   */
+  shopCount: number;
+  /**
+   * shopSpread(offers).savingCents (S17.3 D-6): the dearest shop's price minus the
+   * cheapest shop's, a shop's price being its lowest visible offer. Integer cents
+   * >= 0, a display figure only, never stored or summed. Null exactly when
+   * shopCount === 1; 0 when all shop prices are equal.
+   */
+  savingCents: number | null;
 };
 
 function nonBlank(value: string | null): string | null {
@@ -154,6 +167,7 @@ export async function getPublicProductBySlug(slug: string): Promise<PublicProduc
       categorySlug: categories.slug,
       categoryId: products.categoryId,
       offerId: offers.id,
+      shopId: shops.id,
       shopName: shops.name,
       priceCents: offers.priceCents,
       priceUpdatedAt: offers.priceUpdatedAt,
@@ -180,6 +194,8 @@ export async function getPublicProductBySlug(slug: string): Promise<PublicProduc
   if (first.categoryId === null) return null;
   const categoryTrail = await readCategoryTrail(first.categoryId);
   const flags = bestPriceFlags(rows.map((row) => row.priceCents));
+  // The offer list's own rows, so the count and the saving read exactly what it shows (AC 12).
+  const spread = shopSpread(rows);
   return {
     slug: first.slug,
     title: first.title,
@@ -203,5 +219,7 @@ export async function getPublicProductBySlug(slug: string): Promise<PublicProduc
       first.categorySlug === ENGINE_OIL_CATEGORY && first.volumeMl !== null
         ? pricePerLitreCents(first.priceCents, first.volumeMl)
         : null,
+    shopCount: spread.shopCount,
+    savingCents: spread.savingCents,
   };
 }

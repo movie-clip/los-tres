@@ -58,8 +58,9 @@ describe('getPublicProductBySlug shape (C-11)', () => {
 
     const page = await getPublicProductBySlug('forma');
 
-    // toEqual on the whole value: adding `url`, `shopCount` or an internal id
-    // to the public contract fails here on purpose.
+    // toEqual on the whole value: adding `url`, a shop id or an internal id
+    // to the public contract fails here on purpose. One shop: shopCount 1 and
+    // no saving (S17.3 D-2, D-6).
     expect(page).toEqual({
       slug: 'forma',
       title: 'Producto forma',
@@ -82,6 +83,8 @@ describe('getPublicProductBySlug shape (C-11)', () => {
       indexable: true,
       attributes: null,
       pricePerLitreCents: null,
+      shopCount: 1,
+      savingCents: null,
     } satisfies PublicProductPage);
     expect(page?.offers[0].priceUpdatedAt).toBeInstanceOf(Date);
     expect(Number.isInteger(page?.offers[0].priceCents)).toBe(true);
