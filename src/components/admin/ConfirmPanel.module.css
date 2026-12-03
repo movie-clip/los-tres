@@ -25,3 +25,12 @@
   flex-wrap: wrap;
   gap: var(--space-1);
 }
+
+/* The cancel button of a panel that holds while pending: the outlined button look, greyed while pending. */
+.cancel {
+  composes: button outlined from './PendingButton.module.css';
+}
+
+.cancelHeld {
+  composes: pending from './PendingButton.module.css';
+}

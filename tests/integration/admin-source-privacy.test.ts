@@ -5,7 +5,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 
 import {
   createFeedAction,
+  deleteFeedAction,
   updateFeedAction,
+  type FeedDeleteState,
   type SourceFormState,
 } from '@/app/admin/(shell)/tiendas/actions';
 import { closeDb, getDb } from '@/db/client';
@@ -14,7 +16,8 @@ import { getFeedForEdit, listSourcesForAdmin } from '@/server/admin/sources';
 
 import { SITE_ORIGIN, consoleMethods, createAdmin, signInForCookie } from '../support/admin';
 import { assertTestDatabase, resetDatabase } from '../support/db';
-import { insertFeed, insertShop } from '../support/catalogue';
+import { insertFeed, insertOffer, insertProduct, insertShop } from '../support/catalogue';
+import { withFailingDelete } from '../support/feed-delete';
 import { redirectOf, startAdminRequest } from '../support/next-request';
 
 // US-3.1 / T3.1.3, ACs 23 to 25, 28 and 29 (guardrail 5): a recognisable key planted in a
@@ -43,6 +46,7 @@ const LEAKS = [KEY, TOKEN, 'apikey', 'token=', ':8443', '/private/', 'catalogo.c
 const PAGE_LEAKS = [KEY, TOKEN, 'apikey', 'token=', ':8443', '/private/', 'catalogo.csv', 'frag-', 'https://feeds', 'https://upload', 'feeds.example/', 'upload.example/', 'feeds.example:', 'upload.example:'];
 
 const IDLE: SourceFormState = { status: 'idle' };
+const IDLE_DELETE: FeedDeleteState = { status: 'idle' };
 let output: string[] = [];
 
 function capture() {
@@ -287,5 +291,84 @@ describe('a rendered admin page and the data it hands to its client components (
     const element = createElement('div', { data: { url: SECRET_URL } }, createElement('input', { name: 'url', defaultValue: SECRET_URL }));
     expect(propStrings(element).join('\n')).toContain(KEY);
     expect(renderToStaticMarkup(element)).toContain(KEY);
+  });
+});
+
+// US-3.9 (T3.9.3), AC 35 (guardrail 5): the key planted in a feed address is found nowhere in what the delete
+// puts out: the page and the data it hands the list (the confirmation names the host only), every answer of the
+// action for a delete, a refusal and a failure, and the captured output. Only the host may appear.
+describe('the feed delete carries no part of the address, for a success, a refusal and a failure (S3.9, AC 35)', () => {
+  const OWN_URL = SECRET_URL.replace('catalogo.csv', 'otro-borrar.csv');
+  const DELETE_LEAKS = [...LEAKS, 'otro-borrar.csv'];
+  /** For a rendered page, whose own copy says "https://" in a hint (see PAGE_LEAKS). */
+  const PAGE_DELETE_LEAKS = [...PAGE_LEAKS, 'otro-borrar.csv'];
+
+  /** One not approved affiliate feed with the planted address, one offer, in the shop `planted()` made. */
+  async function deletable(shopId: number, networkId: number): Promise<number> {
+    const [feed] = await getDb()
+      .insert(feeds)
+      .values({ shopId, networkId, sourceType: 'affiliate_network', url: OWN_URL, isApproved: false, isDemo: false })
+      .returning({ id: feeds.id });
+    await insertOffer({ productId: (await insertProduct()).id, feedId: feed.id });
+    return feed.id;
+  }
+
+  it('the page and the data handed to the list show the host in the confirmation and no other part of the address', async () => {
+    const { shop, network } = await planted();
+    const feedId = await deletable(shop.id, network.id);
+    await signIn();
+    const { default: SourcesPage } = await import('@/app/admin/(shell)/tiendas/page');
+
+    const element = await SourcesPage({ searchParams: Promise.resolve({}) });
+    const html = renderToStaticMarkup(element);
+    const props = propStrings(element).join('\n');
+
+    expect(props).toContain(`¿Eliminar el feed ${feedId} de Tienda Secreta?`);
+    expect(props).toContain('Dominio: feeds.example · Tiene 1 oferta');
+    for (const [label, text] of [['html', html], ['props', props]] as const) {
+      for (const leak of [...PAGE_DELETE_LEAKS, USER, PASS]) expect(text, `${label} holds ${leak}`).not.toContain(leak);
+      expectNoSecret(text, `the ${label}`);
+    }
+  });
+
+  it('every answer of the action, and the captured output, hold no part of the address', async () => {
+    const { shop, network, feedId: approvedFeed } = await planted();
+    const feedId = await deletable(shop.id, network.id);
+    await signIn();
+    await assertTestDatabase();
+
+    const failed = await withFailingDelete('feeds', () => deleteFeedAction(IDLE_DELETE, form({ id: String(feedId) })));
+    const answers: FeedDeleteState[] = [
+      failed,
+      await deleteFeedAction(IDLE_DELETE, form({ id: String(approvedFeed) })),
+      await deleteFeedAction(IDLE_DELETE, form({ id: String(feedId) })),
+      await deleteFeedAction(IDLE_DELETE, form({ id: String(feedId) })),
+      await deleteFeedAction(IDLE_DELETE, form({ id: `https://x.example/?apikey=${KEY}` })),
+    ];
+
+    expect(answers.map((answer) => (answer.status === 'refused' ? answer.reason : answer.status))).toEqual([
+      'failed',
+      'approved',
+      'deleted',
+      'gone',
+      'failed',
+    ]);
+    const text = JSON.stringify(answers);
+    for (const leak of [...DELETE_LEAKS, USER, PASS, 'Tienda Secreta', 'boom']) expect(text, leak).not.toContain(leak);
+    expectNoSecret(text, 'the answers');
+    expect(output.filter((line) => line.includes('admin-sources'))).toEqual(['admin-sources: failed (P0001)']);
+    expectNoSecret(output.join('\n'), 'the captured output', ['Tienda Secreta']);
+  });
+
+  it('the deleted feed leaves no trace in the next list read', async () => {
+    const { shop, network } = await planted();
+    const feedId = await deletable(shop.id, network.id);
+    await signIn();
+
+    expect((await deleteFeedAction(IDLE_DELETE, form({ id: String(feedId) }))).status).toBe('deleted');
+
+    const list = await listSourcesForAdmin();
+    expect(list.flatMap((row) => row.feeds).map((feed) => feed.id)).not.toContain(feedId);
+    expectNoSecret(JSON.stringify(list), 'the list after the delete');
   });
 });

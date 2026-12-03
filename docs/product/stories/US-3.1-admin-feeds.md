@@ -33,7 +33,7 @@ The labels A-1 to A-6 are kept in the ACs below, as references to D-13 to D-18 i
 
 As an admin, I add a network, a shop and a feed from the admin area without a code change, and edit them later. A new shop and a new feed start unapproved, a feed's URL is never shown to me beyond its host, and nothing I register reaches the public site until I approve it.
 
-Today a network, a shop or a feed exists only if the seed or a SQL statement put it there, and `/admin/tiendas` can only approve or disable what already exists. After this story an admin registers a real affiliate source and fixes a typo or rotates a feed key by editing, with no developer. Because there is no delete (D-7), editing and the existing disable are the whole of correcting a mistake.
+Today a network, a shop or a feed exists only if the seed or a SQL statement put it there, and `/admin/tiendas` can only approve or disable what already exists. After this story an admin registers a real affiliate source and fixes a typo or rotates a feed key by editing, with no developer. Because there is no delete (D-7), editing and the existing disable are the whole of correcting a mistake. *(S3.9 later added the deletion of a mistaken feed under its rules; see D-7.)*
 
 ## Scope
 
@@ -49,7 +49,7 @@ In:
 
 Out, nearest first (listed so a lane does not do them here):
 
-- Delete of any shop, feed or network (D-7). Disable, from S2.3, is the only removal.
+- Delete of any shop, feed or network (D-7). Disable, from S2.3, is the only removal. *Amended by S3.9 (2026-12-03): shops and networks still cannot be deleted; an admin may delete a feed that is not approved, not demo and never clicked (`US-3.9-delete-feed.md`); disable stays the removal for everything else. The text above is the S3.1 original.*
 - A field-mapping choice, column or editor on a feed or a network (D-2; S3.5 owns it, keyed by the network). S3.1 records the link to the network and nothing more.
 - The "Import now" button and import reports (S3.2); category mapping (S4.2); per-shop link patterns (S3.6); shop logos (S8.2); feed URL encryption (S10.3); shop-submitted feeds (out of the MVP).
 - A feed name or label field, and any change to the approve and disable toggles, the confirm panel or the visibility rules of S2.3.
@@ -108,9 +108,9 @@ Guards in the test suite (deliberate changes, bounded)
 
 30. `tests/unit/seams.test.ts` is changed so that insert and update of the shops, feeds and networks tables are allowed only in a closed, named list of files: the admin writer module that holds today's approval writers, and the places the seed and the importer already write; any other file, new or old, that writes them fails the test. The test still finds the writer module and fails if the module no longer writes all three tables (it is not vacuous).
 31. `tests/unit/seams.test.ts` replaces its current rule that no file under `src/server/admin` or `src/app/admin/(shell)/tiendas` may name a feed URL with a bounded one: a feed URL may be read only in the admin writer module and in one masking function that returns the host and nothing else; no other file under those folders names it; and no client component file names it or receives it as a value. The test finds both files and fails if either is gone.
-32. `tests/unit/seams.test.ts` fails if any file under `src` deletes from the shops, feeds or networks table (D-7), so a later change cannot add a delete without a deliberate edit of the test.
+32. `tests/unit/seams.test.ts` fails if any file under `src` deletes from the shops, feeds or networks table (D-7), so a later change cannot add a delete without a deliberate edit of the test. *Amended by S3.9 (AC 40): the rule is narrowed to shops and networks (no file deletes them) and to feeds outside the one named feed-delete writer; the original wording above is S3.1's.*
 33. `tests/integration/admin-routes.test.ts` replaces its assertion that the sources actions file exports exactly two actions with one that names the full set this story's design settles, and keeps asserting that every server action calls the role check first and acts on its refusal, and that every admin page, layout and metadata function is guarded. An action added later and not named fails it.
-34. No control, link, route or action in the admin area deletes a shop, a feed or a network; the only removal is the S2.3 disable (D-7).
+34. No control, link, route or action in the admin area deletes a shop, a feed or a network; the only removal is the S2.3 disable (D-7). *Amended by S3.9: no control, link, route or action deletes a shop or a network; the one feed delete is the S3.9 action, for a feed that is not approved, not demo and never clicked; disable stays the removal for everything else.*
 
 Demo rows
 

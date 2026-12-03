@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
+import { NextIntlClientProvider } from 'next-intl';
 import { getTranslations } from 'next-intl/server';
 
 import { CreateToolbar } from '@/components/admin/CreateToolbar';
 import { EmptyList } from '@/components/admin/EmptyList';
 import { NetworkList, type NetworkView } from '@/components/admin/NetworkList';
 import { NetworksSection } from '@/components/admin/NetworksSection';
-import type { FeedRowView, ShopGroupView } from '@/components/admin/ShopGroup';
+import type { FeedDeleteText, FeedRowView, ShopGroupView } from '@/components/admin/ShopGroup';
+import type { FeedDeleteView } from '@/components/admin/SourceRow';
 import { SourcesList } from '@/components/admin/SourcesList';
 import { SourcesPage } from '@/components/admin/SourcesPage';
 import { getSiteName } from '@/config/site';
@@ -20,7 +22,7 @@ import {
 } from '@/server/admin/sources';
 import { requireAdminPage } from '@/server/auth/guard';
 
-import { setFeedApprovalAction, setShopApprovalAction } from './actions';
+import { deleteFeedAction, setFeedApprovalAction, setShopApprovalAction } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +53,51 @@ const NOTICE_KEYS = {
 // CLDR drops the separator on four digits; the design wants 1.234 ofertas.
 const countFormat = new Intl.NumberFormat(LOCALE, { useGrouping: 'always' });
 
+/**
+ * A feed's delete situation from its stored flags (S3.9, D5): a demo feed, approved or not, never has the control;
+ * an approved one must be disabled first; any other feed, of any source kind, has it. The confirmation names the
+ * feed by the value line the list shows (host or file name, never the address) and counts every offer row of the
+ * feed, removed ones included.
+ */
+function deleteView(
+  feed: AdminFeed,
+  values: { id: number; shop: string },
+  valueLine: { label: string; value: string },
+  isFile: boolean,
+  t: Translate,
+): FeedDeleteView {
+  if (feed.demo) return { kind: 'note', note: t('feedDeleteDemoNote') };
+  if (feed.approved) return { kind: 'note', note: t('feedDeleteDisableFirst') };
+  const body = {
+    source: `${valueLine.label} ${valueLine.value}`,
+    offers: feed.offerRowCount,
+    offersText: countFormat.format(feed.offerRowCount),
+  };
+  return {
+    kind: 'control',
+    label: t('feedDelete'),
+    ariaLabel: t('feedDeleteName', values),
+    confirmTitle: t('confirmDeleteFeedTitle', values),
+    confirmBody: isFile ? t('confirmDeleteFeedBodyFile', body) : t('confirmDeleteFeedBody', body),
+    confirmYes: t('confirmDeleteFeedYes'),
+    confirmYesPending: t('feedDeleting'),
+    cancel: t('confirmCancel'),
+  };
+}
+
+/** The words of a delete answer (S3.9), the same for every shop. */
+function deleteText(t: Translate): FeedDeleteText {
+  return {
+    gone: t('deleteGone'),
+    refusedTitle: t('deleteRefusedTitle'),
+    refusedApproved: t('deleteRefusedApproved'),
+    refusedDemo: t('deleteRefusedDemo'),
+    refusedClicks: t('deleteRefusedClicks'),
+    failedTitle: t('deleteFailedTitle'),
+    failedBody: t('deleteFailedBody'),
+  };
+}
+
 function feedView(feed: AdminFeed, shop: AdminShop, t: Translate): FeedRowView {
   const paused = feed.approved && !shop.approved;
   const offersText = countFormat.format(feed.offerCount);
@@ -78,6 +125,7 @@ function feedView(feed: AdminFeed, shop: AdminShop, t: Translate): FeedRowView {
     ? { label: t('fileLabel'), value: feed.fileName ?? t('fileUnavailable') }
     : { label: t('domainLabel'), value: feed.host ?? (feed.demo ? t('domainNone') : t('domainUnavailable')) };
   return {
+    deletion: deleteView(feed, values, valueLine, isFile, t),
     id: feed.id,
     title: t('feedTitle', { id: feed.id }),
     meta: metaParts.join(' · '),
@@ -117,7 +165,7 @@ function feedView(feed: AdminFeed, shop: AdminShop, t: Translate): FeedRowView {
   };
 }
 
-function shopView(shop: AdminShop, t: Translate): ShopGroupView {
+function shopView(shop: AdminShop, t: Translate, words: FeedDeleteText): ShopGroupView {
   const anyFeedApproved = shop.feeds.some((feed) => feed.approved);
   const note = !shop.approved
     ? anyFeedApproved
@@ -138,6 +186,7 @@ function shopView(shop: AdminShop, t: Translate): ShopGroupView {
     note,
     approved: shop.approved,
     noFeeds: t('shopNoFeeds'),
+    deleteText: words,
     extras: {
       demo: shop.demo,
       demoLabel: t('demoMark'),
@@ -198,6 +247,7 @@ export default async function AdminSourcesPage({ searchParams }: { searchParams:
   const notice = isSourceNotice(aviso) ? t(NOTICE_KEYS[aviso]) : null;
 
   const feedCount = shops.reduce((sum, shop) => sum + shop.feeds.length, 0);
+  const deleteWords = deleteText(t);
   return (
     <SourcesPage
       heading={t('heading')}
@@ -215,12 +265,17 @@ export default async function AdminSourcesPage({ searchParams }: { searchParams:
       {shops.length === 0 ? (
         <EmptyList text={t('shopsEmpty')} testId="shops-empty" />
       ) : (
-        <SourcesList
-          label={t('listLabel')}
-          shops={shops.map((shop) => shopView(shop, t))}
-          shopAction={setShopApprovalAction}
-          feedAction={setFeedApprovalAction}
-        />
+        // The delete result line is the one string translated in the browser, since it carries the counts the
+        // delete removed (S3.9, D12): the provider holds that message alone.
+        <NextIntlClientProvider locale={LOCALE} messages={{ Admin: { Sources: { doneFeedDeleted: t.raw('doneFeedDeleted') } } }}>
+          <SourcesList
+            label={t('listLabel')}
+            shops={shops.map((shop) => shopView(shop, t, deleteWords))}
+            shopAction={setShopApprovalAction}
+            feedAction={setFeedApprovalAction}
+            deleteAction={deleteFeedAction}
+          />
+        </NextIntlClientProvider>
       )}
       <NetworksSection
         heading={t('networksHeading')}

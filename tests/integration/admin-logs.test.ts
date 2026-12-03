@@ -1,5 +1,7 @@
+import { revalidatePath } from 'next/cache';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { deleteFeedAction, type FeedDeleteState } from '@/app/admin/(shell)/tiendas/actions';
 import { closeDb, getDb } from '@/db/client';
 import { upsertAdmin } from '@/server/auth/accounts';
 import { signInAction, signOutAction, type SignInState } from '@/server/auth/actions';
@@ -7,13 +9,16 @@ import { checkAdminSession, requireAdminAction, requireAdminPage } from '@/serve
 
 import { SITE_ORIGIN, consoleMethods, expireSessionRow, forge, requestWith, signInForCookie } from '../support/admin';
 import { resetDatabase } from '../support/db';
+import { DELETE_KEY, deletableWorld, insertClickOn, insertFeedOfKind, withFailingDelete } from '../support/feed-delete';
 import { nextRequest, redirectOf, startAdminRequest } from '../support/next-request';
 
 // Guardrail 5, AC 28: sign-in success, sign-in failure, sign-out, a guard
 // refusal and an account write put no email, password or session value into any
 // console or process output. Recognisable sentinels are planted and searched for.
+// S3.9 (AC 31, 32) adds the feed delete: the last describe below.
 
 vi.mock('next/headers', async () => (await import('../support/next-request')).nextHeadersModule);
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 const EMAIL = 'LogSentinel.7c1e@sentinel.example';
 const PASSWORD = 'PW-SENTINEL-4d9a22';
@@ -186,5 +191,116 @@ describe('nothing sensitive reaches a log (AC 28)', () => {
     const guardLines = output.filter((line) => line.includes('admin-guard'));
     expect(guardLines.length).toBeGreaterThan(0);
     for (const line of guardLines) expect(line).toMatch(/^admin-guard: unavailable \([A-Za-z0-9_]{1,40}\)$/);
+  });
+});
+
+// US-3.9 (T3.9.3), ACs 31 and 32 (guardrail 5): a feed delete writes nothing to any log when it succeeds or is
+// refused, and one fixed line with a code when its origin is refused or the write fails. The planted values are
+// the admin's email and password, the session cookie, the shop name and a key in the feed's address.
+describe('a feed delete logs nothing, or a fixed line and a code, never a value (S3.9, AC 31, 32)', () => {
+  const SHOP = 'ShopSentinel-9b27';
+  const KEY = DELETE_KEY;
+  const IDLE: FeedDeleteState = { status: 'idle' };
+
+  /** What the code under test sent to `console`, apart from the process streams. */
+  function consoleLines(): string[] {
+    return consoleMethods.flatMap((method) =>
+      vi.mocked(console[method]).mock.calls.map((args) => args.map((arg) => (typeof arg === 'string' ? arg : JSON.stringify(arg))).join(' ')),
+    );
+  }
+
+  async function signedIn() {
+    const session = await signInForCookie(EMAIL, PASSWORD);
+    startAdminRequest({ cookie: session.cookie, origin: SITE_ORIGIN });
+    return session;
+  }
+
+  function expectClean(session: { token: string; cookie: string }, values: string[] = []) {
+    expectNoSentinel([EMAIL, 'LogSentinel', PASSWORD, session.token, session.cookie, SHOP, KEY, ...values]);
+  }
+
+  it('on a successful delete, and the world it acts on holds every planted value', async () => {
+    const world = await deletableWorld({ shopName: SHOP });
+    expect(world.url).toContain(KEY);
+    const session = await signedIn();
+
+    const state = await deleteFeedAction(IDLE, form({ id: String(world.feedId) }));
+
+    expect(state).toMatchObject({ status: 'deleted', feedId: world.feedId });
+    expect(revalidatePath).toHaveBeenCalledWith('/admin/tiendas');
+    expect(consoleLines()).toEqual([]);
+    expectClean(session);
+  });
+
+  it('on every refusal: approved, demo, a click, a feed that is gone, and a malformed id', async () => {
+    const world = await deletableWorld({ shopName: SHOP });
+    const approved = (await insertFeedOfKind(world.shopId, 'affiliate_network', { approved: true })).feedId;
+    const demo = (await insertFeedOfKind(world.shopId, 'affiliate_network', { demo: true })).feedId;
+    await insertClickOn(world.offerIds.live);
+    const session = await signedIn();
+
+    const answers = [
+      await deleteFeedAction(IDLE, form({ id: String(approved) })),
+      await deleteFeedAction(IDLE, form({ id: String(demo) })),
+      await deleteFeedAction(IDLE, form({ id: String(world.feedId) })),
+      await deleteFeedAction(IDLE, form({ id: '2000000000' })),
+      await deleteFeedAction(IDLE, form({ id: 'abc' })),
+    ];
+
+    expect(answers.map((answer) => (answer.status === 'refused' ? answer.reason : answer.status))).toEqual([
+      'approved',
+      'demo',
+      'clicks',
+      'gone',
+      'failed',
+    ]);
+    expect(consoleLines()).toEqual([]);
+    expectClean(session);
+  });
+
+  it('on a request with no valid session', async () => {
+    const world = await deletableWorld({ shopName: SHOP });
+    const live = await signInForCookie(EMAIL, PASSWORD);
+    const expired = await signInForCookie(EMAIL, PASSWORD);
+    await expireSessionRow(expired.token);
+
+    for (const cookie of [undefined, forge(live.cookie), expired.cookie]) {
+      startAdminRequest({ cookie, origin: SITE_ORIGIN });
+      expect(await redirectOf(() => deleteFeedAction(IDLE, form({ id: String(world.feedId) })))).toBe('/admin/acceso?aviso=sesion');
+    }
+
+    expect(consoleLines()).toEqual([]);
+    expectClean(live, [expired.token, expired.cookie]);
+  });
+
+  it('on a request from another origin: one fixed line each, and no value', async () => {
+    const world = await deletableWorld({ shopName: SHOP });
+    const session = await signInForCookie(EMAIL, PASSWORD);
+
+    for (const origin of ['https://evil.example', 'null', null]) {
+      startAdminRequest({ cookie: session.cookie, origin });
+      expect(await deleteFeedAction(IDLE, form({ id: String(world.feedId) }))).toEqual({ status: 'failed', feedId: null });
+    }
+
+    expect(consoleLines()).toEqual(Array(3).fill('admin-sources: refused (ORIGIN)'));
+    expectClean(session);
+  });
+
+  it('on a write that fails, where the database message itself carries every feed address: the fixed line and the code', async () => {
+    const world = await deletableWorld({ shopName: SHOP });
+    const session = await signedIn();
+
+    const state = await withFailingDelete('feeds', () => deleteFeedAction(IDLE, form({ id: String(world.feedId) })));
+
+    expect(state).toEqual({ status: 'failed', feedId: world.feedId });
+    expect(consoleLines()).toEqual(['admin-sources: failed (P0001)']);
+    expectClean(session, ['boom']);
+  });
+
+  it('is shown to catch a leak: a line that held the shop name or the key would fail the check', () => {
+    output = [`admin-sources: failed (P0001) ${SHOP}`];
+    expect(() => expectNoSentinel([SHOP])).toThrow();
+    output = [`admin-sources: refused ${KEY.toLowerCase()}`];
+    expect(() => expectNoSentinel([KEY])).toThrow();
   });
 });

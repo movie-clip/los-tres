@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AdminFeed, AdminShop } from '@/server/admin/sources';
 
+import { propValues } from '../support/element-props';
 import { sourceRowOf } from '../support/source-rows';
 
 // US-2.6 (T-2.6.3b), ACs 1 to 5, 28 (the shop line's prefix) and 29: the lines `/admin/tiendas` draws from the
@@ -24,6 +25,7 @@ vi.mock('@/server/auth/guard', () => ({ requireAdminPage: async () => ({}) }));
 vi.mock('@/app/admin/(shell)/tiendas/actions', () => ({
   setShopApprovalAction: vi.fn(),
   setFeedApprovalAction: vi.fn(),
+  deleteFeedAction: vi.fn(),
 }));
 vi.mock('next-intl/server', async () => {
   const { createTranslator } = await import('use-intl/core');
@@ -51,6 +53,7 @@ function feed(o: Partial<AdminFeed> = {}): AdminFeed {
     networkName: null,
     offerCount: 0,
     onSiteOfferCount: 0,
+    offerRowCount: 0,
     host: null,
     fileName: `archivo-${serial}.csv`,
     ...o,
@@ -204,5 +207,114 @@ describe('a read that fails is the existing error screen, never a count (AC 29)'
     const { default: Page } = await import('@/app/admin/(shell)/tiendas/page');
 
     await expect(Page({ searchParams: Promise.resolve({}) })).rejects.toBe(holder.failure);
+  });
+});
+
+// US-3.9 (T3.9.3), ACs 23 and 24, 8 and 11: the confirmation count of a feed delete. The page builds it from
+// `offerRowCount`, every offer row including those an import removed, and never from `offerCount`, which is
+// what the list's meta line says; the reader is replaced so a feed of 3 rows with 1 removed (list 2, delete 3)
+// and a count of 1.000 or more need no database. The factory above defaults `offerRowCount` to 0, so each case
+// sets both counts itself.
+type Deletion =
+  | { kind: 'note'; note: string }
+  | { kind: 'control'; label: string; ariaLabel: string; confirmTitle: string; confirmBody: string };
+
+async function deletionOf(shops: AdminShop[], feedId: number): Promise<Deletion> {
+  holder.shops = shops;
+  const { default: Page } = await import('@/app/admin/(shell)/tiendas/page');
+  const element = await Page({ searchParams: Promise.resolve({}) });
+  const views = propValues(element, 'shops')[0] as { feeds: { id: number; deletion: Deletion }[] }[];
+  const found = views.flatMap((view) => view.feeds).find((view) => view.id === feedId);
+  if (!found) throw new Error(`no view for feed ${feedId}`);
+  return found.deletion;
+}
+
+const control = (view: Deletion) => {
+  if (view.kind !== 'control') throw new Error('expected the delete control, got a note');
+  return view;
+};
+
+describe('the confirmation counts every offer row, not the list count (AC 23, 24)', () => {
+  it('a feed of 3 offer rows with 1 removed: the meta line says 2 and the confirmation says 3', async () => {
+    const row = feed({ approved: false, source: 'affiliate_network', networkId: 1, networkName: 'Awin', fileName: null, host: 'tienda.example', offerCount: 2, onSiteOfferCount: 2, offerRowCount: 3 });
+    const group = shopOf([row]);
+
+    const page = await renderPage([group]);
+    const view = control(await deletionOf([group], row.id));
+
+    expect(metaOf(page, 'feed', row.id)).toBe('Red: Awin · 2 ofertas · 2 en el sitio ahora');
+    expect(view.confirmBody).toContain('Dominio: tienda.example · Tiene 3 ofertas, contando las que el feed ya no trae.');
+    expect(view.confirmBody).not.toMatch(/(^|\D)2 ofertas/);
+    expect(view.confirmTitle).toBe(`¿Eliminar el feed ${row.id} de ${group.name}?`);
+    expect(view.ariaLabel).toBe(`Eliminar feed ${row.id} de ${group.name}`);
+    expect(view.label).toBe('Eliminar feed');
+  });
+
+  it('a feed with every row removed has a list count of 0 and a confirmation that still counts them', async () => {
+    const row = feed({ approved: false, offerCount: 0, onSiteOfferCount: 0, offerRowCount: 5 });
+    const view = control(await deletionOf([shopOf([row])], row.id));
+    expect(view.confirmBody).toContain('Tiene 5 ofertas, contando las que el feed ya no trae.');
+  });
+
+  it.each([
+    [0, 'No tiene ofertas.'],
+    [1, 'Tiene 1 oferta, contando las que el feed ya no trae.'],
+    [999, 'Tiene 999 ofertas, contando'],
+    [1000, 'Tiene 1.000 ofertas, contando'],
+    [1234, 'Tiene 1.234 ofertas, contando'],
+  ])('%i offer rows read "%s"', async (rows, sentence) => {
+    const row = feed({ approved: false, offerCount: rows, onSiteOfferCount: 0, offerRowCount: rows });
+    const view = control(await deletionOf([shopOf([row])], row.id));
+    expect(view.confirmBody).toContain(sentence);
+    expect(view.confirmBody).not.toMatch(/(^|\D)(1000|1234)(\D|$)/);
+    if (rows === 0) expect(view.confirmBody).not.toMatch(/(^|\D)0 ofertas/);
+  });
+
+  it('a file feed names its file and says the file stays; an address feed names its host and never a file', async () => {
+    const file = feed({ approved: false, source: 'catalogue_file', fileName: 'catalogo-uno.csv', offerRowCount: 2 });
+    const collected = feed({ approved: false, source: 'collected_file', fileName: 'recopilado.csv', offerRowCount: 2 });
+    const address = feed({ approved: false, source: 'affiliate_network', networkId: 1, networkName: 'Awin', fileName: null, host: 'tienda.example', offerRowCount: 2 });
+    const group = shopOf([file, collected, address]);
+
+    const files = [control(await deletionOf([group], file.id)), control(await deletionOf([group], collected.id))];
+    const host = control(await deletionOf([group], address.id));
+
+    expect(files[0].confirmBody).toContain('Archivo: catalogo-uno.csv · ');
+    expect(files[1].confirmBody).toContain('Archivo: recopilado.csv · ');
+    for (const view of files) expect(view.confirmBody).toContain('el archivo no se borra');
+    expect(host.confirmBody).toContain('Dominio: tienda.example · ');
+    expect(host.confirmBody).not.toMatch(/archivo/i);
+  });
+
+  it('with no host and no readable file name the source line says "no disponible" and the delete stays allowed', async () => {
+    const upload = feed({ approved: false, source: 'shop_upload', fileName: null, host: null, offerRowCount: 1 });
+    const badFile = feed({ approved: false, source: 'catalogue_file', fileName: null, host: null, offerRowCount: 1 });
+    const group = shopOf([upload, badFile]);
+
+    expect(control(await deletionOf([group], upload.id)).confirmBody).toContain('Dominio: no disponible · ');
+    expect(control(await deletionOf([group], badFile.id)).confirmBody).toContain('Archivo: no disponible · ');
+  });
+});
+
+describe('the page decides the delete control or its note from the stored flags alone (AC 8, 11)', () => {
+  it.each([
+    [{ approved: false, demo: false }, 'control'],
+    [{ approved: true, demo: false }, 'disable-first'],
+    [{ approved: false, demo: true }, 'demo'],
+    [{ approved: true, demo: true }, 'demo'],
+  ] as const)('%j: %s', async (flags, expected) => {
+    const row = feed({ ...flags, source: 'affiliate_network', networkId: 1, networkName: 'Awin', fileName: null, host: 'tienda.example', offerRowCount: 1 });
+    const view = await deletionOf([shopOf([row])], row.id);
+    if (expected === 'control') expect(view.kind).toBe('control');
+    else expect(view).toEqual({ kind: 'note', note: expected === 'demo' ? 'Un feed de demostración no se puede eliminar.' : 'Para eliminar este feed, desactívalo primero.' });
+  });
+
+  it('the shop being approved or not does not change it, and every source kind follows the one rule', async () => {
+    const kinds = ['affiliate_network', 'shop_upload', 'catalogue_file', 'collected_file'] as const;
+    for (const shopApproved of [true, false]) {
+      const rows = kinds.map((source) => feed({ approved: false, source, networkId: source === 'affiliate_network' ? 1 : null, networkName: null, host: null, offerRowCount: 1 }));
+      const group = shopOf(rows, { approved: shopApproved });
+      for (const row of rows) expect((await deletionOf([group], row.id)).kind, `${row.source} ${shopApproved}`).toBe('control');
+    }
   });
 });

@@ -7,6 +7,10 @@ export type SourceRowText = {
   meta: string;
   /** The text of the note under the meta line, or null when the row has none. */
   note: string | null;
+  /** S3.9: the text of the delete note (`source-delete-note`: the disable-first or the demo line), or null. */
+  deleteNote: string | null;
+  /** S3.9: the row's markup, cut as above, for a check of the controls it draws. */
+  html: string;
 };
 
 /**
@@ -22,5 +26,10 @@ export function sourceRowOf(page: string, kind: 'shop' | 'feed', id: number): So
   const own = next < 0 ? rest : rest.slice(0, next);
   const meta = /<span class="[^"]*meta[^"]*">([^<]*)<\/span>/.exec(own);
   if (!meta) throw new Error(`no meta line for ${kind} ${id}`);
-  return { meta: meta[1], note: /data-testid="source-note">([^<]*)<\/span>/.exec(own)?.[1] ?? null };
+  return {
+    meta: meta[1],
+    note: /data-testid="source-note">([^<]*)<\/span>/.exec(own)?.[1] ?? null,
+    deleteNote: /data-testid="source-delete-note">([^<]*)<\/span>/.exec(own)?.[1] ?? null,
+    html: own,
+  };
 }
