@@ -8,7 +8,8 @@ levels, the fast check and budgets (the last section). Amended 2026-11-24
 project of its own, and the gate is `check` then the e2e run, with no
 `stack:up` step (rules 7, 8 and 13, and the closing section). Amended
 2026-11-26 (issue #398, owner ruling #397 D-14): the browser-test ceiling, rule
-16 (the last section).
+16 (the last section). Amended 2026-12-03 (run 2026-12-03-e2e-on-pull-request):
+the full browser suite is the pull request's gate (the last section).
 
 ## Decision
 
@@ -311,3 +312,50 @@ Owner ruling of 2026-11-26 (#397 D-14, carried into #398 as D-2 and D-3); issue
 | Rule | Checked by |
 |---|---|
 | 16 | The integration review only. Nothing machine-checks the count; the review reads the `Total` line of `npx playwright test --list` (rule 15). |
+
+## Amendment 2026-12-03: the full browser suite is the pull request's gate
+
+Owner ruling of 2026-12-03 (run 2026-12-03-e2e-on-pull-request). It changes
+where the full browser suite runs and which times are measured. It changes no
+rule number and no budget number; rules 8, 13 and 14 are read as below where
+they say that the local `npm run gate` runs at the integration review or
+decides "done".
+
+**What changes.**
+
+- The integration review runs `npm run check` and its review. It no longer runs
+  `npm run test:e2e` or `npm run gate`, except to reproduce a red check the
+  orchestrator sends it.
+- A test lane runs only the browser specs it added or changed, not the whole
+  suite.
+- The full browser suite runs on the pull request, as the `e2e` job of the
+  required check `gate`. The orchestrator reads that check without waiting for
+  it (agentic-core v0.10.19, `orchestrator.md` § 8). A pull request can
+  therefore be red after the run closes; the owner accepts that for now.
+- Budgets (rules 13 and 14): the four numbers stay. The integration review
+  measures and reports `check` and integration only. The e2e and full-gate
+  times are no longer measured in every run.
+- Counts (rule 15) and the browser-test ceiling (rule 16) do not change. Both
+  use `npx playwright test --list`, which starts no stack.
+
+**What does not change.** `package.json`, `npm run gate`, `gate.yml`,
+`gate-repeat.yml`, every test, every budget number and how any test executes.
+
+**The owner's evidence.**
+
+- Of 96 integration reviews on record, one failed on a browser test; the other
+  13 failures were review findings.
+- Test lanes ran the whole suite or the gate themselves in 61 of 98 artifacts,
+  so the suite ran locally several times per run.
+- CI ran the same suite 200 times from 2026-11-20 to 2026-12-03: median 4 min
+  13 s, two runs failed on a real test.
+- The `main` ruleset requires the `gate` check with the branch up to date, so a
+  red suite cannot merge.
+- 34 of the last 60 merged pull requests changed a browser test, which is why
+  runs of the touched specs stay local.
+
+**What enforces it.**
+
+| Rule | Checked by |
+|---|---|
+| 8, 13, 14 (as amended) | The orchestrator, which reads the `gate` check on the pull request, and the integration review, which runs `npm run check` and reports its time and the integration time. Nothing is checked by machine: no pin reads which command a lane or a review ran. |

@@ -188,7 +188,7 @@ Working-copy files are CRLF on Windows (autocrlf): edit existing files with the 
 
 - [ ] Every guardrail above checked against your diff
 - [ ] Types mirror the backend contract notes exactly
-- [ ] `npm run check` run and passing (0006 rule 8); the full `npm run gate` runs at the integration review
+- [ ] `npm run check` run and passing (0006 rule 8); the full browser suite runs on the pull request (0006 amendment 2026-12-03)
 - [ ] A deleted or renamed route can leave `npm run typecheck` red with no source error: Next's dev server writes `.next/dev/types/**` and `tsconfig.json` includes it, so a stale `validator.ts` still names the route until `.next/dev` is regenerated (a `next dev` or `next build`) or removed; it is generated and git-ignored, and the same note is in `backend.md`
 - [ ] Any convention you established written as a `pack_corrections` entry for
       this file
