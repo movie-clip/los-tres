@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { createElement } from 'react';
@@ -169,6 +169,8 @@ const draw = (variant: Variant, view: CategoryFiltersView) =>
 const drawStrip = (view: CategoryFiltersView) => renderToStaticMarkup(createElement(FilterStrip, { view }));
 
 const read = (file: string) => readFileSync(path.join(process.cwd(), file), 'utf8').replaceAll('\r\n', '\n');
+/** The source without its comments, so a word in prose is not a use of it. */
+const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 // ---------------------------------------------------------------------------
 // The components
@@ -795,13 +797,59 @@ describe('the panel needs no script (AC 9, 38)', () => {
     'src/components/CategoryFilters.tsx',
     'src/components/category-filter-copy.ts',
     'src/components/CategoryResultsPanel.tsx',
-    'src/components/CategorySort.tsx',
     'src/app/(public)/categoria/[slug]/page.tsx',
   ])('%s is not a client module and holds no state or effect hook', (file) => {
     const source = read(file);
     expect(source).not.toMatch(/^\s*['"]use client['"]/m);
     expect(source).not.toMatch(/\buse(State|Effect|LayoutEffect|Reducer|Transition|Optimistic|ActionState)\b/);
     expect(source).not.toMatch(/\bonChange\b|\bonClick\b/);
+  });
+
+  // S17.1b (AC 18, 29): the sort control left the list above because it is the one script on the category controls.
+  // The pin keeps forbidding script everywhere else, and states what the one script may be and may not do.
+  it('keeps the sort control the one client module among the category controls (AC 18)', () => {
+    const controls = readdirSync(path.join(process.cwd(), 'src/components')).filter((name) => /^(Category|category-|sort-).+\.tsx?$/.test(name));
+    expect(controls.length, 'the scan must not go vacuous').toBeGreaterThanOrEqual(6);
+    const clientModules = controls.filter((name) => /^\s*['"]use client['"]/m.test(read(`src/components/${name}`)));
+    expect(clientModules).toEqual(['CategorySort.tsx']);
+  });
+
+  it('keeps the sort control a client module that decides its own commits (AC 1, 13)', () => {
+    const source = read('src/components/CategorySort.tsx');
+    expect(source).toMatch(/^\s*['"]use client['"]/m);
+    expect(source).toMatch(/\bonChange\b/);
+    expect(source).toMatch(/\bonKeyDown\b/);
+  });
+
+  it('makes the one request through the form itself, so the browser builds the address (AC 1 to 5, 20)', () => {
+    const source = stripComments(read('src/components/CategorySort.tsx'));
+    expect(source).toMatch(/\.form\?\.requestSubmit\(\)/);
+    // Not the form's other ways out: a hand-built address, a request of its own, or a soft navigation.
+    expect(source).not.toMatch(/\.submit\(|next\/(form|navigation)|\bnew URL\b|\bURLSearchParams\b|\.assign\(|\.replace\(/);
+  });
+
+  it.each(['src/components/CategorySort.tsx', 'src/components/sort-commit.ts'])(
+    '%s stores nothing, logs nothing and makes no request of its own (AC 19, 20)',
+    (file) => {
+      const source = stripComments(read(file));
+      expect(source).not.toMatch(
+        /\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcookie\b|\bfetch\b|\bXMLHttpRequest\b|\bsendBeacon\b|\bWebSocket\b|\bconsole\b|\blocation\b|\bhistory\b|\brouter\b/i,
+      );
+    },
+  );
+
+  it('keeps the commit rules in a plain module: not a client module, no import, no React (AC 1, 6, 13)', () => {
+    const source = stripComments(read('src/components/sort-commit.ts'));
+    expect(source).not.toMatch(/^\s*['"]use client['"]/m);
+    expect(source).not.toMatch(/^\s*import\b|\brequire\(|\bdocument\b|\bwindow\b/m);
+  });
+
+  it.each([
+    'src/components/CategoryFilters.tsx',
+    'src/components/category-filter-copy.ts',
+    'src/components/CategoryResultsPanel.tsx',
+  ])('%s imports neither the sort control nor its rules: the panel stays server code (AC 18)', (file) => {
+    expect(read(file)).not.toMatch(/\bCategorySort\b|\bsort-commit\b/);
   });
 
   it('draws the bar, the column and the strip with links and native disclosures only: no button, field, form, radio or script', () => {
