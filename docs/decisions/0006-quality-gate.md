@@ -172,9 +172,9 @@ rules continue the numbering of the amendment above.
    check `gate` (amendment 2026-12-03, last section). `gate` starts with
    `npm run check`, so the shared steps have one definition. The scripts read:
    `"check": "npm run lint && npm run typecheck && npm run db:up && npm test"`
-   and `"gate": "npm run check && npm run test:e2e"`. CI runs `npm run gate`,
-   the same command as the local gate (#339 removed `gate:ci` and
-   `test:e2e:ci`). There is no
+   and `"gate": "npm run check && npm run test:e2e"`. CI runs the same
+   steps as the local gate in three jobs and the same browser tests (#339
+   removed `gate:ci` and `test:e2e:ci`). There is no
    `stack:up` step (#363): the e2e run's global setup builds the app image and
    starts its own Compose project, and its global teardown removes it.
 9. **The test level.** A behaviour is tested at the lowest level that can
@@ -226,9 +226,11 @@ rules continue the numbering of the amendment above.
     full gate 4 min. Each is measured with `time` on the command alone, after
     the build is final, on a warm Docker and database. Since the amendment of
     2026-12-03 (last section) the integration review measures `check` then
-    `npm run test:integration` only; the e2e and full-gate times (`npm run
-    test:e2e` alone, then `npm run gate`, which build and remove their own
-    stack) are measured only when an order asks, and their budgets stand.
+    `npm run test:integration` only; the e2e and full-gate times are measured only
+    when an order asks, and their budgets stand. In that order `npm run gate`
+    runs first, then `npm run test:e2e` alone (each builds and removes its own
+    stack; the image build is cached by the second, so the e2e time is the
+    run alone).
     Nothing else heavy runs during a measurement, and the report records the CPU
     count and `INTEGRATION_WORKERS`. All four budgets apply (rule 14): the
     e2e and full-gate budgets were provisional until issue #363 merged, and
