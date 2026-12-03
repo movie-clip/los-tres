@@ -292,19 +292,19 @@ describe('the demo attributes (S15.3, AC 42, 43)', () => {
   const DEMO_ATTRIBUTES = [
     {
       ean: '2000000100050',
-      page: { viscosity: '5W-30', volume: '4 l', acea: ['C3'], oilType: 'synthetic', approvals: ['Homologación demo 501', 'Homologación demo 502'] },
+      page: { viscosity: '5W-30', volume: '4\u00a0L', acea: ['C3'], oilType: 'synthetic', approvals: ['Homologación demo 501', 'Homologación demo 502'] },
     },
     {
       ean: '2000000100067',
-      page: { viscosity: '5W-30', volume: '4 l', acea: ['C3'], oilType: 'synthetic', approvals: null },
+      page: { viscosity: '5W-30', volume: '4\u00a0L', acea: ['C3'], oilType: 'synthetic', approvals: null },
     },
     {
       ean: '2000000100104',
-      page: { viscosity: '5W-30', volume: '4,5 l', acea: ['C3'], oilType: 'synthetic', approvals: ['Homologación demo 503'] },
+      page: { viscosity: '5W-30', volume: '4,5\u00a0L', acea: ['C3'], oilType: 'synthetic', approvals: ['Homologación demo 503'] },
     },
     {
       ean: '2000000100142',
-      page: { viscosity: '10W-40', volume: '5 l', acea: ['A3/B4'], oilType: 'mineral', approvals: [
+      page: { viscosity: '10W-40', volume: '5\u00a0L', acea: ['A3/B4'], oilType: 'mineral', approvals: [
         'Homologación demo 504',
         'Homologación demo 505',
         'Homologación demo 506',

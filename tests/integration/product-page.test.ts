@@ -80,6 +80,7 @@ describe('getPublicProductBySlug shape (C-11)', () => {
       demoOnly: false,
       indexable: true,
       attributes: null,
+      pricePerLitreCents: null,
     } satisfies PublicProductPage);
     expect(page?.offers[0].priceUpdatedAt).toBeInstanceOf(Date);
     expect(Number.isInteger(page?.offers[0].priceCents)).toBe(true);
@@ -447,7 +448,7 @@ describe('getPublicProductBySlug attributes (S15.3, AC 36, 37, 39)', () => {
 
     expect(page?.attributes).toEqual({
       viscosity: '10W-40',
-      volume: '1,5 l',
+      volume: '1,5\u00a0L',
       acea: ['A3/B4', 'C2'],
       oilType: 'semi-synthetic',
       approvals: ['VW 504 00', 'MB 229.51'],
@@ -457,7 +458,7 @@ describe('getPublicProductBySlug attributes (S15.3, AC 36, 37, 39)', () => {
   it('AC 37: an attribute the product does not hold is null, and each of the five can be the only one held', async () => {
     const one: [string, Partial<typeof products.$inferInsert>, Record<string, unknown>][] = [
       ['viscosity', { attrViscosity: '0W-20' }, { viscosity: '0W-20' }],
-      ['volume', { attrVolumeMl: 100 }, { volume: '0,1 l' }],
+      ['volume', { attrVolumeMl: 100 }, { volume: '0,1\u00a0L' }],
       ['acea', { attrAcea: ['C5'] }, { acea: ['C5'] }],
       ['oil type', { attrOilType: 'mineral' }, { oilType: 'mineral' }],
       ['approvals', { attrApprovals: ['VW 504 00'] }, { approvals: ['VW 504 00'] }],
@@ -486,7 +487,7 @@ describe('getPublicProductBySlug attributes (S15.3, AC 36, 37, 39)', () => {
     await inCategory('aceite-de-motor', { ...HELD, attrViscosity: '10w-40', attrAcea: ['Z9', 'C2'], attrOilType: 'otro' });
     expect((await getPublicProductBySlug('aceite-prueba'))?.attributes).toEqual({
       viscosity: null,
-      volume: '1,5 l',
+      volume: '1,5\u00a0L',
       acea: ['C2'],
       oilType: null,
       approvals: ['VW 504 00', 'MB 229.51'],

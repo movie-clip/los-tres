@@ -4,6 +4,7 @@ import { and, arrayContains, eq, isNotNull, isNull, or, sql, type SQL } from 'dr
 
 import { getDb } from '../../db/client';
 import { products } from '../../db/schema';
+import { PER_LITRE_ORDER_SCALE } from '../category-attributes';
 import { visibleProductWhere } from '../visibility';
 import type { AttributeSelection } from './category-query';
 import type { AttributeFacets, FacetValue } from './filter-groups';
@@ -11,12 +12,42 @@ import { fitCountsSql, listedFitSql } from './fit-listing';
 import { fitStateSql, type FitState } from './fit-state';
 
 // The engine-oil attribute filter of the category page (S15.5): the predicates of
-// a selection and the one facets read. With the product page reader, the only
-// reader of `products.attr_*`; it reads them through non-attr aliases and writes
-// nothing. Every predicate narrows inside visibleProductWhere(): no flag, no
+// a selection and the one facets read; and the row columns and per-litre order
+// the category and search listings compose (S17.2 DL-3). With the product page
+// reader, the only reader of `products.attr_*`; it reads them through non-attr
+// aliases and writes nothing. Every predicate narrows inside visibleProductWhere(): no flag, no
 // second visibility scope (guardrail 1). The selected values are bound
 // parameters only, never logged (guardrail 5). Logs nothing: the loader's catch
 // does.
+
+/**
+ * The three held attributes a result row shows, aliased to non-attr keys (D13 of
+ * S15.3). Spread into the row select of the category and search listings, which
+ * then name no stored column themselves; toOilRow (oil-row.ts) reads them.
+ */
+export const oilRowColumns = {
+  viscosity: products.attrViscosity,
+  volumeMl: products.attrVolumeMl,
+  acea: products.attrAcea,
+};
+
+/**
+ * ORDER BY terms of the per-litre sort (S17.2 § Sort), before the products.id
+ * tie-break the caller appends. First the rows holding a volume (AC 33); among
+ * them the exact ratio p / v as the integer quotient `div(p · K, v)`, K above
+ * VOLUME_MAX_ML squared so different ratios never share a key (AC 29, 30); the
+ * rows with no volume then follow the default order among themselves (A-2). The
+ * key is `numeric` because p · K passes bigint; it is ordered on only, never
+ * selected, stored or sent (guardrail 4). `lowestPrice` is the row's min over
+ * visible offers, the price the row shows (AC 11).
+ */
+export function perLitreOrder(lowestPrice: SQL<number>): SQL[] {
+  return [
+    sql`${products.attrVolumeMl} is null`,
+    sql`div(${lowestPrice}::numeric * ${PER_LITRE_ORDER_SCALE}::numeric, ${products.attrVolumeMl})`,
+    sql`case when ${products.attrVolumeMl} is null then ${lowestPrice} end`,
+  ];
+}
 
 /** One predicate per group, undefined for a group with no selection. */
 export type AttributeGroupPredicates = {
@@ -52,6 +83,11 @@ export type AttributeFacetsRead = {
   productCount: number;
   /** With a car, the fit counts of the scope narrowed by brand and selection (D-10); else null. */
   fit: { fitsCount: number; unknownCount: number; leftOutCount: number } | null;
+  /**
+   * The listed set's products holding no volume, across all pages: L0 under all
+   * three selections (with a car, fits + unknown). Integer >= 0 (S17.2 DL-9, D-31).
+   */
+  withoutVolumeCount: number;
 };
 
 type FacetRow = [string | number, number];
@@ -67,7 +103,8 @@ function facetValues<T extends string | number>(rows: FacetRow[] | null): FacetV
  * holds and, with a car, the fit state; L0 is its listed rows. The single-row
  * select reads per group the values of L0 with their counts under the other two
  * selections, the left-out count over L0, and the narrowed count (with a car,
- * the fit counts under all three selections).
+ * the fit counts under all three selections) with its no-volume part, the per-litre
+ * sort note's count (S17.2).
  */
 export async function readAttributeFacets(
   subtree: SQL,
@@ -137,6 +174,7 @@ export async function readAttributeFacets(
           ? sql<number>`0`
           : sql<number>`(select count(*)::int from ${scope} where ${inL0(leftOutWhere)})`,
       narrowedCount: sql<number>`count(*)::int`,
+      withoutVolumeCount: sql<number>`count(*) filter (where ${inL0(isNull(scope.volumeMl))})::int`,
       fitsCount: fitCounts.fitsCount,
       unknownCount: fitCounts.unknownCount,
       carLeftOutCount: fitCounts.leftOutCount,
@@ -150,13 +188,14 @@ export async function readAttributeFacets(
     acea: facetValues<string>(row?.acea ?? null),
     leftOutCount: row?.filterLeftOutCount ?? 0,
   };
+  const withoutVolumeCount = row?.withoutVolumeCount ?? 0;
   if (vehicleId === null) {
-    return { facets, productCount: row?.narrowedCount ?? 0, fit: null };
+    return { facets, productCount: row?.narrowedCount ?? 0, fit: null, withoutVolumeCount };
   }
   const fit = {
     fitsCount: row?.fitsCount ?? 0,
     unknownCount: row?.unknownCount ?? 0,
     leftOutCount: row?.carLeftOutCount ?? 0,
   };
-  return { facets, productCount: fit.fitsCount + fit.unknownCount, fit };
+  return { facets, productCount: fit.fitsCount + fit.unknownCount, fit, withoutVolumeCount };
 }

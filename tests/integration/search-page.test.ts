@@ -426,6 +426,7 @@ describe('the card (AC 16, 20)', () => {
       offerCount: 3,
       categorySlug: 'aceites',
       fitGroup: null,
+      oil: null,
     });
   });
 
@@ -829,6 +830,7 @@ describe('without a car the shape is unchanged (S5.8, AC 30)', () => {
           offerCount: 1,
           categorySlug: expect.any(String),
           fitGroup: null,
+          oil: null,
         },
       ],
       demoOnly: false,

@@ -170,7 +170,7 @@ describe('filtersView with no selection', () => {
       '/categoria/aceite-de-motor?viscosidad=5w-30',
       '/categoria/aceite-de-motor?viscosidad=10w-40',
     ]);
-    expect(groupOf(none, 'volume').options.map((option) => option.label)).toEqual(['4 l', '4,5 l']);
+    expect(groupOf(none, 'volume').options.map((option) => option.label)).toEqual(['4\u00a0L', '4,5\u00a0L']);
   });
 
   it('names an option by its value first, then its group in lower case and its count (AC 13, AC 60)', () => {
@@ -361,7 +361,7 @@ describe('filtersView with a selection', () => {
 
   it('keeps the other selections in an unselected option link (AC 16)', () => {
     const built = drawn({ selection: select({ viscosity: '5W-30' }) });
-    const other = groupOf(built, 'volume').options.find((option) => option.label === '4,5 l');
+    const other = groupOf(built, 'volume').options.find((option) => option.label === '4,5\u00a0L');
     expect(other?.href).toBe('/categoria/aceite-de-motor?viscosidad=5w-30&volumen=4500');
   });
 
@@ -399,7 +399,7 @@ describe('filtersView: the strip (AC 20, 23, 26)', () => {
       selection: select({ acea: 'C3', volumeMl: 4000, viscosity: '5W-30' }),
     });
     expect(built.active?.chips.map((chip) => chip.key)).toEqual(['brand', 'viscosity', 'volume', 'acea']);
-    expect(built.active?.chips.map((chip) => chip.label)).toEqual(['Castrol', '5W-30', '4 l', 'C3']);
+    expect(built.active?.chips.map((chip) => chip.label)).toEqual(['Castrol', '5W-30', '4\u00a0L', 'C3']);
   });
 
   it('names the brand chip by the group "marca" and the brand ("Quitar filtro: marca Castrol", AC 23)', () => {

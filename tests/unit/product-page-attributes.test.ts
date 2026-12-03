@@ -51,7 +51,7 @@ const offer = (offerId: number, priceCents: number) => ({
 const NO_ATTRIBUTES: ProductAttributes = { viscosity: null, volume: null, acea: null, oilType: null, approvals: null };
 const ALL: ProductAttributes = {
   viscosity: '10W-40',
-  volume: '1,5 l',
+  volume: '1,5\u00a0L',
   acea: ['A3/B4', 'C2'],
   oilType: 'semi-synthetic',
   approvals: ['VW 504 00', 'VW 507 00', 'MB-Freigabe 229.51'],
@@ -73,6 +73,7 @@ const product = (attributes: ProductAttributes | null, o: Partial<PublicProductP
   demoOnly: false,
   indexable: true,
   attributes,
+  pricePerLitreCents: null,
   ...o,
 });
 
@@ -106,7 +107,7 @@ describe('the product page builds the Características card from product.attribu
     ]);
     const text = textOf(section);
     expect(text).toContain('10W-40');
-    expect(text).toContain('1,5 l');
+    expect(text).toContain('1,5\u00a0L');
     expect(text).toContain('A3/B4, C2');
     for (const item of ALL.approvals ?? []) expect(text).toContain(item);
   });
@@ -201,6 +202,6 @@ describe('the attributes are in no structured data (AC 40)', () => {
     const without = buildProductJsonLd(product(null));
     expect(withAttributes).toEqual(without);
     const text = serializeJsonLd(withAttributes ?? {});
-    for (const held of ['10W-40', '1,5 l', 'A3/B4', 'VW 504 00', 'semi-synthetic', 'Semisintético']) expect(text).not.toContain(held);
+    for (const held of ['10W-40', '1,5\u00a0L', 'A3/B4', 'VW 504 00', 'semi-synthetic', 'Semisintético']) expect(text).not.toContain(held);
   });
 });

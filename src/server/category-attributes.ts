@@ -159,12 +159,34 @@ export function readVolume(cell: string): AttributeReading<number> {
   return valueOf(millilitres);
 }
 
-/** Litres with a decimal comma, trailing zeros dropped, a space and `l`: 1005 -> '1,005 l', 4000 -> '4 l'. */
+/**
+ * The one writer of a volume (S17.2 AC 21, 22): litres with a decimal comma,
+ * trailing zeros dropped, a non-breaking space (U+00A0) and a capital `L`:
+ * 4000 -> '4 L', 4500 -> '4,5 L', 1005 -> '1,005 L', 100 -> '0,1 L'. readVolume
+ * reads it back to the same millilitres.
+ */
 export function formatVolumeMl(ml: number): string {
   const digits = String(ml).padStart(4, '0');
   const whole = digits.slice(0, -3);
   const fraction = digits.slice(-3).replace(/0+$/, '');
-  return fraction === '' ? `${whole} l` : `${whole},${fraction} l`;
+  return fraction === '' ? `${whole} L` : `${whole},${fraction} L`;
+}
+
+/**
+ * The scale of the per-litre sort key, `div(p · K, v)` (S17.2 DL-2). Greater
+ * than VOLUME_MAX_ML squared, so two different ratios p/v never share a key and
+ * the key orders exactly as the ratio does.
+ */
+export const PER_LITRE_ORDER_SCALE = 100_000_000_000;
+
+/** True for a grade of the closed set, VISCOSITY_GRADES. */
+export function isViscosityGrade(value: string): value is ViscosityGrade {
+  return (VISCOSITY_GRADES as readonly string[]).includes(value);
+}
+
+/** True for a token of the closed set, ACEA_SEQUENCES. */
+export function isAceaSequence(value: string): value is AceaSequence {
+  return ACEA_SEQUENCES.some((sequence) => sequence.token === value);
 }
 
 const ACEA_AB_CHUNK = /^A\d\/B\d(-\d{2})?$/;

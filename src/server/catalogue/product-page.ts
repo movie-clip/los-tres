@@ -5,15 +5,16 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { getDb } from '../../db/client';
 import { categories, feeds, offers, products, shops } from '../../db/schema';
 import {
-  ACEA_SEQUENCES,
   ENGINE_OIL_CATEGORY,
   formatVolumeMl,
+  isAceaSequence,
+  isViscosityGrade,
   OIL_TYPES,
-  VISCOSITY_GRADES,
   type AceaSequence,
   type OilType,
   type ViscosityGrade,
 } from '../category-attributes';
+import { pricePerLitreCents } from '../money';
 import { isWellFormedSlug } from '../slug';
 import { visibleOfferWhere, visibleProductWhere } from '../visibility';
 import { bestPriceFlags } from './best-price';
@@ -45,7 +46,7 @@ export type PublicOffer = {
 export type ProductAttributes = {
   /** Written form, '10W-40'. */
   viscosity: ViscosityGrade | null;
-  /** Written form from formatVolumeMl, '1,5 l' (plain space). */
+  /** Written form from formatVolumeMl, '1,5 L' (U+00A0 before the L). */
   volume: string | null;
   /** Closed-set order, as held. */
   acea: readonly AceaSequence[] | null;
@@ -88,6 +89,13 @@ export type PublicProductPage = {
    * Decided here, once; the page draws what it receives (S15.3, D-26).
    */
   attributes: ProductAttributes | null;
+  /**
+   * pricePerLitreCents(offers[0].priceCents, held volume): the per-litre figure
+   * of the lowest visible offer (S17.2 AC 18), integer cents >= 0, a display
+   * figure only. Null when categorySlug is not ENGINE_OIL_CATEGORY or no volume
+   * is held.
+   */
+  pricePerLitreCents: number | null;
 };
 
 function nonBlank(value: string | null): string | null {
@@ -102,18 +110,8 @@ type HeldAttributes = {
   approvals: string[] | null;
 };
 
-const ACEA_TOKENS: readonly string[] = ACEA_SEQUENCES.map((sequence) => sequence.token);
-
-function isAceaSequence(value: string): value is AceaSequence {
-  return ACEA_TOKENS.includes(value);
-}
-
 function isOilType(value: string): value is OilType {
   return (OIL_TYPES as readonly string[]).includes(value);
-}
-
-function isViscosityGrade(value: string): value is ViscosityGrade {
-  return (VISCOSITY_GRADES as readonly string[]).includes(value);
 }
 
 function nonEmpty<T>(values: readonly T[] | null): readonly T[] | null {
@@ -201,5 +199,9 @@ export async function getPublicProductBySlug(slug: string): Promise<PublicProduc
     demoOnly: rows.every((row) => row.isDemo),
     indexable: first.indexable,
     attributes: pageAttributes(first.categorySlug, first),
+    pricePerLitreCents:
+      first.categorySlug === ENGINE_OIL_CATEGORY && first.volumeMl !== null
+        ? pricePerLitreCents(first.priceCents, first.volumeMl)
+        : null,
   };
 }

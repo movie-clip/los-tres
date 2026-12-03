@@ -136,7 +136,7 @@ describe('the oil world: groups, options and counts (AC 1, 2, 8, 31 to 35, 40, 4
     expect(filterOf(page).selection).toEqual(NO_ATTRIBUTE_SELECTION);
     // The closed-set order of viscosity and ACEA, volume ascending, values as written (AC 40, 41).
     expect(optionsOf(page, 'viscosity')).toEqual([['0W-20', 1], ['5W-30', 3], ['10W-40', 2]]);
-    expect(optionsOf(page, 'volume')).toEqual([['1 l', 1], ['4 l', 3], ['5 l', 2]]);
+    expect(optionsOf(page, 'volume')).toEqual([['1\u00a0L', 1], ['4\u00a0L', 3], ['5\u00a0L', 2]]);
     // A product holding two tokens counts once under each: the counts add up to more than the products (AC 33).
     expect(optionsOf(page, 'acea')).toEqual([['A3/B4', 3], ['C2', 1], ['C3', 3], ['C5', 1]]);
     for (const key of ['viscosity', 'volume', 'acea'] as const) {
@@ -186,13 +186,13 @@ describe('the oil world: groups, options and counts (AC 1, 2, 8, 31 to 35, 40, 4
     expect(selectedOf(one, 'viscosity')).toBe('5W-30');
     expect(groupOf(one, 'viscosity')?.selected?.count).toBe(one.productCount);
     // The others count under the viscosity: 1 l and C2, C5 hold nothing there and are not offered.
-    expect(optionsOf(one, 'volume')).toEqual([['4 l', 1], ['5 l', 1]]);
+    expect(optionsOf(one, 'volume')).toEqual([['4\u00a0L', 1], ['5\u00a0L', 1]]);
     expect(optionsOf(one, 'acea')).toEqual([['A3/B4', 1], ['C3', 2]]);
 
     const two = await must(select({ viscosity: '5W-30', volumeMl: 4000 }));
     expect(two.productCount).toBe(1);
     expect(optionsOf(two, 'viscosity')).toEqual([['5W-30', 1], ['10W-40', 1]]);
-    expect(optionsOf(two, 'volume')).toEqual([['4 l', 1], ['5 l', 1]]);
+    expect(optionsOf(two, 'volume')).toEqual([['4\u00a0L', 1], ['5\u00a0L', 1]]);
     expect(optionsOf(two, 'acea')).toEqual([['C3', 1]]);
 
     // A selected option no product holds under the others stays, at zero; the unselected zeros do not.
@@ -200,8 +200,8 @@ describe('the oil world: groups, options and counts (AC 1, 2, 8, 31 to 35, 40, 4
     expect(none.productCount).toBe(0);
     expect(optionsOf(none, 'viscosity')).toEqual([['0W-20', 0], ['5W-30', 1], ['10W-40', 1]]);
     expect(groupOf(none, 'viscosity')?.selected?.count).toBe(0);
-    expect(optionsOf(none, 'volume')).toEqual([['1 l', 1], ['4 l', 0]]);
-    expect(groupOf(none, 'volume')?.options.find((option) => option.selected)?.label).toBe('4 l');
+    expect(optionsOf(none, 'volume')).toEqual([['1\u00a0L', 1], ['4\u00a0L', 0]]);
+    expect(groupOf(none, 'volume')?.options.find((option) => option.selected)?.label).toBe('4\u00a0L');
   });
 
   it('keeps a group drawn with no option but its selection chip when the others empty it (AC 35, D-9)', async () => {
@@ -440,7 +440,7 @@ describe('the brand beside the selection and the brand counts (AC 43 to 45, 35, 
   it('decides a group on the listed set including the brand: one value in the brand draws no group (AC 2, A-1)', async () => {
     const castrol = await must(NO_ATTRIBUTE_SELECTION, { brand: 'castrol' });
     expect(groupKeys(castrol)).toEqual(['volume', 'acea']);
-    expect(optionsOf(castrol, 'volume')).toEqual([['4 l', 2], ['5 l', 1]]);
+    expect(optionsOf(castrol, 'volume')).toEqual([['4\u00a0L', 2], ['5\u00a0L', 1]]);
     expect(optionsOf(castrol, 'acea')).toEqual([['A3/B4', 1], ['C3', 3]]);
   });
 
@@ -448,7 +448,7 @@ describe('the brand beside the selection and the brand counts (AC 43 to 45, 35, 
     const castrol = await must(select({ viscosity: '5W-30' }), { brand: 'castrol' });
     expect(groupKeys(castrol)).toEqual(['viscosity', 'volume', 'acea']);
     expect(optionsOf(castrol, 'viscosity')).toEqual([['5W-30', 2]]);
-    expect(optionsOf(castrol, 'volume')).toEqual([['4 l', 1], ['5 l', 1]]);
+    expect(optionsOf(castrol, 'volume')).toEqual([['4\u00a0L', 1], ['5\u00a0L', 1]]);
     expect(optionsOf(castrol, 'acea')).toEqual([['A3/B4', 1], ['C3', 2]]);
     expect(castrol.productCount).toBe(2);
   });
@@ -579,7 +579,7 @@ describe('values the public must not see are no option, no count and no selectio
     const page = await must();
     expect(page.productCount).toBe(2);
     expect(slugsOf(page)).toEqual(['v1', 'v2']);
-    expect(allLabels(page)).toEqual(['viscosity:5W-30', 'viscosity:10W-40', 'volume:4 l', 'volume:5 l', 'acea:A3/B4', 'acea:C3']);
+    expect(allLabels(page)).toEqual(['viscosity:5W-30', 'viscosity:10W-40', 'volume:4\u00a0L', 'volume:5\u00a0L', 'acea:A3/B4', 'acea:C3']);
     expect(optionsOf(page, 'viscosity')).toEqual([['5W-30', 1], ['10W-40', 1]]);
     expect(filterOf(page).leftOutCount).toBe(0);
   });
@@ -679,7 +679,7 @@ describe('with a selected car: the car narrows the listed set, then the selectio
     const page = await carPage();
     // c5 (0W-20, 1 l, C5) fits another vehicle only; c6 holds values others hold.
     expect(optionsOf(page, 'viscosity')).toEqual([['5W-30', 2], ['10W-40', 1]]);
-    expect(optionsOf(page, 'volume')).toEqual([['4 l', 1], ['5 l', 1]]);
+    expect(optionsOf(page, 'volume')).toEqual([['4\u00a0L', 1], ['5\u00a0L', 1]]);
     expect(optionsOf(page, 'acea')).toEqual([['A3/B4', 1], ['C3', 2]]);
     // Selecting it lists nothing and counts it nowhere.
     const left = await carPage(select({ viscosity: '0W-20' }));

@@ -282,7 +282,7 @@ describe('FilterStrip (above the results card, at every width)', () => {
       viewOf(select({ acea: 'C3', volumeMl: 4000, viscosity: '5W-30' }), FACETS, { selectedBrand: BRAND_CASTROL }),
     );
     const chips = html.split('data-testid="filter-active-remove"').slice(1);
-    expect(chips.map((chip) => text(chip.slice(chip.indexOf('>') + 1, chip.indexOf('</a>'))))).toEqual(['Castrol', '5W-30', '4 l', 'C3']);
+    expect(chips.map((chip) => text(chip.slice(chip.indexOf('>') + 1, chip.indexOf('</a>'))))).toEqual(['Castrol', '5W-30', '4 L', 'C3']);
   });
 
   it('draws each remove chip as a plain link named by its group, the brand included, with a cross hidden from assistive technology (AC 23, 34)', () => {
@@ -413,9 +413,9 @@ describe('a filter group (AC 1, 13, 14, 40, 60)', () => {
 
   it('writes the volume values as written and the visible count after the value', () => {
     const volume = groups.volume;
-    expect(text(volume)).toContain('4 l');
-    expect(text(volume)).toContain('4,5 l');
-    expect(text(volume).indexOf('4 l')).toBeLessThan(text(volume).indexOf('4,5 l'));
+    expect(text(volume)).toContain('4 L');
+    expect(text(volume)).toContain('4,5 L');
+    expect(text(volume).indexOf('4 L')).toBeLessThan(text(volume).indexOf('4,5 L'));
     expect(text(volume)).not.toMatch(/4000|4500/);
   });
 });
@@ -849,6 +849,8 @@ const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): C
   categorySlug: OIL,
   partNumber: null,
   fitGroup,
+  // An oil row holding none of the three: no tag and no per-litre line (S17.2 AC 5).
+  oil: { viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null },
 });
 
 /** A page of `aceite-de-motor` as the loader returns it; every field is a default a test overrides. */
@@ -873,6 +875,7 @@ function oilPage(
     demoOnly: false,
     indexable: true,
     attributeFilter: buildFilterGroups(facets, selection),
+    withoutVolumeCount: 0,
     ...rest,
   };
 }

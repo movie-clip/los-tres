@@ -104,7 +104,7 @@ describe('which groups draw (AC 1, AC 2, AC 3, D-5)', () => {
     const filter = buildFilterGroups(facets(), select({ volumeMl: 4000 }));
     const group = groupOf(filter, 'volume');
     expect(group?.options).toHaveLength(1);
-    expect(group?.options[0]).toMatchObject({ value: '4000', label: '4 l', count: 0, selected: true });
+    expect(group?.options[0]).toMatchObject({ value: '4000', label: '4\u00a0L', count: 0, selected: true });
     expect(group?.selected).toBe(group?.options[0]);
   });
 
@@ -162,7 +162,7 @@ describe('options: order, labels and URL values (AC 40, AC 41)', () => {
       ),
       'volume',
     );
-    expect(group?.options.map((option) => option.label)).toEqual(['1 l', '4 l', '4,5 l', '5 l']);
+    expect(group?.options.map((option) => option.label)).toEqual(['1\u00a0L', '4\u00a0L', '4,5\u00a0L', '5\u00a0L']);
     expect(group?.options.map((option) => option.value)).toEqual(['1000', '4000', '4500', '5000']);
   });
 

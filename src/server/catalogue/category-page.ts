@@ -8,9 +8,16 @@ import { ENGINE_OIL_CATEGORY } from '../category-attributes';
 import { errorCode } from '../error-code';
 import { isWellFormedSlug } from '../slug';
 import { visibleOfferWhere, visibleProductWhere } from '../visibility';
-import { attributeSelectionWhere, readAttributeFacets } from './category-filters';
+import {
+  attributeSelectionWhere,
+  oilRowColumns,
+  perLitreOrder,
+  readAttributeFacets,
+} from './category-filters';
 import {
   brandSlug,
+  categorySorts,
+  DEFAULT_CATEGORY_SORT,
   NO_ATTRIBUTE_SELECTION,
   type AttributeSelection,
   type CategorySort,
@@ -30,6 +37,7 @@ import {
   EMPTY_ATTRIBUTE_FACETS,
   type CategoryAttributeFilter,
 } from './filter-groups';
+import { toOilRow, type OilRow } from './oil-row';
 
 export type { ListingGroup } from './fit-listing';
 export type {
@@ -37,6 +45,7 @@ export type {
   CategoryFilterGroup,
   CategoryFilterOption,
 } from './filter-groups';
+export type { OilRow } from './oil-row';
 
 // The backend/frontend contract for the category page (C-3, S11.4, S5.8, S15.5).
 // The page formats; this returns integer cents, never a formatted amount. Every
@@ -44,7 +53,9 @@ export type {
 // scope, the same one the product page uses. With a selected car (S5.8) the
 // fit of each product is computed inside the listing's own queries. On
 // aceite-de-motor only, the attribute selection (S15.5) narrows the listed set
-// inside the same scope; elsewhere it is ignored.
+// inside the same scope; elsewhere it is ignored. An engine-oil row carries its
+// held attributes and per-litre figure (S17.2) as `oil`, and only there does the
+// per-litre sort apply.
 
 export const CATEGORY_PAGE_SIZE = 24;
 
@@ -75,6 +86,12 @@ export type CategoryProductCard = {
    * value is for search, S5.8).
    */
   fitGroup: ListingGroup | null;
+  /**
+   * The engine-oil data of the row (S17.2): the held viscosity, volume and ACEA
+   * and the per-litre figure of `lowestPriceCents`. Null exactly when
+   * categorySlug is not aceite-de-motor (A-4), whatever is stored.
+   */
+  oil: OilRow | null;
 };
 
 export type CategoryBrand = {
@@ -157,7 +174,10 @@ export type PublicCategoryPage = {
   brands: CategoryBrand[];
   /** The entry of `brands` whose slug is the brand argument; null if none or unknown. */
   selectedBrand: CategoryBrand | null;
-  /** The sort applied. */
+  /**
+   * The sort applied: the requested one when categorySorts(slug) offers it, else
+   * the default, so never 'price-per-litre' off aceite-de-motor (S17.2 AC 28).
+   */
   sort: CategorySort;
   /**
    * True when products.length >= 1 and every visible offer behind the listed
@@ -175,6 +195,14 @@ export type PublicCategoryPage = {
    * never null, even with no group drawn (S15.5).
    */
   attributeFilter: CategoryAttributeFilter | null;
+  /**
+   * On aceite-de-motor, the products of the listed set (after the brand and the
+   * attribute selection; with a car, fits + unknown) that hold no volume, across
+   * all pages, integer >= 0; 0 when the brand names no chip. Null exactly when
+   * the category is not aceite-de-motor (S17.2 DL-9, D-31). The per-litre sort
+   * note's yes or no; the same whatever the sort.
+   */
+  withoutVolumeCount: number | null;
 };
 
 /**
@@ -271,6 +299,9 @@ type CardRow = {
   categorySlug: string;
   allDemo: boolean;
   fitGroup: ListingGroup | null;
+  viscosity: string | null;
+  volumeMl: number | null;
+  acea: string[] | null;
 };
 
 /**
@@ -351,7 +382,7 @@ async function readCategoryPage(
   slug: string,
   page: number,
   brand: string | null,
-  sort: CategorySort,
+  requestedSort: CategorySort,
   vehicleId: number | null,
   requested: AttributeSelection,
 ): Promise<PublicCategoryPage | null> {
@@ -363,6 +394,11 @@ async function readCategoryPage(
     .where(eq(categories.slug, slug))
     .limit(1);
   if (!category) return null;
+
+  // A sort the category does not offer is an unknown value: the default (S17.2 AC 28).
+  const sort = categorySorts(category.slug).includes(requestedSort)
+    ? requestedSort
+    : DEFAULT_CATEGORY_SORT;
 
   // The attribute filter is the engine-oil category's alone (D-3): anywhere else
   // the selection is ignored, so the reads are exactly those without it.
@@ -398,6 +434,7 @@ async function readCategoryPage(
   let productCount = categoryProductCount;
   let fit: CategoryFitCounts | null = null;
   let attributeFilter: CategoryAttributeFilter | null = null;
+  let withoutVolumeCount: number | null = null;
   if (filtersAttributes) {
     // One facets statement: the groups, the narrowed count and, with a car, the
     // fit counts (05-design D-6). A brand that names no chip lists nothing.
@@ -406,10 +443,12 @@ async function readCategoryPage(
           facets: EMPTY_ATTRIBUTE_FACETS,
           productCount: 0,
           fit: vehicleId === null ? null : { fitsCount: 0, unknownCount: 0, leftOutCount: 0 },
+          withoutVolumeCount: 0,
         }
       : await readAttributeFacets(inSubtree(category.id), brandWhere, selection, vehicleId);
     productCount = read.productCount;
     fit = read.fit;
+    withoutVolumeCount = read.withoutVolumeCount;
     attributeFilter = buildFilterGroups(read.facets, selection);
   } else if (vehicleId === null) {
     if (brand !== null) {
@@ -437,13 +476,16 @@ async function readCategoryPage(
   const lowestPrice = sql<number>`min(${offers.priceCents})::int`;
   // Every order ends on products.id, so pages never repeat or skip a product.
   // Name order is the ICU root collation: no language, accents and case ignored
-  // at the primary level (D-8, D-11).
+  // at the primary level (D-8, D-11). Per litre: rows with a volume by the exact
+  // ratio, then the rest by price (S17.2 § Sort).
   const order =
     sort === 'price-desc'
       ? [desc(lowestPrice), asc(products.id)]
       : sort === 'name'
         ? [sql`${products.title} collate "und-x-icu" asc`, asc(products.id)]
-        : [asc(lowestPrice), asc(products.id)];
+        : sort === 'price-per-litre'
+          ? [...perLitreOrder(lowestPrice), asc(products.id)]
+          : [asc(lowestPrice), asc(products.id)];
   const cardColumns = {
     slug: products.slug,
     title: products.title,
@@ -453,6 +495,7 @@ async function readCategoryPage(
     offerCount: sql<number>`count(*)::int`,
     categorySlug: categories.slug,
     allDemo: sql<boolean>`bool_and(${feeds.isDemo})`,
+    ...oilRowColumns,
   };
   const listedWhere = and(brandWhere, attributeWhere);
   let rows: CardRow[] = [];
@@ -530,6 +573,7 @@ async function readCategoryPage(
       categorySlug: row.categorySlug,
       partNumber: row.partNumber?.trim() || null,
       fitGroup: row.fitGroup,
+      oil: toOilRow(row.categorySlug, row.lowestPriceCents, row),
     })),
     brands,
     selectedBrand,
@@ -537,6 +581,7 @@ async function readCategoryPage(
     demoOnly: rows.length > 0 && rows.every((row) => row.allDemo),
     indexable,
     attributeFilter,
+    withoutVolumeCount,
   };
 }
 

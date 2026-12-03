@@ -155,24 +155,24 @@ describe('readVolume and formatVolumeMl (AC 9, 10, 11, 12)', () => {
   };
 
   it.each<[string, string]>([
-    ['4', '4 l'],
-    ['4 L', '4 l'],
-    ['1,5 litros', '1,5 l'],
-    ['500 ml', '0,5 l'],
-    ['75 cl', '0,75 l'],
-    ['1005 ml', '1,005 l'],
-    ['1.5', '1,5 l'],
-    ['5l', '5 l'],
-    ['4,5L', '4,5 l'],
-    ['2 LT', '2 l'],
-    ['2 lts', '2 l'],
-    ['1 Litro', '1 l'],
-    ['1 LITROS', '1 l'],
-    ['500ML', '0,5 l'],
-    ['10,5 cl', '0,105 l'],
-    ['10 cl', '0,1 l'],
-    ['  4  ', '4 l'],
-    ['205', '205 l'],
+    ['4', '4\u00a0L'],
+    ['4 L', '4\u00a0L'],
+    ['1,5 litros', '1,5\u00a0L'],
+    ['500 ml', '0,5\u00a0L'],
+    ['75 cl', '0,75\u00a0L'],
+    ['1005 ml', '1,005\u00a0L'],
+    ['1.5', '1,5\u00a0L'],
+    ['5l', '5\u00a0L'],
+    ['4,5L', '4,5\u00a0L'],
+    ['2 LT', '2\u00a0L'],
+    ['2 lts', '2\u00a0L'],
+    ['1 Litro', '1\u00a0L'],
+    ['1 LITROS', '1\u00a0L'],
+    ['500ML', '0,5\u00a0L'],
+    ['10,5 cl', '0,105\u00a0L'],
+    ['10 cl', '0,1\u00a0L'],
+    ['  4  ', '4\u00a0L'],
+    ['205', '205\u00a0L'],
   ])('reads %j and shows %s', (cell, text) => {
     expect(shown(cell)).toBe(text);
   });
@@ -188,10 +188,10 @@ describe('readVolume and formatVolumeMl (AC 9, 10, 11, 12)', () => {
   });
 
   it.each([
-    ['2.000', '2 l'],
-    ['2,000', '2 l'],
-    ['1.234', '1,234 l'],
-    ['0.5', '0,5 l'],
+    ['2.000', '2\u00a0L'],
+    ['2,000', '2\u00a0L'],
+    ['1.234', '1,234\u00a0L'],
+    ['0.5', '0,5\u00a0L'],
   ])('a dot or a comma and up to three digits is the decimal separator: %j reads %s (AC 10)', (cell, text) => {
     expect(shown(cell)).toBe(text);
   });
@@ -209,12 +209,12 @@ describe('readVolume and formatVolumeMl (AC 9, 10, 11, 12)', () => {
   });
 
   it.each([
-    ['0,1', '0,1 l'],
-    ['100 ml', '0,1 l'],
-    ['220', '220 l'],
-    ['220 L', '220 l'],
-    ['22000 cl', '220 l'],
-    ['220000 ml', '220 l'],
+    ['0,1', '0,1\u00a0L'],
+    ['100 ml', '0,1\u00a0L'],
+    ['220', '220\u00a0L'],
+    ['220 L', '220\u00a0L'],
+    ['22000 cl', '220\u00a0L'],
+    ['220000 ml', '220\u00a0L'],
   ])('%j is in range, 0,1 l to 220 l inclusive (AC 11)', (cell, text) => {
     expect(shown(cell)).toBe(text);
   });
@@ -255,17 +255,17 @@ describe('readVolume and formatVolumeMl (AC 9, 10, 11, 12)', () => {
 
   describe('formatVolumeMl', () => {
     it.each<[number, string]>([
-      [100, '0,1 l'],
-      [105, '0,105 l'],
-      [750, '0,75 l'],
-      [1000, '1 l'],
-      [1005, '1,005 l'],
-      [1500, '1,5 l'],
-      [4000, '4 l'],
-      [5200, '5,2 l'],
-      [200000, '200 l'],
-      [220000, '220 l'],
-    ])('%i ml is %s: a decimal comma, trailing zeros dropped, a plain space, a lower-case l', (ml, text) => {
+      [100, '0,1\u00a0L'],
+      [105, '0,105\u00a0L'],
+      [750, '0,75\u00a0L'],
+      [1000, '1\u00a0L'],
+      [1005, '1,005\u00a0L'],
+      [1500, '1,5\u00a0L'],
+      [4000, '4\u00a0L'],
+      [5200, '5,2\u00a0L'],
+      [200000, '200\u00a0L'],
+      [220000, '220\u00a0L'],
+    ])('%i ml is %s: a decimal comma, trailing zeros dropped, a non-breaking space, a capital L', (ml, text) => {
       expect(formatVolumeMl(ml)).toBe(text);
     });
 

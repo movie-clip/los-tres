@@ -73,6 +73,7 @@ function allLeftOutCategory(brand: string | null): PublicCategoryPage {
     demoOnly: false,
     indexable: true,
     attributeFilter: null,
+    withoutVolumeCount: null,
   };
 }
 

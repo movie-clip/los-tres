@@ -67,6 +67,7 @@ describe('getPublicCategoryPage shape (C-3)', () => {
           categorySlug: 'filtros',
           partNumber: null,
           fitGroup: null,
+          oil: null,
         },
       ],
       // The fixture sets no brand_normalised, so the product has no chip.
@@ -77,6 +78,7 @@ describe('getPublicCategoryPage shape (C-3)', () => {
       demoOnly: false,
       indexable: true,
       attributeFilter: null,
+      withoutVolumeCount: null,
     });
   });
 
@@ -366,6 +368,7 @@ describe('empty category (AC 14)', () => {
       demoOnly: false,
       indexable: false,
       attributeFilter: null,
+      withoutVolumeCount: null,
     });
   });
 

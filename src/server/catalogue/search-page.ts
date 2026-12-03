@@ -7,9 +7,11 @@ import { categories, feeds, offers, products, shops } from '../../db/schema';
 import { errorCode } from '../error-code';
 import { normalizePartNumber } from '../matching';
 import { visibleOfferWhere, visibleProductWhere } from '../visibility';
+import { oilRowColumns } from './category-filters';
 import type { CategoryFitCounts, CategoryProductCard } from './category-page';
 import { fitCountsSql, fitScope, groupRankSql, listedFitSql, type ListingGroup } from './fit-listing';
 import type { FitState } from './fit-state';
+import { toOilRow, type HeldOilAttributes } from './oil-row';
 import { eanCandidate } from './search-query';
 
 // The backend/frontend contract for the search page (S5.4, S5.8). Same shape as
@@ -84,7 +86,9 @@ function searchGroupOf(fit: FitState, exact: boolean): ListingGroup {
   return 'no-fit-exact';
 }
 
-type CardFields = Omit<SearchResultCard, 'fitGroup' | 'partNumber'> & { partNumber: string | null };
+type CardFields = Omit<SearchResultCard, 'fitGroup' | 'partNumber' | 'oil'> & {
+  partNumber: string | null;
+} & HeldOilAttributes;
 
 function toCard(row: CardFields, fitGroup: ListingGroup | null): SearchResultCard {
   return {
@@ -96,6 +100,7 @@ function toCard(row: CardFields, fitGroup: ListingGroup | null): SearchResultCar
     categorySlug: row.categorySlug,
     partNumber: row.partNumber?.trim() || null,
     fitGroup,
+    oil: toOilRow(row.categorySlug, row.lowestPriceCents, row),
   };
 }
 
@@ -193,6 +198,8 @@ export async function getPublicSearchPage(
       offerCount: sql<number>`count(*)::int`,
       categorySlug: categories.slug,
       allDemo: sql<boolean>`bool_and(${feeds.isDemo})`,
+      // The engine-oil row data (S17.2 D-7); the order below is unchanged.
+      ...oilRowColumns,
     };
     let cards: SearchResultCard[];
     let demoOnly: boolean;
