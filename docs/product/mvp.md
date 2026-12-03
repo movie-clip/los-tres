@@ -107,7 +107,7 @@ system setting. The approved system is `docs/design/system.md`; its build is
 Owner ruling, 2026-11-27 (S15.2, #401). Each category has a fixed list of attributes, defined in code like the category tree (S4.0), with no admin editor; changing it is a code change. The list, with each attribute's unit or closed set and its rule for a value that does not parse, is `docs/product/category-attributes.md`.
 
 - Attributes come from feeds only; nothing is read from a title, a description or a shop page.
-- Engine oil stores five attributes, all shown on the product page. Viscosity grade, volume and ACEA norm are also category-page filters. Oil type and manufacturer approvals are shown only and are not filters.
+- Engine oil stores five attributes, all shown on the product page. Viscosity grade, volume and ACEA norm are also category-page filters. Oil type and manufacturer approvals are shown only and are not filters. On result rows (category pages, the root category and search), an engine-oil row also shows viscosity, volume and ACEA norm as tags, and the price per litre of its lowest price when the volume is stored; the product page shows the same per-litre figure. A volume is written "4 L" everywhere (owner ruling, S17.2, #436).
 - Oil filters, air filters, fuel filters and cabin filters store no attribute and have no attribute filter.
 - A value that does not parse is stored as absent and shown nowhere. Its product stays in the category and is left out of an active filter on that attribute, and the page says how many were left out.
 
@@ -125,7 +125,7 @@ Decision 0008 holds the detail.
 - Free-text search in PostgreSQL that also matches EAN and part numbers.
 - With a car selected, category pages and search results are filtered by fit
   (decision 0016).
-- Category pages list products as a card grid with sort (price ascending, price descending, name) and a brand filter. The engine-oil category also has three attribute filters, viscosity grade, volume and ACEA norm (owner ruling, S15.2, #401); no other category has an attribute filter. Price and shop filters are deferred.
+- Category pages list products as a card grid with sort (price ascending, price descending, name) and a brand filter. The engine-oil category also has three attribute filters, viscosity grade, volume and ACEA norm (owner ruling, S15.2, #401); no other category has an attribute filter. The engine-oil category also has a fourth sort, "Menor precio por litro" (ascending; oils with no stored volume go last), and its result rows show the attributes as tags and the price per litre (owner ruling, S17.2, #436). Price and shop filters are deferred.
 - Product pages are server-rendered with schema.org `Product` / `AggregateOffer`
   structured data, so Google can show prices in its results.
 
