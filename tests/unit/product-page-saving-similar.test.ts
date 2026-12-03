@@ -232,6 +232,30 @@ describe('the "Productos similares" block: absence, place and anatomy (AC 18, 19
     expect(html.lastIndexOf('data-testid="product-description"')).toBeGreaterThan(html.lastIndexOf('data-testid="offer-row"'));
   });
 
+  it('leaves the structured data of a product byte-identical whether or not the block is drawn (AC 35, D-11)', async () => {
+    const page = product({ offers: [offer(1, 2949), offer(2, 3300)], shopCount: 2, savingCents: 351 });
+
+    similarHolder.current = [];
+    const without = await render(page);
+    // Four rows with a title, a slug and a price of their own, none of which the product's data holds.
+    similarHolder.current = [
+      row('similar-uno', { title: 'Similar Uno', lowestPriceCents: 111 }),
+      row('similar-dos', { title: 'Similar Dos', lowestPriceCents: 222 }),
+      row('similar-tres', { title: 'Similar Tres', lowestPriceCents: 333 }),
+      row('similar-cuatro', { title: 'Similar Cuatro', lowestPriceCents: 444 }),
+    ];
+    const withBlock = await render(page);
+
+    // Non-vacuity: the structured data exists, and the block is drawn in one render and not in the other.
+    expect(ldOf(without)).not.toBe('');
+    expect(blockOf(without)).toBe('');
+    expect(blockOf(withBlock)).not.toBe('');
+    expect(blockOf(withBlock)).toContain('Similar Uno');
+    expect(ldOf(withBlock)).toBe(ldOf(without));
+    // And no row, slug or price of the block is in it.
+    expect(ldOf(withBlock)).not.toMatch(/similar-|Similar |\b(?:111|222|333|444)\b/i);
+  });
+
   it('asks for the block of the page\'s own product and never in the metadata (AC 35, DL-9)', async () => {
     similarHolder.current = [row('uno')];
     await render(product());
