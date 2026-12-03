@@ -9,6 +9,7 @@ import { isMissingPublicPage } from '@/server/catalogue/missing-page';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
 import { buildProductJsonLd } from '@/server/catalogue/product-jsonld';
 import { getPublicSearchPage } from '@/server/catalogue/search-page';
+import { getSimilarProducts } from '@/server/catalogue/similar-products';
 import { parseSearchTerm } from '@/server/catalogue/search-query';
 import { getSitemapCategorySlugs } from '@/server/catalogue/sitemap';
 import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
@@ -563,5 +564,137 @@ describe('a removed offer is on no public surface (S3.3, AC 2)', () => {
 
     expect(await getPublicProductBySlug('demo-y-real')).not.toBeNull();
     expect(await sitemapProducts()).toEqual(['demo-y-real']);
+  });
+});
+
+// S17.3 (US-17.3, AC 12, 29, 32): the similar block and the page's shop figures are public readers too. A hide made
+// through the real writers takes a product out of every block it was in from the next read, moves a row's price
+// and the page's figures with its offers, and an unhide returns exactly what was there. The world is its own (one
+// category, one brand, three products) so the numbers of the sweep above stay as they were.
+describe('the similar block and the shop figures follow a hide, with no import (S17.3 AC 12, 29, 32)', () => {
+  type SimilarWorld = {
+    p: { id: number; slug: string; offerNear: number; offerFar: number };
+    n: { id: number; slug: string; offerNear: number; offerFar: number };
+    q: { id: number; slug: string; offerId: number };
+  };
+
+  /** P (viewed): 10,00 and 20,00 from two shops. N: 15,00 and 25,00 from two shops. Q: 30,00 from one. All Sigma, in one category. */
+  async function similarWorld(): Promise<SimilarWorld> {
+    const category = await insertCategory({ slug: 'cat-s' });
+    const feeds = [];
+    for (let shop = 0; shop < 5; shop += 1) feeds.push(await insertFeed((await insertShop({ name: `Tienda ${shop}` })).id));
+    const make = async (slug: string, prices: number[], feedIds: number[]) => {
+      const product = await insertProduct({ slug, title: `Filtro ${slug}`, brand: 'Sigma', brandNormalised: 'SIGMA', categoryId: category.id });
+      const ids: number[] = [];
+      for (const [index, price] of prices.entries()) ids.push(await insertOffer({ productId: product.id, feedId: feedIds[index], priceCents: price }));
+      return { id: product.id, slug, ids };
+    };
+    const p = await make('sigma-p', [1000, 2000], [feeds[0], feeds[1]]);
+    const n = await make('sigma-n', [1500, 2500], [feeds[2], feeds[3]]);
+    const q = await make('sigma-q', [3000], [feeds[4]]);
+    return {
+      p: { id: p.id, slug: p.slug, offerNear: p.ids[0], offerFar: p.ids[1] },
+      n: { id: n.id, slug: n.slug, offerNear: n.ids[0], offerFar: n.ids[1] },
+      q: { id: q.id, slug: q.slug, offerId: q.ids[0] },
+    };
+  }
+
+  /** What the two readers say about P, and N's own block, right now. */
+  async function seen(w: SimilarWorld) {
+    const page = await getPublicProductBySlug(w.p.slug);
+    return {
+      pBlock: (await getSimilarProducts(w.p.slug)).map((row) => [row.slug, row.lowestPriceCents, row.offerCount, row.shopCount]),
+      nBlock: (await getSimilarProducts(w.n.slug)).map((row) => row.slug),
+      pFigures: page === null ? null : { shopCount: page.shopCount, savingCents: page.savingCents },
+    };
+  }
+
+  const PUBLIC_P = {
+    pBlock: [
+      ['sigma-n', 1500, 2, 2],
+      ['sigma-q', 3000, 1, 1],
+    ],
+    nBlock: ['sigma-p', 'sigma-q'],
+    pFigures: { shopCount: 2, savingCents: 1000 },
+  } as const;
+
+  it('shows the neighbours and the figures before any hide (non-vacuity), so the absences below mean something', async () => {
+    const w = await similarWorld();
+    expect(await seen(w)).toEqual(PUBLIC_P);
+  });
+
+  it('takes a hidden product out of the blocks it was in and gives it no block of its own, and an unhide returns exactly what was', async () => {
+    const w = await similarWorld();
+    const before = await seen(w);
+
+    await setProductHidden(w.n.id, true);
+    expect(await seen(w)).toEqual({ pBlock: [['sigma-q', 3000, 1, 1]], nBlock: [], pFigures: PUBLIC_P.pFigures });
+    expect(await getSimilarProducts(w.n.slug)).toEqual([]);
+
+    await setProductHidden(w.n.id, false);
+    expect(await seen(w)).toEqual(before);
+  });
+
+  it('moves a row\'s price and its counts when a neighbour\'s offer is hidden, and drops the row when its last offer is hidden', async () => {
+    const w = await similarWorld();
+
+    await setOfferHidden(w.n.offerNear, true);
+    expect((await seen(w)).pBlock).toEqual([
+      ['sigma-n', 2500, 1, 1],
+      ['sigma-q', 3000, 1, 1],
+    ]);
+
+    await setOfferHidden(w.n.offerFar, true);
+    expect((await seen(w)).pBlock).toEqual([['sigma-q', 3000, 1, 1]]);
+    expect(await getSimilarProducts(w.n.slug)).toEqual([]);
+
+    await setOfferHidden(w.n.offerNear, false);
+    await setOfferHidden(w.n.offerFar, false);
+    expect(await seen(w)).toEqual(PUBLIC_P);
+  });
+
+  it('moves the figures of the viewed page when its own offers are hidden: the dearest shop, then the cheapest, and one shop left returns the chip state', async () => {
+    const w = await similarWorld();
+
+    await setOfferHidden(w.p.offerFar, true);
+    expect((await seen(w)).pFigures).toEqual({ shopCount: 1, savingCents: null });
+    await setOfferHidden(w.p.offerFar, false);
+    expect((await seen(w)).pFigures).toEqual(PUBLIC_P.pFigures);
+
+    // Hiding the product itself leaves no page, so no figure and no block to read.
+    await setProductHidden(w.p.id, true);
+    expect(await seen(w)).toMatchObject({ pBlock: [], pFigures: null });
+  });
+
+  it('treats a removed offer as a hidden one: the row and the figures follow the importer\'s flag with no writer of the admin (S3.3)', async () => {
+    const w = await similarWorld();
+
+    await setOfferRemoved(w.n.offerNear, true);
+    await setOfferRemoved(w.p.offerNear, true);
+    expect(await seen(w)).toEqual({
+      pBlock: [
+        ['sigma-n', 2500, 1, 1],
+        ['sigma-q', 3000, 1, 1],
+      ],
+      nBlock: ['sigma-p', 'sigma-q'],
+      pFigures: { shopCount: 1, savingCents: null },
+    });
+
+    await setOfferRemoved(w.n.offerNear, false);
+    await setOfferRemoved(w.p.offerNear, false);
+    expect(await seen(w)).toEqual(PUBLIC_P);
+  });
+
+  it('changes no other column of any row in a hide or an unhide: the readers write nothing (AC 49)', async () => {
+    const w = await similarWorld();
+    const before = await allRows();
+    await seen(w);
+    await setProductHidden(w.n.id, true);
+    await setOfferHidden(w.q.offerId, true);
+    await seen(w);
+    expect(withoutHiddenFlags(await allRows())).toEqual(withoutHiddenFlags(before));
+    await setProductHidden(w.n.id, false);
+    await setOfferHidden(w.q.offerId, false);
+    expect(await allRows()).toEqual(before);
   });
 });

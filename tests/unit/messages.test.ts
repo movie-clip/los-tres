@@ -185,6 +185,9 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
     'Product.partNumber',
     'Product.ean',
     'Product.shopCount',
+    'Product.savingLine',
+    'Product.samePriceLine',
+    'Product.similarHeading',
     'Product.offersHeading',
     'Product.vatIncluded',
     'Product.bestPrice',
@@ -221,6 +224,52 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
     expect(message).toMatch(/^\{count, plural,/);
     expect(message).toMatch(/one\s*\{[^}]*#[^}]*\}/);
     expect(message).toMatch(/other\s*\{[^}]*#[^}]*\}/);
+  });
+
+  // S17.3 (AC 54, D-8): the three new strings are in the message file, with the placeholders the page fills and
+  // no promise. The page reads them by these keys; nothing is written inline.
+  it('words the S17.3 copy exactly as the story fixes it', () => {
+    expect(lookup('Product.savingLine')).toBe('{count, plural, one {# tienda} other {# tiendas}}, hasta {saving} de diferencia');
+    expect(lookup('Product.samePriceLine')).toBe('{count, plural, one {# tienda} other {# tiendas}}, todas al mismo precio');
+    expect(lookup('Product.similarHeading')).toBe('Productos similares');
+  });
+
+  it('writes the two line messages as an ICU plural on the count, and only the saving one takes an amount', () => {
+    for (const key of ['Product.savingLine', 'Product.samePriceLine']) {
+      const message = lookup(key) as string;
+      expect(message, key).toMatch(/^\{count, plural,/);
+      expect(message, key).toMatch(/one\s*\{[^}]*#[^}]*\}/);
+      expect(message, key).toMatch(/other\s*\{[^}]*#[^}]*\}/);
+    }
+    expect(lookup('Product.savingLine')).toContain('{saving}');
+    expect(lookup('Product.samePriceLine')).not.toContain('{saving}');
+    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Product' });
+    expect(t('savingLine', { count: 3, saving: '6,50 €' })).toBe('3 tiendas, hasta 6,50 € de diferencia');
+    expect(t('savingLine', { count: 1, saving: '1,00 €' })).toBe('1 tienda, hasta 1,00 € de diferencia');
+    expect(t('samePriceLine', { count: 2 })).toBe('2 tiendas, todas al mismo precio');
+  });
+
+  it('promises nothing in the three new strings: no "ahorras", "descuento", "oferta" and no percent sign (D-8)', () => {
+    for (const key of ['Product.savingLine', 'Product.samePriceLine', 'Product.similarHeading']) {
+      expect(lookup(key) as string, key).not.toMatch(/ahorr|descuento|oferta|%/i);
+    }
+    // The heading is the same for every category: it names no brand, and the unbuilt variants are not keys (AC 54).
+    expect(lookup('Product.similarHeading')).not.toContain('{');
+    expect(lookup('Product.similarHeadingBrand')).toBeUndefined();
+    expect(lookup('Product.savingOnly')).toBeUndefined();
+  });
+
+  it('reads each of the three new strings by its key in the product page, and writes none of them inline (AC 46, 54)', () => {
+    const read = (file: string) =>
+      readFileSync(path.resolve(import.meta.dirname, '../..', file), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/^\s*\/\/.*$/gm, '');
+    const page = read('src/app/(public)/producto/[slug]/page.tsx');
+    for (const key of ['savingLine', 'samePriceLine', 'similarHeading']) expect(page, key).toMatch(new RegExp(String.raw`\bt\(\s*'${key}'`));
+    for (const file of ['src/app/(public)/producto/[slug]/page.tsx', 'src/components/ProductHero.tsx', 'src/components/SimilarProducts.tsx']) {
+      const code = read(file);
+      expect(code, file).not.toMatch(/Productos similares|todas al mismo precio|de diferencia|tiendas?\b/);
+    }
   });
 
   it.each(['Category.brandChipLabel', 'Category.brandChipSelectedLabel'])(

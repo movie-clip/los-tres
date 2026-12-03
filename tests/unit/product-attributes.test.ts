@@ -152,28 +152,35 @@ describe('ProductAttributes: the approvals list and its control (AC 36; 06-ux St
     expect(card([row])).not.toContain('<details');
   });
 
-  it('9 approvals: 8 in the first list and one behind a closed native details', () => {
+  // S17.3 (D-21, DL-13): one list, then a closed summary-only native details after it. The items after the
+  // eighth are in the same list, in order, each marked `extra` (hidden by CSS while the control is closed), so
+  // DOM order equals visual order and the control is the last element, open or closed.
+  it('9 approvals: one list of 9, the ninth marked extra, then one closed native details holding only its summary', () => {
     const html = card([approvals(items(9))]);
     expect(countOf(html, /<li\b/g)).toBe(9);
-    expect(countOf(html, /<ul\b/g)).toBe(2);
+    expect(countOf(html, /<ul\b/g)).toBe(1);
     expect(countOf(html, /<details\b/g)).toBe(1);
     expect(html).not.toMatch(/<details[^>]*\bopen\b/);
     expect(html).toContain('data-testid="product-attributes-more"');
     expect(html).toContain('data-testid="product-attributes-toggle"');
     const [shown, rest] = html.split('<details');
-    expect(countOf(shown, /<li\b/g)).toBe(8);
-    expect(countOf(rest, /<li\b/g)).toBe(1);
-    expect(shown).toContain('Homologación demo 8');
-    expect(shown).not.toContain('Homologación demo 9');
-    expect(rest).toContain('Homologación demo 9');
+    const lis = shown.match(/<li\b[^>]*>[^<]*<\/li>/g) ?? [];
+    expect(lis).toHaveLength(9);
+    expect(lis.slice(0, 8).some((li) => li.includes('_extra_'))).toBe(false);
+    expect(lis[8]).toContain('_extra_');
+    expect(lis[8]).toContain('Homologación demo 9');
+    expect(shown.indexOf('Homologación demo 8')).toBeLessThan(shown.indexOf('Homologación demo 9'));
+    expect(countOf(rest, /<li\b/g)).toBe(0);
+    expect(rest).toMatch(/^[^>]*><summary\b[\s\S]*<\/summary><\/details><\/dd>/);
     expect(rest).toContain('>Mostrar 1 más</span>');
   });
 
-  it('20 approvals: 8 drawn, 12 behind the control, and the control names the number behind it, with both labels in the summary', () => {
+  it('20 approvals: 8 drawn, 12 marked extra in the same list, and the control after it names the number behind it, with both labels in the summary', () => {
     const html = card([approvals(items(20))]);
     const [shown, rest] = html.split('<details');
-    expect(countOf(shown, /<li\b/g)).toBe(8);
-    expect(countOf(rest, /<li\b/g)).toBe(12);
+    expect(countOf(shown, /<li\b/g)).toBe(20);
+    expect(countOf(shown, /_extra_/g)).toBe(12);
+    expect(countOf(rest, /<li\b/g)).toBe(0);
     expect(rest).toContain(`>${t('approvalsMore', { count: 12 })}</span>`);
     expect(rest).toContain('>Mostrar 12 más</span>');
     expect(rest).toContain(`>${messages.Product.approvalsFewer}</span>`);
@@ -252,5 +259,86 @@ describe('the card\'s copy comes from the message file (AC 36)', () => {
     for (const word of ['Características', 'Viscosidad', 'Volumen', 'Homologaciones', 'Sintético', 'Semisintético', 'Mineral', 'Mostrar']) {
       expect(source).not.toContain(word);
     }
+  });
+});
+
+// S17.3 (US-17.3) ACs 43 to 45, 06-design D7: the approvals control is one summary-only native details AFTER the
+// whole list, so "Mostrar menos" is the last element of the Homologaciones list when open, the markup is one and
+// the same open or closed (the browser toggles an attribute), and no script is involved. The CSS that hides the
+// extras while closed is read as text, as the other stylesheet pins of this folder do.
+describe('ProductAttributes: the approvals control comes after the list (S17.3 AC 43 to 45)', () => {
+  const dd = (html: string) => /<dd\b[^>]*>([\s\S]*)<\/dd>/.exec(html)?.[1] ?? '';
+
+  it.each([9, 12, 20])('%i approvals: the dd is the list of every item and then the control, which is its last element (AC 43)', (n) => {
+    const inner = dd(card([approvals(items(n))]));
+    expect(inner).toMatch(/^<ul\b[\s\S]*<\/ul><details\b[\s\S]*<\/details>$/);
+    // The control follows the last approval and no item follows the control.
+    expect(inner.indexOf(`Homologación demo ${n}`)).toBeLessThan(inner.indexOf('<details'));
+    expect(inner.slice(inner.indexOf('</details>') + '</details>'.length)).toBe('');
+    // "Mostrar menos" (the open label) sits in the control, so after the last approval.
+    expect(inner.indexOf('Mostrar menos')).toBeGreaterThan(inner.indexOf(`Homologación demo ${n}`));
+  });
+
+  it('puts the control between no two items: the items are contiguous in one list (AC 43)', () => {
+    const inner = dd(card([approvals(items(15))]));
+    const list = /<ul\b[\s\S]*?<\/ul>/.exec(inner)?.[0] ?? '';
+    expect(countOf(list, /<li\b/g)).toBe(15);
+    expect(list).not.toMatch(/<details|<summary/);
+  });
+
+  it('is a native details holding only its summary, with the two labels and a hidden chevron, no other focusable (AC 44)', () => {
+    const control = /<details\b[\s\S]*?<\/details>/.exec(card([approvals(items(12))]))?.[0] ?? '';
+    expect(control).toMatch(/^<details\b[^>]*><summary\b[^>]*>[\s\S]*<\/summary><\/details>$/);
+    expect(countOf(control, /<summary\b/g)).toBe(1);
+    expect(control).not.toMatch(/<(a|button|input|ul|li|p)\b|tabindex|onclick|<script/);
+    expect(control).toContain('aria-hidden="true"');
+    // The closed markup carries no `open`: the closed state is the first HTML.
+    expect(control).not.toMatch(/^<details[^>]*\bopen\b/);
+  });
+
+  it('draws the same markup whatever the open state, since only the browser toggles it: the list is every item, closed or not (AC 44)', () => {
+    const html = card([approvals(items(12))]);
+    const opened = html.replace('<details', '<details open=""');
+    expect(countOf(opened, /<li\b/g)).toBe(countOf(html, /<li\b/g));
+    expect(countOf(opened, /<li\b/g)).toBe(12);
+    expect(opened.indexOf('Mostrar menos')).toBeGreaterThan(opened.indexOf('Homologación demo 12'));
+  });
+
+  it('marks exactly the items after the eighth with the hook the stylesheet hides while closed, from APPROVALS_VISIBLE (AC 43)', () => {
+    for (const n of [9, 12, 30]) {
+      const lis = card([approvals(items(n))]).match(/<li\b[^>]*>/g) ?? [];
+      expect(lis).toHaveLength(n);
+      lis.forEach((li, index) => {
+        expect(li.includes('_extra_'), `${n} items, item ${index + 1}`).toBe(index >= APPROVALS_VISIBLE);
+      });
+    }
+  });
+
+  it('draws the plain list, with no hook and no control, for 8 or fewer, as before (AC 43)', () => {
+    const html = card([approvals(items(8))]);
+    expect(html).not.toMatch(/_extra_|<details|<summary/);
+    expect(dd(html)).toMatch(/^<ul\b[\s\S]*<\/ul>$/);
+  });
+
+  const css = (file: string) => readFileSync(path.resolve(import.meta.dirname, '../../src/components', file), 'utf8').replace(/\r\n/g, '\n');
+
+  it('hides the extras only while the control is closed, by one rule on the control\'s state and the hook, never by position (AC 43)', () => {
+    const rules = css('ProductAttributes.module.css');
+    expect(rules).toMatch(/\.listValue:has\(> \.more:not\(\[open\]\)\) \.extra \{\s*display: none;\s*\}/);
+    expect(rules).not.toMatch(/nth-child|nth-of-type|:nth-/);
+    // The hidden state is `display: none`, so the extras are not read either; no `visibility`, no `hidden` attribute.
+    expect(rules).not.toMatch(/\.extra[^{]*\{[^}]*(?:visibility|opacity|height)/);
+  });
+
+  it('composes the control\'s look from the Vehicle list, which still names each of the five classes and is not restyled (AC 45)', () => {
+    const own = css('ProductAttributes.module.css');
+    const vehicle = css('VehicleList.module.css');
+    for (const name of ['more', 'summary', 'moreLabel', 'fewerLabel', 'chevron']) {
+      expect(own, name).toContain(`composes: ${name} from './VehicleList.module.css';`);
+      expect(vehicle, name).toMatch(new RegExp(`\\.${name}\\b`));
+    }
+    // The vehicle list's own open and closed swap is still the stylesheet's, so its markup needs nothing new.
+    expect(vehicle).toMatch(/\.more\[open\] \.moreLabel/);
+    expect(vehicle).toMatch(/\.more:not\(\[open\]\) \.fewerLabel/);
   });
 });

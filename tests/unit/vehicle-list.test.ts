@@ -223,3 +223,18 @@ describe('VehicleList (AC 12, 16, 19, 20, 31)', () => {
     expect(html).not.toContain('<img');
   });
 });
+
+// S17.3 (AC 45, D-21): only the approvals control moved after its list. The Vehicle list control keeps its S5.9
+// place: when open, its control is the first thing in the details and the rows it shows follow it.
+describe('VehicleList control stays above the rows it shows (S17.3 AC 45)', () => {
+  it('puts the summary first in the details and every hidden row after it', () => {
+    const html = list(rowsOf(14));
+    const rest = html.slice(html.indexOf('<details'));
+    expect(rest).toMatch(/^<details\b[^>]*><summary\b/);
+    expect(rest.indexOf('</summary>')).toBeLessThan(rest.indexOf('data-testid="vehicle-list-row"'));
+    expect(tiles(rest)).toBe(4);
+    // The summary is the only control, and it is not the last element of the card.
+    expect(rest.match(/<summary\b/g)).toHaveLength(1);
+    expect(rest.indexOf('</summary>')).toBeLessThan(rest.lastIndexOf('data-testid="vehicle-list-row"'));
+  });
+});

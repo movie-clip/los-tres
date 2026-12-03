@@ -152,6 +152,20 @@
   margin-bottom: calc(var(--text-md) * var(--leading-snug));
 }
 
+/* The summary line (S17.3, D-16, D-24): two or more shops, under the price group and
+   above the VAT note. Body text colour, no fill; the two-class selector outranks the
+   muted paragraph rule of globals.css. It wraps at word boundaries; the formatter
+   already keeps the amount with its euro sign. Wrapped, its lines are balanced, so
+   the 15rem column never leaves one word alone on the last line; one line is as is. */
+.summary .shopLine {
+  margin: var(--space-0) 0 0;
+  text-wrap: balance;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+}
+
 .summary .vat {
   margin: var(--space-1) 0 0;
   font-size: var(--text-sm);
@@ -226,5 +240,43 @@
   /* The chip is under the price group in the column, so nothing lifts it. */
   .priceRow:has(.perLitre) .shops {
     margin-bottom: 0;
+  }
+}
+
+/* Beside the engine-oil card (S17.3 D-20, D-26): from 64rem the hero keeps the stacked
+   form it has below 52rem. Below 64rem it is as shipped. The two-class selectors
+   outrank the single-class 52rem rules whatever the order. */
+@media (min-width: 64rem) {
+  .stackOnWide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stackOnWide .head {
+    grid-template-rows: none;
+  }
+
+  .stackOnWide .image {
+    grid-row: 1;
+  }
+
+  .stackOnWide .details {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .stackOnWide .summary {
+    padding-top: var(--space-2);
+    padding-left: 0;
+    border-top: 1px solid var(--color-border);
+    border-left: none;
+  }
+
+  .stackOnWide .priceRow {
+    flex-direction: row;
+    align-items: flex-end;
+  }
+
+  .stackOnWide .priceRow:has(.perLitre) .shops {
+    margin-bottom: calc(var(--text-md) * var(--leading-snug));
   }
 }

@@ -28,6 +28,9 @@ const product = (o: Partial<PublicProductPage> = {}): PublicProductPage => ({
   indexable: true,
   attributes: null,
   pricePerLitreCents: null,
+  // Two offers from two shops (Tienda 1, Tienda 2) at 1149 and 1299 (S17.3 D-2, D-6).
+  shopCount: 2,
+  savingCents: 150,
   ...o,
 });
 

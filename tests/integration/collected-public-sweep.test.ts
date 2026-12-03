@@ -1,8 +1,11 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eq } from 'drizzle-orm';
+
 import { GET as getIndex } from '@/app/(public)/sitemap.xml/route';
 import { GET as getSitemapFile } from '@/app/(public)/sitemaps/[file]/route';
-import { closeDb } from '@/db/client';
+import { closeDb, getDb } from '@/db/client';
+import { offers, products } from '@/db/schema';
 import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 import { brandSlug } from '@/server/catalogue/category-query';
@@ -12,6 +15,7 @@ import { isMissingPublicPage } from '@/server/catalogue/missing-page';
 import { buildProductJsonLd } from '@/server/catalogue/product-jsonld';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
 import { getPublicSearchPage } from '@/server/catalogue/search-page';
+import { getSimilarProducts } from '@/server/catalogue/similar-products';
 import { parseSearchTerm } from '@/server/catalogue/search-query';
 import { getSitemapCategorySlugs } from '@/server/catalogue/sitemap';
 import { setOfferHidden, setProductHidden } from '@/server/admin/products';
@@ -174,6 +178,9 @@ async function view(w: World) {
     mSitemap: (await sitemapProducts()).includes(w.m.slug),
     // U, the unmarked product that carries a marked offer
     uPagePrices: uPage?.offers.map((offer) => offer.priceCents) ?? [],
+    // S17.3 (AC 13): the page's distinct-shop count and saving are made from the offers the page shows.
+    uShopCount: uPage?.shopCount ?? null,
+    uSaving: uPage?.savingCents ?? null,
     uJsonLd: uPage === null ? null : buildProductJsonLd(uPage),
     uCard: uCard === null ? null : { lowestPriceCents: uCard.lowestPriceCents, offerCount: uCard.offerCount },
     uSearchCard: uSearchCard === null ? null : { lowestPriceCents: uSearchCard.lowestPriceCents, offerCount: uSearchCard.offerCount },
@@ -230,6 +237,8 @@ const HIDDEN = {
   mCarSearch: [],
   mCarCategoryCount: 0,
   uPagePrices: [2000],
+  uShopCount: 1,
+  uSaving: null,
   uCard: { lowestPriceCents: 2000, offerCount: 1 },
   uSearchCard: { lowestPriceCents: 2000, offerCount: 1 },
   rootCount: 2,
@@ -262,6 +271,8 @@ const SHOWN = {
   mCarSearch: ['producto-m'],
   mCarCategoryCount: 1,
   uPagePrices: [1000, 2000],
+  uShopCount: 2,
+  uSaving: 1000,
   uCard: { lowestPriceCents: 1000, offerCount: 2 },
   uSearchCard: { lowestPriceCents: 1000, offerCount: 2 },
   rootCount: 3,
@@ -681,5 +692,71 @@ describe.each(['off', 'on'] as LocalFlagMode[])('indexing and the sitemap, flag 
     expect((await getPublicProductBySlug('solo-demo'))?.indexable).toBe(false);
     expect((await getPublicProductBySlug('solo-demo'))?.demoOnly).toBe(true);
     expect((await getPublicCategoryPage('filtros', 1, null, 'price-asc'))?.indexable).toBe(false);
+  });
+});
+
+// S17.3 (US-17.3, AC 13, 30, 32): the new public reader, the similar block, and the page's shop figures join this
+// sweep. They are read through the reader by name, in the same flag modes as `view` above, in a world of their own:
+// a category holding a viewer, a hand-written product that carries a marked offer, and a marked product.
+describe('the similar block and the shop figures follow the local flag as a category page does (S17.3 AC 13, 30)', () => {
+  async function similarWorld() {
+    const category = await insertCategory({ slug: 'cat-s' });
+    const collected = await insertCollectedFeed();
+    const written = async (slug: string, price: number, brand = 'Sigma') => {
+      const product = await insertProduct({ slug, brand, brandNormalised: brand.toUpperCase(), categoryId: category.id });
+      const offerId = await insertOffer({ productId: product.id, feedId: await insertFeed((await insertShop()).id), priceCents: price });
+      return { product, offerId };
+    };
+
+    // The viewer: one written offer (10,00) and one marked offer (4,00).
+    const viewer = await written('sigma-viewer', 1000);
+    await insertOffer({ productId: viewer.product.id, feedId: collected.feedId, priceCents: 400 });
+    // A written product with a written offer (20,00) and a cheaper marked one (10,00).
+    const mixed = await written('sigma-mixed', 2000);
+    await insertOffer({ productId: mixed.product.id, feedId: collected.feedId, priceCents: 1000 });
+    // A marked product (is_collected) with one marked offer (5,00).
+    const marked = await insertProduct({ slug: 'sigma-marked', brand: 'Sigma', brandNormalised: 'SIGMA', categoryId: category.id, isCollected: true });
+    await insertOffer({ productId: marked.id, feedId: collected.feedId, priceCents: 500 });
+  }
+
+  const rowsOf = async (slug: string) => (await getSimilarProducts(slug)).map((row) => [row.slug, row.lowestPriceCents, row.offerCount, row.shopCount]);
+
+  it('flag off, and on beside a non-loopback origin in every form: no marked product in a block, no marked offer in a row or in the figures of the viewed page', async () => {
+    stubLocalFlag('off');
+    await similarWorld();
+    for (const mode of ['off', ...BACKSTOP_MODES] as LocalFlagMode[]) {
+      stubLocalFlag(mode);
+      expect(await rowsOf('sigma-viewer'), mode).toEqual([['sigma-mixed', 2000, 1, 1]]);
+      expect(await getSimilarProducts('sigma-marked'), mode).toEqual([]);
+      const page = await getPublicProductBySlug('sigma-viewer');
+      expect(page, mode).toMatchObject({ shopCount: 1, savingCents: null });
+      expect(page?.offers.map((offer) => offer.priceCents), mode).toEqual([1000]);
+      expect(JSON.stringify(await getSimilarProducts('sigma-viewer')), mode).not.toMatch(/collected|recopilad|marked|isCollected/i);
+    }
+  });
+
+  it('flag on beside a loopback origin: the marked product, the marked offers and the shops they add show, as on a category page', async () => {
+    stubLocalFlag('on');
+    await similarWorld();
+
+    expect(await rowsOf('sigma-viewer')).toEqual([
+      ['sigma-marked', 500, 1, 1],
+      ['sigma-mixed', 1000, 2, 2],
+    ]);
+    expect(await getPublicProductBySlug('sigma-viewer')).toMatchObject({ shopCount: 2, savingCents: 600 });
+    const category = await getPublicCategoryPage('cat-s', 1, null, 'price-asc');
+    expect(category?.products.map((card) => card.slug).sort()).toEqual(['sigma-marked', 'sigma-mixed', 'sigma-viewer']);
+  });
+
+  it('a hide still closes it with the flag on: a hidden neighbour leaves the block and a hidden marked offer leaves the row', async () => {
+    stubLocalFlag('on');
+    await similarWorld();
+    const [marked] = await getDb().select().from(products).where(eq(products.slug, 'sigma-marked'));
+    await setProductHidden(marked.id, true);
+    const [mixed] = await getDb().select().from(products).where(eq(products.slug, 'sigma-mixed'));
+    const markedOffer = (await getDb().select().from(offers).where(eq(offers.productId, mixed.id))).find((row) => row.priceCents === 1000);
+    await setOfferHidden(markedOffer?.id ?? -1, true);
+
+    expect(await rowsOf('sigma-viewer')).toEqual([['sigma-mixed', 2000, 1, 1]]);
   });
 });

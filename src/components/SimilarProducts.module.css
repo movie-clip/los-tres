@@ -1,0 +1,10 @@
+/* The similar block's heading (S17.3): an h2 on the canvas, outside the bordered list,
+   in the body text colour, one small step above the list. */
+.heading {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}

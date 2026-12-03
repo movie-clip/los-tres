@@ -152,10 +152,13 @@
     "partNumber": "Referencia",
     "ean": "EAN",
     "shopCount": "{count, plural, one {# tienda} other {# tiendas}}",
+    "savingLine": "{count, plural, one {# tienda} other {# tiendas}}, hasta {saving} de diferencia",
+    "samePriceLine": "{count, plural, one {# tienda} other {# tiendas}}, todas al mismo precio",
     "offersHeading": "Dónde comprarlo",
     "vatIncluded": "Precios con IVA incluido.",
     "bestPrice": "Mejor precio",
     "descriptionHeading": "Descripción",
+    "similarHeading": "Productos similares",
     "attributesHeading": "Características",
     "attributeLabel": {
       "viscosity": "Viscosidad SAE",

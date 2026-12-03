@@ -1,6 +1,6 @@
 import styles from './ProductAttributes.module.css';
 
-/** At most this many approvals are drawn; the rest sit behind the native control (06-ux § States). */
+/** At most this many approvals are drawn while the control after the list is closed (06-ux § States, S17.3 D-21). */
 export const APPROVALS_VISIBLE = 8;
 
 /**
@@ -62,23 +62,35 @@ function Value({ row }: { row: ProductAttributeRow }) {
     );
   }
   const collapses = row.moreLabel !== null && row.items.length > APPROVALS_VISIBLE;
-  const shown = collapses ? row.items.slice(0, APPROVALS_VISIBLE) : row.items;
-  const rest = collapses ? row.items.slice(APPROVALS_VISIBLE) : [];
+  if (!collapses) {
+    return (
+      <dd className={`${styles.value} ${styles.listValue}`}>
+        <Items items={row.items} />
+      </dd>
+    );
+  }
+  // One list, then the control after it (S17.3, D-21, DL-13): the items after the
+  // eighth carry `extra` and are not drawn while the summary-only details is closed,
+  // so DOM order, visual order and reading order agree, open or closed, with no script.
   return (
     <dd className={`${styles.value} ${styles.listValue}`}>
-      <Items items={shown} />
-      {collapses ? (
-        <details className={styles.more} data-testid="product-attributes-more">
-          <summary className={styles.summary} data-testid="product-attributes-toggle">
-            <span className={styles.moreLabel}>{row.moreLabel}</span>
-            <span className={styles.fewerLabel}>{row.fewerLabel}</span>
-            <span className={styles.chevron} aria-hidden="true" />
-          </summary>
-          <div className={styles.rest}>
-            <Items items={rest} />
-          </div>
-        </details>
-      ) : null}
+      <ul className={styles.items}>
+        {row.items.map((item, index) => (
+          <li
+            key={index}
+            className={index < APPROVALS_VISIBLE ? styles.item : `${styles.item} ${styles.extra}`}
+          >
+            {item}
+          </li>
+        ))}
+      </ul>
+      <details className={styles.more} data-testid="product-attributes-more">
+        <summary className={styles.summary} data-testid="product-attributes-toggle">
+          <span className={styles.moreLabel}>{row.moreLabel}</span>
+          <span className={styles.fewerLabel}>{row.fewerLabel}</span>
+          <span className={styles.chevron} aria-hidden="true" />
+        </summary>
+      </details>
     </dd>
   );
 }
@@ -87,8 +99,8 @@ function Value({ row }: { row: ProductAttributeRow }) {
  * The engine-oil attributes in their own card under the offers (S15.3, 06-ux
  * § Screens). Display strings only: the page decides which rows exist and builds
  * every label. Every value is a React text node, never markup. The approvals
- * control composes the Vehicle list control, a native `details` that works without
- * script and is in the first HTML.
+ * control composes the Vehicle list look: a summary-only native `details` after the
+ * list, which works without script and is in the first HTML (S17.3, D-21).
  */
 export function ProductAttributes({ heading, rows }: ProductAttributesProps) {
   return (

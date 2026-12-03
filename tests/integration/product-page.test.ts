@@ -23,6 +23,7 @@ import { fiveTargets } from '../support/categories';
 import { resetDatabase } from '../support/db';
 import { fixtureDeps } from '../support/feeds';
 import { stubNetworkOff } from '../support/network-off';
+import { BACKSTOP_MODES, stubLocalFlag, type LocalFlagMode } from '../support/local-flag';
 import { pgErrorOf } from '../support/pg-error';
 
 beforeEach(async () => {
@@ -31,6 +32,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 afterAll(async () => {
   await closeDb();
@@ -58,8 +60,9 @@ describe('getPublicProductBySlug shape (C-11)', () => {
 
     const page = await getPublicProductBySlug('forma');
 
-    // toEqual on the whole value: adding `url`, `shopCount` or an internal id
-    // to the public contract fails here on purpose.
+    // toEqual on the whole value: adding `url`, a shop id or an internal id
+    // to the public contract fails here on purpose. One shop: shopCount 1 and
+    // no saving (S17.3 D-2, D-6).
     expect(page).toEqual({
       slug: 'forma',
       title: 'Producto forma',
@@ -82,6 +85,8 @@ describe('getPublicProductBySlug shape (C-11)', () => {
       indexable: true,
       attributes: null,
       pricePerLitreCents: null,
+      shopCount: 1,
+      savingCents: null,
     } satisfies PublicProductPage);
     expect(page?.offers[0].priceUpdatedAt).toBeInstanceOf(Date);
     expect(Number.isInteger(page?.offers[0].priceCents)).toBe(true);
@@ -642,5 +647,185 @@ describe('getPublicProductBySlug price per litre (S17.2, AC 11, 18, 20)', () => 
     const page = await getPublicProductBySlug('aceite-forma');
     expect(page?.attributes?.volume).toBe('4,5\u00a0L');
     expect(page?.pricePerLitreCents).toBe(710);
+  });
+});
+
+// S17.3 (US-17.3) ACs 3 to 6, 8, 12, 13 and 52, through the real reader: the product page's distinct-shop count and
+// its saving are made from the offer rows the page itself lists, so they follow every rule that list follows. The
+// arithmetic alone is unit/shop-spread.test.ts; the writers (hide) join in hide-public-sweep.test.ts.
+describe('getPublicProductBySlug shop count and saving (S17.3, AC 3 to 6, 8, 12, 13, 52)', () => {
+  type Spec = {
+    shop: string;
+    price: number;
+    /** The shop or the feed the offer comes through is not approved. */
+    shopApproved?: boolean;
+    feedApproved?: boolean;
+    /** The offer sits in a collected feed (S12.2). */
+    collected?: boolean;
+    offer?: Partial<typeof offers.$inferInsert>;
+  };
+
+  /** A product with one offer per spec; the specs that name one shop share that shop and its feed. */
+  async function world(slug: string, specs: Spec[]) {
+    const product = await insertProduct({ slug });
+    const feedOf = new Map<string, number>();
+    const offerIds: number[] = [];
+    for (const spec of specs) {
+      const key = `${spec.shop}|${spec.shopApproved ?? true}|${spec.feedApproved ?? true}|${spec.collected ?? false}`;
+      let feedId = feedOf.get(key);
+      if (feedId === undefined) {
+        const shop = await insertShop({ name: `Tienda ${spec.shop}`, isApproved: spec.shopApproved });
+        feedId = await insertFeed(shop.id, {
+          isApproved: spec.feedApproved,
+          sourceType: spec.collected ? 'collected_file' : undefined,
+        });
+        feedOf.set(key, feedId);
+      }
+      offerIds.push(await insertOffer({ productId: product.id, feedId, priceCents: spec.price, ...spec.offer }));
+    }
+    return { id: product.id, offerIds };
+  }
+
+  const figures = async (slug: string) => {
+    const page = await getPublicProductBySlug(slug);
+    return { shopCount: page?.shopCount, savingCents: page?.savingCents };
+  };
+
+  it('is one shop and no saving for one visible offer (AC 8)', async () => {
+    await world('una-oferta', [{ shop: 'a', price: 2949 }]);
+    expect(await figures('una-oferta')).toEqual({ shopCount: 1, savingCents: null });
+  });
+
+  it('is still one shop and no saving for two offers of one shop at two prices, and the page lists both offers (AC 3, 4, 8)', async () => {
+    await world('una-tienda', [
+      { shop: 'a', price: 2000 },
+      { shop: 'a', price: 3500 },
+    ]);
+    expect(await figures('una-tienda')).toEqual({ shopCount: 1, savingCents: null });
+    expect((await getPublicProductBySlug('una-tienda'))?.offers).toHaveLength(2);
+  });
+
+  it('counts a shop of two offers once and never lets its second offer make the saving: 2000 and 9000 against 2500 is 500 (AC 3, 4)', async () => {
+    await world('dos-ofertas-una-tienda', [
+      { shop: 'a', price: 2000 },
+      { shop: 'a', price: 9000 },
+      { shop: 'b', price: 2500 },
+    ]);
+    expect(await figures('dos-ofertas-una-tienda')).toEqual({ shopCount: 2, savingCents: 500 });
+  });
+
+  it('is the dearest shop price minus the cheapest for three shops: 29,49, 33,00 and 35,99 euros give 650 (AC 4)', async () => {
+    await world('tres-tiendas', [
+      { shop: 'a', price: 2949 },
+      { shop: 'b', price: 3300 },
+      { shop: 'c', price: 3599 },
+    ]);
+    const page = await getPublicProductBySlug('tres-tiendas');
+    expect(page).toMatchObject({ shopCount: 3, savingCents: 650 });
+    // Integer cents, and the offer list still says what it said: the cheapest first.
+    expect(Number.isInteger(page?.savingCents)).toBe(true);
+    expect(page?.offers.map((offer) => offer.priceCents)).toEqual([2949, 3300, 3599]);
+  });
+
+  it('is zero, not null, when every shop price is equal, and one cent when two shops are one cent apart (AC 6)', async () => {
+    await world('iguales', [
+      { shop: 'a', price: 1500 },
+      { shop: 'b', price: 1500 },
+    ]);
+    await world('un-centimo', [
+      { shop: 'a', price: 1049 },
+      { shop: 'b', price: 1050 },
+    ]);
+    expect(await figures('iguales')).toEqual({ shopCount: 2, savingCents: 0 });
+    expect(await figures('un-centimo')).toEqual({ shopCount: 2, savingCents: 1 });
+  });
+
+  it('is an exact integer for a four-figure saving: 1.234,50 euros is 123450 cents, and the stored prices stay what they were (AC 5, 52)', async () => {
+    await world('cuatro-cifras', [
+      { shop: 'a', price: 100 },
+      { shop: 'b', price: 123_550 },
+    ]);
+    const page = await getPublicProductBySlug('cuatro-cifras');
+    expect(page?.savingCents).toBe(123_450);
+    expect(page?.offers.map((offer) => offer.priceCents)).toEqual([100, 123_550]);
+    // A derived display figure: no offer row holds it, and nothing was written (AC 52).
+    expect((await getDb().select().from(offers)).every((row) => row.priceCents === 100 || row.priceCents === 123_550)).toBe(true);
+  });
+
+  describe.each([
+    ['hidden', { offer: { isHidden: true } }],
+    ['removed', { offer: { isRemoved: true } }],
+    ['in review', { offer: { inReview: true } }],
+    ['from an unapproved feed', { feedApproved: false }],
+    ['from an unapproved shop', { shopApproved: false }],
+  ] as const)('an offer that is %s (AC 12)', (_name, state) => {
+    it.each([
+      ['the cheapest', 100],
+      ['the dearest', 90_000],
+    ])('is never %s: it does not count as a shop and does not set the saving', async (_end, price) => {
+      await world('estado', [
+        { shop: 'a', price: 1000 },
+        { shop: 'b', price: 1500 },
+        { shop: 'c', price, ...state },
+      ]);
+      expect(await figures('estado')).toEqual({ shopCount: 2, savingCents: 500 });
+    });
+  });
+
+  it('follows a hide: hiding the cheapest and then the dearest offer changes the count and the saving, and one shop left returns the chip state (AC 12)', async () => {
+    const { offerIds } = await world('oculto', [
+      { shop: 'a', price: 1000 },
+      { shop: 'b', price: 1500 },
+      { shop: 'c', price: 2000 },
+    ]);
+    expect(await figures('oculto')).toEqual({ shopCount: 3, savingCents: 1000 });
+    await getDb().update(offers).set({ isHidden: true }).where(eq(offers.id, offerIds[0]));
+    expect(await figures('oculto')).toEqual({ shopCount: 2, savingCents: 500 });
+    await getDb().update(offers).set({ isHidden: true }).where(eq(offers.id, offerIds[2]));
+    expect(await figures('oculto')).toEqual({ shopCount: 1, savingCents: null });
+  });
+
+  it('counts a shop by what it still shows: hiding one of its two offers keeps the shop and moves only its price (AC 3, 12)', async () => {
+    const { offerIds } = await world('mueve-precio', [
+      { shop: 'a', price: 1000 },
+      { shop: 'a', price: 1400 },
+      { shop: 'b', price: 2000 },
+    ]);
+    expect(await figures('mueve-precio')).toEqual({ shopCount: 2, savingCents: 1000 });
+    await getDb().update(offers).set({ isHidden: true }).where(eq(offers.id, offerIds[0]));
+    expect(await figures('mueve-precio')).toEqual({ shopCount: 2, savingCents: 600 });
+  });
+
+  describe('a collected offer and the local flag (AC 13, guardrail 2)', () => {
+    const SPECS: Spec[] = [
+      { shop: 'a', price: 1000 },
+      { shop: 'b', price: 1500 },
+      { shop: 'marcada', price: 100, collected: true },
+    ];
+
+    it.each(['off', ...BACKSTOP_MODES] as LocalFlagMode[])(
+      'flag mode %s: the collected offer is computed out, as if it did not exist, and the page shows no sign of it',
+      async (mode) => {
+        stubLocalFlag(mode);
+        await world('coleccion', SPECS);
+        expect(await figures('coleccion')).toEqual({ shopCount: 2, savingCents: 500 });
+        const page = await getPublicProductBySlug('coleccion');
+        expect(page?.offers.map((offer) => offer.priceCents)).toEqual([1000, 1500]);
+        expect(JSON.stringify(page)).not.toMatch(/marcada/);
+      },
+    );
+
+    it('flag on beside a loopback origin: the collected offer counts as a shop and sets the saving, where it is already shown', async () => {
+      stubLocalFlag('on');
+      await world('coleccion', SPECS);
+      expect(await figures('coleccion')).toEqual({ shopCount: 3, savingCents: 1400 });
+      expect((await getPublicProductBySlug('coleccion'))?.offers.map((offer) => offer.priceCents)).toEqual([100, 1000, 1500]);
+    });
+
+    it('a product holding only collected offers has no page with the flag off, so no figure to leak', async () => {
+      stubLocalFlag('off');
+      await world('solo-marcada', [{ shop: 'marcada', price: 100, collected: true }]);
+      expect(await getPublicProductBySlug('solo-marcada')).toBeNull();
+    });
   });
 });

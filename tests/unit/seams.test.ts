@@ -1911,3 +1911,160 @@ describe('seams (S17.2: one writer of a volume, one per-litre function, no proto
     expect(offenders(/prototipo|[?&]proto\b|searchParams[^;\n]*\bproto\b/, () => false)).toEqual([]);
   });
 });
+
+// S17.3 (US-17.3, ACs 14, 32, 36, 44, 52, 55, 06-design § Seams): the new similar read joins the visibility scope
+// and names no flag of its own, the one distinct-shop SQL stays in shop-count.ts, the saving is a display figure
+// that lives in three places and nowhere else, the block adds no click path and no client script, and the
+// throwaway prototype of the run is gone. Each pattern is checked against what it must catch.
+describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread and the saving)', () => {
+  const codeOf = (file: string) => sources().find((entry) => entry.file === file)?.code ?? '';
+  const SIMILAR = 'src/server/catalogue/similar-products.ts';
+  const SHOP_COUNT = 'src/server/catalogue/shop-count.ts';
+  const PRODUCT_READER = 'src/server/catalogue/product-page.ts';
+  const PRODUCT_PAGE = 'src/app/(public)/producto/[slug]/page.tsx';
+  const BLOCK = 'src/components/SimilarProducts.tsx';
+  const SAVING_HOMES = [SHOP_COUNT, PRODUCT_READER, PRODUCT_PAGE];
+
+  // Every word of a flag the visibility scope owns (as the S17.4 block above lists them) and the mapped condition.
+  const flagWord =
+    /\b(is_approved|isApproved|is_hidden|isHidden|in_review|inReview|is_removed|isRemoved|isDemo|is_demo|isCollected|is_collected|sourceType|source_type|collectedRowsShown|local-flag|LOCAL_COLLECTED_DATA)\b/;
+  const mappedTest = /isNotNull\(\s*products\.categoryId\s*\)|categor(y_id|yId)\s+is\s+not\s+null/i;
+  const caching = /\bunstable_cache\b|['"]use cache['"]|\bcache\s*\(|\brevalidate\b/;
+  const writes = /\.(insert|update|delete)\(|\b(insert\s+into|update\s+\w+\s+set|delete\s+from)\b/i;
+  const savingFigure = /\bsavingCents\b/;
+
+  it('finds the files it scans, so the rules below are not vacuous', () => {
+    for (const file of [SIMILAR, SHOP_COUNT, PRODUCT_READER, PRODUCT_PAGE, BLOCK]) expect(codeOf(file).length, file).toBeGreaterThan(0);
+  });
+
+  it('reads the similar products only through the two visibility builders and names no flag and no mapped condition (AC 29 to 32)', () => {
+    const code = codeOf(SIMILAR);
+    expect(code).toContain('visibleProductWhere()');
+    expect(code).toContain('visibleOfferWhere()');
+    expect(code).toMatch(/from\s+['"]\.\.\/visibility['"]/);
+    expect(code).not.toMatch(flagWord);
+    expect(code).not.toMatch(mappedTest);
+  });
+
+  it('makes the similar read read-only, uncached and offline: no write, no cache, no fetch, no file (AC 49)', () => {
+    const code = codeOf(SIMILAR);
+    expect(code).not.toMatch(writes);
+    expect(code).not.toMatch(caching);
+    expect(code).not.toMatch(/\bfetch\s*\(|node:fs|from\s+['"]fs['"]/);
+  });
+
+  it('logs one fixed line on a failed similar read, with the driver error code only and never the slug (guardrail 5, AC 28)', () => {
+    const code = codeOf(SIMILAR);
+    const calls = code.match(/console\.\w+\s*\(/g) ?? [];
+    expect(calls).toEqual(['console.error(']);
+    expect(code).toMatch(/console\.error\(\s*`similar: failed \(\$\{driverErrorCode\(error\)\}\)`\s*\)/);
+    // The catch block holds the line and the empty answer, and nothing of the request.
+    const caught = /catch\s*\(error\)\s*\{([\s\S]*?)\n\s*\}\n\}/.exec(code)?.[1] ?? '';
+    expect(caught).toContain('return []');
+    expect(caught).not.toMatch(/productSlug|slug|seed|params/);
+  });
+
+  it('keeps the one count of distinct shops in shop-count.ts, which the similar read and the home count both call (AC 14)', () => {
+    expect(codeOf(SHOP_COUNT)).toMatch(/export function distinctShopCountSql\b/);
+    expect(codeOf(SHOP_COUNT).match(/count\(\s*distinct\s+\$\{\s*shops\.id\s*\}\s*\)/g)).toHaveLength(1);
+    expect(codeOf(SIMILAR)).toMatch(/\bdistinctShopCountSql\(\)/);
+    expect(codeOf(SHOP_COUNT)).toMatch(/select\(\{\s*count:\s*distinctShopCountSql\(\)\s*\}\)/);
+    for (const file of [SIMILAR, PRODUCT_READER, PRODUCT_PAGE]) expect(codeOf(file), file).not.toMatch(/count\(\s*distinct/i);
+  });
+
+  it('makes the product page\'s shop count and saving by shopSpread over the rows it holds, never by a query of its own (AC 12, 14)', () => {
+    const code = codeOf(PRODUCT_READER);
+    expect(code).toMatch(/import\s*\{[^}]*\bshopSpread\b[^}]*\}\s*from\s*['"]\.\/shop-count['"]/);
+    expect(code).toMatch(/\bshopSpread\(/);
+    // The offer rows it spreads are read under the scope, so the reader names no approval, hide, review or removal flag.
+    expect(code).not.toMatch(/\b(is_approved|isApproved|is_hidden|isHidden|in_review|inReview|is_removed|isRemoved)\b/);
+  });
+
+  it('writes shopSpread in integer arithmetic: no division, no rounding, no float, no parse (AC 52, guardrail 4)', () => {
+    const code = codeOf(SHOP_COUNT);
+    const body = code.slice(code.indexOf('export function shopSpread'));
+    expect(body.length).toBeGreaterThan(50);
+    expect(body).not.toMatch(/Math\.(?:round|floor|ceil|trunc)\(|toFixed\(|parseFloat\(|Number\.parseFloat|\bNumber\(/);
+    expect(body).not.toMatch(/[\w)\]]\s*\/\s*[\w(]/);
+    expect(body).toMatch(/Math\.max\(/);
+    expect(body).toMatch(/Math\.min\(/);
+  });
+
+  it('names the saving figure in the shop-count module, the product reader and the product page only: never stored, logged or sent as a price (AC 52)', () => {
+    expect(offenders(savingFigure, (file) => SAVING_HOMES.includes(file))).toEqual([]);
+    for (const file of SAVING_HOMES) expect(codeOf(file), file).toMatch(savingFigure);
+    // Not the schema, not the click log, not the importer, not a feed of the sitemap or the JSON-LD.
+    for (const file of sources().map((entry) => entry.file).filter((file) => /^src\/(db|server\/clicks|server\/importer)\//.test(file) || /jsonld|sitemap/.test(file))) {
+      expect(codeOf(file), file).not.toMatch(savingFigure);
+    }
+  });
+
+  it('asks for the similar block in the page body only, after the product loader, never in the metadata (AC 35, DL-9)', () => {
+    const code = codeOf(PRODUCT_PAGE);
+    expect(code).toMatch(/import\s*\{\s*getSimilarProducts\s*\}\s*from\s*'@\/server\/catalogue\/similar-products'/);
+    expect(code.match(/getSimilarProducts\(/g)).toHaveLength(1);
+    const meta = code.slice(code.indexOf('export async function generateMetadata'), code.indexOf('export default async function'));
+    expect(meta.length).toBeGreaterThan(100);
+    expect(meta).not.toMatch(/getSimilarProducts|getProductFit/);
+    expect(code.indexOf('getSimilarProducts(')).toBeGreaterThan(code.indexOf('const product = await load(slug)'));
+  });
+
+  it('adds no click path to the block: the page makes one /go link per offer and the block and its read none (AC 36)', () => {
+    expect(codeOf(PRODUCT_PAGE).match(/\bgoPath\(/g)).toHaveLength(1);
+    for (const file of [BLOCK, SIMILAR]) {
+      expect(codeOf(file), file).not.toMatch(/go-path|goPath|\/go\/|server\/clicks|\bclicks\b/);
+    }
+  });
+
+  it('keeps the line, the block and the approvals control free of client script (AC 44)', () => {
+    for (const file of ['src/components/ProductHero.tsx', BLOCK, 'src/components/ProductAttributes.tsx', 'src/components/ProductGrid.tsx']) {
+      const raw = readFileSync(path.join(root, file), 'utf8');
+      expect(raw, file).not.toMatch(/^\s*['"]use client['"]/m);
+      expect(codeOf(file), file).not.toMatch(/\b(useState|useEffect|useLayoutEffect|useReducer|onClick|onToggle|addEventListener|dangerouslySetInnerHTML)\b|<script\b/);
+    }
+  });
+
+  it('keeps the block free of the server and the database: it takes finished strings from the page (AC 19)', () => {
+    expect(codeOf(BLOCK)).not.toMatch(/from\s+['"](?:@\/server|@\/db|\.\.\/server|\.\.\/db)/);
+    expect(codeOf(BLOCK)).not.toMatch(/\bgetDb\b|drizzle-orm/);
+  });
+
+  // D-2, AC 17: the product page counts distinct shops, the category and search rows still count offers until the
+  // Backlog item of A-11 changes them on purpose. This pin names the divergence, so a later change flips it knowingly.
+  it('leaves the category and search rows counting offers, with "Desde" on two offers, and neither page reads the shop count (AC 17)', () => {
+    for (const file of ['src/app/(public)/categoria/[slug]/page.tsx', 'src/app/(public)/buscar/page.tsx']) {
+      const code = codeOf(file);
+      expect(code, file).toMatch(/shopCount:\s*tProduct\('shopCount',\s*\{\s*count:\s*product\.offerCount\s*\}\)/);
+      expect(code, file).toMatch(/priceFrom:\s*product\.offerCount\s*>=\s*2\s*\?/);
+      expect(code, file).not.toMatch(/shop-count|shopSpread|distinctShopCountSql|similar-products/);
+    }
+  });
+  it('has no prototype folder of this run and no prototype switch under src (AC 55)', () => {
+    expect(existsSync(path.join(root, 'src/app/prototipo-437'))).toBe(false);
+    expect(existsSync(path.join(root, 'src/app/(public)/prototipo-437'))).toBe(false);
+    expect(offenders(/prototipo|[?&]proto\b|searchParams[^;\n]*\bproto\b/, () => false)).toEqual([]);
+  });
+
+  it('keeps the patterns above able to fail (non-vacuity)', () => {
+    for (const text of ['where(eq(feeds.isApproved, true))', 'products.isHidden', 'collectedRowsShown()', "from '@/config/local-flag'"]) {
+      expect(flagWord.test(text), text).toBe(true);
+    }
+    expect(flagWord.test('visibleProductWhere()')).toBe(false);
+    expect(mappedTest.test('isNotNull(products.categoryId)')).toBe(true);
+    for (const text of ['db.insert(offers)', 'db.update(products).set({})', 'delete from offers', 'insert into clicks']) {
+      expect(writes.test(text), text).toBe(true);
+    }
+    expect(writes.test('getDb().select().from(offers)')).toBe(false);
+    for (const text of ['unstable_cache(fn)', 'cache(async () => 1)', 'export const revalidate = 5']) expect(caching.test(text), text).toBe(true);
+    expect(savingFigure.test('savingCents: number | null')).toBe(true);
+    expect(savingFigure.test('saving: formatEuroCents(x)')).toBe(false);
+    const planted = [
+      { file: 'src/server/clicks/record.ts', code: 'insert({ savingCents })' },
+      { file: SHOP_COUNT, code: 'savingCents' },
+    ]
+      .filter(({ code }) => savingFigure.test(code))
+      .map(({ file }) => file)
+      .filter((file) => !SAVING_HOMES.includes(file));
+    expect(planted).toEqual(['src/server/clicks/record.ts']);
+  });
+});

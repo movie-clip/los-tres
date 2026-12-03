@@ -16,9 +16,11 @@ import {
   type ProductAttributeRow,
 } from '@/components/ProductAttributes';
 import { ProductDescription } from '@/components/ProductDescription';
-import { ProductHero, type ProductDetail } from '@/components/ProductHero';
+import type { ProductGridItem } from '@/components/ProductGrid';
+import { ProductHero, type ProductDetail, type ProductHeroProps } from '@/components/ProductHero';
+import { SimilarProducts } from '@/components/SimilarProducts';
 import { VehicleList } from '@/components/VehicleList';
-import { perLitreCopy } from '@/components/oil-row-copy';
+import { oilRowTags, perLitreCopy, type OilRowFormat } from '@/components/oil-row-copy';
 import { VEHICLE_LIST_VISIBLE, type VehicleListRow } from '@/components/vehicle-list-groups';
 import { getPublicOrigin, getSiteName } from '@/config/site';
 import { getCarContext, openedWithCoche, selectedSlug } from '@/server/car/context';
@@ -26,6 +28,7 @@ import { categoryPath, productPath, withCar } from '@/server/catalogue/paths';
 import { getProductFit, type ProductFitBanner } from '@/server/catalogue/product-fit';
 import { buildProductJsonLd } from '@/server/catalogue/product-jsonld';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
+import { getSimilarProducts } from '@/server/catalogue/similar-products';
 import { pageSeo } from '@/server/catalogue/seo';
 import { formatVolumeMl } from '@/server/category-attributes';
 import { goPath } from '@/server/clicks/go-path';
@@ -34,6 +37,9 @@ import { formatEuroCents } from '@/server/money';
 import styles from './page.module.css';
 
 export const dynamic = 'force-dynamic';
+
+// The two formatters of the engine-oil row strings, as on the category page (S17.2).
+const OIL_FORMAT: OilRowFormat = { euros: formatEuroCents, volume: formatVolumeMl };
 
 // One database read per request, shared by generateMetadata and the page.
 const load = cache(getPublicProductBySlug);
@@ -72,9 +78,14 @@ export default async function ProductPage({ params }: ProductPageProps) {
     getCarContext(),
   ]);
 
-  // The product is public here, so the fit read may run. It never throws: a failed
-  // read comes back as 'unchecked'. Null (no banner) unless a car is selected.
-  const fit = await getProductFit(product.slug, car);
+  // The product is public here, so the fit read and the similar read may run, side by
+  // side (S17.3 DL-9; never in generateMetadata). Neither throws: a failed fit read comes
+  // back as 'unchecked', a failed similar read as [] (no block). Fit is null (no banner)
+  // unless a car is selected; the similar rows take no car.
+  const [fit, similar] = await Promise.all([
+    getProductFit(product.slug, car),
+    getSimilarProducts(product.slug),
+  ]);
   const carName = car.state === 'selected' ? car.vehicle.name : '';
   const bannerText: Record<ProductFitBanner, string> = {
     fits: tProductFit('bannerFits', { car: carName }),
@@ -177,6 +188,47 @@ export default async function ProductPage({ params }: ProductPageProps) {
     ? t(`imageByCategory.${illustration}`)
     : t('imagePlaceholder');
 
+  // The shops in the hero (S17.3, D-16): one shop keeps the chip; two or more get the
+  // summary line instead, with the saving when the shop prices differ. Zero is never
+  // formatted: equal prices read "todas al mismo precio".
+  const shops: ProductHeroProps['shops'] =
+    product.savingCents === null
+      ? { kind: 'chip', text: t('shopCount', { count: product.shopCount }) }
+      : product.savingCents > 0
+        ? {
+            kind: 'line',
+            text: t('savingLine', {
+              count: product.shopCount,
+              saving: formatEuroCents(product.savingCents),
+            }),
+          }
+        : { kind: 'line', text: t('samePriceLine', { count: product.shopCount }) };
+
+  // The similar rows (S17.3), finished here like the category page's cards: h3 titles
+  // under the block's h2, no fit mark, and the selected car in each link only.
+  const similarCards: ProductGridItem[] = similar.map((row) => ({
+    key: row.slug,
+    href: withCar(productPath(row.slug), selected),
+    title: row.title,
+    brand: row.brand,
+    spec: row.partNumber === null ? null : tCategory('specRef', { partNumber: row.partNumber }),
+    // "Desde" only when the price is the lowest of several offers, as on category rows.
+    priceFrom: row.offerCount >= 2 ? tCategory('priceFrom') : null,
+    price: formatEuroCents(row.lowestPriceCents),
+    // The chip counts distinct shops here (D-2, AC 16).
+    shopCount: t('shopCount', { count: row.shopCount }),
+    illustration: toIllustrationKey(row.categorySlug),
+    fit: null,
+    headingLevel: 3,
+    // Engine oil only: the tags and the per-litre of the row (null off aceite-de-motor).
+    tags: oilRowTags(tCategory, row.oil, OIL_FORMAT),
+    perLitre: perLitreCopy(tCategory, row.oil?.pricePerLitreCents ?? null, OIL_FORMAT),
+  }));
+
+  // The engine-oil card: only on aceite-de-motor with an attribute held. With it, from
+  // 64rem it is a column beside the hero, banner and offers (S17.3, D-20, D-26, D-30).
+  const withCard = attributeRows.length > 0;
+
   // Null when no offer is visible: then no script tag is rendered at all.
   const jsonLd = buildProductJsonLd(product);
 
@@ -193,54 +245,59 @@ export default async function ProductPage({ params }: ProductPageProps) {
             href: withCar(categoryPath(crumb.slug), selectedSlug(car)),
           }))}
         />
-        <div className={styles.layout}>
-          <ProductHero
-            title={product.title}
-            brand={product.brand}
-            imageLabel={imageLabel}
-            illustration={illustration}
-            details={details}
-            priceLabel={product.offers.length >= 2 ? tCategory('priceFrom') : null}
-            price={formatEuroCents(product.offers[0].priceCents)}
-            shopCount={t('shopCount', { count: product.offers.length })}
-            vatNote={t('vatIncluded')}
-            // The per-litre of the lowest price: engine oil with a volume only, else no line (S17.2).
-            perLitre={perLitreCopy(tCategory, product.pricePerLitreCents, {
-              euros: formatEuroCents,
-              volume: formatVolumeMl,
-            })}
-          />
-          {fit.banner !== null && (
-            <FitBanner
-              kind={fit.banner}
-              text={bannerText[fit.banner]}
-              help={fit.banner === 'unknown' ? tFit('unknownHelp') : null}
-              link={
-                fit.banner === 'no-fit' && car.state === 'selected'
-                  ? {
-                      href: withCar(categoryPath(product.categorySlug), car.vehicle.slug),
-                      label: tProductFit('bannerNoFitLink'),
-                    }
-                  : null
-              }
+        <div className={withCard ? `${styles.layout} ${styles.withCard}` : styles.layout}>
+          <div className={styles.lead}>
+            <ProductHero
+              title={product.title}
+              brand={product.brand}
+              imageLabel={imageLabel}
+              illustration={illustration}
+              details={details}
+              priceLabel={product.offers.length >= 2 ? tCategory('priceFrom') : null}
+              price={formatEuroCents(product.offers[0].priceCents)}
+              shops={shops}
+              vatNote={t('vatIncluded')}
+              // The per-litre of the lowest price: engine oil with a volume only, else no line (S17.2).
+              perLitre={perLitreCopy(tCategory, product.pricePerLitreCents, {
+                euros: formatEuroCents,
+                volume: formatVolumeMl,
+              })}
+              stackOnWide={withCard}
             />
-          )}
-          <OfferList
-            heading={t('offersHeading')}
-            bestPriceLabel={t('bestPrice')}
-            offers={product.offers.map((offer) => ({
-              key: String(offer.offerId),
-              shopName: offer.shopName,
-              price: formatEuroCents(offer.priceCents),
-              updated: t('priceUpdatedOn', { date: offer.priceUpdatedAt }),
-              goHref: goPath(offer.offerId),
-              goLabel: t('goToShopShort'),
-              goAccessibleName: t('goToShop', { shopName: offer.shopName }),
-              isBestPrice: offer.isBestPrice,
-            }))}
-          />
-          {attributeRows.length > 0 && (
-            <ProductAttributes heading={t('attributesHeading')} rows={attributeRows} />
+            {fit.banner !== null && (
+              <FitBanner
+                kind={fit.banner}
+                text={bannerText[fit.banner]}
+                help={fit.banner === 'unknown' ? tFit('unknownHelp') : null}
+                link={
+                  fit.banner === 'no-fit' && car.state === 'selected'
+                    ? {
+                        href: withCar(categoryPath(product.categorySlug), car.vehicle.slug),
+                        label: tProductFit('bannerNoFitLink'),
+                      }
+                    : null
+                }
+              />
+            )}
+            <OfferList
+              heading={t('offersHeading')}
+              bestPriceLabel={t('bestPrice')}
+              offers={product.offers.map((offer) => ({
+                key: String(offer.offerId),
+                shopName: offer.shopName,
+                price: formatEuroCents(offer.priceCents),
+                updated: t('priceUpdatedOn', { date: offer.priceUpdatedAt }),
+                goHref: goPath(offer.offerId),
+                goLabel: t('goToShopShort'),
+                goAccessibleName: t('goToShop', { shopName: offer.shopName }),
+                isBestPrice: offer.isBestPrice,
+              }))}
+            />
+          </div>
+          {withCard && (
+            <div className={styles.side}>
+              <ProductAttributes heading={t('attributesHeading')} rows={attributeRows} />
+            </div>
           )}
           {vehicleRows.length > 0 && (
             <VehicleList
@@ -260,6 +317,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
               text={product.description}
             />
           ) : null}
+          {similarCards.length > 0 && (
+            <SimilarProducts heading={t('similarHeading')} cards={similarCards} />
+          )}
         </div>
       </main>
     </>
