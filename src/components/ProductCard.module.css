@@ -156,9 +156,12 @@
   font-weight: var(--weight-medium);
 }
 
-/* Above 14rem a tag never wraps inside itself; a long ACEA tag drops to its own line. */
+/* A tag never grows wider than its text column. A tag that fits stays on one line,
+   and a long ACEA tag drops to its own line first; it wraps its own text only when
+   it is wider than the column, so it is never cut at the card edge (D-37). */
 .tag {
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* Visually hidden, not removed: the spoken twin of the per-litre figure and of "+N". */
@@ -262,16 +265,10 @@
     margin-bottom: 0;
   }
 
-  /* Each tag takes its own line and may wrap its own text. */
+  /* Each tag takes its own line; the base rule lets it wrap its own text. */
   .tags {
     flex-direction: column;
     align-items: flex-start;
-  }
-
-  .tag {
-    max-width: 100%;
-    overflow-wrap: anywhere;
-    white-space: normal;
   }
 }
 
