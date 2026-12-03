@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 
-// The e2e stack (#363): the Compose project `los-tres-e2e`, started by tests/e2e/global-setup.ts and
+// The e2e stack (#363): the Compose project named by playwright.config.ts (the development project's name
+// followed by `-e2e`, `los-tres-e2e` when `.env` does not name it), started by tests/e2e/global-setup.ts and
 // removed by tests/e2e/global-teardown.ts. This file is the one reader of the project name and the one
 // place a spec or helper reaches Docker through, so no call can land on the development stack. The
 // identity (project, files, ports) is written once, by playwright.config.ts, into process.env, and
@@ -46,7 +47,7 @@ export type ExecOptions = ComposeOptions & {
 /** The e2e Compose project name; throws when the run did not come through `playwright test`. */
 export function e2eProject(): string {
   const project = process.env.COMPOSE_PROJECT_NAME?.trim();
-  if (!project || project === 'los-tres') {
+  if (!project || !project.endsWith('-e2e')) {
     throw new Error('e2e: run through playwright test; playwright.config.ts sets the e2e project');
   }
   return project;

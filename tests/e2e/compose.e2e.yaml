@@ -1,5 +1,7 @@
-# The e2e stack (#363): Compose project `los-tres-e2e`, compose.yaml plus this file. playwright.config.ts
-# sets COMPOSE_PROJECT_NAME, COMPOSE_FILE and the E2E_*_PORT names; tests/e2e/global-setup.ts builds and
+# The e2e stack (#363): the Compose project `<development project>-e2e` (`los-tres-e2e` unless `.env` names
+# the development project), compose.yaml plus this file. Every image below is `<project>-app`, so it
+# follows the project name. playwright.config.ts sets COMPOSE_PROJECT_NAME, COMPOSE_FILE and the
+# E2E_*_PORT names; tests/e2e/global-setup.ts builds and
 # starts it and tests/e2e/global-teardown.ts removes it with its volume. Nothing here is read by the
 # development stack. Every relative path, `extends.file` included, resolves against the project
 # directory (the repo root, where compose.yaml is), not against this file: `../../compose.yaml` would
@@ -26,7 +28,7 @@ services:
 
   app:
     # The tag the build writes is the name the variants run, so `build app` builds all of them.
-    image: los-tres-e2e-app
+    image: ${COMPOSE_PROJECT_NAME}-app
     restart: "no"
     ports: !override
       - "127.0.0.1:${E2E_APP_PORT:?set by playwright.config.ts}:3000"
@@ -45,7 +47,7 @@ services:
       file: compose.yaml
       service: app
     build: !reset null
-    image: los-tres-e2e-app
+    image: ${COMPOSE_PROJECT_NAME}-app
     pull_policy: never
     restart: "no"
     volumes: !reset []
@@ -69,7 +71,7 @@ services:
       file: compose.yaml
       service: app
     build: !reset null
-    image: los-tres-e2e-app
+    image: ${COMPOSE_PROJECT_NAME}-app
     pull_policy: never
     restart: "no"
     volumes: !reset []
@@ -90,7 +92,7 @@ services:
       file: compose.yaml
       service: app
     build: !reset null
-    image: los-tres-e2e-app
+    image: ${COMPOSE_PROJECT_NAME}-app
     pull_policy: never
     restart: "no"
     volumes: !reset []

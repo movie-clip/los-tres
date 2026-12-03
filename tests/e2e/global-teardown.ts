@@ -6,7 +6,8 @@ import { compose, e2eLeftovers, e2eProject } from '../support/e2e-stack';
 // setup that threw and Ctrl-C: Playwright registers the teardown before it runs the setup. It saves the
 // stack's logs, removes the e2e Compose project with its volume and proves nothing is left. The next run's
 // setup calls `removeStack` first too, so a run that was killed cannot leave the next one dirty.
-// By hand, after a kill: docker compose -p los-tres-e2e down --volumes --remove-orphans
+// By hand, after a kill: docker compose -p <e2e project> down --volumes --remove-orphans (the e2e project is
+// los-tres-e2e, or the development project name of .env followed by -e2e; playwright.config.ts)
 
 /** Removes every container, network and volume of the e2e project, one-off containers included. Throws when Docker refuses. */
 export function removeStack(): void {
