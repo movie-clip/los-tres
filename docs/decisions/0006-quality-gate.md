@@ -9,7 +9,8 @@ project of its own, and the gate is `check` then the e2e run, with no
 `stack:up` step (rules 7, 8 and 13, and the closing section). Amended
 2026-11-26 (issue #398, owner ruling #397 D-14): the browser-test ceiling, rule
 16 (the last section). Amended 2026-12-03 (run 2026-12-03-e2e-on-pull-request):
-the full browser suite is the pull request's gate (the last section).
+the full browser suite is the pull request's gate (rules 8, 13 and 14, and the
+last section).
 
 ## Decision
 
@@ -166,8 +167,9 @@ rules continue the numbering of the amendment above.
 8. **The fast check.** `npm run check` runs `lint`, `typecheck`, `db:up` and
    all of Vitest (`npm test`, both projects, every file): no image build, no
    Playwright, no changed-files subset. Build lanes verify with it while they
-   build. The full `npm run gate` runs at the integration review, before every
-   pull request and in CI, and decides "done". `gate` starts with
+   build. The integration review runs `npm run check` and its review; the full
+   browser suite runs on the pull request, as the `e2e` job of the required
+   check `gate` (amendment 2026-12-03, last section). `gate` starts with
    `npm run check`, so the shared steps have one definition. The scripts read:
    `"check": "npm run lint && npm run typecheck && npm run db:up && npm test"`
    and `"gate": "npm run check && npm run test:e2e"`. CI runs `npm run gate`,
@@ -220,19 +222,20 @@ rules continue the numbering of the amendment above.
     journey is added by a story that names it. This list corrects the key flows
     the Decision first named: it keeps the first, corrects the second and
     removes two entries whose features are deferred.
-13. **Budgets.** On the dev machine, the one where `npm run gate` is the gate:
-    `check` 90 s, integration 60 s, e2e 90 s, full gate 4 min. Each is measured
-    with `time` on the command alone, after the build is final, on a warm
-    Docker and database, in this order: `npm run check`,
-    `npm run test:integration`, `npm run gate`, then `npm run test:e2e` alone
-    (it builds and removes its own stack, so it needs nothing left up by the
-    gate; the image build is cached by then).
+13. **Budgets.** On the dev machine: `check` 90 s, integration 60 s, e2e 90 s,
+    full gate 4 min. Each is measured with `time` on the command alone, after
+    the build is final, on a warm Docker and database. Since the amendment of
+    2026-12-03 (last section) the integration review measures `check` then
+    `npm run test:integration` only; the e2e and full-gate times (`npm run
+    test:e2e` alone, then `npm run gate`, which build and remove their own
+    stack) are measured only when an order asks, and their budgets stand.
     Nothing else heavy runs during a measurement, and the report records the CPU
     count and `INTEGRATION_WORKERS`. All four budgets apply (rule 14): the
     e2e and full-gate budgets were provisional until issue #363 merged, and
     all four were met when measured after #339 and #340.
 14. **Budgets are checked.** The integration review reports the measured
-    `check`, integration, e2e and full-gate times next to the budgets. A story
+    `check` and integration times next to their budgets (amendment 2026-12-03,
+    last section). A story
     that takes a step over its budget trims in the same pull request or stops
     for an owner ruling; it is not merged over budget silently.
 15. **Counts per story.** The integration review states the tests added and
@@ -290,7 +293,7 @@ no longer starts, refreshes or leaves up the development app.
 | 7, 8 (the e2e stack, #363) | `tests/unit/gate-determinism.test.ts`, pinned, describe "the e2e run owns its stack: one project, set in the config (#363)", items (a) to (g): `playwright.config.ts` has one `globalSetup` and one `globalTeardown`, both files existing, and assigns `COMPOSE_PROJECT_NAME` once, as the development project's name followed by `-e2e` (so `los-tres-e2e` unless `.env` names the development project; two checkouts that name it differently get two e2e projects), with the default equal to the `name:` of `compose.yaml`, the name read once from the text of the `.env` file with no other line of code naming the variable (a worker runs the config again with the e2e name already in the environment), the validation (lowercase letters and digits joined by single `-` or `_`, not ending in `-e2e`) and its one message line, which never repeats the value, before the assignment, and every `image:` of `tests/e2e/compose.e2e.yaml` equal to `${COMPOSE_PROJECT_NAME}-app`; and `COMPOSE_FILE` naming `compose.yaml` and the override; `tests/support/e2e-stack.ts` refuses a project name that does not end in `-e2e`; no file in `tests/e2e` or `tests/support` assigns those variables, names `E2E_BASE_URL` or passes `-p`, `--project-name`, `-f` or `--file`, and only `tests/support/e2e-stack.ts` reads the project name or spawns `docker`; the files holding a lifecycle command (`run`, `rm`, `create`, `start`, `stop`, `kill`, `restart`, `up`, `down`, `build`, `pause`, `unpause`, or `--network`) are exactly `global-setup.ts` and `global-teardown.ts`, so no spec starts or stops a container; `SERIAL_SPECS` is a literal list of existing spec stems, with every spec that writes the main e2e database in it (a bare `psql(` call, `createAdminWithCommand(`, or `verb(` whose first argument is not the literal `'app-no-db'`, `'app-flag-off'` or `'app-flag-on'`), at least five stems; the projects are exactly `chromium` (`testIgnore: SERIAL`, no `dependencies`, no `workers`) and `serial` (`testMatch: SERIAL`, `dependencies: ['chromium']`, `workers: 1`); `tests/support/isolated-app.ts` does not exist and `createAdminWithCommand(` is called once in the specs, in `admin.spec.ts`. Review, not pinned: that a lifecycle command built from a variable or joined string, or a `compose exec` that changes a container's state, is not seen (the `docker events` check of the integration review covers it). |
 | 8 (lanes verify with it) | The work orders and the integration review. Nothing machine-checks which command a lane ran. |
 | 9, 10, 11, 12 | The integration review only. Nothing machine-checks the level of a test, its locators or the journey list. |
-| 13, 14, 15 | The integration review only. Nothing machine-checks a time or a count; the numbers are measured by the commands rule 13 names. |
+| 13, 14, 15 | The integration review only. Nothing machine-checks a time or a count; the numbers are measured by the commands rule 13 names, as amended 2026-12-03 (last section). |
 
 ## Amendment 2026-11-26: the browser-test ceiling
 
@@ -317,9 +320,8 @@ Owner ruling of 2026-11-26 (#397 D-14, carried into #398 as D-2 and D-3); issue
 
 Owner ruling of 2026-12-03 (run 2026-12-03-e2e-on-pull-request). It changes
 where the full browser suite runs and which times are measured. It changes no
-rule number and no budget number; rules 8, 13 and 14 are read as below where
-they say that the local `npm run gate` runs at the integration review or
-decides "done".
+rule number and no budget number; rules 8, 13 and 14 and the enforcement row
+"13, 14, 15" are edited in place to match what follows.
 
 **What changes.**
 

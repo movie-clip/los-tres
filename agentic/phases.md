@@ -58,8 +58,8 @@ the browser specs it added or changed. `integration` runs `npm run check`, as
 `BLOCKING` finding on any build, not a pass by default. `integration` runs
 `npm run test:e2e` or `npm run gate` only to reproduce a red check the
 orchestrator sends it. The full browser suite is the `e2e` job of the pull
-request's required check `gate` (decision 0006, amendment 2026-12-03), which
-the orchestrator reads without waiting for it (`## Tracker`, row `check`).
+request's required check `gate` (decision 0006, amendment 2026-12-03), named
+in `## Tracker`, row `check`.
 `integration` also reports the measured `check` and integration times next to
 their budgets and the tests added and removed per level (decision 0006 rules 13
 to 15); the orchestrator copies that table into the pull request body. A step
