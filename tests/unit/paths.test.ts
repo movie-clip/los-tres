@@ -45,6 +45,19 @@ describe('categoryListingPath (S11.4)', () => {
     expect(categoryListingPath('filtros', { page: 2 })).toBe('/categoria/filtros?pagina=2');
   });
 
+  it('writes the per-litre sort as precio-litro and carries it beside the brand and the selection (S17.2 AC 26)', () => {
+    expect(categoryListingPath('aceite-de-motor', { sort: 'price-per-litre' })).toBe('/categoria/aceite-de-motor?orden=precio-litro');
+    expect(
+      categoryListingPath('aceite-de-motor', {
+        brand: 'castrol',
+        attributes: { ...NO_ATTRIBUTE_SELECTION, viscosity: '5W-30', volumeMl: 4000 },
+        sort: 'price-per-litre',
+        page: 2,
+      }),
+    ).toBe('/categoria/aceite-de-motor?marca=castrol&viscosidad=5w-30&volumen=4000&orden=precio-litro&pagina=2');
+    expect(categoryListingParams({ sort: 'price-per-litre' })).toEqual([['orden', 'precio-litro']]);
+  });
+
   it('writes the public sort value, not the code name', () => {
     expect(categoryListingPath('filtros', { sort: 'price-desc' })).toBe('/categoria/filtros?orden=precio-desc');
     expect(categoryListingPath('filtros', { sort: 'name' })).toBe('/categoria/filtros?orden=nombre');

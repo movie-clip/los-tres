@@ -1746,3 +1746,62 @@ describe('seams (guardrails 1 and 2, S17.4 the home figures)', () => {
     expect(planted).toEqual(['src/server/catalogue/other.ts']);
   });
 });
+
+// S17.2 (US-17.2, ACs 22, 51, 55): a volume is written by one function and a per-litre figure is made by one, in
+// integers; the throwaway prototype of the run is gone. The patterns are checked against what they must catch and
+// against the writer itself, so none can pass because it matches nothing.
+describe('seams (S17.2: one writer of a volume, one per-litre function, no prototype)', () => {
+  const codeOf = (file: string) => sources().find((entry) => entry.file === file)?.code ?? '';
+  const VOLUME_WRITER = 'src/server/category-attributes.ts';
+  const MONEY = 'src/server/money.ts';
+  // A litre text built by hand: a template or a digit followed by a space (plain or non-breaking) and the unit, or
+  // millilitres divided by a thousand.
+  const buildsVolumeText = /(?:\$\{[^}]*\}|\d)[ \u00a0]+[lL]\b(?=['"`])|\u00a0[lL]\b|&nbsp;[lL]\b|\b(?:volume(?:Ml)?|ml)\b\s*\)?\s*\/\s*1[_]?000\b/;
+  // A per-litre figure made by hand: a price scaled by a thousand and divided by a volume.
+  const buildsPerLitre = /\b(?:price|priceCents|lowestPriceCents|cents)\b[^;\n]*\*\s*1[_]?000n?\b[^;\n]*\/\s*\(?\s*[\w.]*[vV]olume/;
+
+  it('finds the writer and the money helper it scans, so the rules below are not vacuous', () => {
+    const files = sources().map(({ file }) => file);
+    expect(files).toEqual(expect.arrayContaining([VOLUME_WRITER, MONEY]));
+    expect(codeOf(VOLUME_WRITER)).toMatch(/export function formatVolumeMl/);
+    expect(codeOf(MONEY)).toMatch(/export function pricePerLitreCents/);
+  });
+
+  it('writes a volume only in formatVolumeMl: no other file builds a litre text or divides millilitres by a thousand (AC 22)', () => {
+    expect(offenders(buildsVolumeText, (file) => file === VOLUME_WRITER)).toEqual([]);
+    // The writer is the one place the pattern matches, so the scan reaches the text it guards.
+    expect(codeOf(VOLUME_WRITER)).toMatch(buildsVolumeText);
+  });
+
+  it('keeps the volume pattern able to fail: it catches each way of writing a litre text by hand', () => {
+    for (const text of [
+      'const label = `${litres} L`;',
+      "const label = `${litres}\u00a0L`;",
+      "const label = '4 L';",
+      'const label = `${ml / 1000} l`;',
+      'const litres = volumeMl / 1000;',
+      "const label = `${w}\u00a0L`;",
+    ]) {
+      expect(buildsVolumeText.test(text), text).toBe(true);
+    }
+    for (const text of ['const slug = `${brand} Lacoste`;', 'const note = `${count} litros`;', 'const price = cents / 100;']) {
+      expect(buildsVolumeText.test(text), text).toBe(false);
+    }
+  });
+
+  it('makes the per-litre figure only in pricePerLitreCents, defined once and in the money helper (AC 51, guardrail 4)', () => {
+    expect(offenders(/export function pricePerLitreCents\b/, (file) => file === MONEY)).toEqual([]);
+    expect(offenders(buildsPerLitre, () => false)).toEqual([]);
+    expect(buildsPerLitre.test('const perLitre = (priceCents * 1000) / volumeMl;')).toBe(true);
+    expect(buildsPerLitre.test('const perLitre = Math.round(lowestPriceCents * 1000 / row.volumeMl);')).toBe(true);
+    expect(buildsPerLitre.test('const total = priceCents * 2;')).toBe(false);
+    expect(codeOf(MONEY)).toMatch(/BigInt\(/);
+    expect(codeOf(MONEY)).not.toMatch(/Math\.(?:round|floor|trunc|ceil)\(/);
+  });
+
+  it('has no prototype folder of this run and no prototype switch under src (AC 55)', () => {
+    expect(existsSync(path.join(root, 'src/app/prototipo-436'))).toBe(false);
+    expect(existsSync(path.join(root, 'src/app/(public)/prototipo-436'))).toBe(false);
+    expect(offenders(/prototipo|[?&]proto\b|searchParams[^;\n]*\bproto\b/, () => false)).toEqual([]);
+  });
+});

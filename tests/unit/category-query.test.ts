@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACEA_SEQUENCES, VISCOSITY_GRADES } from '@/server/category-attributes';
+import { FIXED_CATEGORY_TREE } from '@/db/category-tree';
+import { ACEA_SEQUENCES, ENGINE_OIL_CATEGORY, VISCOSITY_GRADES } from '@/server/category-attributes';
 import {
   DEFAULT_CATEGORY_SORT,
   NO_ATTRIBUTE_SELECTION,
   aceaParamValue,
   brandSlug,
   categoryPageArgs,
+  categorySorts,
   parseAceaParam,
   parseBrandParam,
   parseCategoryListingQuery,
@@ -22,11 +24,12 @@ import {
 // S11.4 (04-design § Query param parsing, § Brand slug and label). Malformed
 // input is ignored, never thrown: the parsers sit in front of a public URL.
 
-const SORTS: CategorySort[] = ['price-asc', 'price-desc', 'name'];
+const SORTS: CategorySort[] = ['price-asc', 'price-per-litre', 'price-desc', 'name'];
 
 describe('the sort URL table', () => {
   it('maps each sort to its public value', () => {
     expect(sortParamValue('price-asc')).toBe('precio-asc');
+    expect(sortParamValue('price-per-litre')).toBe('precio-litro');
     expect(sortParamValue('price-desc')).toBe('precio-desc');
     expect(sortParamValue('name')).toBe('nombre');
   });
@@ -45,8 +48,9 @@ describe('the sort URL table', () => {
 });
 
 describe('parseSortParam', () => {
-  it('reads the three URL values', () => {
+  it('reads the four URL values', () => {
     expect(parseSortParam('precio-asc')).toBe('price-asc');
+    expect(parseSortParam('precio-litro')).toBe('price-per-litre');
     expect(parseSortParam('precio-desc')).toBe('price-desc');
     expect(parseSortParam('nombre')).toBe('name');
   });
@@ -56,6 +60,9 @@ describe('parseSortParam', () => {
     ['empty', ''],
     ['unknown', 'zzz'],
     ['the code name, not the URL value', 'price-desc'],
+    ['the code name of the per-litre sort, not its URL value', 'price-per-litre'],
+    ['the per-litre value in upper case', 'PRECIO-LITRO'],
+    ['the per-litre value repeated', ['precio-litro', 'precio-litro']],
     ['upper case', 'NOMBRE'],
     ['padded', ' nombre'],
     ['repeated', ['nombre', 'precio-desc']],
@@ -65,6 +72,44 @@ describe('parseSortParam', () => {
     ['a long string', 'x'.repeat(10_000)],
   ] as const)('falls back to the default for %s', (_name, value) => {
     expect(parseSortParam(value as string | string[] | undefined)).toBe(DEFAULT_CATEGORY_SORT);
+  });
+});
+
+// S17.2 (AC 25, 28; DL-6): which sorts a category offers, in the order of the select. The parser stays blind to the
+// category, so `?orden=precio-litro` parses everywhere and the loader falls back where the category does not offer it.
+describe('categorySorts (S17.2)', () => {
+  it('offers the per-litre sort second on aceite-de-motor: four, in select order (AC 25)', () => {
+    expect(categorySorts(ENGINE_OIL_CATEGORY)).toEqual(['price-asc', 'price-per-litre', 'price-desc', 'name']);
+  });
+
+  it.each([
+    FIXED_CATEGORY_TREE.slug,
+    ...FIXED_CATEGORY_TREE.children.map((child) => child.slug).filter((slug) => slug !== ENGINE_OIL_CATEGORY),
+    'una-categoria-hija-de-prueba',
+    '',
+  ])('offers the original three on %j, the root and an unknown slug included (AC 25, 28)', (slug) => {
+    expect(categorySorts(slug)).toEqual(['price-asc', 'price-desc', 'name']);
+  });
+
+  it('starts with the default sort in every category, so the select shows it with no orden', () => {
+    for (const slug of [ENGINE_OIL_CATEGORY, FIXED_CATEGORY_TREE.slug, 'filtros-de-aire']) {
+      expect(categorySorts(slug)[0]).toBe(DEFAULT_CATEGORY_SORT);
+    }
+  });
+
+  it('offers only sorts that have a URL value and no sort twice', () => {
+    for (const slug of [ENGINE_OIL_CATEGORY, 'filtros-de-aire']) {
+      const offered = categorySorts(slug);
+      expect(new Set(offered).size).toBe(offered.length);
+      for (const sort of offered) expect(parseSortParam(sortParamValue(sort))).toBe(sort);
+    }
+  });
+
+  it('parses precio-litro whatever the category: the loader, not the parser, falls back (AC 28)', () => {
+    const parsed = parseCategoryListingQuery({ orden: 'precio-litro' });
+    expect(parsed.sort).toBe('price-per-litre');
+    expect(categoryPageArgs('filtros-de-aire', parsed, null)[3]).toBe('price-per-litre');
+    expect(categorySorts('filtros-de-aire')).not.toContain(parsed.sort);
   });
 });
 

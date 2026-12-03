@@ -200,6 +200,151 @@ describe('ProductCard spec line (S11.4)', () => {
   });
 });
 
+// S17.2 (US-17.2) ACs 1, 5, 6, 8, 9, 10, 14 to 17 and 44: the engine-oil row's markup, from finished strings. What
+// the strings say (the tag builder, the figure) is oil-row.test.ts; which products carry them, integration. The
+// markup of a row that holds neither prop is the markup of today (AC 5, 6), so it is compared whole.
+describe('ProductCard engine-oil tags (S17.2)', () => {
+  const NBSP = '\u00a0';
+  const TAGS = {
+    label: 'Características',
+    items: [
+      { key: 'viscosity' as const, text: '5W-30', more: null },
+      { key: 'volume' as const, text: `4${NBSP}L`, more: null },
+      { key: 'acea' as const, text: 'ACEA A3/B4, A5/B5, C2', more: { text: '+2', spoken: 'y 2 normas más' } },
+    ],
+  };
+  const listOf = (html: string) => /<ul\b[^>]*data-testid="card-tags"[\s\S]*?<\/ul>/.exec(html)?.[0] ?? '';
+
+  it('draws one list named by its label, one item per tag, in the order given, each marked by its kind (AC 1, 9)', () => {
+    const list = listOf(render({ tags: TAGS }));
+    expect(list).toMatch(/^<ul\b[^>]*aria-label="Características"/);
+    const items = [...list.matchAll(/<li\b([^>]*)>/g)].map((match) => match[1]);
+    expect(items).toHaveLength(3);
+    expect(items.map((attributes) => /data-tag="([^"]+)"/.exec(attributes)?.[1])).toEqual(['viscosity', 'volume', 'acea']);
+    for (const attributes of items) expect(attributes).toContain('data-testid="card-tag"');
+    expect(list.replace(/<[^>]*>/g, '')).toContain(`5W-30`);
+    expect(list).toContain(`4${NBSP}L`);
+  });
+
+  it('gives the "+N" to the sight and its spoken twin to assistive technology, inside the ACEA item only (AC 9)', () => {
+    const list = listOf(render({ tags: TAGS }));
+    expect(list).toMatch(/ACEA A3\/B4, A5\/B5, C2 <span aria-hidden="true">\+2<\/span><span class="[^"]+">y 2 normas más<\/span><\/li>/);
+    expect(list.match(/aria-hidden/g)).toHaveLength(1);
+  });
+
+  it.each([
+    ['omitted', {}],
+    ['null', { tags: null }],
+    ['a list with no item', { tags: { label: 'Características', items: [] } }],
+  ])('draws no list, no empty chip and no gap when the tags are %s: the row of today (AC 5, 6)', (_name, props) => {
+    const html = render(props);
+    expect(html).not.toMatch(/card-tags|card-tag"|<ul\b|aria-label="Características"/);
+    expect(html).toBe(render());
+  });
+
+  it('draws a row with no tags and no figure as the same markup whether the props are omitted or null (AC 6)', () => {
+    expect(render({ tags: null, perLitre: null })).toBe(render());
+    expect(render({ tags: null, perLitre: null, spec: 'Ref. OC-1234' })).toBe(render({ spec: 'Ref. OC-1234' }));
+  });
+
+  it('keeps the row one link and one tab stop: the tags are static text, never a link, button or focus stop (AC 8)', () => {
+    const html = render({ tags: TAGS, perLitre: { text: `7,37${NBSP}€/L`, spoken: `7,37${NBSP}€ por litro` } });
+    expect(html.match(/<a\b/g)).toHaveLength(1);
+    expect(listOf(html)).not.toMatch(/<a\b|<button\b|href=|tabindex|role="(?:link|button)"|onclick/i);
+    expect(html).not.toMatch(/tabindex|<button\b/i);
+  });
+
+  it('draws the tags with a spec line and with none, always after the title and never inside the link', () => {
+    for (const spec of [null, 'Ref. OC-1234']) {
+      const html = render({ tags: TAGS, spec });
+      expect(html.indexOf('data-testid="card-title"')).toBeLessThan(html.indexOf('data-testid="card-tags"'));
+      expect(/<a\b[^>]*>[\s\S]*?<\/a>/.exec(html)?.[0]).not.toContain('card-tags');
+    }
+  });
+
+  it('reads brand, title, spec, tags, fit mark, "Desde", price, per-litre, shop count, in that order (AC 44)', () => {
+    const html = render({
+      spec: 'Ref. OC-1234',
+      tags: TAGS,
+      fit: { kind: 'fits', label: 'Compatible' },
+      perLitre: { text: `7,37${NBSP}€/L`, spoken: `7,37${NBSP}€ por litro` },
+    });
+    const order = [
+      'data-testid="card-brand"',
+      'data-testid="card-title"',
+      'data-testid="card-spec"',
+      'data-testid="card-tags"',
+      'Compatible',
+      'data-testid="card-price-from"',
+      'data-testid="card-price"',
+      'data-testid="card-price-per-litre"',
+      'data-testid="card-shop-count"',
+    ];
+    const at = order.map((needle) => html.indexOf(needle));
+    expect(at.every((position) => position > -1)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it('escapes markup in a tag as text', () => {
+    const html = render({ tags: { label: 'Características', items: [{ key: 'viscosity', text: '<img src=x>', more: null }] } });
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;img');
+  });
+});
+
+describe('ProductCard price per litre (S17.2)', () => {
+  const NBSP = '\u00a0';
+  const FIGURE = { text: `7,37${NBSP}€/L`, spoken: `7,37${NBSP}€ por litro` };
+  const lineOf = (html: string) => /<span\b[^>]*data-testid="card-price-per-litre"[^>]*>([\s\S]*?)<\/span><\/span>/.exec(html)?.[1] ?? '';
+
+  it('draws one line in the price group, directly after the price and before the shop count (AC 10, 12, 44)', () => {
+    const html = render({ perLitre: FIGURE });
+    expect(html.match(/data-testid="card-price-per-litre"/g)).toHaveLength(1);
+    expect(html.indexOf('data-testid="card-price"')).toBeLessThan(html.indexOf('data-testid="card-price-per-litre"'));
+    expect(html.indexOf('data-testid="card-price-per-litre"')).toBeLessThan(html.indexOf('data-testid="card-shop-count"'));
+    // The line closes before the chip opens: the shop count is not inside the per-litre line.
+    expect(lineOf(html)).not.toContain('card-shop-count');
+    expect(lineOf(html)).not.toContain('2 tiendas');
+  });
+
+  it('hides the visible figure from assistive technology and reads the twin: "7,37 € por litro", never "barra ele" (AC 14)', () => {
+    const line = lineOf(render({ perLitre: FIGURE }));
+    expect(line).toMatch(new RegExp(`^<span aria-hidden="true">7,37${NBSP}€/L</span><span class="[^"]+">7,37${NBSP}€ por litro$`));
+    expect(line.match(/aria-hidden/g)).toHaveLength(1);
+  });
+
+  it('keeps the figure out of the "Desde" label and the "Desde" label with the pack price (AC 14, 17)', () => {
+    const html = render({ perLitre: FIGURE, priceFrom: 'Desde' });
+    expect(html).toContain('data-testid="card-price-from">Desde<');
+    expect(html.indexOf('card-price-from')).toBeLessThan(html.indexOf('data-testid="card-price"'));
+    expect(lineOf(html)).not.toContain('Desde');
+  });
+
+  it('draws the line with one shop, no "Desde" and the same place under the price (AC 16)', () => {
+    const html = render({ perLitre: FIGURE, priceFrom: null, shopCount: '1 tienda' });
+    expect(html).not.toContain('card-price-from');
+    expect(html.indexOf('data-testid="card-price"')).toBeLessThan(html.indexOf('data-testid="card-price-per-litre"'));
+  });
+
+  it('draws no line, no dash, no "n/d" and no empty element when there is no figure (AC 15)', () => {
+    for (const html of [render({ perLitre: null }), render()]) {
+      expect(html).not.toContain('per-litre');
+      expect(html).not.toMatch(/€\/L|por litro|n\/d|—/);
+    }
+  });
+
+  it('keeps the price a span and the figure a span, never a paragraph (the .page p rule would recolour them)', () => {
+    expect(render({ perLitre: FIGURE })).not.toMatch(/<p\b/);
+  });
+
+  it('is the only change a figure makes: the row with it, minus it, is the row without it', () => {
+    const withFigure = render({ perLitre: FIGURE });
+    const bare = /<span\b[^>]*data-testid="card-price-per-litre"[^>]*>[\s\S]*?<\/span><\/span>/.exec(withFigure)?.[0] ?? '';
+    expect(bare).not.toBe('');
+    expect(withFigure.replace(bare, '')).toBe(render());
+  });
+});
+
 describe('CategoryEmpty action (S11.4)', () => {
   const withAction = renderToStaticMarkup(
     createElement(CategoryEmpty, {
@@ -420,6 +565,85 @@ describe('CategorySort (S11.4)', () => {
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('<img');
     expect(html.match(/type="hidden"/g)).toHaveLength(2);
+  });
+});
+
+// S17.2 (AC 25, 26, 36, 37, 42): the fourth option on aceite-de-motor and the note under the select row. The options
+// and their order are `categorySorts(slug)`, the page builds them (integration/category-per-litre.test.ts); here the
+// component draws what it is given. The note is a finished string, drawn only when given.
+describe('CategorySort per-litre option and note (S17.2)', () => {
+  const FOUR = [
+    { value: 'precio-asc', label: 'Menor precio' },
+    { value: 'precio-litro', label: 'Menor precio por litro' },
+    { value: 'precio-desc', label: 'Mayor precio' },
+    { value: 'nombre', label: 'Nombre (A a Z)' },
+  ];
+  const NOTE = 'Los productos sin volumen indicado aparecen al final.';
+  const render = (o: { options?: typeof FOUR; selected?: string; note?: string | null; omitNote?: boolean } = {}) =>
+    renderToStaticMarkup(
+      createElement(CategorySort, {
+        action: '/categoria/aceite-de-motor',
+        label: 'Ordenar por',
+        submitLabel: 'Ordenar',
+        name: 'orden',
+        options: o.options ?? FOUR,
+        selected: o.selected ?? 'precio-asc',
+        hidden: [],
+        ...(o.omitNote ? {} : { note: o.note === undefined ? null : o.note }),
+      }),
+    );
+  const optionsOf = (html: string) => [...html.matchAll(/<option\b[^>]*value="([^"]+)"[^>]*>([^<]*)<\/option>/g)].map((m) => [m[1], m[2]]);
+
+  it('lists four options in the order given, the per-litre one second, with its public value', () => {
+    expect(optionsOf(render())).toEqual([
+      ['precio-asc', 'Menor precio'],
+      ['precio-litro', 'Menor precio por litro'],
+      ['precio-desc', 'Mayor precio'],
+      ['nombre', 'Nombre (A a Z)'],
+    ]);
+  });
+
+  it('selects the per-litre option, and only it, when it is the applied sort', () => {
+    const tags = [...render({ selected: 'precio-litro' }).matchAll(/<option\b[^>]*>/g)].map((match) => match[0]);
+    const chosen = tags.filter((tag) => /selected/.test(tag));
+    expect(chosen).toHaveLength(1);
+    expect(chosen[0]).toContain('value="precio-litro"');
+  });
+
+  it('draws the note inside the form, after the select row and the button, in one element with its test id (AC 36)', () => {
+    const html = render({ note: NOTE, selected: 'precio-litro' });
+    expect(html.match(/data-testid="category-sort-note"/g)).toHaveLength(1);
+    expect(html).toMatch(new RegExp(`data-testid="category-sort-note"[^>]*>${NOTE}<`));
+    expect(html.indexOf('<button')).toBeLessThan(html.indexOf('category-sort-note'));
+    expect(html.indexOf('category-sort-note')).toBeLessThan(html.indexOf('</form>'));
+  });
+
+  it.each([
+    ['null', { note: null }],
+    ['omitted', { omitNote: true }],
+  ])('draws no note, no empty element and no gap when the note is %s (AC 37)', (_name, props) => {
+    const html = render(props);
+    expect(html).not.toContain('category-sort-note');
+    expect(html).not.toContain(NOTE);
+    expect(html).toBe(render());
+  });
+
+  it('draws the note as text, not as notice markup: no role, no alert, no live region (D-19)', () => {
+    const html = render({ note: NOTE });
+    expect(/<[a-z]+\b[^>]*data-testid="category-sort-note"[^>]*>/.exec(html)?.[0]).not.toMatch(/role=|aria-live|aria-atomic/);
+  });
+
+  it('escapes markup in the note', () => {
+    const html = render({ note: '<script>x()</script>' });
+    expect(html).not.toContain('<script>');
+  });
+
+  it('keeps the form a GET to the path with a submit button and no script, with or without the note', () => {
+    for (const html of [render(), render({ note: NOTE })]) {
+      expect(html).toMatch(/<form\b[^>]*method="get"/i);
+      expect(html).toMatch(/<button\b[^>]*type="submit"/);
+      expect(html).not.toMatch(/<script\b|onchange/i);
+    }
   });
 });
 

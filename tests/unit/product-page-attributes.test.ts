@@ -205,3 +205,71 @@ describe('the attributes are in no structured data (AC 40)', () => {
     for (const held of ['10W-40', '1,5\u00a0L', 'A3/B4', 'VW 504 00', 'semi-synthetic', 'Semisintético']) expect(text).not.toContain(held);
   });
 });
+
+// S17.2 (US-17.2) ACs 18 to 20, the page's wiring of `product.pricePerLitreCents`: one line under the lowest price
+// and above the VAT line, the offer list left alone, and no line and no gap when the reader gives null. The amount
+// itself (the lowest visible offer's, the category gate, a held volume) is integration/product-page.test.ts.
+describe('the per-litre line under the lowest price (S17.2, AC 18 to 20)', () => {
+  const TWO_SHOPS = [offer(1, 2949), offer(2, 3339)];
+  const category = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
+  const figure = (html: string) => html.match(/<span\b[^>]*data-testid="product-price-per-litre"[^>]*>[\s\S]*?<\/span><\/span>/)?.[0] ?? '';
+
+  it('draws one line with the figure and its spoken twin, the visible one hidden from assistive technology', async () => {
+    const html = await render(product(ALL, { offers: TWO_SHOPS, pricePerLitreCents: 737 }));
+
+    expect(html.match(/data-testid="product-price-per-litre"/g)).toHaveLength(1);
+    const line = figure(html);
+    expect(line).toMatch(/<span aria-hidden="true">7,37\u00a0€\/L<\/span>/);
+    expect(line).toMatch(/<span class="[^"]*">7,37\u00a0€ por litro<\/span>/);
+    // The same strings as the message file builds them (U+00A0 before the euro sign).
+    expect(category('pricePerLitre', { price: '7,37\u00a0€' })).toBe('7,37\u00a0€/L');
+    expect(category('pricePerLitreSpoken', { price: '7,37\u00a0€' })).toBe('7,37\u00a0€ por litro');
+    // The visible text carries neither "Desde" nor "por litro": that is the twin's.
+    expect(textOf(line.replace(/<span class="[^"]*">[^<]*<\/span>/, ''))).not.toMatch(/Desde|por litro/);
+  });
+
+  it('sits under the lowest price and above the VAT line, in the price summary', async () => {
+    const html = await render(product(ALL, { offers: TWO_SHOPS, pricePerLitreCents: 737 }));
+    const price = html.indexOf('data-testid="product-price"');
+    const perLitre = html.indexOf('data-testid="product-price-per-litre"');
+    const vat = html.indexOf(messages.Product.vatIncluded);
+    expect(price).toBeGreaterThan(-1);
+    expect(perLitre).toBeGreaterThan(price);
+    expect(vat).toBeGreaterThan(perLitre);
+    expect(html.indexOf(messages.Product.offersHeading)).toBeGreaterThan(vat);
+  });
+
+  it('shows that one figure only: the offer list keeps pack prices and no offer carries a per-litre figure (AC 19)', async () => {
+    const html = await render(product(ALL, { offers: TWO_SHOPS, pricePerLitreCents: 737 }));
+    const list = html.slice(html.indexOf(`>${messages.Product.offersHeading}</h2>`));
+    expect(list).toContain('29,49\u00a0€');
+    expect(list).toContain('33,39\u00a0€');
+    expect(list).not.toMatch(/€\/L|por litro|per-litre/);
+    expect(html.match(/€\/L/g)).toHaveLength(1);
+  });
+
+  it('draws the line with one shop too, under the price and with no "Desde" (AC 18)', async () => {
+    const html = await render(product(ALL, { offers: [offer(1, 2949)], pricePerLitreCents: 737 }));
+    expect(html).toContain('data-testid="product-price-per-litre"');
+    expect(html).not.toContain(`>${messages.Category.priceFrom}</span>`);
+  });
+
+  it('draws no line and no gap when the reader gives null, for no volume or another category: the summary is the one of today (AC 20)', async () => {
+    const html = await render(product(NO_ATTRIBUTES, { offers: TWO_SHOPS, pricePerLitreCents: null }));
+    expect(html).not.toContain('per-litre');
+    expect(html).not.toMatch(/€\/L|por litro/);
+    expect(html).toContain('data-testid="product-price"');
+    expect(html).toContain(messages.Product.vatIncluded);
+  });
+
+  it('changes nothing but the line: the page with it, minus it, is the page without it', async () => {
+    const without = await render(product(ALL, { offers: TWO_SHOPS, pricePerLitreCents: null }));
+    const withLine = await render(product(ALL, { offers: TWO_SHOPS, pricePerLitreCents: 737 }));
+    expect(withLine.replace(figure(withLine), '')).toBe(without);
+  });
+
+  it('puts no per-litre figure in the structured data (AC 48)', () => {
+    const text = serializeJsonLd(buildProductJsonLd(product(ALL, { offers: TWO_SHOPS, pricePerLitreCents: 737 })) ?? {});
+    expect(text).not.toMatch(/7[.,]37|por litro|€\/L/);
+  });
+});

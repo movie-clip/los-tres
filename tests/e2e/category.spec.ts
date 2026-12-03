@@ -14,6 +14,14 @@ const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' })
 const SLUG = 'aceite-de-motor';
 const HOLDING_A_VISCOSITY = 4;
 const AT_5W_30 = 3;
+// The four that hold a volume, in the per-litre order (S17.2), with the figure each row shows (the demo feeds' lowest
+// price over the volume, in cents to the nearest cent): 25,95 EUR over 4 L, 31,95 over 4,5 L, 29,49 over 4 L, 49,49 over 5 L.
+const PER_LITRE_LEADERS = [
+  { brand: 'Castrol', viscosity: '5W-30', euros: '6,49' },
+  { brand: 'Repsol', viscosity: '5W-30', euros: '7,10' },
+  { brand: 'Mobil', viscosity: '5W-30', euros: '7,37' },
+  { brand: 'Shell', viscosity: '10W-40', euros: '9,90' },
+];
 
 // #339 (0006 rule 11), S15.5 and S17.1, journey J14: it replaces the S2 smoke of the category family, so it keeps
 // that smoke's three duties (the status, the ARIA snapshot of the main region, a clean console) on a page that has
@@ -163,5 +171,39 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await expect(strip).toHaveCount(0);
     await expect(column.locator('[aria-current="true"]')).toHaveCount(0);
     await expect(column.getByText(t('filtersSelected', { count: 2 }), { exact: true })).toHaveCount(0);
+
+    // S17.2: the per-litre sort, through the page's own form. The four demo oils that hold a volume lead, by the
+    // exact ratio of their lowest price to their volume (Castrol 5W-30 4 L, Repsol 5W-30 4,5 L, Mobil 5W-30 4 L,
+    // Shell 10W-40 5 L: tests/integration/importer-demo.test.ts reads these from the shipped feeds), each with its
+    // figure; the twelve others follow, all listed, with no figure, and the note says why they are last.
+    const perLitre = page.getByTestId('card-price-per-litre');
+    const sortNote = page.getByTestId('category-sort-note');
+    await expect(sortNote).toHaveCount(0);
+    await page.getByTestId('category-sort-select').selectOption({ label: messages.Category.sortPricePerLitre });
+    await page.getByTestId('category-sort-submit').click();
+    await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?orden=precio-litro$`));
+    await expect(page.getByRole('combobox', { name: messages.Category.sortLabel })).toHaveValue('precio-litro');
+    await expect(cards).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);
+    await expect(sortNote).toHaveCount(1);
+    await expect(sortNote).toHaveText(messages.Category.sortNoVolumeNote);
+    await expect(perLitre).toHaveCount(PER_LITRE_LEADERS.length);
+    for (const [index, leader] of PER_LITRE_LEADERS.entries()) {
+      const card = cards.nth(index);
+      await expect(card.getByTestId('card-brand')).toHaveText(leader.brand);
+      await expect(card.getByTestId('card-price-per-litre').locator('[aria-hidden="true"]')).toHaveText(
+        new RegExp(`^${leader.euros}\\s€/L$`, 'u'),
+      );
+      await expect(card.getByTestId('card-tags')).toContainText(leader.viscosity);
+    }
+    // The rows with no volume carry no figure and no gap: the figure is on the first four cards only.
+    await expect(cards.nth(PER_LITRE_LEADERS.length).getByTestId('card-price-per-litre')).toHaveCount(0);
+    await expect(cards.last().getByTestId('card-price-per-litre')).toHaveCount(0);
+
+    // Back to "Menor precio": the note goes with the per-litre order and no figure moves a row.
+    await page.getByTestId('category-sort-select').selectOption({ label: messages.Category.sortPriceAsc });
+    await page.getByTestId('category-sort-submit').click();
+    await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?orden=precio-asc$`));
+    await expect(sortNote).toHaveCount(0);
+    await expect(cards).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);
   });
 });
