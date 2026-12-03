@@ -1,6 +1,6 @@
 # S3.9 Admin deletes a feed registered by mistake
 
-Status: **draft 2026-12-03, for the owner's approval; nothing is built before it** (run `2026-12-03-s3-9-delete-feed`). The framing rulings D-1 to D-8 are the owner's "yes" (grill round 1); D-9 to D-13 are the assumptions listed in the brief, not objected to. Board status follows the human's own move.
+Status: **approved by the owner 2026-12-03 (D-15), built on #474** (run `2026-12-03-s3-9-delete-feed`). The framing rulings D-1 to D-8 are the owner's "yes" (grill round 1); D-9 to D-13 are the assumptions listed in the brief, not objected to. AC 5 is read per D-19: a malformed feed id is answered as a failed delete that writes nothing and is never a server error. Board status follows the human's own move.
 Epic: E3 (#11) · Priority: P2 · Size: to be set on the board
 Issue: #380 · Tickets: to be filed as sub-issues of #380 by the orchestrator (T3.9.1 to T3.9.4 below)
 Depends on: nothing open. S3.1 (admin feeds), S3.7 (catalogue-file feeds), S3.3 and decision 0018 (the removal flag), S12.2 (collected feeds) and S2.4 (hide) are shipped. No blocked-by.

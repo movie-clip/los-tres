@@ -157,8 +157,9 @@ Decision 0008 holds the detail.
 Networks, shops, feeds and affiliate link patterns are **rows the admin
 manages**, never code. Adding a shop means entering its name and a feed in the
 admin area. Since S3.1 the admin creates and edits networks, shops and feeds on
-the admin shops page, with no code change and no delete (disable is the only
-removal). A new shop and a new feed start unapproved, and a feed's approval is
+the admin shops page, with no code change and no delete of a shop or a network (disable is their
+only removal). Since S3.9 an admin deletes a feed that is not approved, not
+demo and has no recorded click; every other feed is only disabled. A new shop and a new feed start unapproved, and a feed's approval is
 separate from its shop's. Replacing an approved feed's URL
 returns that feed to unapproved in the same write. Since S3.7 a feed is either
 an affiliate feed (network and https address) or a catalogue-file feed (a bare
