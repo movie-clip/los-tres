@@ -24,6 +24,7 @@ vi.mock('@/server/auth/guard', () => ({ requireAdminPage: async () => ({}) }));
 vi.mock('@/app/admin/(shell)/tiendas/actions', () => ({
   setShopApprovalAction: vi.fn(),
   setFeedApprovalAction: vi.fn(),
+  deleteFeedAction: vi.fn(),
 }));
 vi.mock('next-intl/server', async () => {
   const { createTranslator } = await import('use-intl/core');

@@ -1,6 +1,7 @@
 'use client';
 
 import { useId } from 'react';
+import { useFormStatus } from 'react-dom';
 
 import { ActionButton } from './ActionButton';
 import { PendingButton } from './PendingButton';
@@ -17,6 +18,12 @@ export type ConfirmPanelProps = {
   /** Called by "Cancelar" and by Escape. */
   onCancel: () => void;
   testId?: string;
+  /**
+   * Opt-in. While the surrounding form is submitting, "Cancelar" is aria-disabled (it stays focusable and
+   * ignores a press, greyed as a pending button) and Escape does nothing, so a pending action cannot be left
+   * looking cancelled (S3.9 delete). Off by default: "Cancelar" and Escape close the panel even while pending.
+   */
+  holdWhilePending?: boolean;
 };
 
 /**
@@ -32,8 +39,11 @@ export function ConfirmPanel({
   confirmPendingLabel,
   onCancel,
   testId,
+  holdWhilePending,
 }: ConfirmPanelProps) {
   const titleId = useId();
+  const { pending } = useFormStatus();
+  const held = Boolean(holdWhilePending) && pending;
   return (
     <div
       role="group"
@@ -43,7 +53,7 @@ export function ConfirmPanel({
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.preventDefault();
-          onCancel();
+          if (!held) onCancel();
         }
       }}
     >
@@ -52,7 +62,23 @@ export function ConfirmPanel({
       </span>
       <span className={styles.body}>{body}</span>
       <div className={styles.buttons}>
-        <ActionButton label={cancelLabel} onClick={onCancel} testId="source-cancel" />
+        {holdWhilePending ? (
+          // The same element pending or not, so focus stays on it; the outlined look and its pending grey are
+          // composed from PendingButton's module, as ActionButton composes them.
+          <button
+            type="button"
+            className={held ? `${styles.cancel} ${styles.cancelHeld}` : styles.cancel}
+            aria-disabled={held || undefined}
+            onClick={() => {
+              if (!held) onCancel();
+            }}
+            data-testid="source-cancel"
+          >
+            {cancelLabel}
+          </button>
+        ) : (
+          <ActionButton label={cancelLabel} onClick={onCancel} testId="source-cancel" />
+        )}
         <PendingButton variant="filled" label={confirmLabel} pendingLabel={confirmPendingLabel} testId="source-confirm-yes" />
       </div>
     </div>
