@@ -10,8 +10,9 @@ import { parseEan } from '@/server/matching';
 import { parseCsv } from '@/server/importer/csv';
 import { readHeader, validateRow, type ValidRow } from '@/server/importer/validate';
 import { demoCategoryMappings, demoShops } from '@/server/seed/demo-data';
+import { slugify } from '@/server/slug';
 
-import { DEMO_BOSCH, DEMO_CATEGORY_COUNTS, DEMO_COUNTS, DEMO_FEED_ROWS } from '../fixtures/demo';
+import { DEMO_BOSCH, DEMO_CATEGORY_COUNTS, DEMO_COUNTS, DEMO_FEED_ROWS, DEMO_SIMILAR } from '../fixtures/demo';
 
 // The shipped demo feeds (demo/feeds/*.csv) are data, not code: this reads them
 // with the importer's own header and row validators and pins the invariants the
@@ -339,5 +340,44 @@ describe('the demo attributes (S15.3, AC 42, 43)', () => {
 
   it('keeps the invented approvals invented: every item says demo', () => {
     for (const row of allRows) for (const item of row.attributes.approvals ?? []) expect(item).toMatch(/demo/i);
+  });
+});
+
+// S17.3 (D-34): the demo product the product page's browser test uses for the line and the similar block.
+describe('the demo product with a similar-products block (S17.3, D-34)', () => {
+  const groups = [...groupProducts().values()];
+  const byPart = (part: string) => groups.find((rows) => rows[0].partNumber === part);
+
+  it('is sold by three shops at the pinned prices, one price each, so the saving is the dearest minus the cheapest', () => {
+    const rows = byPart(DEMO_SIMILAR.partNumber);
+    if (rows === undefined) throw new Error('no OF-3897 in the demo feeds');
+    expect(new Set(rows.map((row) => row.feedFile)).size).toBe(DEMO_SIMILAR.shopCount);
+    expect(rows).toHaveLength(DEMO_SIMILAR.shopCount);
+    const prices = rows.map((row) => row.priceCents).sort((a, b) => a - b);
+    expect(prices).toEqual(DEMO_SIMILAR.offers.map((offer) => offer.priceCents));
+    expect(prices[prices.length - 1] - prices[0]).toBe(DEMO_SIMILAR.savingCents);
+    expect(rows.every((row) => row.leaf === DEMO_SIMILAR.categorySlug)).toBe(true);
+    expect(slugify(rows[0].title)).toBe(DEMO_SIMILAR.slug);
+    expect(rows[0].title).toBe(DEMO_SIMILAR.title);
+  });
+
+  it('has exactly one similar product, the other Bosch oil filter, and no other filter of the brand in the category', () => {
+    const sameBrand = groups.filter(
+      (rows) => rows[0].leaf === DEMO_SIMILAR.categorySlug && rows[0].brand?.trim().toUpperCase() === DEMO_SIMILAR.brand.toUpperCase(),
+    );
+    expect(sameBrand.map((rows) => rows[0].partNumber).sort()).toEqual([DEMO_BOSCH.partNumber, DEMO_SIMILAR.partNumber].sort());
+    const neighbour = sameBrand.find((rows) => rows[0].partNumber === DEMO_BOSCH.partNumber) ?? [];
+    expect(slugify(neighbour[0].title)).toBe(DEMO_SIMILAR.neighbour.slug);
+    expect(neighbour[0].title).toBe(DEMO_SIMILAR.neighbour.title);
+    expect(new Set(neighbour.map((row) => row.feedFile)).size).toBe(DEMO_SIMILAR.neighbour.shopCount);
+    expect(Math.min(...neighbour.map((row) => row.priceCents))).toBe(DEMO_SIMILAR.neighbour.lowestPriceCents);
+  });
+
+  it('leaves the shared-EAN product without a block: no other product of its brand in its category, so its page shows none', () => {
+    const shared = byPart('OC 1234');
+    if (shared === undefined) throw new Error('no OC 1234 in the demo feeds');
+    const brand = shared[0].brand?.trim().toUpperCase() ?? '';
+    const others = groups.filter((rows) => rows !== shared && rows[0].leaf === shared[0].leaf && rows[0].brand?.trim().toUpperCase() === brand);
+    expect(others).toEqual([]);
   });
 });

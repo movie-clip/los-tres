@@ -1,5 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createTranslator } from 'use-intl/core';
 import { describe, expect, it } from 'vitest';
 
 import { Breadcrumb } from '@/components/Breadcrumb';
@@ -7,6 +8,9 @@ import { OfferList } from '@/components/OfferList';
 import { ProductDescription } from '@/components/ProductDescription';
 import { ProductHero } from '@/components/ProductHero';
 import { goPath } from '@/server/clicks/go-path';
+import { formatEuroCents } from '@/server/money';
+
+import messages from '../../messages/es-ES.json';
 
 // The two display components take finished strings only (C-12, C-13). These
 // cover the branches the e2e cannot reach with the demo data.
@@ -118,6 +122,93 @@ describe('ProductHero per-litre line (S17.2)', () => {
   });
 });
 
+// S17.3 (ACs 1, 2, 5 to 7, 10, 46): the hero's shops summary, from finished strings, built here the way the page
+// builds them (the message file, the site's euro formatter). Which of the three states a product is in is the
+// page's (product-page-attributes.test.ts); how many shops and how big the saving is, the reader's.
+describe('ProductHero shops: one chip, or one summary line (S17.3, D-16)', () => {
+  const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Product' });
+  const saving = (count: number, cents: number) => t('savingLine', { count, saving: formatEuroCents(cents) });
+  const LINES = {
+    saving: { kind: 'line', text: saving(3, 650) },
+    equal: { kind: 'line', text: t('samePriceLine', { count: 2 }) },
+    fourFigures: { kind: 'line', text: saving(2, 123_450) },
+  } as const;
+  const lineOf = (html: string) => /<p\b[^>]*data-testid="shop-line"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? null;
+
+  it('writes the saving line as the message file words it, for three shops 6,50 euros apart (AC 1, 4)', () => {
+    expect(LINES.saving.text).toBe('3 tiendas, hasta 6,50 € de diferencia');
+    expect(lineOf(details({ shops: LINES.saving }))).toBe(LINES.saving.text);
+  });
+
+  it('writes a four-figure saving with the grouping dot and the non-breaking space before the euro sign (AC 5)', () => {
+    expect(LINES.fourFigures.text).toBe('2 tiendas, hasta 1.234,50 € de diferencia');
+    expect(lineOf(details({ shops: LINES.fourFigures }))).toContain('1.234,50 € de');
+  });
+
+  it('writes equal prices as "todas al mismo precio", with no amount and no "0,00" (AC 6)', () => {
+    expect(LINES.equal.text).toBe('2 tiendas, todas al mismo precio');
+    const line = lineOf(details({ shops: LINES.equal }));
+    expect(line).toBe(LINES.equal.text);
+    expect(line).not.toMatch(/€|0,00|\d,\d\d/);
+  });
+
+  it.each(Object.entries(LINES))('the %s line replaces the chip: one line, no shop-count element (AC 7)', (_name, shops) => {
+    const html = details({ shops });
+    expect(html.match(/data-testid="shop-line"/g)).toHaveLength(1);
+    expect(html).not.toContain('data-testid="shop-count"');
+  });
+
+  it('keeps the chip for one shop and draws no line and no gap where the line would be (AC 8)', () => {
+    const html = details({ shops: { kind: 'chip', text: t('shopCount', { count: 1 }) } });
+    expect(html).toMatch(/data-testid="shop-count"[^>]*>1 tienda</);
+    expect(html).not.toContain('shop-line');
+    // The paragraphs of the summary: the VAT note only.
+    expect(html.match(/<p\b/g)).toHaveLength(1);
+  });
+
+  it('puts the line after the price and before the VAT note, which appears once and stays last in the summary (AC 2)', () => {
+    for (const shops of Object.values(LINES)) {
+      const html = details({ shops, priceLabel: 'Desde', vatNote: 'Precios con IVA incluido.' });
+      const at = (needle: string) => html.indexOf(needle);
+      expect(at('data-testid="product-price"')).toBeGreaterThan(-1);
+      expect(at('data-testid="shop-line"')).toBeGreaterThan(at('data-testid="product-price"'));
+      expect(at('Precios con IVA incluido.')).toBeGreaterThan(at('data-testid="shop-line"'));
+      expect(html.match(/Precios con IVA incluido\./g)).toHaveLength(1);
+      // The next paragraph after the line is the VAT note, and it is the last one.
+      expect(html.indexOf('<p', at('data-testid="shop-line"') + 1)).toBe(html.lastIndexOf('<p'));
+    }
+  });
+
+  it('is one text node with no link, no button and nothing focusable, not even a child element (AC 2)', () => {
+    for (const shops of Object.values(LINES)) {
+      const html = details({ shops });
+      expect(/<p\b[^>]*data-testid="shop-line"[^>]*>[^<]*<\/p>/.test(html)).toBe(true);
+      expect(html).not.toMatch(/<a\b|<button\b|tabindex|<svg\b/);
+    }
+  });
+
+  it('carries no promise and no percentage in any state: no "ahorras", "descuento", "oferta" or "%" (AC 10, D-8)', () => {
+    const promise = /ahorr|descuento|oferta|%/i;
+    for (const shops of Object.values(LINES)) expect(shops.text).not.toMatch(promise);
+    expect(messages.Product.savingLine).not.toMatch(promise);
+    expect(messages.Product.samePriceLine).not.toMatch(promise);
+  });
+
+  it('is a paragraph the page can style by its own class, with no inline style and no colour of its own (AC 10)', () => {
+    const html = details({ shops: LINES.saving });
+    expect(html).toMatch(/<p class="[^"]*shopLine[^"]*" data-testid="shop-line">/);
+    expect(html).not.toMatch(/style=/);
+  });
+
+  it('draws the stacked-on-wide hook only when asked, and nothing else changes (D-20)', () => {
+    const plain = details({ shops: LINES.saving });
+    const stacked = details({ shops: LINES.saving, stackOnWide: true });
+    expect(plain).not.toContain('stackOnWide');
+    expect(stacked).toMatch(/<section class="[^"]* _stackOnWide_\w+"/);
+    expect(stacked.replace(/ _stackOnWide_\w+/, '')).toBe(plain);
+    expect(details({ shops: LINES.saving, stackOnWide: false })).toBe(plain);
+  });
+});
 describe('Breadcrumb (S11.5)', () => {
   const items = [
     { name: 'Mantenimiento del coche', href: '/categoria/mantenimiento-del-coche' },

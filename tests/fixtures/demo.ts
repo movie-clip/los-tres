@@ -37,6 +37,33 @@ export const DEMO_SHARED = {
   ],
 } as const;
 
+/**
+ * S17.3 (D-34): a demo oil filter whose page carries the similar-products block. Bosch OF-3897 is sold by three shops
+ * (9,90, 10,85 and 12,09 euros: a saving of 2,19) and has exactly one similar product, the other Bosch oil filter
+ * (OF-3306: four shops, from 6,35 euros). `neighbour` is that row as the block writes it. The figures are typed here on
+ * purpose: unit demo-feeds.test.ts proves the shipped files and this list agree.
+ */
+export const DEMO_SIMILAR = {
+  slug: 'demo-filtro-de-aceite-bosch-of-3897-m20x1-5',
+  title: 'DEMO Filtro de aceite Bosch OF-3897 M20x1,5',
+  brand: 'Bosch',
+  partNumber: 'OF-3897',
+  categorySlug: 'filtros-de-aceite',
+  shopCount: 3,
+  savingCents: 219,
+  offers: [
+    { shopName: 'Tienda Demo Uno', priceCents: 990 },
+    { shopName: 'Tienda Demo Dos', priceCents: 1085 },
+    { shopName: 'Tienda Demo Tres', priceCents: 1209 },
+  ],
+  neighbour: {
+    slug: 'demo-filtro-de-aceite-bosch-of-3306',
+    title: 'DEMO Filtro de aceite Bosch OF-3306',
+    lowestPriceCents: 635,
+    shopCount: 4,
+  },
+} as const;
+
 export const DEMO_DRILL = {
   slug: 'demo-taladro-percutor-650-w',
   title: 'DEMO Taladro percutor 650 W',
