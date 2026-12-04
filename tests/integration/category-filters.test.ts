@@ -415,6 +415,30 @@ describe('the brand beside the selection and the brand counts (AC 43 to 45, 35, 
     expect(brandsOf(await must(NO_ATTRIBUTE_SELECTION, { brand: 'no-existe' }))).toEqual(whole);
   });
 
+  it('draws the groups, options and counts of the whole category for a brand that names no chip, alone and beside a selection (US-17.5, AC 2, 5, 6)', async () => {
+    const plain = await must();
+    const unknown = await must(NO_ATTRIBUTE_SELECTION, { brand: 'no-existe' });
+    expect(unknown.selectedBrand).toBeNull();
+    expect(unknown.state).toBe('results');
+    expect(slugsOf(unknown)).toEqual(slugsOf(plain));
+    expect(groupKeys(unknown)).toEqual(['viscosity', 'volume', 'acea']);
+    expect(filterOf(unknown)).toEqual(filterOf(plain));
+
+    const selection = select({ viscosity: '5W-30' });
+    const beside = await must(selection, { brand: 'no-existe' });
+    const plainBeside = await must(selection);
+    expect(slugsOf(beside)).toEqual(slugsOf(plainBeside));
+    expect(filterOf(beside)).toEqual(filterOf(plainBeside));
+    expect(filterOf(beside).activeKeys).toEqual(['viscosity']);
+
+    // A selection nobody holds is the plain read's no-match, not a brand dead end.
+    const nobody = select({ viscosity: '15W-40' });
+    const none = await must(nobody, { brand: 'no-existe' });
+    expect(none.state).toBe('no-match');
+    expect(none.state).toBe((await must(nobody)).state);
+    expect(filterOf(none)).toEqual(filterOf(await must(nobody)));
+  });
+
   it('counts a brand as the page would list it with that brand chosen and every selection kept (AC 43)', async () => {
     const page = await must(select({ viscosity: '5W-30' }));
     expect(Object.fromEntries(brandsOf(page))).toEqual({ castrol: 2, mobil: 1, shell: 0 });
@@ -994,7 +1018,8 @@ describe('the page over the real loader (AC 5, 8, 15, 46, 47)', () => {
     const unknown = await renderOil({ marca: 'no-existe' });
     // The panel is the one of the plain page: the same brands, none selected, no strip.
     expect(brandLabels(unknown)).toEqual(brandLabels(plain));
-    // The listing is the loader's no-match state, so only the brand group draws beside it.
+    // The listing is the plain page's (US-17.5), so every group draws beside the brand group, in the plain order.
+    expect(groupOrder(unknown)).toEqual(groupOrder(plain));
     expect(groupOrder(unknown)[0]).toBe('brand');
     expect(countOf(unknown, 'data-testid="filter-active"')).toBe(0);
     expect(countOf(unknown, 'seleccionad')).toBe(0);

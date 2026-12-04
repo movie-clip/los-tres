@@ -514,10 +514,13 @@ describe('withoutVolumeCount (AC 36, 37; D-31)', () => {
     expect((await must(OIL, PER_LITRE, { brand: 'shell' })).withoutVolumeCount).toBe(2);
   });
 
-  it('is 0, not null, for a brand that names no chip: the no-match listing holds nothing (DL-9)', async () => {
+  it('counts the whole listing, as the plain read does, for a brand that names no chip: it lists as no brand (DL-9, US-17.5)', async () => {
     const page = await must(OIL, PER_LITRE, { brand: 'no-existe' });
-    expect(page.state).toBe('no-match');
-    expect(page.withoutVolumeCount).toBe(0);
+    const plain = await must(OIL, PER_LITRE);
+    expect(page.state).toBe(plain.state);
+    expect(page.withoutVolumeCount).toBe(plain.withoutVolumeCount);
+    expect(page.withoutVolumeCount).toBe(3);
+    expect(page.products.map((card) => card.slug)).toEqual(plain.products.map((card) => card.slug));
   });
 
   it('counts the fitting and no-data products with a car, and every listed product without one (D-31)', async () => {

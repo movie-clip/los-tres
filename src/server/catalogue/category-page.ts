@@ -32,11 +32,7 @@ import {
   listingGroupOf,
   type ListingGroup,
 } from './fit-listing';
-import {
-  buildFilterGroups,
-  EMPTY_ATTRIBUTE_FACETS,
-  type CategoryAttributeFilter,
-} from './filter-groups';
+import { buildFilterGroups, type CategoryAttributeFilter } from './filter-groups';
 import { toOilRow, type OilRow } from './oil-row';
 
 export type { ListingGroup } from './fit-listing';
@@ -198,9 +194,9 @@ export type PublicCategoryPage = {
   /**
    * On aceite-de-motor, the products of the listed set (after the brand and the
    * attribute selection; with a car, fits + unknown) that hold no volume, across
-   * all pages, integer >= 0; 0 when the brand names no chip. Null exactly when
-   * the category is not aceite-de-motor (S17.2 DL-9, D-31). The per-litre sort
-   * note's yes or no; the same whatever the sort.
+   * all pages, integer >= 0. Null exactly when the category is not
+   * aceite-de-motor (S17.2 DL-9, D-31). The per-litre sort note's yes or no;
+   * the same whatever the sort.
    */
   withoutVolumeCount: number | null;
 };
@@ -424,12 +420,13 @@ async function readCategoryPage(
   const selectedBrand =
     brand === null ? null : (brands.find((entry) => entry.slug === brand) ?? null);
 
-  // A brand argument that names no chip lists nothing; a chip narrows the set
-  // to the brand_normalised values behind it.
-  const brandValues = selectedBrand === null ? [] : (values.get(selectedBrand.slug) ?? []);
+  // The one point where a brand argument is resolved (US-17.5): a chip narrows
+  // the set to the brand_normalised values behind it, and a brand argument that
+  // names no chip is no brand, so every read below is the one without it.
   const brandWhere: SQL | undefined =
-    brand === null ? undefined : inArray(products.brandNormalised, brandValues);
-  const namesNoBrand = brand !== null && brandValues.length === 0;
+    selectedBrand === null
+      ? undefined
+      : inArray(products.brandNormalised, values.get(selectedBrand.slug) ?? []);
 
   let productCount = categoryProductCount;
   let fit: CategoryFitCounts | null = null;
@@ -437,37 +434,29 @@ async function readCategoryPage(
   let withoutVolumeCount: number | null = null;
   if (filtersAttributes) {
     // One facets statement: the groups, the narrowed count and, with a car, the
-    // fit counts (05-design D-6). A brand that names no chip lists nothing.
-    const read = namesNoBrand
-      ? {
-          facets: EMPTY_ATTRIBUTE_FACETS,
-          productCount: 0,
-          fit: vehicleId === null ? null : { fitsCount: 0, unknownCount: 0, leftOutCount: 0 },
-          withoutVolumeCount: 0,
-        }
-      : await readAttributeFacets(inSubtree(category.id), brandWhere, selection, vehicleId);
+    // fit counts (05-design D-6).
+    const read = await readAttributeFacets(
+      inSubtree(category.id),
+      brandWhere,
+      selection,
+      vehicleId,
+    );
     productCount = read.productCount;
     fit = read.fit;
     withoutVolumeCount = read.withoutVolumeCount;
     attributeFilter = buildFilterGroups(read.facets, selection);
   } else if (vehicleId === null) {
-    if (brand !== null) {
-      if (namesNoBrand) {
-        productCount = 0;
-      } else {
-        const [filtered] = await db
-          .select({ productCount: sql<number>`count(*)::int` })
-          .from(products)
-          .where(and(visibleProductWhere(), inSubtree(category.id), brandWhere));
-        productCount = filtered?.productCount ?? 0;
-      }
+    if (brandWhere !== undefined) {
+      const [filtered] = await db
+        .select({ productCount: sql<number>`count(*)::int` })
+        .from(products)
+        .where(and(visibleProductWhere(), inSubtree(category.id), brandWhere));
+      productCount = filtered?.productCount ?? 0;
     }
   } else {
     // The listed set under a car: what fits and what is unknown. The left-out
     // ones are counted, never listed.
-    fit = namesNoBrand
-      ? { fitsCount: 0, unknownCount: 0, leftOutCount: 0 }
-      : await readFitCounts(category.id, vehicleId, brandWhere);
+    fit = await readFitCounts(category.id, vehicleId, brandWhere);
     productCount = fit.fitsCount + fit.unknownCount;
   }
   const pageCount = Math.max(1, Math.ceil(productCount / CATEGORY_PAGE_SIZE));
@@ -591,7 +580,8 @@ async function readCategoryPage(
  * (of the listed set, so after the brand filter and, with a car, after the
  * left-out products). `page` is an integer >= 1 (see parsePageParam); it is not
  * clamped here. `brand` is a brand slug or null (see parseBrandParam); one that
- * names no brand of the category lists nothing.
+ * names no brand of the category is no brand: the listing is the one without
+ * it (US-17.5).
  *
  * `viscosity`, `volumeMl` and `acea` are the attribute selection (S15.5; see
  * parseCategoryListingQuery and categoryPageArgs, the one way callers build
