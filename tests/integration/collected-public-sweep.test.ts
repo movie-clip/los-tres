@@ -182,8 +182,8 @@ async function view(w: World) {
     uShopCount: uPage?.shopCount ?? null,
     uSaving: uPage?.savingCents ?? null,
     uJsonLd: uPage === null ? null : buildProductJsonLd(uPage),
-    uCard: uCard === null ? null : { lowestPriceCents: uCard.lowestPriceCents, offerCount: uCard.offerCount },
-    uSearchCard: uSearchCard === null ? null : { lowestPriceCents: uSearchCard.lowestPriceCents, offerCount: uSearchCard.offerCount },
+    uCard: uCard === null ? null : { lowestPriceCents: uCard.lowestPriceCents, offerCount: uCard.offerCount, shopCount: uCard.shopCount },
+    uSearchCard: uSearchCard === null ? null : { lowestPriceCents: uSearchCard.lowestPriceCents, offerCount: uSearchCard.offerCount, shopCount: uSearchCard.shopCount },
     uSitemap: (await sitemapProducts()).includes(w.u.slug),
     // the listings as a whole
     rootCount: root?.productCount ?? null,
@@ -240,8 +240,8 @@ const HIDDEN = {
   uPagePrices: [2000],
   uShopCount: 1,
   uSaving: null,
-  uCard: { lowestPriceCents: 2000, offerCount: 1 },
-  uSearchCard: { lowestPriceCents: 2000, offerCount: 1 },
+  uCard: { lowestPriceCents: 2000, offerCount: 1, shopCount: 1 },
+  uSearchCard: { lowestPriceCents: 2000, offerCount: 1, shopCount: 1 },
   rootCount: 2,
   rootCards: ['producto-c', 'producto-u'],
   rootBrands: [brandSlug('GAMMA'), brandSlug('ULTRA')].sort(),
@@ -274,8 +274,8 @@ const SHOWN = {
   uPagePrices: [1000, 2000],
   uShopCount: 2,
   uSaving: 1000,
-  uCard: { lowestPriceCents: 1000, offerCount: 2 },
-  uSearchCard: { lowestPriceCents: 1000, offerCount: 2 },
+  uCard: { lowestPriceCents: 1000, offerCount: 2, shopCount: 2 },
+  uSearchCard: { lowestPriceCents: 1000, offerCount: 2, shopCount: 2 },
   rootCount: 3,
   rootCards: ['producto-c', 'producto-m', 'producto-u'],
   rootBrands: [brandSlug('GAMMA'), brandSlug('MONO'), brandSlug('ULTRA')].sort(),
@@ -762,5 +762,38 @@ describe('the similar block and the shop figures follow the local flag as a cate
     await setOfferHidden(markedOffer?.id ?? -1, true);
 
     expect(await rowsOf('sigma-viewer')).toEqual([['sigma-mixed', 2000, 1, 1]]);
+  });
+});
+
+// S17.6 (US-17.6, AC 18): one shop with a hand-written feed and a collected feed is one shop on a result row,
+// whatever the flag shows; the flag decides only whether the marked offer counts as an offer.
+describe('a shop with a hand-written and a collected offer is one shop on a result row (S17.6 AC 18)', () => {
+  async function sameShopWorld() {
+    const category = await insertCategory({ slug: 'cat-t' });
+    const collected = await insertCollectedFeed();
+    const written = await insertFeed(collected.shopId);
+    const product = await insertProduct({ slug: 'tau-mixto', title: 'Filtro tau mixto', categoryId: category.id });
+    await insertOffer({ productId: product.id, feedId: written, priceCents: 2000 });
+    await insertOffer({ productId: product.id, feedId: collected.feedId, priceCents: 1000 });
+  }
+
+  const rowCounts = async () => {
+    const category = await getPublicCategoryPage('cat-t', 1, null, 'price-asc');
+    const search = await getPublicSearchPage(parseSearchTerm('tau'), 1);
+    const pick = (card: { offerCount: number; shopCount: number } | undefined) =>
+      card === undefined ? null : { offerCount: card.offerCount, shopCount: card.shopCount };
+    return {
+      category: pick(category?.products[0]),
+      search: pick(search?.state === 'results' ? search.products[0] : undefined),
+    };
+  };
+
+  it.each([
+    ['off', { offerCount: 1, shopCount: 1 }],
+    ['on', { offerCount: 2, shopCount: 1 }],
+  ] as [LocalFlagMode, { offerCount: number; shopCount: number }][])('flag mode %s', async (mode, expected) => {
+    stubLocalFlag(mode);
+    await sameShopWorld();
+    expect(await rowCounts()).toEqual({ category: expected, search: expected });
   });
 });

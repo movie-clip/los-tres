@@ -2029,13 +2029,14 @@ describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread 
     expect(codeOf(BLOCK)).not.toMatch(/\bgetDb\b|drizzle-orm/);
   });
 
-  // D-2, AC 17: the product page counts distinct shops, the category and search rows still count offers until the
-  // Backlog item of A-11 changes them on purpose. This pin names the divergence, so a later change flips it knowingly.
-  it('leaves the category and search rows counting offers, with "Desde" on two offers, and neither page reads the shop count (AC 17)', () => {
+  // S17.6 (D-2, D-6) ended the US-17.3 AC 17 divergence on purpose: the category and search rows now count distinct
+  // shops on the chip, from the card's shopCount, as the product page does; "Desde" stays on two offers (offerCount).
+  it('has the category and search rows count shops on the chip and offers for "Desde", from the card fields only (S17.6 AC 24)', () => {
     for (const file of ['src/app/(public)/categoria/[slug]/page.tsx', 'src/app/(public)/buscar/page.tsx']) {
       const code = codeOf(file);
-      expect(code, file).toMatch(/shopCount:\s*tProduct\('shopCount',\s*\{\s*count:\s*product\.offerCount\s*\}\)/);
+      expect(code, file).toMatch(/shopCount:\s*tProduct\('shopCount',\s*\{\s*count:\s*product\.shopCount\s*\}\)/);
       expect(code, file).toMatch(/priceFrom:\s*product\.offerCount\s*>=\s*2\s*\?/);
+      expect(code, file).not.toMatch(/count:\s*product\.offerCount/);
       expect(code, file).not.toMatch(/shop-count|shopSpread|distinctShopCountSql|similar-products/);
     }
   });

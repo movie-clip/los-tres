@@ -61,6 +61,7 @@ const card = (fitGroup: CategoryProductCard['fitGroup']): CategoryProductCard =>
   brand: 'Mahle',
   lowestPriceCents: 1149,
   offerCount: 2,
+  shopCount: 2,
   categorySlug: CHILDREN[1].slug,
   partNumber: null,
   fitGroup,

@@ -426,6 +426,7 @@ describe('the card (AC 16, 20)', () => {
       partNumber: 'CS 30',
       lowestPriceCents: 2499,
       offerCount: 3,
+      shopCount: 3,
       categorySlug: 'aceites',
       fitGroup: null,
       oil: null,
@@ -455,16 +456,55 @@ describe('the card (AC 16, 20)', () => {
     const card = result?.state === 'results' ? result.products[0] : undefined;
     expect(card?.lowestPriceCents).toBe(1300);
     expect(card?.offerCount).toBe(1);
+    expect(card?.shopCount).toBe(1);
 
     const page = await getPublicProductBySlug('mixto');
     expect(card?.lowestPriceCents).toBe(page?.offers[0].priceCents);
     expect(card?.offerCount).toBe(page?.offers.length);
+    expect(card?.shopCount).toBe(page?.shopCount);
   });
 
   it('AC 16: a product with one shop reads as one shop', async () => {
     await insertListedProduct({ slug: 'unica', title: 'Filtro unica', prices: [1000] });
     const result = await search('unica');
     expect(result?.state === 'results' && result.products[0].offerCount).toBe(1);
+  });
+
+  it('S17.6: counts distinct shops, the same with and without a car and equal to the product page', async () => {
+    const world = await carWorld();
+    // Two feeds of one shop.
+    const shop = await insertShop();
+    const twoFeeds = await insertListedProduct({ slug: 'dos-feeds', title: 'Filtro recuento', prices: [900], feedId: await insertFeed(shop.id) });
+    await insertOffer({ productId: twoFeeds.id, feedId: await insertFeed(shop.id), priceCents: 800 });
+    // Two external ids in one feed of one shop.
+    const oneFeed = await insertListedProduct({
+      slug: 'un-feed',
+      title: 'Filtro recuento',
+      prices: [700, 600],
+      feedId: await insertFeed((await insertShop()).id),
+    });
+    // Three offers over two shops.
+    const sharedFeed = await insertFeed((await insertShop()).id);
+    const twoShops = await insertListedProduct({ slug: 'dos-tiendas', title: 'Filtro recuento', prices: [500, 450], feedId: sharedFeed });
+    await insertOffer({ productId: twoShops.id, feedId: await insertFeed((await insertShop()).id), priceCents: 400 });
+    for (const product of [twoFeeds, oneFeed, twoShops]) await insertFitment(product.id, world.carId, world.fitFeed);
+
+    const counts = async (vehicleId: number | null) => {
+      const result = await getPublicSearchPage(parseSearchTerm('recuento'), 1, vehicleId);
+      return result?.state === 'results'
+        ? result.products.map(({ slug, offerCount, shopCount }) => ({ slug, offerCount, shopCount }))
+        : [];
+    };
+    const expected = [
+      { slug: 'dos-tiendas', offerCount: 3, shopCount: 2 },
+      { slug: 'un-feed', offerCount: 2, shopCount: 1 },
+      { slug: 'dos-feeds', offerCount: 2, shopCount: 1 },
+    ];
+    expect(await counts(null)).toEqual(expected);
+    expect(await counts(world.carId)).toEqual(expected);
+    for (const { slug, shopCount } of expected) {
+      expect(shopCount, slug).toBe((await getPublicProductBySlug(slug))?.shopCount);
+    }
   });
 });
 
@@ -830,6 +870,7 @@ describe('without a car the shape is unchanged (S5.8, AC 30)', () => {
           partNumber: null,
           lowestPriceCents: 1200,
           offerCount: 1,
+          shopCount: 1,
           categorySlug: expect.any(String),
           fitGroup: null,
           oil: null,
