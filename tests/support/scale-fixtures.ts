@@ -148,12 +148,38 @@ export type PlanNode = {
   'Parent Relationship'?: string;
   'Total Cost': number;
   Plans?: PlanNode[];
+  /** Present on a scan of a named relation or subquery. */
+  Alias?: string;
+  /** Present only under `explain (analyze)`. */
+  'Actual Loops'?: number;
 };
 
 /** The root plan node of a captured statement, planned (not run) on the worker's database. */
 export async function explainPlan(query: CapturedQuery): Promise<PlanNode> {
   const plan = await getDb().$client.query(`explain (format json) ${query.text}`, query.params);
   return plan.rows[0]['QUERY PLAN'][0].Plan as PlanNode;
+}
+
+/**
+ * The root plan node of a captured statement, run with `explain (analyze)`, so
+ * every node carries its `Actual Loops`. It executes the statement: read-only
+ * statements only.
+ */
+export async function explainAnalyzePlan(query: CapturedQuery): Promise<PlanNode> {
+  const plan = await getDb().$client.query(`explain (analyze, format json) ${query.text}`, query.params);
+  return plan.rows[0]['QUERY PLAN'][0].Plan as PlanNode;
+}
+
+/**
+ * The `Actual Loops` of every scan of a subquery aliased `alias` or `<alias>_<n>`
+ * (PostgreSQL numbers a repeated alias), in plan order. A loop count above 1 is a
+ * set the executor rebuilt and re-filtered for every row of the loop above it.
+ * Needs an analysed plan.
+ */
+export function subqueryScanLoops(node: PlanNode, alias: string): number[] {
+  const named = node.Alias === alias || node.Alias?.startsWith(`${alias}_`) === true;
+  const own = named ? [node['Actual Loops'] ?? 0] : [];
+  return [...own, ...(node.Plans ?? []).flatMap((child) => subqueryScanLoops(child, alias))];
 }
 
 /**

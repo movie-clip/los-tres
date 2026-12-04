@@ -2,11 +2,18 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
 import { getPublicSearchPage } from '@/server/catalogue/search-page';
+import { parseSearchTerm } from '@/server/catalogue/search-query';
 
 import { insertFeed, insertFitment, insertListedProduct, insertShop, insertVehicle } from '../support/catalogue';
 import { resetDatabase } from '../support/db';
 import { captureQueries } from '../support/query-count';
-import { explainPlan, perRowLimitSubplans, seedFitCostCategory } from '../support/scale-fixtures';
+import {
+  explainAnalyzePlan,
+  explainPlan,
+  perRowLimitSubplans,
+  seedFitCostCategory,
+  subqueryScanLoops,
+} from '../support/scale-fixtures';
 
 // CR-1 of US-7.7: the with-car search smoke test (search-smoke.test.ts) timed out
 // on CI. Its own file, so the 5,000-product seed does not lengthen that one.
@@ -20,7 +27,19 @@ describe('getPublicSearchPage with a car plan cost (CR-1)', () => {
   // the with-car statements passed jit_above_cost, and PostgreSQL's JIT compile
   // took seconds. A cost, not a time: what the machine's speed cannot change.
   it('no with-car search statement reaches the JIT threshold after the planner saw a large catalogue', { timeout: 60_000 }, async () => {
-    await seedFitCostCategory();
+    const { carId } = await seedFitCostCategory();
+    // 334 follow-ups, order 06: on the full fixture, the text match set (text_pick) is
+    // built and filtered once per statement. Run under a loop, it re-applied the
+    // full-text filter for every joined row: 3.6 s for one brand, 36 s for every
+    // product. Analysed, so the loop count is the executor's own.
+    const narrow = await captureQueries(() => getPublicSearchPage(parseSearchTerm('marca 3'), 1, carId));
+    expect(narrow.result?.state === 'results' ? narrow.result.productCount : 0).toBeGreaterThan(0);
+    expect(narrow.queries).toHaveLength(2);
+    for (const [index, query] of narrow.queries.entries()) {
+      const loops = subqueryScanLoops(await explainAnalyzePlan(query), 'text_pick');
+      expect(loops.length, `statement ${index + 1}: the match set is scanned`).toBeGreaterThan(0);
+      expect(loops.filter((count) => count > 1), `statement ${index + 1}: match set loops`).toEqual([]);
+    }
     await resetDatabase();
     const car = await insertVehicle();
     const other = await insertVehicle();
