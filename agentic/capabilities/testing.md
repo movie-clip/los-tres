@@ -34,7 +34,9 @@ A config that must reuse `vitest.config.mts` imports it as `./vitest.config.mjs`
 
 `CLAUDE.md` § Commands is the authority for the command list.
 
-Integration run time no longer depends on the previous run: `resetDatabase` deletes rows instead of truncating, so it leaves no new relation files and the next run's first `drop database` forces a checkpoint of about 3 s (measured 2.8 s after a full run, 87 s with the TRUNCATE reset). `pg_stat_checkpointer.sync_time` shows it. A run right after another takes the same 40 to 50 s as one after idle.
+Integration run time no longer depends on the previous run: `resetDatabase` deletes rows instead of truncating, so it leaves no new relation files and the next run's first `drop database` forces a checkpoint of about 3 s (measured 2.8 s after a full run, 87 s with the TRUNCATE reset). `pg_stat_checkpointer.sync_time` shows it. A run right after another takes the same time as one after idle. Medians of three on 2026-12-04 (16 CPUs, 8 workers, `INTEGRATION_WORKERS` unset): `npm run test:integration` 53.8 s and `npm run check` 80.8 s, inside the 60 s and 90 s budgets (before #507 they were 57.1 s and 81.8 s).
+
+Per-file durations: `npm run test:integration -- --reporter=default --reporter=json --outputFile.json=<path>`; each `testResults[]` entry has `startTime`, `endTime` and per-assertion `duration`. In Python open the file with encoding utf-8 on Windows.
 
 No Playwright test is tagged and no project filters by grep: CI runs the gate's steps in three jobs (`static`, `integration`, `e2e`, plus the aggregator `gate`), the same steps and the same browser tests as the local gate, and the `e2e` job is where the full browser suite runs for a pull request (0006 amendment 2026-12-03): a test lane runs only the specs it added or changed, for example `npx playwright test <spec files>`, which still starts the e2e stack through global setup (a `serial` spec needs `--project serial --no-deps`, below), and leaves the whole suite to the `gate` check. `tests/unit/gate-determinism.test.ts` (describe 'CI and the local gate run the same browser tests') fails on grep or grepInvert in the config, `@layout` in a spec, a `gate:ci` or `test:e2e:ci` script, or either name in a workflow's non-comment lines.
 
@@ -151,6 +153,8 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 
 ## Shared scaffolding and gotchas
 
+- Each admin page test pays about 215 ms of `beforeEach` (about 150 ms of it two scrypt operations: `createAdmin` and sign-in); 53 inserted products add 300 ms. Integration wall time is a makespan over 8 workers: removing N tests saves about N x 0.25 s of worker time, an eighth of that on the wall clock.
+- To move a test that reads one exported constant of an admin page to unit, mock the server modules the page imports (`@/server/auth/guard`, the writer module, the page's `./actions`), as `sources-page-counts.test.ts` does: unmocked, the import of the page graph cost 2.0 s of file time, mocked 0.3 s.
 - e2e global setup fails when an `import-feeds` run reports `failed` above 0, `feeds=0` (the named no-feed message: `SEED_DEMO_DATA=true` is missing in `.env`) or fewer than 2 imported feeds. The e2e database is fresh each run, so no approved feed from the dev database can cause it.
 - `styles.test.ts` reads three token blocks of `globals.css` by selector (`:root`, `:root[data-theme='dark'], [data-theme='dark']`, `:root:not([data-theme])` under `@media (prefers-color-scheme: dark)`); raw colours are allowed only in their bodies; `themeProblems(text, required)` and `contrastProblems(set, pairs)` are pure and tested on in-memory CSS.
 - `gate-determinism`'s retry scan matches `retry:` in any text of a test file, a comment included: write `no retry`, never `no retry:`.
