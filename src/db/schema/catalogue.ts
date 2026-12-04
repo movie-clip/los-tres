@@ -73,7 +73,10 @@ export const products = pgTable(
     // stemmed and unaccented (public.search_es, viscosity codes folded by
     // public.search_fold_codes, D-6); the brand is unaccented only
     // (public.search_simple). The functions and configurations come from
-    // migration 0005_search; src/server/catalogue/search-page.ts queries it.
+    // migration 0005_search. Only the admin product search
+    // (src/server/admin/products.ts) queries it; the public search builds its
+    // match on read from the shown title (S7.7, textMatchIdsSql in
+    // src/server/catalogue/product-text.ts).
     searchVector: tsvector('search_vector').generatedAlwaysAs(
       sql`to_tsvector('public.search_es'::regconfig, public.search_fold_codes(title)) || to_tsvector('public.search_simple'::regconfig, coalesce(brand, ''))`,
     ),

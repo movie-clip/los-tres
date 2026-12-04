@@ -6,7 +6,7 @@ import { getPublicSearchPage } from '@/server/catalogue/search-page';
 import { insertFeed, insertFitment, insertListedProduct, insertShop, insertVehicle } from '../support/catalogue';
 import { resetDatabase } from '../support/db';
 import { captureQueries } from '../support/query-count';
-import { seedFitCostCategory } from '../support/scale-fixtures';
+import { explainPlan, perRowLimitSubplans, seedFitCostCategory } from '../support/scale-fixtures';
 
 // CR-1 of US-7.7: the with-car search smoke test (search-smoke.test.ts) timed out
 // on CI. Its own file, so the 5,000-product seed does not lengthen that one.
@@ -44,9 +44,10 @@ describe('getPublicSearchPage with a car plan cost (CR-1)', () => {
       expect(result?.state).toBe('results');
       expect(queries).toHaveLength(2);
       for (const query of queries) {
-        const plan = await client.query(`explain (format json) ${query.text}`, query.params);
-        const totalCost = Number(plan.rows[0]['QUERY PLAN'][0].Plan['Total Cost']);
-        expect(totalCost).toBeLessThan(threshold);
+        const plan = await explainPlan(query);
+        expect(Number(plan['Total Cost'])).toBeLessThan(threshold);
+        // 334 follow-ups, point 3: the text offer is picked as one set, not per joined offer row.
+        expect(perRowLimitSubplans(plan), `${term}: per-row text pick`).toBe(0);
       }
     }
   });

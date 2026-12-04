@@ -12,6 +12,7 @@ import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 import { defaultCategoryId, insertCategory, insertFeed, insertShop, vehicleIdBySlug } from './catalogue';
 import { engineOilTarget } from './attributes';
 import { assertTestDatabase } from './db';
+import type { CapturedQuery } from './query-count';
 
 // Data sets at the scale the cost tests need, shared by the gate's counting tests
 // (tests/integration/category-fit-cost.test.ts, sitemap-performance.test.ts) and
@@ -136,6 +137,34 @@ export async function seedSitemapProducts(count: number): Promise<void> {
   `);
   await db.execute(sql`vacuum (analyze) products`);
   await db.execute(sql`vacuum (analyze) offers`);
+}
+
+// Plan shape (the plan-cost tests, tests/integration/*-plan-cost.test.ts). A cost
+// and a shape of a statement's plan, never a time: what the machine's speed cannot change.
+
+/** One node of `explain (format json)`, the fields the plan-cost tests read. */
+export type PlanNode = {
+  'Node Type': string;
+  'Parent Relationship'?: string;
+  'Total Cost': number;
+  Plans?: PlanNode[];
+};
+
+/** The root plan node of a captured statement, planned (not run) on the worker's database. */
+export async function explainPlan(query: CapturedQuery): Promise<PlanNode> {
+  const plan = await getDb().$client.query(`explain (format json) ${query.text}`, query.params);
+  return plan.rows[0]['QUERY PLAN'][0].Plan as PlanNode;
+}
+
+/**
+ * The number of `Limit` nodes at or under a node whose parent relationship is
+ * `SubPlan`: a correlated `order by ... limit 1` pick, which the executor runs
+ * once per row of the node it hangs on. Zero when the plan has none.
+ */
+export function perRowLimitSubplans(node: PlanNode, insideSubplan = false): number {
+  const inside = insideSubplan || node['Parent Relationship'] === 'SubPlan';
+  const own = inside && node['Node Type'] === 'Limit' ? 1 : 0;
+  return own + (node.Plans ?? []).reduce((sum, child) => sum + perRowLimitSubplans(child, inside), 0);
 }
 
 // Timing output (tests/timing/). A table is printed and written before any

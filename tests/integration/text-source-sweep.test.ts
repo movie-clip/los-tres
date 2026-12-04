@@ -16,7 +16,9 @@ import { getPublicSearchPage } from '@/server/catalogue/search-page';
 import { parseSearchTerm } from '@/server/catalogue/search-query';
 import { getSimilarProducts } from '@/server/catalogue/similar-products';
 
-import { allOffers, insertCategory, insertCollectedFeed, insertFeed, insertOffer, insertProduct, insertShop } from '../support/catalogue';
+import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
+
+import { allOffers, insertCategory, insertCollectedFeed, insertFeed, insertOffer, insertProduct, insertShop, vehicleIdBySlug } from '../support/catalogue';
 import { sitemapProducts } from '../support/categories';
 import { resetDatabase } from '../support/db';
 import { allClicks, callGo } from '../support/go';
@@ -39,6 +41,8 @@ import { startRequest } from '../support/next-request';
 //   5. category rows, name sort (getPublicCategoryPage, 'name')
 //   6. /buscar rows and the /buscar match (getPublicSearchPage)
 //   7. similar-product rows (getSimilarProducts of a neighbour)
+//   8. category rows and /buscar rows with a car (the with-car listings; the car has no fitment here, so the
+//      product is listed as unknown)
 // Membership readers (sitemap, /go) follow the shared "public now" rule and are read where the product leaves.
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -65,8 +69,10 @@ afterAll(async () => {
   await closeDb();
 });
 
-// The markers are capitalised: a slug is lower case, so a slug that still carries the creating feed's words
-// (D-4, accepted) never matches them.
+// The absence checks match a marker case-insensitively, so a reader that changed the case of the text still
+// fails. They read every field of `readers()` but `meta.canonical`: it is the one field built from the slug, and
+// the slug keeps the creating feed's words in lower case (D-4, accepted), so it may carry a marker that no shown
+// text does. Every other field is shown text, and a field added later is covered.
 const A = { title: 'Filtro Avefria uno', description: 'Texto Avefria largo', marker: 'Avefria' } as const;
 const B = { title: 'Filtro Becada dos', description: 'Texto Becada corto', marker: 'Becada' } as const;
 const C = { title: 'Filtro Cerceta tres', description: 'Texto Cerceta medio', marker: 'Cerceta' } as const;
@@ -150,6 +156,9 @@ async function readers(w: World, term: string) {
   const cardTitle = async (sort: 'price-asc' | 'name') =>
     (await getPublicCategoryPage(w.categorySlug, 1, null, sort))?.products.find((card) => card.slug === w.slug)?.title ?? null;
   const search = await getPublicSearchPage(parseSearchTerm(term), 1);
+  const carId = await vehicleIdBySlug(VEHICLE_CATALOGUE[0].slug);
+  const carCard = (await getPublicCategoryPage(w.categorySlug, 1, null, 'price-asc', carId))?.products.find((card) => card.slug === w.slug)?.title ?? null;
+  const carSearch = await getPublicSearchPage(parseSearchTerm(term), 1, carId);
   const neighbour = w.neighbourSlug === '' ? [] : await getSimilarProducts(w.neighbourSlug);
   return {
     page: page === null ? null : { title: page.title, description: page.description },
@@ -159,7 +168,14 @@ async function readers(w: World, term: string) {
     nameCard: await cardTitle('name'),
     search: search?.state === 'results' ? (search.products.find((card) => card.slug === w.slug)?.title ?? null) : null,
     similar: neighbour.find((similar) => similar.slug === w.slug)?.title ?? null,
+    carCard,
+    carSearch: carSearch?.state === 'results' ? (carSearch.products.find((card) => card.slug === w.slug)?.title ?? null) : null,
   };
+}
+
+/** What the absence checks read: every field of `seen` but the slug-built canonical link, lower-cased. */
+function shownText(seen: Awaited<ReturnType<typeof readers>>): string {
+  return JSON.stringify({ ...seen, meta: { title: seen.meta.title, description: seen.meta.description } }).toLowerCase();
 }
 
 /** Every reader shows `text`, and no reader, no search for the other marker, names `absent`. */
@@ -172,10 +188,12 @@ async function expectShows(w: World, text: { title: string; description: string;
     nameCard: text.title,
     search: text.title,
     similar: text.title,
+    carCard: text.title,
+    carSearch: text.title,
   });
   expect(String(seen.meta.title)).toContain(text.title);
   expect(String(seen.meta.description)).toContain(text.title);
-  expect(JSON.stringify(seen)).not.toContain(absent.marker);
+  expect(shownText(seen)).not.toContain(absent.marker.toLowerCase());
   // A search for the other feed's marker finds nothing (it is in no shown title).
   expect(await getPublicSearchPage(parseSearchTerm(absent.marker), 1)).toEqual({ state: 'no-results', term: absent.marker });
   return seen;
@@ -254,6 +272,8 @@ describe('the text comes from a listed offer on every public reader (AC 31, D-13
       nameCard: null,
       search: null,
       similar: null,
+      carCard: null,
+      carSearch: null,
     });
     expect(await getPublicSearchPage(parseSearchTerm(A.marker), 1)).toEqual({ state: 'no-results', term: A.marker });
     expect(await sitemapProducts()).not.toContain(w.slug);
@@ -319,7 +339,7 @@ describe('the collected wall: a collected offer never supplies the text of an un
 
     const seen = await readers(w, A.marker);
     expect(seen).toMatchObject({ page: null, jsonLd: null, priceCard: null, nameCard: null, search: null, similar: null });
-    expect(JSON.stringify(seen)).not.toContain(A.marker);
+    expect(shownText(seen)).not.toContain(A.marker.toLowerCase());
     expect(await sitemapProducts()).not.toContain(w.slug);
     expect((await callGo(w.offer('a-1'))).status).toBe(404);
     expect(await readProductForAdmin(w.productId)).toMatchObject({ publicNow: false, reason: 'product_no_text' });

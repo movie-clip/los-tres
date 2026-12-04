@@ -13,7 +13,7 @@ import type { CategoryFitCounts, CategoryProductCard } from './category-page';
 import { fitCountsSql, fitScope, groupRankSql, listedFitSql, type ListingGroup } from './fit-listing';
 import type { FitState } from './fit-state';
 import { toOilRow, type HeldOilAttributes } from './oil-row';
-import { joinTextOffer, textColumns, textMatchIdsSql, textOffer } from './product-text';
+import { joinTextOfferSet, textColumns, textMatchIdsSql, textOffer } from './product-text';
 import { eanCandidate } from './search-query';
 import { distinctShopCountSql } from './shop-count';
 
@@ -223,7 +223,7 @@ export async function getPublicSearchPage(
         .innerJoin(feeds, eq(offers.feedId, feeds.id))
         .innerJoin(shops, eq(feeds.shopId, shops.id))
         .innerJoin(categories, eq(products.categoryId, categories.id))
-        .innerJoin(textOffer, joinTextOffer())
+        .innerJoin(textOffer, joinTextOfferSet())
         .where(and(visibleProductWhere(), visibleOfferWhere(), match))
         .groupBy(products.id, categories.id, textOffer.id)
         // Every order ends on products.id, so pages never repeat or skip a product.
@@ -245,7 +245,7 @@ export async function getPublicSearchPage(
         .innerJoin(shops, eq(feeds.shopId, shops.id))
         .innerJoin(categories, eq(products.categoryId, categories.id))
         .innerJoin(scope, eq(scope.id, products.id))
-        .innerJoin(textOffer, joinTextOffer())
+        .innerJoin(textOffer, joinTextOfferSet())
         .where(
           and(
             visibleProductWhere(),

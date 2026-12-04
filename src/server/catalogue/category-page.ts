@@ -34,7 +34,7 @@ import {
 } from './fit-listing';
 import { buildFilterGroups, type CategoryAttributeFilter } from './filter-groups';
 import { toOilRow, type OilRow } from './oil-row';
-import { joinTextOffer, textColumns, textNameOrder, textOffer } from './product-text';
+import { joinTextOfferSet, textColumns, textNameOrder, textOffer } from './product-text';
 import { distinctShopCountSql } from './shop-count';
 
 export type { ListingGroup } from './fit-listing';
@@ -510,7 +510,7 @@ async function readCategoryPage(
       .innerJoin(feeds, eq(offers.feedId, feeds.id))
       .innerJoin(shops, eq(feeds.shopId, shops.id))
       .innerJoin(categories, eq(products.categoryId, categories.id))
-      .innerJoin(textOffer, joinTextOffer())
+      .innerJoin(textOffer, joinTextOfferSet())
       .where(and(visibleProductWhere(), visibleOfferWhere(), inSubtree(category.id), listedWhere))
       .groupBy(products.id, categories.id, textOffer.id)
       .orderBy(...order)
@@ -531,7 +531,7 @@ async function readCategoryPage(
       .innerJoin(shops, eq(feeds.shopId, shops.id))
       .innerJoin(categories, eq(products.categoryId, categories.id))
       .innerJoin(scope, eq(scope.id, products.id))
-      .innerJoin(textOffer, joinTextOffer())
+      .innerJoin(textOffer, joinTextOfferSet())
       .where(
         and(
           visibleProductWhere(),
