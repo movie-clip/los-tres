@@ -94,6 +94,6 @@ from `ux-review` routes its findings to `frontend`, like any gate's.
 | statuses | new `Backlog` · building `In progress` · reviewing `In review` · human only `Ready`, `Done` |
 | labels | epic `type:epic` · story `type:story` · ticket `type:ticket`; a single-lane change gets one unlabelled issue |
 | branch | `<issue>-<slug>` from `main` |
-| check | `gate` — a red one goes to `integration` |
+| check | `gate` — a red one goes to `integration`; log: `get_job_logs` with `job_id` the failed check run's id, `return_content: true`, `tail_lines: 500` (a failed test is stated above the 300 lines of database log the job prints last) |
 
 The repo and the board are public.
