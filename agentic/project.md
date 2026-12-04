@@ -157,7 +157,7 @@ exists. `phases.md`'s `verify` rows are what `check_report.py` reads.
 - **The pull request's `gate` check is the gate** (`CLAUDE.md` § Commands,
   decision 0006 amendment 2026-12-03): lint, typecheck, tests and the full
   browser suite, run by CI as the jobs `static`, `integration` and `e2e`.
-- **Build lanes run the tests their change affects while they build, then
+- **The backend, frontend and test lanes run the tests their change affects while they build, then
   `npm run check` once before they report** (decision 0006 rule 8, amendment
   2026-12-04): `npm run db:up`, then `npx vitest related <changed or added
   files> --run` and any browser spec they changed; `check` is lint, typecheck

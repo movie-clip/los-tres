@@ -12,16 +12,16 @@ shape is still to be written by the slice that adds one, through
 
 Read this file in full.
 
-**Tests.** A lane that owes tests (the test targets its order names, or those
-picked by `PROTOCOL.md` § 2) reads the testing pack's `## Index` (`testing.md`)
-and the topic sections its "read it when" rows select, writes the tests of its
-test targets before the code, and calls `mattpocock-skills:tdd` when it writes
-them (0006 amendment 2026-12-04).
-
 - **Before the stack is recorded**
 - **Layout**
 - **Guardrails, in code terms**
 - **Definition of done for this lane**
+
+**Tests.** A lane that owes tests (the test targets its order names, or those
+picked by `PROTOCOL.md` § 2) or adds, edits or removes any test file reads the testing pack's `## Index` (`testing.md`)
+and the topic sections its "read it when" rows select, writes the tests of its
+test targets before the code, and calls `mattpocock-skills:tdd` when it writes
+them (0006 amendment 2026-12-04).
 
 ---
 

@@ -89,7 +89,8 @@ it in the plan.
 imports, `--conditions=react-server`) before any lane writes an entry point.
 
 **The lane split and order.** The order is backend contract first, then
-frontend, then test. Name which lane owns what.
+frontend, each writing the tests of its test targets; the test lane is named only
+for tests-only work. Name which lane owns what.
 
 ## Integration review: the checks only you can make
 
@@ -117,7 +118,7 @@ frontend, then test. Name which lane owns what.
      `new`, `vi.getRealSystemTime()`, SQL `now()` compared in an assert.
    - A change to a query the timing tests measure ran `npm run test:timing`
      and records the table in its report.
-8. **Budgets and counts** (0006 rules 13 to 15). Report the duration the one `npm run check` of item 1 printed; make no separate `npm run test:integration` or timing run (0006 amendment 2026-12-04). The e2e and full-gate times are not measured in every run (0006 amendment 2026-12-03); their budgets (e2e 90 s, gate 4 min) stand, and they are measured only when an order asks. Write a `## Budgets and counts` section: the `check` duration beside its budget (90 s), the CPU count and `INTEGRATION_WORKERS`; start `verification.detail` with the duration. Over a budget is one line in that section for the close-out report and the pull request body, never a finding (rule 14). Give runner totals per level at HEAD (the `Tests` lines of `npm run test:unit` and `npm run test:integration`, `npx playwright test --list`) and the tests added and removed per level from declarations `^[+-]\s*(it|test)(\.\w+)*\(` in `git diff main...HEAD -U0`, saying that it undercounts parametrised tests. Judge each new test against rules 9 to 11: it proves a test target (PROTOCOL.md § 2), at the lowest level that observes it, once, with no presentation assertion in an e2e. The timing table of `category-fit-cost` reads NOT MET on main's cinco-mil case (S5.8); judge only rows a branch's query changes, and say so.
+8. **Budgets and counts** (0006 rules 13 to 15). Report the duration the one `npm run check` of item 1 printed; the integration time is not measured, and the `npm run test:unit` and `npm run test:integration` runs below are for counts only, never timed (0006 amendment 2026-12-04, rule 15). The e2e and full-gate times are not measured in every run (0006 amendment 2026-12-03); their budgets (e2e 90 s, gate 4 min) stand, and they are measured only when an order asks. Write a `## Budgets and counts` section: the `check` duration beside its budget (90 s), the CPU count and `INTEGRATION_WORKERS`; start `verification.detail` with the duration. Over a budget is one line in that section for the close-out report and the pull request body, never a finding (rule 14). Give runner totals per level at HEAD (the `Tests` lines of `npm run test:unit` and `npm run test:integration`, `npx playwright test --list`) and the tests added and removed per level from declarations `^[+-]\s*(it|test)(\.\w+)*\(` in `git diff main...HEAD -U0`, saying that it undercounts parametrised tests. Judge each new test against rules 9 to 11: it proves a test target (PROTOCOL.md § 2), at the lowest level that observes it, once, with no presentation assertion in an e2e. The timing table of `category-fit-cost` reads NOT MET on main's cinco-mil case (S5.8); judge only rows a branch's query changes, and say so.
 
 ## Severity calls
 

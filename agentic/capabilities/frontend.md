@@ -22,7 +22,7 @@ convention you never read is not.
 | Spanish market conventions | your order adds user-facing copy, prices or dates |
 
 **Tests.** A lane that owes tests (the test targets its order names, or those
-picked by `PROTOCOL.md` § 2) reads the testing pack's `## Index` (`testing.md`)
+picked by `PROTOCOL.md` § 2) or adds, edits or removes any test file reads the testing pack's `## Index` (`testing.md`)
 and the topic sections its "read it when" rows select, writes the tests of its
 test targets before the code, and calls `mattpocock-skills:tdd` when it writes
 them (0006 amendment 2026-12-04).

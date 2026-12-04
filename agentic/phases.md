@@ -52,7 +52,7 @@ row as `not triggered (the delivery brief in <nn> is the specification)`, and
 
 ### What the gates run
 
-Build lanes run the tests their change affects while they build (`vitest
+The backend, frontend and test lanes run the tests their change affects while they build (`vitest
 related`, and any browser spec they changed) and `npm run check` once before
 they report (decision 0006 rule 8, amendment 2026-12-04). `integration` runs
 `npm run check` once, as `CLAUDE.md` § Commands lists it, and its review. If it lists none, that is a

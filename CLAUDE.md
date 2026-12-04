@@ -81,7 +81,7 @@ npm and Node 22 (`.nvmrc`). **The pull request's `gate` check is the gate**
 `static`, `integration` and `e2e`, and the required check `gate` is green only
 when all three are. The integration review runs `npm run check` and its review,
 and `npm run gate` or `npm run test:e2e` only to reproduce a red check it is
-sent. Build lanes write the tests of the test targets they build, run the tests
+sent. The backend, frontend and test lanes write the tests of the test targets they build, run the tests
 their change affects while they build (`npm run db:up`, then `npx vitest related
 <changed or added files> --run`, and any browser spec they changed) and
 `npm run check` once before they report (0006 rule 8, amendment 2026-12-04). The
