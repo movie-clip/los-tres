@@ -66,8 +66,6 @@
     "tagAceaMore": "+{count}",
     "tagAceaMoreSpoken": "y {count, plural, one {# norma más} other {# normas más}}",
     "specRef": "Ref. {partNumber}",
-    "noMatchHeading": "No hay productos de esta marca en esta categoría",
-    "noMatchBody": "Prueba con otra marca o quita el filtro para ver todos los productos.",
     "noMatchAction": "Quitar el filtro",
     "allOutHeading": "Ningún producto es compatible con tu {car}",
     "filtersLabel": "Filtros",

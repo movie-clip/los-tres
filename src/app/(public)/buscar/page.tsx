@@ -1,4 +1,3 @@
-import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
@@ -21,9 +20,10 @@ import { LOCALE } from '@/i18n/locale';
 import { getCarContext, selectedSlug } from '@/server/car/context';
 import { carLinks } from '@/server/car/return-path';
 import { selectedVehicleId } from '@/server/car/state';
+import { searchOwnPath } from '@/server/catalogue/own-path';
+import { loadSearchPage } from '@/server/catalogue/page-loads';
 import { parsePageParam } from '@/server/catalogue/page-param';
 import { productPath, SEARCH_PATH, searchPath, withCar } from '@/server/catalogue/paths';
-import { getPublicSearchPage } from '@/server/catalogue/search-page';
 import { parseSearchTerm } from '@/server/catalogue/search-query';
 import { pageSeo } from '@/server/catalogue/seo';
 import { formatVolumeMl } from '@/server/category-attributes';
@@ -39,10 +39,6 @@ const OIL_FORMAT: OilRowFormat = { euros: formatEuroCents, volume: formatVolumeM
 // Counts can reach four digits; es-ES drops the separator there unless asked.
 const countFormat = new Intl.NumberFormat(LOCALE, { useGrouping: 'always' });
 
-// One database read per request, shared by generateMetadata and the page.
-// Positional primitives, so the two calls share one cache entry.
-const load = cache(getPublicSearchPage);
-
 type SearchPageProps = {
   searchParams: Promise<{ q?: string | string[]; pagina?: string | string[] }>;
 };
@@ -50,7 +46,8 @@ type SearchPageProps = {
 export async function generateMetadata({ searchParams }: SearchPageProps): Promise<Metadata> {
   const { q, pagina } = await searchParams;
   const car = await getCarContext();
-  const result = await load(parseSearchTerm(q), parsePageParam(pagina), selectedVehicleId(car));
+  // The page's own cached read (page-loads.ts), shared with the metadata and the chrome.
+  const result = await loadSearchPage(parseSearchTerm(q), parsePageParam(pagina), selectedVehicleId(car));
   if (result === null) return {};
   const t = await getTranslations('Search');
   const siteName = getSiteName();
@@ -67,7 +64,8 @@ export async function generateMetadata({ searchParams }: SearchPageProps): Promi
 export default async function SearchPage({ searchParams }: SearchPageProps) {
   const { q, pagina } = await searchParams;
   const car = await getCarContext();
-  const result = await load(parseSearchTerm(q), parsePageParam(pagina), selectedVehicleId(car));
+  // The page's own cached read (page-loads.ts), shared with the metadata and the chrome.
+  const result = await loadSearchPage(parseSearchTerm(q), parsePageParam(pagina), selectedVehicleId(car));
   if (result === null) notFound();
 
   const [t, tFit, tProduct, tCategory, tDemo, tCar] = await Promise.all([
@@ -125,7 +123,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       { fits: 0, unknown: 0, leftOut: result.leftOutCount, exact: 0 },
       null,
     );
-    const links = carLinks(car);
+    const links = carLinks(car, searchOwnPath(result));
     return (
       <main className="page">
         {carNotice}

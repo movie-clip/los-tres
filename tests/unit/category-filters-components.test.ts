@@ -1461,17 +1461,6 @@ describe('the left-out note (AC 46, AC 47, AC 49, AC 52)', () => {
     expect(tagsOf(html, 'filter-remove-all')).toHaveLength(1);
   });
 
-  it('keeps the brand-only empty copy for a brand with no attribute selection, and the panel with its strip (AC 27, 50)', async () => {
-    const empty = oilPage({ state: 'no-match', productCount: 0, products: [], selectedBrand: BRAND_CASTROL });
-    const html = await renderPage(empty, { marca: 'castrol' });
-    expect(text(html)).toContain(messages.Category.noMatchHeading);
-    expect(text(html)).not.toContain(messages.Category.filterNoMatchHeading);
-    expect(tagsOf(html, 'filter-note')).toHaveLength(0);
-    expect(tagsOf(html, 'filter-bar')).toHaveLength(1);
-    expect(tagsOf(parts(html).results, 'filter-active-remove')).toHaveLength(1);
-    expect(tagsOf(html, 'filter-remove-all')).toHaveLength(0);
-  });
-
   it('beside a car, states both the car counts line and the attribute note, each as itself (AC 52)', async () => {
     const withCar = oilPage({
       selection: select({ viscosity: '5W-30' }),

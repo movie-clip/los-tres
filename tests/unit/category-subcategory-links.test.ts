@@ -241,13 +241,6 @@ describe('the states that list (AC 7)', () => {
     expect(groupLinks(html)).toHaveLength(CHILDREN.length);
   });
 
-  it('shows the group when a brand filter matches nothing (no-match)', async () => {
-    const html = await render(categoryIn('no-match', { brand: true }), NO_CAR, SUBCATEGORIES, { marca: 'mahle' });
-
-    expect(html).toContain('data-testid="category-empty"');
-    expect(groupLinks(html)).toHaveLength(CHILDREN.length);
-  });
-
   it('shows the group when every product is left out for the selected car (all-left-out)', async () => {
     const html = await render(categoryIn('all-left-out', { withCar: true }), SELECTED_CAR);
 
@@ -272,14 +265,6 @@ describe('no group (AC 8, 10)', () => {
     const html = await render(categoryIn('results', { slug: child, ancestors: true }), NO_CAR);
 
     expect(html).toContain('data-testid="category-card"');
-    expect(html).not.toContain('subcategory-link');
-    expect(subcategoriesRead).not.toHaveBeenCalled();
-  });
-
-  it('on a subcategory page with no results either', async () => {
-    const child = CHILDREN[0].slug;
-    const html = await render(categoryIn('no-match', { slug: child, ancestors: true }), NO_CAR);
-
     expect(html).not.toContain('subcategory-link');
     expect(subcategoriesRead).not.toHaveBeenCalled();
   });

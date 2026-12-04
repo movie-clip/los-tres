@@ -1,4 +1,3 @@
-import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
@@ -26,7 +25,6 @@ import { LOCALE } from '@/i18n/locale';
 import { getCarContext, openedWithCoche, selectedSlug } from '@/server/car/context';
 import { carLinks } from '@/server/car/return-path';
 import { selectedVehicleId } from '@/server/car/state';
-import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 import { getPublicSubcategories } from '@/server/catalogue/category-tree';
 import {
   categoryPageArgs,
@@ -38,6 +36,8 @@ import {
   type CategorySearchParams,
   type CategorySort as CategorySortValue,
 } from '@/server/catalogue/category-query';
+import { categoryOwnPath } from '@/server/catalogue/own-path';
+import { loadCategoryPage } from '@/server/catalogue/page-loads';
 import {
   categoryListingParams,
   categoryListingPath,
@@ -71,9 +71,6 @@ const OIL_FORMAT: OilRowFormat = { euros: formatEuroCents, volume: formatVolumeM
 // Counts can reach four digits; es-ES drops the separator there unless asked.
 const countFormat = new Intl.NumberFormat(LOCALE, { useGrouping: 'always' });
 
-// One database read per request, shared by generateMetadata and the page.
-const load = cache(getPublicCategoryPage);
-
 type CategoryPageProps = {
   params: Promise<{ slug: string }>;
   searchParams: Promise<CategorySearchParams>;
@@ -87,7 +84,7 @@ export async function generateMetadata({
   const query = parseCategoryListingQuery(await searchParams);
   const car = await getCarContext();
   // The same eight arguments as the page, so cache() shares the one read.
-  const category = await load(...categoryPageArgs(slug, query, selectedVehicleId(car)));
+  const category = await loadCategoryPage(...categoryPageArgs(slug, query, selectedVehicleId(car)));
   if (category === null) return {};
   const t = await getTranslations('Category');
   const values = { category: category.name, page: category.page, siteName: getSiteName() };
@@ -106,7 +103,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const { slug } = await params;
   const query = parseCategoryListingQuery(await searchParams);
   const car = await getCarContext();
-  const category = await load(...categoryPageArgs(slug, query, selectedVehicleId(car)));
+  const category = await loadCategoryPage(...categoryPageArgs(slug, query, selectedVehicleId(car)));
   if (category === null) notFound();
 
   // The links to the children: only on a root that lists products; the read itself returns [] for any other slug.
@@ -297,19 +294,17 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
 
   let listing;
   if (category.state === 'no-match') {
-    // The attribute copy is true for any mix of brand and attributes; a brand alone keeps its own.
-    listing = attributesActive ? (
+    // No-match is reached only with an attribute selection (S17.5, #518).
+    listing = (
       <CategoryEmpty
         heading={t('filterNoMatchHeading')}
         body={t('filterNoMatchBody')}
         action={removeFilter}
       />
-    ) : (
-      <CategoryEmpty heading={t('noMatchHeading')} body={t('noMatchBody')} action={removeFilter} />
     );
   } else if (category.state === 'all-left-out' && carFit !== null) {
     // Every product of the category or brand was hidden: the way out is another car (or no brand).
-    const links = carLinks(car);
+    const links = carLinks(car, categoryOwnPath(category));
     const changeCar = {
       href: links.change ?? links.select,
       label: tFit('changeCar'),

@@ -10,6 +10,8 @@ import { getCarContext, openedWithCoche, selectedSlug } from '@/server/car/conte
 import { buildPickerOptions, type PickerFormat, type PickerMake } from '@/server/car/picker';
 import { carLinks } from '@/server/car/return-path';
 import { readActiveVehicles } from '@/server/car/vehicles';
+import { getOwnPath } from '@/server/catalogue/current-own-path';
+import { pathOnly } from '@/server/catalogue/own-path';
 import { SEARCH_PATH, withCar } from '@/server/catalogue/paths';
 import { errorCode } from '@/server/error-code';
 
@@ -57,11 +59,10 @@ export async function getPickerLabels(): Promise<CarStrings['dialog']['picker']>
 }
 
 /**
- * The car control's props, finished, once per request: the header's control and the home's
- * car action (S17.4) both read this one build, so the vehicles read, the links and the strings
- * exist once. Always returns props; the chrome decides itself whether the header draws them.
+ * The car control's props for the page whose own address is `ownPath` (#517), finished, once
+ * per request. The links' volver and remove are that address, never the raw request query.
  */
-export const getCarControlProps = cache(async (): Promise<CarControlProps> => {
+const carControlPropsFor = cache(async (ownPath: string | null): Promise<CarControlProps> => {
   const [tCar, tPicker, car, options, pickerLabels] = await Promise.all([
     getTranslations('Car'),
     getTranslations('CarPicker'),
@@ -82,7 +83,7 @@ export const getCarControlProps = cache(async (): Promise<CarControlProps> => {
     unrecognised: car.state === 'unrecognised' ? car.raw : null,
     cochePresent: openedWithCoche(car),
     options,
-    links: carLinks(car),
+    links: carLinks(car, ownPath),
     strings: {
       groupLabel: tCar('groupLabel'),
       select: tCar('select'),
@@ -108,20 +109,40 @@ export const getCarControlProps = cache(async (): Promise<CarControlProps> => {
 });
 
 /**
- * The public header and footer around a page. Shared by (public)/layout.tsx and
- * the root not-found.tsx, which sits outside that layout. Also hands the public
- * error boundary its finished strings. Not a route file.
+ * The car control's props, finished, once per request: the header's control and the home's
+ * car action (S17.4) both read this one build, so the vehicles read, the links and the strings
+ * exist once. Always returns props; the chrome decides itself whether the header draws them.
+ * The links carry this page's own address (getOwnPath, #517).
  */
-export async function PublicChrome({ children }: { children: React.ReactNode }) {
-  const [t, tError, tNotFound, tSearch, tTheme, car, carProps] = await Promise.all([
+export const getCarControlProps = cache(
+  async (): Promise<CarControlProps> => carControlPropsFor(await getOwnPath()),
+);
+
+/**
+ * The public header and footer around a page. Shared by (public)/layout.tsx and
+ * the root not-found.tsx, which sits outside that layout and passes `missing`: a
+ * missing page read no parameter, so its car links carry its pathname only and no
+ * page loader is read. Also hands the public error boundary its finished strings.
+ * Not a route file.
+ */
+export async function PublicChrome({
+  children,
+  missing = false,
+}: {
+  children: React.ReactNode;
+  missing?: boolean;
+}) {
+  const [t, tError, tNotFound, tSearch, tTheme, car] = await Promise.all([
     getTranslations('Footer'),
     getTranslations('Error'),
     getTranslations('NotFound'),
     getTranslations('Search'),
     getTranslations('Theme'),
     getCarContext(),
-    getCarControlProps(),
   ]);
+  const carProps = missing
+    ? await carControlPropsFor(pathOnly(car.path))
+    : await getCarControlProps();
   // The car control of header row 2. The picker page is the picker itself, so it has none.
   const onPickerPage = car.path !== null && car.path.split('?')[0] === PICKER_PATH;
   const carControl: CarControlProps | null = onPickerPage ? null : carProps;
