@@ -1,0 +1,16 @@
+/* The title, rules and summary of the mapping screen, composed from its module so the two screens read alike. */
+.heading {
+  composes: heading from './CategoriesPage.module.css';
+}
+
+.rules {
+  composes: rules from './CategoriesPage.module.css';
+}
+
+.rule {
+  composes: rule from './CategoriesPage.module.css';
+}
+
+.summary {
+  composes: summary from './CategoriesPage.module.css';
+}

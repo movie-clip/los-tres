@@ -278,6 +278,36 @@ describe('no copy on the category screen promises that a mapping publishes (AC 4
   });
 });
 
+// S18.1 (03-ux § Copy): the tree screen says a saved change makes nothing public. The rules state a condition
+// ("solo ... mientras"), the creation lines say the opposite as a fact (the address answers "Página no encontrada"),
+// so the same scan as for Sources and Categories applies to every Admin.CategoryTree key and the tab title.
+describe('no copy on the tree screen promises that a saved change publishes (S18.1)', () => {
+  const block = leaves(messages.Admin.CategoryTree, 'CategoryTree');
+
+  it('scans the whole Admin.CategoryTree block, so the rule is not vacuous', () => {
+    expect(block.length).toBeGreaterThan(50);
+    expect(block.map(([key]) => key)).toEqual(
+      expect.arrayContaining(['CategoryTree.rulePublic', 'CategoryTree.doneGroupCreated', 'CategoryTree.doneMovedGroup']),
+    );
+  });
+
+  it('finds no sentence that says a create, rename, move or reorder shows anything, in any key', () => {
+    const found = [...block, ['Meta.categoryTreeTitle', messages.Admin.Meta.categoryTreeTitle] as [string, string]].flatMap(
+      ([key, value]) => offerPromises(value).map((sentence) => `${key}: ${sentence}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it('says in no result line that the saved node is public or visible, and states only what changed', () => {
+    const results = block.filter(([key]) => /^CategoryTree\.done/.test(key));
+    expect(results.length).toBe(10);
+    for (const [key, value] of results) {
+      expect(value, key).not.toMatch(/p[úu]blic|visible|aparec|se publica/i);
+    }
+    expect(messages.Admin.CategoryTree.doneGroupCreated).toContain('su dirección da «Página no encontrada»');
+  });
+});
+
 // S2.4, AC 59, 58, 61 and 63: no text on the product screens says or implies that unhiding, or
 // anything else the admin does there, makes a product or an offer appear. Unhiding gives back the
 // chance to be shown; whether the site shows it now is a separate fact, "En el sitio ahora", read
