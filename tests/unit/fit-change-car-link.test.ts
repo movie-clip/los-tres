@@ -10,6 +10,8 @@ import type { CarContext } from '@/server/car/state';
 // selected car's make and model, and the car travels inside `volver` (the page the visitor
 // came from, with `coche`); it carries no top-level `coche`. The loaders are mocked, the pages
 // are rendered, and the expected hrefs are written out here rather than built by `carLinks`.
+// Since #517 volver is the page's own built address, not the raw path the proxy forwarded: each
+// car below carries a raw path with a parameter no page reads, and volver must not hold it.
 
 const { carHolder, categoryHolder, searchHolder } = vi.hoisted(() => ({
   carHolder: { current: null as unknown },
@@ -119,7 +121,8 @@ async function renderCategory(path: string, brand: string | null) {
 
 describe('fit-change-car on the category page, all-left-out state', () => {
   it('is the only action with no brand, and leads to the picker with the car inside volver', async () => {
-    const html = await renderCategory('/categoria/filtros', null);
+    // The raw path holds a parameter no page reads (#517): volver is the page's own address, without it.
+    const html = await renderCategory('/categoria/filtros?foo=bar', null);
 
     const anchors = emptyStateAnchors(html);
     expect(anchors.map((anchor) => anchor.testId)).toEqual(['fit-change-car']);
@@ -127,7 +130,7 @@ describe('fit-change-car on the category page, all-left-out state', () => {
   });
 
   it('is the second action with a brand selected, after the filter removal, and keeps the brand in volver', async () => {
-    const html = await renderCategory('/categoria/filtros?marca=mahle', 'mahle');
+    const html = await renderCategory('/categoria/filtros?foo=bar&marca=mahle', 'mahle');
 
     const anchors = emptyStateAnchors(html);
     // First the filter removal (its own link keeps the car as a plain coche), then the change link.
@@ -143,13 +146,14 @@ describe('fit-change-car on the category page, all-left-out state', () => {
 
 describe('fit-change-car on the search page, all-left-out state', () => {
   it('is the page action and leads to the picker with the searched page and the car inside volver', async () => {
-    carHolder.current = selectedCar('/buscar?q=filtro');
+    // The raw path holds spaces and a parameter no page reads (#517): volver carries the loader's term only.
+    carHolder.current = selectedCar('/buscar?q=++filtro&foo=1');
     searchHolder.current = { state: 'all-left-out', term: 'filtro', leftOutCount: 2 };
     const { renderToStaticMarkup } = await import('react-dom/server');
     const { default: SearchPage } = await import('@/app/(public)/buscar/page');
 
     const html = renderToStaticMarkup(
-      await SearchPage({ searchParams: Promise.resolve({ q: 'filtro' }) }),
+      await SearchPage({ searchParams: Promise.resolve({ q: '  filtro', foo: '1' } as { q: string }) }),
     );
 
     const anchors = emptyStateAnchors(html);

@@ -48,18 +48,21 @@ export function returnPath(returnTo: string | null, slug: string): string {
 export type CarLinks = { select: string; change: string | null; remove: string | null };
 
 /**
- * The no-script hrefs of the header control. `volver` is the current page with
- * the selected car, so a visitor who changes their mind returns to the same page.
+ * The no-script hrefs of the car links. `volver` is `ownPath`, the page's own built
+ * address (src/server/catalogue/own-path.ts), with the selected car, so a visitor who
+ * changes their mind returns to the same page. `remove` is `ownPath` without a car.
+ * `car.path`, the raw request path, is never read here (#517): null `ownPath` gives
+ * the bare picker and a home remove.
  */
-export function carLinks(car: CarContext): CarLinks {
+export function carLinks(car: CarContext, ownPath: string | null): CarLinks {
   const volver =
-    car.path === null ? null : `volver=${encodeURIComponent(withCar(car.path, selectedSlug(car)))}`;
+    ownPath === null ? null : `volver=${encodeURIComponent(withCar(ownPath, selectedSlug(car)))}`;
   const select = volver === null ? '/mi-coche' : `/mi-coche?${volver}`;
   if (car.state !== 'selected') return { select, change: null, remove: null };
   const step = `marca=${encodeURIComponent(car.vehicle.makeSlug)}&modelo=${encodeURIComponent(car.vehicle.modelSlug)}`;
   return {
     select,
     change: `/mi-coche?${step}${volver === null ? '' : `&${volver}`}`,
-    remove: car.path ?? '/',
+    remove: ownPath ?? '/',
   };
 }

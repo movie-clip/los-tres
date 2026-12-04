@@ -1,0 +1,98 @@
+// A public page's own address (#517): its path plus only the parameters it read, with
+// the values it accepted, in the builders' order. Every car link's `volver` and remove
+// carry this, never the raw request query. Pure: no server-only, no database, no
+// environment; the readers are passed in (current-own-path.ts passes the pages' own
+// cached loaders, page-loads.ts). The one builder of a page's own address.
+
+import type { PublicCategoryPage } from './category-page';
+import {
+  categoryPageArgs,
+  NO_ATTRIBUTE_SELECTION,
+  parseCategoryListingQuery,
+  type CategoryPageArgs,
+} from './category-query';
+import { parsePageParam } from './page-param';
+import { categoryListingPath, categoryPath, SEARCH_PATH, searchPath } from './paths';
+import type { PublicSearchPage } from './search-page';
+import { parseSearchTerm } from './search-query';
+
+/** The text before the first `?`, or null for null. */
+export function pathOnly(path: string | null): string | null {
+  if (path === null) return null;
+  const queryAt = path.indexOf('?');
+  return queryAt === -1 ? path : path.slice(0, queryAt);
+}
+
+/**
+ * A category page's own address from what its loader returned: the brand it
+ * selected, the sort it applied, its page and the attribute selection it applied,
+ * in the order of categoryListingPath (defaults omitted). An empty category draws
+ * no filter, sort or page, so it is the bare category.
+ */
+export function categoryOwnPath(
+  c: Pick<PublicCategoryPage, 'slug' | 'state' | 'page' | 'sort' | 'selectedBrand' | 'attributeFilter'>,
+): string {
+  if (c.state === 'empty-category') return categoryPath(c.slug);
+  return categoryListingPath(c.slug, {
+    brand: c.selectedBrand?.slug ?? null,
+    sort: c.sort,
+    page: c.page,
+    attributes: c.attributeFilter?.selection ?? NO_ATTRIBUTE_SELECTION,
+  });
+}
+
+/** The search page's own address: the loader's cleaned term, and its page in `results` only. */
+export function searchOwnPath(r: PublicSearchPage): string {
+  return searchPath({ term: r.term, page: r.state === 'results' ? r.page : 1 });
+}
+
+/** A query in the shape Next gives a page as `searchParams`. */
+export type OwnPathQuery = Record<string, string | string[] | undefined>;
+
+/** The two listing readers, called with exactly the arguments their pages pass. */
+export type OwnPathReaders = {
+  category: (...args: CategoryPageArgs) => Promise<PublicCategoryPage | null>;
+  search: (term: string, page: number, vehicleId: number | null) => Promise<PublicSearchPage | null>;
+};
+
+const CATEGORY_PATH = /^\/categoria\/([^/]+)$/;
+
+/**
+ * The own address of the page at `pathname` with `query`. `/buscar` and
+ * `/categoria/<slug>` read their loader with the page's own parse and argument
+ * tuple, so a cached loader shares the page's read; a null or a throw from it gives
+ * the pathname (the page is a 404 or an error page). Every other page reads no
+ * parameter and gives its pathname. Never logs: the loader logs its own failure.
+ */
+export async function resolveOwnPath(
+  pathname: string,
+  query: OwnPathQuery,
+  vehicleId: number | null,
+  readers: OwnPathReaders,
+): Promise<string> {
+  if (pathname === SEARCH_PATH) {
+    try {
+      const result = await readers.search(parseSearchTerm(query.q), parsePageParam(query.pagina), vehicleId);
+      return result === null ? pathname : searchOwnPath(result);
+    } catch {
+      return pathname;
+    }
+  }
+
+  const match = CATEGORY_PATH.exec(pathname);
+  if (!match) return pathname;
+  let slug: string;
+  try {
+    slug = decodeURIComponent(match[1]);
+  } catch {
+    return pathname;
+  }
+  try {
+    const result = await readers.category(
+      ...categoryPageArgs(slug, parseCategoryListingQuery(query), vehicleId),
+    );
+    return result === null ? pathname : categoryOwnPath(result);
+  } catch {
+    return pathname;
+  }
+}

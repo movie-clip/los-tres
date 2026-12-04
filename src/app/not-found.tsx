@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function NotFound() {
   const car = await getCarContext();
   return (
-    <PublicChrome>
+    <PublicChrome missing>
       <NotFoundContent homeHref={withCar('/', selectedSlug(car))} />
     </PublicChrome>
   );
