@@ -20,6 +20,7 @@ import { visibleOfferWhere, visibleProductWhere } from '../visibility';
 import { bestPriceFlags } from './best-price';
 import { readCategoryTrail, type PublicCategoryCrumb } from './category-trail';
 import { indexableProductWhere } from './demo';
+import { nonBlank } from './non-blank';
 import { shopSpread } from './shop-count';
 
 // The backend/frontend contract for the product page (C-11). The page formats;
@@ -110,10 +111,6 @@ export type PublicProductPage = {
    */
   savingCents: number | null;
 };
-
-function nonBlank(value: string | null): string | null {
-  return value?.trim() || null;
-}
 
 type HeldAttributes = {
   viscosity: string | null;
