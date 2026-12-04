@@ -1,0 +1,32 @@
+# Search engines
+
+**Search engines (S6.2).** `SITE_URL` is also the public origin of canonical
+links, the sitemap and the `Sitemap:` line of `/robots.txt`; **before any public
+deploy it must be the public https origin**, or all of them point at
+`127.0.0.1`. When it is unset, public pages still work but carry no canonical,
+`/robots.txt` has no `Sitemap:` line and the sitemap answers 503.
+
+- `/sitemap.xml` is an index of `/sitemaps/paginas.xml` (home and category pages)
+  and `/sitemaps/productos-<n>.xml` (5,000 products per file). It lists a
+  product only if it is public and has at least one offer from a feed that is
+  neither demo nor collected (S12.2); a category only if its subtree holds such a
+  product. No `lastmod`.
+- Demo-only and collected-only products and categories are `noindex` and carry no
+  canonical, whatever the local flag says.
+- Canonical keeps only `?pagina=<n>` for n above 1; any other query parameter,
+  including any future filter, is dropped from it; `marca` and `orden` on a
+  category page (S11.4) are dropped like any other, and so are `viscosidad`,
+  `volumen` and `acea` (S15.5) and `coche` (S5.7).
+- Every page opened with `coche` (S5.7), whether or not the car is recognised,
+  is `noindex` and carries no canonical; `coche` never appears in the sitemap.
+- `/robots.txt` disallows `/go/`, `/api/`, `/mi-coche` (the car picker page,
+  S5.7: also `noindex` with no canonical, `Referrer-Policy: same-origin`) and
+  `/buscar` (the search page,
+  which exists since S5.4: disallowed here and also `noindex` with no
+  canonical, and it answers `Referrer-Policy: same-origin`). The search term
+  travels in the URL, which the app never logs or stores; **the S9.1 deploy
+  must keep any reverse proxy from logging the `/buscar` or `/mi-coche` query
+  string** (`/mi-coche?volver=` can hold a search term), and a
+  managed PostgreSQL must allow `CREATE EXTENSION unaccent` (0002). It does not mention the admin area,
+  which sends its own noindex signals. `/go/<offer>` also answers
+  `X-Robots-Tag: noindex, nofollow`.
