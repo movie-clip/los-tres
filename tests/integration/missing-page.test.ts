@@ -127,10 +127,10 @@ describe('isMissingPublicPage agrees with the category loader', () => {
     expect(await isMissingPublicPage(at('/categoria/no-existe'))).toBe(true);
   });
 
-  it('is false for an existing category that is empty, as the loader answers it', async () => {
+  it('is true for an existing category with no public product, as the loader answers it (S18.1 R6)', async () => {
     await insertCategory({ slug: 'vacia' });
-    expect(await getPublicCategoryPage('vacia', 1, null, 'price-asc')).not.toBeNull();
-    expect(await isMissingPublicPage(at('/categoria/vacia'))).toBe(false);
+    expect(await getPublicCategoryPage('vacia', 1, null, 'price-asc')).toBeNull();
+    expect(await isMissingPublicPage(at('/categoria/vacia'))).toBe(true);
   });
 
   it('is true for a page past the last and false for the last page itself', async () => {
@@ -279,10 +279,11 @@ describe('isMissingPublicPage under a car agrees with the category loader (S5.8,
     expect(await agree(`/categoria/filtros?marca=no-existe&coche=${w.car.slug}`, 1, w.car.id, 'no-existe')).toBe(false);
   });
 
-  it('is false for an empty category with a car, and true for its page 2', async () => {
+  it('is true for a category with no public product with a car, on page 1 and page 2 (S18.1 R6)', async () => {
     const w = await world();
     await insertCategory({ slug: 'vacia' });
-    expect(await isMissingPublicPage(at(`/categoria/vacia?coche=${w.car.slug}`))).toBe(false);
+    expect(await getPublicCategoryPage('vacia', 1, null, 'price-asc', w.car.id)).toBeNull();
+    expect(await isMissingPublicPage(at(`/categoria/vacia?coche=${w.car.slug}`))).toBe(true);
     expect(await isMissingPublicPage(at(`/categoria/vacia?coche=${w.car.slug}&pagina=2`))).toBe(true);
   });
 

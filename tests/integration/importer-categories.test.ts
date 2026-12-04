@@ -178,9 +178,10 @@ describe('the importer: first mapped wins and is never cleared (OD-F, D-3)', () 
     expect(products).toHaveLength(1);
     expect(products[0].categoryId).toBe(catA.id);
     expect(await allOffers()).toHaveLength(2);
-    // The product is in one category only, so it is on one category page only.
+    // The product is in one category only, so it is on one category page only: the other category
+    // holds no public product and has no page (S18.1 R6).
     expect((await getPublicCategoryPage('categoria-a', 1, null, 'price-asc'))?.productCount).toBe(1);
-    expect((await getPublicCategoryPage('categoria-b', 1, null, 'price-asc'))?.productCount).toBe(0);
+    expect(await getPublicCategoryPage('categoria-b', 1, null, 'price-asc')).toBeNull();
   });
 
   it('follows import order, not feed id: the feed imported first decides', async () => {
@@ -257,7 +258,8 @@ describe('a mapping never overrides the admin (guardrail 1)', () => {
     await run(feedId);
 
     expect((await allProducts())[0]).toMatchObject({ categoryId: category.id, isHidden: true });
-    expect((await getPublicCategoryPage('uno', 1, null, 'price-asc'))?.productCount).toBe(0);
+    // Its only product is not public, so the category has no page (S18.1 R6).
+    expect(await getPublicCategoryPage('uno', 1, null, 'price-asc')).toBeNull();
   });
 
   it('keeps the product non-public when its feed is disabled after the import', async () => {
@@ -269,7 +271,8 @@ describe('a mapping never overrides the admin (guardrail 1)', () => {
 
     await getDb().update(feeds).set({ isApproved: false }).where(eq(feeds.id, feedId));
 
-    expect((await getPublicCategoryPage('uno', 1, null, 'price-asc'))?.productCount).toBe(0);
+    expect((await allProducts())[0].categoryId).toBe(category.id);
+    expect(await getPublicCategoryPage('uno', 1, null, 'price-asc')).toBeNull();
     expect(await getPublicProductBySlug((await allProducts())[0].slug)).toBeNull();
   });
 
@@ -281,7 +284,8 @@ describe('a mapping never overrides the admin (guardrail 1)', () => {
     await insertCategoryMapping(feedId, 'Cat Uno', category.id);
     await run(feedId);
     expect((await allOffers())[0].isHidden).toBe(true);
-    expect((await getPublicCategoryPage('uno', 1, null, 'price-asc'))?.productCount).toBe(0);
+    expect((await allProducts())[0].categoryId).toBe(category.id);
+    expect(await getPublicCategoryPage('uno', 1, null, 'price-asc')).toBeNull();
   });
 });
 
