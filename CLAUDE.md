@@ -383,8 +383,8 @@ not read for it. A value that is not a positive whole number fails the run.
 
 Budgets on the dev machine (0006 rules 13 to 15): `check` 90 s, integration
 60 s, e2e 90 s, full gate 4 min, an alarm that never blocks a story: the
-integration review reports the duration its one `npm run check` printed next to
-its budget, and over it is one line in the close-out report and the pull request
+integration review wraps its one `npm run check` in `time` and reports that wall
+time next to its budget, and over it is one line in the close-out report and the pull request
 body, with no separate timing runs (0006 amendment 2026-12-04); it also reports
 the tests added and removed per level (the e2e and full-gate times are not
 measured in every run, 0006 amendment 2026-12-03).

@@ -347,16 +347,13 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 
 - Test files here are CRLF (see the CRLF bullets below); a Python read and write with `newline=''` keeps them, and a new file is converted as the working-tree bullet below says (check with `file`).
 - `tests/unit/category-filters-components.test.ts` has mixed CRLF and LF lines; a scripted multi-line replace should normalise its anchor through `\r\n` and be checked for exactly one match.
-- The test files under `tests/integration`, `playwright.config.ts`, `package.json` and `gate-determinism.test.ts` are CRLF on disk (`core.autocrlf=true`); a scripted multi-line replace must match `\r\n` or it finds nothing. Check line endings with `file <path>` or a Python bytes count, never `grep -c $'\r'`, which printed 0 on CRLF files in this Bash.
+- The test files under `tests/integration`, `playwright.config.ts`, `package.json` and `gate-determinism.test.ts` are CRLF on disk (`core.autocrlf=true`); a scripted multi-line replace must match `\r\n` or it finds nothing: use the Edit tool, which matches across CRLF, and check `git diff`. Check line endings with `file <path>` or a Python bytes count, never `grep -c $'\r'`, which printed 0 on CRLF files in this Bash.
 - A Python read/replace/write of a test file that holds a `\n` or `\r\n` escape expands it into a real newline and breaks the file (hit three times in S3.7; the same expansion breaks a regex, see the next two bullets): use Edit.
 - A Python heredoc that writes a TypeScript regex through a non-raw string turns `\n` into a real newline and breaks the file (hit again in `seams.test.ts`); write the regex with an r-string or the Write tool.
 - A `\b` in a Python non-raw string, a Python heredoc or a regex literal (in an e2e spec too) written into a test file becomes a backspace character, so write regexes with Write or a raw string.
 - The Python and Bash escape warnings above also hit a `'\n'` written through a Python heredoc run by Bash, which arrived as a real newline in a `.ts` string (`collected-start.spec.ts`): use Edit for any line with a backslash escape.
 - The escape for U+2028 or U+2029 (backslash, `u`, then the four digits) typed in a test string literal may arrive as the raw character: use `String.raw` for expected escape text.
 - Check a written test file for a stray raw character with `cat -A`.
-- On Windows (autocrlf) existing files are CRLF, so a scripted multi-line
-  string replace silently does nothing: use the Edit tool, which matches
-  across CRLF, and check `git diff`.
 - A Python script that opens a file with `open(p,'wb')` before building the
   content truncates it if the build raises: read, build, then write. Pass
   `encoding='utf-8'`; the default is cp1252.

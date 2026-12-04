@@ -167,7 +167,7 @@ rules continue the numbering of the amendment above.
 
 8. **The fast check.** `npm run check` runs `lint`, `typecheck`, `db:up` and
    all of Vitest (`npm test`, both projects, every file): no image build, no
-   Playwright, no changed-files subset. While they build, build lanes run the
+   Playwright, no changed-files subset. While they build, backend, frontend and test lanes run the
    tests their change affects: `npm run db:up`, then
    `npx vitest related <every changed or added file> --run`, and any browser spec
    they changed; they run `npm run check` once before they report (amendment
@@ -235,8 +235,9 @@ rules continue the numbering of the amendment above.
     removes two entries whose features are deferred.
 13. **Budgets.** On the dev machine: `check` 90 s, integration 60 s, e2e 90 s,
     full gate 4 min. The four numbers are an alarm, not a gate. Since the
-    amendment of 2026-12-04 (last section) the integration review reports the
-    duration its one `npm run check` printed, and no separate timing run is made.
+    amendment of 2026-12-04 (last section) the integration review wraps its one
+    `npm run check` in `time` and reports that wall time, and no separate timing
+    run is made.
     The e2e and full-gate times are measured only when an order asks (amendment
     2026-12-03); in that order `npm run gate` runs first, then
     `npm run test:e2e` alone (each builds and removes its own stack; the image
