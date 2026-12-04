@@ -34,6 +34,24 @@ export function fitScope(vehicleId: number, where: SQL | undefined) {
 }
 
 /**
+ * `fitScope` behind an optimisation fence, derived table `listed_scope(id, fit)`:
+ * DISTINCT ON (id) is never pulled up into the statement that joins it, and a
+ * condition on `fit` stays outside it (ids are unique, so it removes no row). A
+ * statement that references `fit` more than once joins this one: flattened, the
+ * fit state's CASE and its fitment probes are copied into every reference (count
+ * filters, WHERE, GROUP BY, ORDER BY). Same shape as category-page.ts's own copy;
+ * unfenced, the search reader's with-car statements missed the timing threshold
+ * on a broad term (#521).
+ */
+export function fencedFitScope(vehicleId: number, where: SQL | undefined) {
+  const scope = fitScope(vehicleId, where);
+  return getDb()
+    .selectDistinctOn([scope.id], { id: scope.id, fit: scope.fit })
+    .from(scope)
+    .as('listed_scope');
+}
+
+/**
  * Sort key: fits 0, unknown 1, no-fit 2. With `exact` (search, S5.8 D-1): fits 0,
  * unknown 1, no-fit listed by an exact code 2, any other no-fit 3. `exact` must be
  * a non-null boolean, so the caller wraps its code match in `coalesce(..., false)`.
