@@ -17,6 +17,12 @@ Read this file in full.
 - **Guardrails, in code terms**
 - **Definition of done for this lane**
 
+**Tests.** A lane that owes tests (the test targets its order names, or those
+picked by `PROTOCOL.md` § 2) or adds, edits or removes any test file reads the testing pack's `## Index` (`testing.md`)
+and the topic sections its "read it when" rows select, writes the tests of its
+test targets before the code, and calls `mattpocock-skills:tdd` when it writes
+them (0006 amendment 2026-12-04).
+
 ---
 
 ## Before the stack is recorded
@@ -136,7 +142,7 @@ In a `db.$with(...)` CTE, a `sql.as('x')` field renders unqualified (`"x"`) insi
 
 - [ ] Every guardrail above checked against your diff, with any tension named
       in `risks`
-- [ ] `npm run check` run and passing (0006 rule 8); the full browser suite runs on the pull request (0006 amendment 2026-12-03)
+- [ ] The tests your change affects run (`npm run db:up`, then `npx vitest related <changed or added files> --run`), then `npm run check` once and passing before you report (0006 rule 8); the full browser suite runs on the pull request (0006 amendment 2026-12-03)
 - [ ] Contract notes emitted for every field the frontend will consume
 - [ ] A deleted route can leave stale types: Next's dev server writes `.next/dev/types/**` and `tsconfig.json` includes it, so `npm run check` typecheck fails until `.next/dev` is regenerated or removed
 - [ ] A change to feeds or the importer is verified with a real import on a scratch database, not the dev volume (create db, set `DATABASE_URL`, migrate, seed, import, drop)

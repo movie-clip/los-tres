@@ -126,9 +126,9 @@ commands and the test runner.
 | story | `producer` (STORY) | — | drafts a ticketed story when a slice needs one |
 | ux | `designer` (UX) | `ux.md` | the flow, screens, states, copy and design system a change commits to, before the tech lead plans it. Edits no repo file |
 | design | `tech-lead` (DESIGN) | `architecture.md` | stack proposals, the frontend/backend contract, the lane split |
-| backend | `engineer` | `backend.md` | server code, data schema and migrations (non-test) |
-| frontend | `engineer` | `frontend.md` | the public catalogue and the admin UI (non-test) |
-| test | `test-engineer` | `testing.md` | test files and test infrastructure |
+| backend | `engineer` | `backend.md` | server code, data schema and migrations, and the tests of its test targets, written before the code |
+| frontend | `engineer` | `frontend.md` | the public catalogue and the admin UI, and the tests of its test targets, written before the code |
+| test | `test-engineer` | `testing.md` | tests-only work: pruning, test infrastructure, a flaky test, backfill, a new journey a design plan gives it |
 | docs | `docs-engineer` | `docs.md` | `docs/**` and `CLAUDE.md` § Stack / § Commands, and — at close-out only — `agentic/capabilities/**` when applying `pack-corrections.md` |
 | integration | `tech-lead` (INTEGRATION) | `architecture.md` | engineering gate: PASS / CHANGES_REQUESTED |
 | ux-review | `designer` (UX-REVIEW) | `ux.md` | **design gate**: the running app, screenshotted at phone and desktop widths, against the UX spec: PASS / FAIL |
@@ -157,13 +157,15 @@ exists. `phases.md`'s `verify` rows are what `check_report.py` reads.
 - **The pull request's `gate` check is the gate** (`CLAUDE.md` § Commands,
   decision 0006 amendment 2026-12-03): lint, typecheck, tests and the full
   browser suite, run by CI as the jobs `static`, `integration` and `e2e`.
-- **Build lanes verify with `npm run check`** while they build (decision 0006
-  rule 8): lint, typecheck and all of Vitest, no image build, no Playwright.
-  A test lane also runs the browser specs it added or changed.
+- **The backend, frontend and test lanes run the tests their change affects while they build, then
+  `npm run check` once before they report** (decision 0006 rule 8, amendment
+  2026-12-04): `npm run db:up`, then `npx vitest related <changed or added
+  files> --run` and any browser spec they changed; `check` is lint, typecheck
+  and all of Vitest, no image build, no Playwright.
 - **`integration` cannot pass a build until `npm run check` exits 0**
   (`architecture.md` § Integration review).
-- **`integration` reports times and counts** (decision 0006 rules 13 to 15):
-  the measured `check` and integration times next to their budgets, and the
-  tests added and removed per level. A step over its budget
-  is trimmed in the same pull request or stops for an owner ruling.
+- **`integration` reports a time and counts** (decision 0006 rules 13 to 15):
+  the wall time of its one `npm run check`, wrapped in `time`, next to its budget, and the
+  tests added and removed per level. A step over its budget is one line in the
+  close-out report and the pull request body, never a block.
 - **Git and GitHub:** `CLAUDE.md` § Git and tickets.
