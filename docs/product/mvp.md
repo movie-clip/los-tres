@@ -327,11 +327,11 @@ section is its home until one exists.
 - **Reverse proxy logs.** The proxy must not log the query string of `/buscar`
   or `/mi-coche` (a search term travels there, and `/mi-coche?volver=` can hold
   one). The privacy page promises the term is neither stored nor logged
-  (`CLAUDE.md` § Search engines).
+  (`docs/development/search-engines.md`).
 - **Database pool.** Check the application's connection pool size against the
   server's PostgreSQL `max_connections`.
 - **`SITE_URL`.** It must be the public https origin, or canonical links, the
-  sitemap and `robots.txt` point at `127.0.0.1` (`CLAUDE.md` § Search engines).
+  sitemap and `robots.txt` point at `127.0.0.1` (`docs/development/search-engines.md`).
 - **Admin second factor.** The admin area is not deployed before the TOTP
   second factor (S2.2) lands (see Admin area, decision 0012), and feed URLs are
   encrypted at rest before go-live (see Shops and feeds are data).

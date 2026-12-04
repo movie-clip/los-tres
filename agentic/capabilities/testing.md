@@ -261,7 +261,7 @@ Playwright in `tests/e2e`, chromium only, against its own Compose project, named
 
 `collected-public`, `collected-start` and `entrypoint` are chromium specs: they run every verb in `app-no-db` and write only the variant databases through `app.psql(`. The only serial specs are `admin`, `admin-categories`, `admin-feeds`, `admin-products` and `catalogue-file-flow`.
 
-E2E data comes from Playwright `globalSetup` (`tests/e2e/global-setup.ts`): it removes any leftover project of the e2e name, builds the app image, starts the stack on a fresh volume, runs the `import-feeds` verb on `app`, `app-flag-off` and `app-flag-on` (each has its own database), creates the one admin, and throws a named message on `feeds=0` (quoted in `CLAUDE.md` § Commands). `global-teardown.ts` removes the project with its volume on every exit path. The e2e write rule is in § What must always be covered.
+E2E data comes from Playwright `globalSetup` (`tests/e2e/global-setup.ts`): it removes any leftover project of the e2e name, builds the app image, starts the stack on a fresh volume, runs the `import-feeds` verb on `app`, `app-flag-off` and `app-flag-on` (each has its own database), creates the one admin, and throws a named message on `feeds=0` (quoted in `docs/development/local-setup.md`). `global-teardown.ts` removes the project with its volume on every exit path. The e2e write rule is in § What must always be covered.
 
 An e2e that hides or changes public data runs in project `serial`, after every `chromium` spec has finished, on the one e2e `app`: nothing reads the demo rows beside the write. It must leave nothing changed that a later spec reads: no hidden demo item (`admin-products.spec.ts` `restoreHidden()` before and after) and no changed demo mapping.
 

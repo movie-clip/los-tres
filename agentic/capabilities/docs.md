@@ -35,6 +35,10 @@ convention you never read is not.
 | `docs/decisions/NNNN-<topic>.md` | one recorded decision each: context, options, the owner's choice, consequences |
 | `docs/design/system.md` | the design system the human approved: principles, tokens, components, copy voice |
 | `CLAUDE.md` § Stack, § Commands | the summary every lane loads at startup |
+| `docs/development/local-setup.md` | first run, the two-checkouts rule, `.env` settings, demo data, Compose verbs, admin sign-in |
+| `docs/development/gate-and-ci.md` | the gate, the e2e stack, budgets, time in tests, CI |
+| `docs/development/search-engines.md` | `SITE_URL`, sitemap, canonical, noindex and robots rules |
+| `docs/feeds/catalogue-file.md` | the catalogue-file and collected-file guide; its "In short" section holds the summary `CLAUDE.md` no longer carries |
 
 ## Recording an owner decision
 
@@ -42,8 +46,6 @@ Write it from `decisions.md`, in the owner's words, never from a proposal the
 owner did not approve. A stack decision produces a `docs/decisions/` file
 **and** the matching `CLAUDE.md` § Stack line, both in the same order. Change
 nothing else in `CLAUDE.md`.
-
-Skills: before you edit `CLAUDE.md` (agent-facing text every lane loads), call the Skill tool for `writing-for-agents`; before you write or amend a file in `docs/decisions/`, call it for `domain-modeling`. Record each call, or why it was not made, in `skill_calls`.
 
 ## Recording the design system
 
@@ -73,6 +75,8 @@ Expect many corrections in the first runs. Each first slice fills an empty
 
 - [ ] Every owner decision in `decisions.md` recorded where the table above
       says, or flagged
-- [ ] `CLAUDE.md` § Commands matches any script added, renamed or removed
+- [ ] `CLAUDE.md` § Commands, `docs/development/local-setup.md`,
+      `docs/development/gate-and-ci.md` and `docs/development/search-engines.md`
+      match any script added, renamed or removed
 - [ ] Every `contract_note` landed or explicitly dismissed with a reason
 - [ ] Nothing ticked that the reviewer did not confirm

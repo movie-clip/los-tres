@@ -1,5 +1,97 @@
 # Catalogue file: add real products by writing a file
 
+## In short
+
+**Catalogue file (S3.7).** The owner can add real products from a CSV or XML
+file he writes (plain or gzip, the sixteen-column canonical layout `import-feeds`
+already reads: four required columns, seven optional product columns and, from
+S15.3, five optional engine-oil attribute columns). The full guide, with the columns, the file-name rule and the failure
+codes, is the sections below. In short:
+
+- **Folder:** `catalogue-files/` at the repo root, the only folder a catalogue
+  file is read from. It holds `.gitkeep` and nothing else tracked: its other
+  contents are git-ignored (`.gitignore`) and excluded from the Docker build
+  context and image (`.dockerignore`). **Never commit a real catalogue file.**
+  **No file made by the collector goes in it**: that is `collected-files/`
+  (next paragraph). The app cannot tell a collected file placed here from a
+  hand-written one, so it would import unmarked.
+- **Mount:** `compose.yaml` bind-mounts the folder read-only into `app` at
+  `/app/catalogue-files`, so `npm run import-feeds` and
+  `docker compose run --rm app import-feeds` read the same file with no step
+  beyond placing it. A clone or `.env` from before S3.7 needs
+  `docker compose up -d` once, so `app` is recreated with the mount.
+- **Steps:** write the file; place it in the folder; on `/admin/tiendas` create
+  the shop and a feed with the source "Archivo de catálogo" and the bare file
+  name (no network); approve the feed first and leave the shop unapproved (two
+  separate approvals, each starts unapproved; the import reads approved feeds
+  only); run `import-feeds [--feed <id>]`; review the output, `/admin/productos`
+  and `/admin/categorias` while nothing is public, mapping the file's
+  categories there; then approve the shop and check the product. Registering, approving,
+  importing or mapping alone publishes nothing: a product is public only with
+  both approvals and a mapped category.
+- **File name:** a bare name, at most 100 characters, only letters without
+  accents, digits, `.`, `-` and `_`, ending `.csv`, `.xml`, `.csv.gz` or
+  `.xml.gz`; matched exactly, upper and lower case included. Renaming the file
+  of an approved file feed returns it to unapproved.
+- **Failures:** a failed feed prints `failed <code>` with no path and the run
+  exits 1 (the others still run): `file_name_refused` (stored name not a bare
+  name), `file_not_found` (folder or exact file missing), `file_refused` (a
+  link, not a regular file, or changed while opened).
+- **Removal (S3.3, 0018):** an import flags `offers.is_removed` on the feed's
+  offers absent from the file (never a delete), takes them off the site, and
+  restores them if a later import has the row again; it never writes hide.
+- **Not done:** no brand alias
+  (`Bosch` and `Robert Bosch` stay two products, S7.3) and no re-matching of
+  rows already stored; what a join writes to a stored product is an
+  empty EAN, filled once from an eligible row (S7.6, US-7.6: approved shop and
+  feed, offer and product not hidden, offer not in review, same side of the
+  collected wall, no other product holding the EAN, first row wins, never
+  changed or cleared; no command, and no admin way to edit an EAN), and an
+  absent engine-oil attribute, filled once by the same gate (S15.3; a held
+  attribute is never changed or cleared, no admin way to edit one). Two shops converge on a shared valid `ean`, or on the
+  same normalised brand and part number (S7.1). Hide and unhide of a
+  product or offer exist (S2.4): an admin finds a product at `/admin/productos`
+  and hides or unhides it and its offers; hidden items stay hidden through
+  every import, and an unhide publishes nothing by itself.
+
+**Collected file (S12.2, 0017).** A file made by the owner's local-only collector
+goes in its own folder, never in `catalogue-files/`. The full guide is the
+"Collected files (S12.2)" section below. In short:
+
+- **Folder and registration:** `collected-files/` at the repo root, with the same
+  rules as `catalogue-files/` (`.gitkeep` only tracked, git-ignored, kept out of
+  the Docker context and image, mounted read-only at `/app/collected-files`).
+  **Never commit a collected file.** Register it on `/admin/tiendas` with the
+  source "Archivo recopilado (solo local)" and the bare file name; the name rule
+  and the two separate approvals are those of a catalogue file. The place decides
+  the marker: the importer marks every row of a collected feed, and nothing can
+  detect a collected file put in `catalogue-files/`.
+- **The local flag ("el ajuste local"):** `LOCAL_COLLECTED_DATA=true` in the
+  owner's local `.env` only; on only for `true` (any case, trimmed). `.env.example`
+  and `env:init` do not write it and Compose defaults it to `false`. After this
+  change, and after any change of the value, run `docker compose up -d` once, so
+  `app` is recreated with the new mount and the flag pass-through.
+- **What the flag does:** it lifts the exclusion of collected rows on the local
+  site and nothing else. Feed and shop approval, hide, review, removal and the
+  category mapping all still apply. Without the flag, collected rows are on no
+  public page. Collected rows are never indexed, never in the sitemap and never a
+  counted click, flag on or off, and their `fitment` never counts. A hand-written
+  row never merges into a collected product. A collected row never fills an
+  unmarked product's empty EAN (S7.6, US-12.2 AC 29 unchanged); it fills only a
+  collected product, and the flag never decides whether a fill happens. The same
+  holds for the engine-oil attributes (S15.3): a collected row's attributes go
+  only on collected products and never fill an unmarked one, and the flag never
+  decides a fill.
+- **Refusal (exit 78):** with the flag on and `SITE_URL` not a loopback origin
+  (`localhost`, `127.x.x.x`, `[::1]`; unset or unparsable counts as not loopback),
+  the container `server` verb, `npm run dev`, `next start` and `node server.js`
+  exit 78 and print one line,
+  `start refused: LOCAL_COLLECTED_DATA is on and SITE_URL is not a loopback origin`.
+  `migrate`, `seed`, `import-feeds` and `create-admin` do not refuse. As a backstop
+  the flag counts as off on every request whenever `SITE_URL` is not loopback.
+- **Not done:** the flag covers collected files only, not hand-written ones.
+  Using collected data on a public site needs a new owner decision (0017).
+
 Added by S3.7 (#303, run `2026-11-20-s3-7-catalogue-file`). This is the owner's guide to turning a spreadsheet you write into products and shop links on your local site. It uses only tools that already exist: the admin forms, the `import-feeds` command and the category screen.
 
 A catalogue file is a **registered feed** like any other. Writing the file, registering the feed, importing it and mapping its categories each publish nothing by themselves. A product reaches the public pages only when its shop is approved, its feed is approved, the offer is not hidden and the product has a mapped category.
@@ -130,7 +222,7 @@ Do this once, on your local stack, before the first import of a real file (US-7.
 
 ## 3. Register the shop and the file feed
 
-In the admin, on `/admin/tiendas`, signed in at `127.0.0.1` (see CLAUDE.md for the admin sign-in):
+In the admin, on `/admin/tiendas`, signed in at `127.0.0.1` (see docs/development/local-setup.md for the admin sign-in):
 
 1. Create the shop (name and slug) if it does not exist. A new shop starts **unapproved**.
 2. Add a feed for that shop: in "Origen del feed" choose "Archivo de catálogo" and type the file name in "Nombre del archivo". A file feed needs no network. The form does not check that the file exists; the file is read at import. A shop cannot have two feeds with the same file name.

@@ -1,0 +1,87 @@
+# Gate and CI
+
+`npm run gate` is `npm run check` (`lint`, `typecheck`, `db:up`, `test`), then
+`test:e2e`. It has no `stack:up` step: it neither starts, rebuilds nor leaves up
+the development app, and the development database is not read or written by the
+e2e (`check` still runs `db:up`, so the `db` service is up after it, for the
+integration tests below). The e2e project is the development project's name
+followed by `-e2e`, and its image that name followed by `-app`: `los-tres-e2e`
+and `los-tres-e2e-app` unless `.env` sets `COMPOSE_PROJECT_NAME`, `<name>-e2e`
+and `<name>-e2e-app` when it does. The e2e global setup (#363) builds the app
+image (a cache hit when the development image is current), then
+starts the e2e Compose project from `compose.yaml` plus
+`tests/e2e/compose.e2e.yaml`: a fresh database on a fresh volume (no host port),
+the app on `127.0.0.1:<E2E_APP_PORT>` and three variant apps on the next three
+ports (no database, local flag off, local flag on). It imports the demo feeds
+into each database that needs them and creates the one e2e admin. The global
+teardown writes `test-results/e2e-stack.log`, removes the project with its volume
+(`down --volumes --remove-orphans`) and fails if any container, volume or network
+of the project is left. It runs after a green run, a failed test, a setup that
+threw and Ctrl-C, so the run leaves nothing behind. After a run that was killed
+(a second Ctrl-C, a closed terminal) the next run's setup removes the leftovers
+first; by hand: `docker compose -p <e2e project> down --volumes --remove-orphans`
+(`los-tres-e2e`, or the `COMPOSE_PROJECT_NAME` of `.env` followed by `-e2e`).
+No spec starts or stops a container between the first and the last browser test:
+verbs and probes run by `docker compose exec` in the running stack, through
+`tests/support/e2e-stack.ts`. Playwright has two projects, `chromium` (every
+spec that does not write the main e2e database, in parallel) and then `serial`
+(the specs that write it, one worker; `SERIAL_SPECS` in `playwright.config.ts`
+lists five: `admin`, `admin-categories`, `admin-feeds`, `admin-products` and
+`catalogue-file-flow`). A spec that only runs verbs in the no-database app or
+writes only the database of a flag variant app is `chromium`. `typecheck` in the
+gate covers both `tsconfig.json` and `tsconfig.cli.json`. Its two cost tests
+(`category-fit-cost`, `sitemap-performance`) assert a query-count ceiling
+instead of a time, and their timings run on demand with `npm run test:timing`,
+which writes them to `timing-results/`. The gate has no
+migrate step, and the app container migrates on start. The integration tests
+use their own databases on the same `db` service (0010): each run drops and
+migrates a template, `<DB_NAME>_tpl_test`, from nothing and clones it into one
+database per Vitest worker, `<DB_NAME>_w<n>_test` (n = 1 to the worker count).
+The template and the clones stay in PostgreSQL after a run; the next run drops
+them (and any old `<DB_NAME>_test`), so a failed run can be inspected. Test
+files run in parallel, one per worker. The default worker count is
+`min(8, CPUs - 1)`, at least 1; the optional `INTEGRATION_WORKERS=<n>` set in
+the shell (Bash: `INTEGRATION_WORKERS=2 npm run test:integration`; PowerShell:
+`$env:INTEGRATION_WORKERS=2; npm run test:integration`) sets it; `.env` is
+not read for it. A value that is not a positive whole number fails the run.
+
+Budgets on the dev machine (0006 rules 13 to 15): `check` 90 s, integration
+60 s, e2e 90 s, full gate 4 min, an alarm that never blocks a story: the
+integration review wraps its one `npm run check` in `time` and reports that wall
+time next to its budget, and over it is one line in the close-out report and the pull request
+body, with no separate timing runs (0006 amendment 2026-12-04); it also reports
+the tests added and removed per level (the e2e and full-gate times are not
+measured in every run, 0006 amendment 2026-12-03).
+
+**Time in tests (0006, § Amendment 2026-11-23).** The unit, integration and
+support test files do not use `Date.now()`, `performance.now()`,
+`process.hrtime`, `process.uptime()` or `new Date()` with no argument, except on
+a line marked `// eslint-disable-next-line no-restricted-syntax -- clock:
+<reason>`. ESLint flags exactly those forms; aliased or computed access, SQL
+time functions and sleeps are not flagged and fall to the integration review
+(0006 names them). Real timings are `npm run test:timing`, never a gate step.
+The e2e tests are outside that rule.
+
+**CI (D-5, D-6).** `.github/workflows/gate.yml` runs on every pull request, on
+`ubuntu-latest`, as three parallel jobs and an aggregator, each working job with
+a fresh `.env` from `npm run env:init` (random secrets, `SEED_DEMO_DATA=true`,
+blank owner identity): `static` (`npm run lint`, `typecheck`, `test:unit`),
+`integration` (`npm run db:up`, `test:integration`) and `e2e` (the Playwright
+browser, then `npm run test:e2e`). CI runs no `npm run gate` or `npm run check`:
+it runs the same steps as the local gate, split across the three jobs, and the
+same browser tests; no test is tagged and no project filters by grep. The fourth
+job, `gate`, is the required check: it needs the other three, always runs, and
+fails unless all three succeeded (a failed, cancelled or skipped job fails it).
+Do not make `static`, `integration` or `e2e` required checks. The `e2e` job
+caches the Playwright browser (`~/.cache/ms-playwright`) on the
+`@playwright/test` version locked in `package-lock.json`, with no `restore-keys`;
+`gate.yml` runs only on pull requests, so the cache is scoped to each pull
+request's own ref: its first run misses and its later pushes hit. The full
+browser suite is the `e2e` job of this check; a red one is fixed on the pull
+request. When the e2e job fails, it
+uploads `test-results/` (the trace and screenshot of each
+failing test, which `playwright.config.ts` keeps on failure only, and
+`e2e-stack.log`, the e2e stack's logs) as a workflow
+artifact for 7 days; the `e2e` copies of `gate-repeat.yml` do the same from an
+identical step (#361). A trace may hold the ephemeral CI admin session and test credentials, in
+a public repository's artifacts (#361).
