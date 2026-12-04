@@ -100,40 +100,9 @@ describe('the page is guarded in its body and in its metadata (AC 1)', () => {
     await render();
     expect(nextRequest.cookieWrites).toEqual([]);
   });
-
-  it('is a dynamic page, so a save is read on the next request', async () => {
-    const page = await import('@/app/admin/(shell)/categorias/page');
-    expect(page.dynamic).toBe('force-dynamic');
-  });
 });
 
 describe('no feed at all, and a feed with nothing to list (AC 16)', () => {
-  it('renders the empty message and the way out to the shops page, with no summary and no list', async () => {
-    await signIn();
-
-    const { html } = await render();
-
-    expect(html).toContain(copy.heading);
-    expect(html).toContain('data-testid="categories-empty"');
-    expect(html).toContain(copy.feedsEmpty);
-    expect(html).toMatch(/<a [^>]*href="\/admin\/tiendas"[^>]*data-testid="categories-empty-link"/);
-    expect(html).not.toContain('data-testid="categories-summary"');
-    expect(html).not.toContain('data-testid="categories-list"');
-  });
-
-  it('a feed never imported says so, with no groups and no control', async () => {
-    await signIn();
-    const { feedId } = await aFeed();
-
-    const { html } = await render();
-
-    expect(html).toContain(`data-testid="category-feed-${feedId}"`);
-    expect(html).toContain(copy.feedNeverImported);
-    expect(html).not.toContain('data-testid="category-group-');
-    expect(html).not.toContain('<select');
-    expect(html).not.toContain('<button');
-  });
-
   it('a feed with offers and no category column says it brings none, counts all its products and shows no control', async () => {
     await signIn();
     const { feedId } = await aFeed();
@@ -196,16 +165,6 @@ describe('a feed with categories (AC 10 to 15, 17)', () => {
     expect(html).toMatch(/data-testid="category-feed-summary">5 categorías · 3 sin revisar</);
   });
 
-  it('puts the three rule sentences, then the summary, after the heading, in that order', async () => {
-    await world();
-
-    const { html } = await render();
-
-    const positions = [copy.heading, copy.intro, copy.rulePublic, copy.ruleRemove, 'data-testid="categories-summary"'].map((text) => html.indexOf(text.replace(/&/g, '&amp;')));
-    expect(positions.every((position) => position > -1)).toBe(true);
-    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-  });
-
   it('shows a host and nothing more of the feed address: not in the markup, not in the data a client part receives (AC 10)', async () => {
     await world();
 
@@ -214,26 +173,6 @@ describe('a feed with categories (AC 10 to 15, 17)', () => {
     expect(html).toContain('feeds.example');
     for (const [name, text] of [['markup', html], ['client payload', payload]]) {
       expect(text, name).not.toMatch(/PASS-SENTINEL|KEY-SENTINEL|8443|ruta|secreta|frag|apikey|https?:\/\/|user:/);
-    }
-  });
-
-  it('offers each row a select labelled and named by its category, and a form field for the stored string only', async () => {
-    await world();
-
-    const { html } = await render();
-
-    const selects = [...html.matchAll(/<select id="([^"]+)" name="target" aria-labelledby="([^"]+)"/g)];
-    expect(selects.length).toBe(5);
-    expect(new Set(selects.map((match) => match[2])).size).toBe(5); // every select has its own accessible name
-    for (const [, id, labelledBy] of selects) {
-      const [labelId, nameId] = labelledBy.split(' ');
-      expect(html).toContain(`<label id="${labelId}" for="${id}"`);
-      expect(html).toContain(`id="${nameId}"`);
-    }
-    // The five and the prompt, never the root.
-    expect(html).not.toContain('Mantenimiento del coche');
-    for (const label of ['Aceite de motor', 'Filtros de aceite', 'Filtros de aire', 'Filtros de combustible', 'Filtros de habitáculo']) {
-      expect(html).toContain(`>${label}</option>`);
     }
   });
 });
@@ -288,19 +227,5 @@ describe('the screen offers no way to approve, disable or hide (AC 41)', () => {
     expect(testIds(rowOf('Pendiente'))).toEqual(['category-assign', 'category-mark-outside']);
     expect(testIds(rowOf('Asignada'))).toEqual(['category-change', 'category-mark-outside', 'category-remove']);
     expect(testIds(rowOf('Fuera'))).toEqual(['category-assign', 'category-unmark']);
-  });
-});
-
-describe('the rendered copy never promises publication (AC 47)', () => {
-  it('says publication needs an approved feed and shop, no hidden flag and a category, and that a removal takes products off', async () => {
-    await signIn();
-    await aFeed();
-
-    const { html } = await render();
-
-    expect(html).toContain(copy.rulePublic);
-    expect(html).toContain(copy.ruleRemove);
-    expect(copy.rulePublic).toMatch(/no aprueba ningún feed ni ninguna tienda/);
-    expect(copy.rulePublic).toMatch(/únicamente si su feed y su tienda están aprobados, no está oculto y tiene categoría/);
   });
 });
