@@ -301,8 +301,6 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     'Category.nextPage',
     'Category.pageIndicator',
     'Category.priceFrom',
-    'Category.emptyHeading',
-    'Category.emptyBody',
     'Category.brandGroupLabel',
     'Category.brandGroupName',
     'Category.brandChipLabel',

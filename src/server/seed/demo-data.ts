@@ -16,8 +16,9 @@ export const demoShops = [
 
 /**
  * Each demo feed's own category strings, deliberately different per shop, and
- * the fixed category they map to (the tree itself is `FIXED_CATEGORY_TREE`; the
- * seed creates no category). Each of the four feeds words its categories its own
+ * the starting category they map to (the starting tree is `FIXED_CATEGORY_TREE`;
+ * the seed creates no category and skips a mapping whose category an admin
+ * removed). Each of the four feeds words its categories its own
  * way. A feed category absent here (Bricolaje > Taladros, Herramienta manual,
  * Jardín > Cortacésped, or an empty cell) stays unmapped, so its product is not
  * public. No mapping points at `filtros-de-combustible`: it is the empty demo

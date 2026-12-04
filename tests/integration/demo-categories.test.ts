@@ -59,7 +59,9 @@ describe('demo data categories (AC 23, AC 24)', () => {
     'category %s holds %d public products across its subtree',
     async (slug, count) => {
       const page = await getPublicCategoryPage(slug, 1, null, 'price-asc');
-      expect(page?.productCount).toBe(count);
+      // A category with no public product has no page (S18.1 R6).
+      expect(page?.productCount ?? 0).toBe(count);
+      expect(page === null).toBe(count === 0);
     },
   );
 
@@ -158,13 +160,8 @@ describe('demo data categories (AC 23, AC 24)', () => {
     expect(long?.lowestPriceCents).toBe(DEMO_LONG_TITLE.priceCents);
   });
 
-  it('keeps the fuel filter category empty and the page answerable', async () => {
-    expect(await getPublicCategoryPage('filtros-de-combustible', 1, null, 'price-asc')).toMatchObject({
-      productCount: 0,
-      pageCount: 1,
-      products: [],
-    });
-    expect(await getPublicCategoryPage('filtros-de-combustible', 2, null, 'price-asc')).toBeNull();
+  it('keeps the fuel filter category empty, so its page is not found (S18.1 R6, A2)', async () => {
+    expect(await getPublicCategoryPage('filtros-de-combustible', 1, null, 'price-asc')).toBeNull();
     // #313: so the root page links the four children that hold a product, in tree order, and not this one.
     const populated = FIXED_CATEGORY_TREE.children.filter((child) => DEMO_CATEGORY_COUNTS[child.slug] > 0);
     expect(populated).toHaveLength(FIXED_CATEGORY_TREE.children.length - 1);

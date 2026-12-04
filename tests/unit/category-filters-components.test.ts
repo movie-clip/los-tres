@@ -1084,17 +1084,6 @@ describe('the one-brand page draws no panel; a selected brand draws it (AC 2, 3,
     expect(hrefsOf(results, 'filter-active-remove')).toEqual(['/categoria/aceite-de-motor']);
     expect(tagsOf(html, 'filter-remove-all')).toHaveLength(0);
   });
-
-  it('draws no panel and no strip for a category with no public product, brands or not (AC 5)', async () => {
-    const html = await renderPage(
-      oilPage({ state: 'empty-category', productCount: 0, products: [], selectedBrand: BRAND_CASTROL, selection: select({ viscosity: '5W-30' }) }),
-      { marca: 'castrol', viscosidad: '5w-30' },
-    );
-    for (const testId of [...PANEL_IDS, 'category-sort', 'category-panel']) {
-      expect(count(html, `data-testid="${testId}"`), testId).toBe(0);
-    }
-    expect(count(html, 'data-testid="category-empty"')).toBe(1);
-  });
 });
 
 describe('a category without attribute filters draws the brand group alone and ignores the parameters (AC 5, 6, 45)', () => {
@@ -1475,12 +1464,6 @@ describe('the left-out note (AC 46, AC 47, AC 49, AC 52)', () => {
     expect(summary).not.toContain('no aparecen');
     expect(noteOf(html)).toBe('12 productos no aparecen porque no indican la viscosidad SAE.');
     expect(noteOf(html)).not.toContain('oculto');
-  });
-
-  it('is not drawn when the category is empty', async () => {
-    const html = await renderPage(oilPage({ selection: select({ viscosity: '5W-30' }), state: 'empty-category', productCount: 0, products: [], brands: [] }));
-    expect(tagsOf(html, 'filter-note')).toHaveLength(0);
-    expect(tagsOf(html, 'filter-bar')).toHaveLength(0);
   });
 });
 

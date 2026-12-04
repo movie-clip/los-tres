@@ -107,12 +107,11 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   if (category === null) notFound();
 
   // The links to the children: only on a root that lists products; the read itself returns [] for any other slug.
-  const showsSubcategories = category.ancestors.length === 0 && category.state !== 'empty-category';
-  const [t, tFit, tProduct, tNotFound, tDemo, tCar, subcategories] = await Promise.all([
+  const showsSubcategories = category.ancestors.length === 0;
+  const [t, tFit, tProduct, tDemo, tCar, subcategories] = await Promise.all([
     getTranslations('Category'),
     getTranslations('Fit'),
     getTranslations('Product'),
-    getTranslations('NotFound'),
     getTranslations('DemoNotice'),
     getTranslations('Car'),
     showsSubcategories ? getPublicSubcategories(category.slug) : Promise.resolve([]),
@@ -137,24 +136,6 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       }))}
     />
   );
-
-  if (category.state === 'empty-category') {
-    return (
-      <main className="page">
-        {carNotice}
-        {breadcrumb}
-        <div className={styles.header}>
-          <h1 className={styles.title}>{category.name}</h1>
-        </div>
-        <CategoryEmpty
-          heading={t('emptyHeading')}
-          body={t('emptyBody')}
-          homeLabel={tNotFound('backHome')}
-          homeHref={withCar('/', carSlug)}
-        />
-      </main>
-    );
-  }
 
   const selectedBrandSlug = category.selectedBrand?.slug ?? null;
   const sort = category.sort;

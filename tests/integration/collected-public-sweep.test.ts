@@ -225,8 +225,9 @@ const HIDDEN = {
   mMissing: true,
   mMissingWithCar: true,
   mRootCard: false,
-  mCategoryState: 'empty-category',
-  mCategoryCount: 0,
+  // cat-m holds only M, so its page is not found, with or without a car (S18.1 R6).
+  mCategoryState: null,
+  mCategoryCount: null,
   mBrandChip: false,
   // MONO is no chip while M is excluded, so its slug lists as no brand (US-17.5): the plain list, with M in none of it.
   mBrandFilter: ['producto-c', 'producto-u'],
@@ -236,7 +237,7 @@ const HIDDEN = {
   mSearchByPartNumber: [],
   mSearchByEan: [],
   mCarSearch: [],
-  mCarCategoryCount: 0,
+  mCarCategoryCount: null,
   uPagePrices: [2000],
   uShopCount: 1,
   uSaving: null,
@@ -359,13 +360,14 @@ describe.each(['off', ...BACKSTOP_MODES] as LocalFlagMode[])('flag mode %s: mark
     });
   });
 
-  it('AC 15: a category whose only product is marked lists nothing, counts nothing and has no brand chip', async () => {
+  it('AC 15: a category whose only product is marked has no page: no list, no count, no brand chip (S18.1 R6)', async () => {
     stubLocalFlag(mode);
     await world();
-    const catM = await getPublicCategoryPage('cat-m', 1, null, 'price-asc');
 
-    expect(catM).toMatchObject({ state: 'empty-category', productCount: 0, products: [] });
-    expect(catM?.brands ?? []).toEqual([]);
+    expect(await getPublicCategoryPage('cat-m', 1, null, 'price-asc')).toBeNull();
+    expect(await isMissingPublicPage(at('/categoria/cat-m'))).toBe(true);
+    // The control: a category with an unmarked public product still answers.
+    expect(await isMissingPublicPage(at('/categoria/cat-u'))).toBe(false);
   });
 
   it('AC 30: a marked product that holds an unmarked, otherwise visible offer is still not public, and that offer is not served', async () => {
@@ -377,7 +379,7 @@ describe.each(['off', ...BACKSTOP_MODES] as LocalFlagMode[])('flag mode %s: mark
     expect(await getPublicProductBySlug(w.m.slug)).toBeNull();
     expect(await isMissingPublicPage(at(`/producto/${w.m.slug}`))).toBe(true);
     expect(await sitemapProducts()).not.toContain(w.m.slug);
-    expect((await getPublicCategoryPage('cat-m', 1, null, 'price-asc'))?.productCount).toBe(0);
+    expect(await getPublicCategoryPage('cat-m', 1, null, 'price-asc')).toBeNull();
     expect((await callGo(written)).status).toBe(404);
     expect(await allClicks()).toHaveLength(0);
   });
@@ -640,13 +642,14 @@ describe.each(['off', 'on'] as LocalFlagMode[])('indexing and the sitemap, flag 
     const cReal = await insertProduct({ slug: 'c-real', categoryId: markedAndReal.id });
     await insertOffer({ productId: cReal.id, feedId: realFeed });
 
-    const indexable = async (slug: string) => (await getPublicCategoryPage(slug, 1, null, 'price-asc'))?.indexable;
+    // A category with no page (S18.1 R6: no public product with the flag off) is not indexable either.
+    const indexable = async (slug: string) => (await getPublicCategoryPage(slug, 1, null, 'price-asc'))?.indexable ?? false;
     expect(await indexable('solo-marcados')).toBe(false);
     expect(await indexable('marcado-y-demo')).toBe(false);
     expect(await indexable('marcado-y-real')).toBe(true);
     expect(await indexable('raiz')).toBe(true);
     // The marked products show only with the flag on; the answer above is the same either way.
-    expect((await getPublicCategoryPage('solo-marcados', 1, null, 'price-asc'))?.productCount).toBe(mode === 'on' ? 1 : 0);
+    expect((await getPublicCategoryPage('solo-marcados', 1, null, 'price-asc'))?.productCount ?? null).toBe(mode === 'on' ? 1 : null);
   });
 
   it('AC 23: no sitemap file lists a marked-only product or a category holding only marked products; a product with a real offer too is still listed', async () => {

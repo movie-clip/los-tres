@@ -219,7 +219,8 @@ describe('which products are listed (guardrail 1, AC 1, AC 4, AC 10)', () => {
   it('lists a product once it is mapped, and not before', async () => {
     const category = await insertCategory({ slug: 'filtros' });
     const product = await insertListedProduct({ slug: 'se-mapea', prices: [100], categoryId: null });
-    expect((await getPublicCategoryPage('filtros', 1, null, 'price-asc'))?.productCount).toBe(0);
+    // Not before: the category holds no public product, so it has no page (S18.1 R6).
+    expect(await getPublicCategoryPage('filtros', 1, null, 'price-asc')).toBeNull();
 
     await getDb().update(products).set({ categoryId: category.id }).where(eq(products.id, product.id));
 
@@ -383,41 +384,75 @@ describe('pagination (OD-C, OD-E, AC 12, AC 13)', () => {
   });
 });
 
-describe('empty category (AC 14)', () => {
-  it('returns one empty page for a category with no products at all', async () => {
+// S18.1 R6 (ACs 35 to 39): a category or group whose subtree holds no public product is
+// not found, from the one loader the page and the proxy share.
+describe('no public product means not found (S18.1 R6)', () => {
+  const missing = (slug: string, query = '') =>
+    isMissingPublicPage(new URL(`http://127.0.0.1:3010/categoria/${slug}${query === '' ? '' : `?${query}`}`));
+
+  it('a category with no product at all is null on every page, brand, sort and car', async () => {
     await insertCategory({ slug: 'vacia', name: 'Vacía' });
-    expect(await getPublicCategoryPage('vacia', 1, null, 'price-asc')).toEqual({
-      slug: 'vacia',
-      name: 'Vacía',
-      page: 1,
-      pageCount: 1,
-      productCount: 0,
-      categoryProductCount: 0,
-      state: 'empty-category',
-      fit: null,
-      products: [],
-      brands: [],
-      ancestors: [],
-      selectedBrand: null,
-      sort: 'price-asc',
-      demoOnly: false,
-      indexable: false,
-      attributeFilter: null,
-      withoutVolumeCount: null,
-    });
+    const car = await insertVehicle({ slug: 'coche-vacio' });
+    expect(await getPublicCategoryPage('vacia', 1, null, 'price-asc')).toBeNull();
+    expect(await getPublicCategoryPage('vacia', 1, 'bosch', 'name')).toBeNull();
+    expect(await getPublicCategoryPage('vacia', 1, null, 'price-asc', car.id)).toBeNull();
+    expect(await missing('vacia')).toBe(true);
   });
 
-  it('returns null for page 2 of an empty category: it has exactly one page', async () => {
-    await insertCategory({ slug: 'vacia' });
-    expect(await getPublicCategoryPage('vacia', 2, null, 'price-asc')).toBeNull();
-  });
-
-  it('is empty, not missing, when every product in it is hidden, without offers, or lives unmapped', async () => {
+  it('a category whose only products are hidden, without offers or unmapped is null', async () => {
     const category = await insertCategory({ slug: 'vacia' });
     await insertListedProduct({ slug: 'oculto', prices: [100], categoryId: category.id, isHidden: true });
     await insertListedProduct({ slug: 'sin-ofertas', prices: [], categoryId: category.id });
     await insertListedProduct({ slug: 'sin-mapa', prices: [100], categoryId: null });
-    expect(await getPublicCategoryPage('vacia', 1, null, 'price-asc')).toMatchObject({ productCount: 0, products: [], pageCount: 1 });
+    expect(await getPublicCategoryPage('vacia', 1, null, 'price-asc')).toBeNull();
+    expect(await missing('vacia')).toBe(true);
+  });
+
+  it('a group counts its categories: null while none holds a public product, listed once one does', async () => {
+    const group = await insertCategory({ slug: 'grupo', name: 'Grupo' });
+    const empty = await insertCategory({ slug: 'vacia', name: 'Vacía', parentId: group.id });
+    const filled = await insertCategory({ slug: 'llena', name: 'Llena', parentId: group.id });
+    await insertListedProduct({ slug: 'oculto', prices: [100], categoryId: empty.id, isHidden: true });
+    expect(await getPublicCategoryPage('grupo', 1, null, 'price-asc')).toBeNull();
+    expect(await missing('grupo')).toBe(true);
+
+    await insertListedProduct({ slug: 'visible', prices: [100], categoryId: filled.id });
+
+    const page = await getPublicCategoryPage('grupo', 1, null, 'price-asc');
+    expect(page).toMatchObject({ slug: 'grupo', state: 'results', categoryProductCount: 1 });
+    expect(slugsOf(page)).toEqual(['visible']);
+    expect(await missing('grupo')).toBe(false);
+    expect(await getPublicCategoryPage('llena', 1, null, 'price-asc')).not.toBeNull();
+    expect(await getPublicCategoryPage('vacia', 1, null, 'price-asc')).toBeNull();
+  });
+
+  it('turns from null to a page from the next read when its product becomes public', async () => {
+    const category = await insertCategory({ slug: 'pronto', name: 'Pronto' });
+    const hidden = await insertListedProduct({ slug: 'oculto', prices: [100], categoryId: category.id, isHidden: true });
+    expect(await getPublicCategoryPage('pronto', 1, null, 'price-asc')).toBeNull();
+
+    await getDb().update(products).set({ isHidden: false }).where(eq(products.id, hidden.id));
+
+    expect(await getPublicCategoryPage('pronto', 1, null, 'price-asc')).toMatchObject({ state: 'results', productCount: 1 });
+    expect(await missing('pronto')).toBe(false);
+  });
+
+  it('a car that leaves nothing in a category with a public product stays an all-left-out page; past the last page stays null', async () => {
+    const category = await insertCategory({ slug: 'filtros', name: 'Filtros' });
+    const bosch = await listBranded({ slug: 'a', categoryId: category.id, brand: 'Bosch' });
+    const shop = await insertShop();
+    const feed = await insertFeed(shop.id);
+    const fitted = await insertVehicle({ slug: 'coche-que-encaja' });
+    const other = await insertVehicle({ slug: 'coche-que-no' });
+    await insertFitment(bosch.id, fitted.id, feed);
+
+    expect(await getPublicCategoryPage('filtros', 1, null, 'price-asc', other.id)).toMatchObject({
+      state: 'all-left-out',
+      productCount: 0,
+      categoryProductCount: 1,
+    });
+    expect(await getPublicCategoryPage('filtros', 2, null, 'price-asc')).toBeNull();
+    expect(await missing('filtros')).toBe(false);
   });
 });
 
@@ -496,6 +531,8 @@ describe('ancestors (S11.6)', () => {
     const root = await insertCategory({ slug: 'raiz', name: 'Raíz' });
     const child = await insertCategory({ slug: 'hija', name: 'Hija', parentId: root.id });
     const grandchild = await insertCategory({ slug: 'nieta', name: 'Nieta', parentId: child.id });
+    // One public product at the bottom, so every level has a page (S18.1 R6).
+    await listBranded({ slug: 'en-nieta', categoryId: grandchild.id, brand: 'Mann' });
     return { root, child, grandchild };
   }
 
@@ -528,12 +565,9 @@ describe('ancestors (S11.6)', () => {
     expect(page?.ancestors.map((crumb) => crumb.slug)).toEqual(['raiz']);
   });
 
-  it('is the same in every state: empty-category, results, and an unknown brand that lists as results', async () => {
+  it('is the same in every state: results, and an unknown brand that lists as results', async () => {
     const { child } = await chain();
     const expected = [{ slug: 'raiz', name: 'Raíz' }];
-    // empty-category
-    expect((await getPublicCategoryPage('hija', 1, null, 'price-asc'))?.state).toBe('empty-category');
-    expect((await getPublicCategoryPage('hija', 1, null, 'price-asc'))?.ancestors).toEqual(expected);
     // results
     await listBranded({ slug: 'a', categoryId: child.id, brand: 'Bosch' });
     const results = await getPublicCategoryPage('hija', 1, null, 'price-asc');
@@ -566,7 +600,7 @@ describe('ancestors (S11.6)', () => {
     const { child } = await chain();
     await listBranded({ slug: 'a', categoryId: child.id, brand: 'Bosch' });
     const page = await getPublicCategoryPage('raiz', 1, null, 'price-asc');
-    expect(page?.productCount).toBe(1);
+    expect(page?.productCount).toBe(2);
     expect(page?.ancestors).toEqual([]);
   });
 
@@ -580,6 +614,7 @@ describe('ancestors (S11.6)', () => {
     const a = await insertCategory({ slug: 'ciclo-a', name: 'A' });
     const b = await insertCategory({ slug: 'ciclo-b', name: 'B', parentId: a.id });
     await getDb().update(categories).set({ parentId: b.id }).where(eq(categories.id, a.id));
+    await insertListedProduct({ slug: 'en-ciclo', prices: [100], categoryId: b.id });
     const page = await getPublicCategoryPage('ciclo-b', 1, null, 'price-asc');
     expect(page).not.toBeNull();
     expect(Array.isArray(page?.ancestors)).toBe(true);
@@ -588,7 +623,8 @@ describe('ancestors (S11.6)', () => {
 
 describe('sort (S11.4)', () => {
   it('echoes the sort it applied', async () => {
-    await insertCategory({ slug: 'filtros' });
+    const category = await insertCategory({ slug: 'filtros' });
+    await insertListedProduct({ slug: 'uno', prices: [100], categoryId: category.id });
     for (const sort of ['price-asc', 'price-desc', 'name'] as const) {
       expect((await getPublicCategoryPage('filtros', 1, null, sort))?.sort).toBe(sort);
     }
@@ -844,9 +880,10 @@ describe('brand list (S11.4)', () => {
     }
   });
 
-  it('is empty for an empty category and for one with no branded product', async () => {
-    await insertCategory({ slug: 'vacia' });
-    expect((await getPublicCategoryPage('vacia', 1, null, 'price-asc'))?.brands).toEqual([]);
+  it('is empty for a category with no branded product', async () => {
+    const category = await insertCategory({ slug: 'sin-marca' });
+    await listBranded({ slug: 'anonimo', categoryId: category.id, brand: null });
+    expect((await getPublicCategoryPage('sin-marca', 1, null, 'price-asc'))?.brands).toEqual([]);
   });
 });
 
@@ -981,15 +1018,6 @@ describe('brand filter (S11.4)', () => {
 });
 
 describe('the three listing states (S11.4)', () => {
-  it('is empty-category when the whole subtree has no public product, whatever the brand', async () => {
-    await insertCategory({ slug: 'vacia' });
-    for (const brand of [null, 'bosch']) {
-      const page = await getPublicCategoryPage('vacia', 1, brand, 'price-asc');
-      expect(page).toMatchObject({ state: 'empty-category', categoryProductCount: 0, productCount: 0, pageCount: 1 });
-      expect(page?.products).toEqual([]);
-    }
-  });
-
   it('is results when the category has products and no brand is asked for', async () => {
     const category = await insertCategory({ slug: 'filtros' });
     await listBranded({ slug: 'a', categoryId: category.id, brand: 'Bosch' });
@@ -1067,12 +1095,14 @@ describe('the three listing states (S11.4)', () => {
     const category = await insertCategory({ slug: 'filtros' });
     await insertCategory({ slug: 'vacia' });
     await listBranded({ slug: 'a', categoryId: category.id, brand: 'Bosch' });
-    for (const [slug, brand] of [['filtros', null], ['filtros', 'bosch'], ['filtros', 'x'], ['vacia', null]] as const) {
+    // A category with no public product has no page at all (S18.1 R6).
+    expect(await getPublicCategoryPage('vacia', 1, null, 'price-asc')).toBeNull();
+    for (const [slug, brand] of [['filtros', null], ['filtros', 'bosch'], ['filtros', 'x']] as const) {
       const page = await getPublicCategoryPage(slug, 1, brand, 'price-asc');
       expect(page).not.toBeNull();
       if (page === null) continue;
-      expect(page.state === 'empty-category').toBe(page.categoryProductCount === 0);
-      expect(page.state === 'no-match').toBe(page.categoryProductCount > 0 && page.productCount === 0);
+      expect(page.categoryProductCount).toBeGreaterThan(0);
+      expect(page.state === 'no-match').toBe(page.productCount === 0);
       expect(page.products.length === 0).toBe(page.state !== 'results');
     }
   });
@@ -1758,25 +1788,10 @@ describe('with a selected car: pagination over the combined list (S5.8, AC 16, A
     expect(await getPublicCategoryPage('filtros', 2, null, 'price-asc', world.carId)).toBeNull();
   });
 
-  it('keeps an empty category empty-category with a car, with zero counts and no fit wording to derive', async () => {
-    const world = await carWorld();
-    await insertCategory({ slug: 'vacia' });
-    const page = await getPublicCategoryPage('vacia', 1, null, 'price-asc', world.carId);
-    expect(page).toMatchObject({
-      state: 'empty-category',
-      productCount: 0,
-      categoryProductCount: 0,
-      pageCount: 1,
-      products: [],
-      fit: { fitsCount: 0, unknownCount: 0, leftOutCount: 0 },
-    });
-    expect(await getPublicCategoryPage('vacia', 2, null, 'price-asc', world.carId)).toBeNull();
-  });
-
-  it('is the empty-category state, not all-left-out, when the only products are hidden ones with no fit', async () => {
+  it('is null, not all-left-out, when the only products are hidden ones with no fit (S18.1 R6)', async () => {
     const world = await carWorld();
     await carProduct(world, { slug: 'oculto', fit: 'no-fit', isHidden: true });
-    expect((await getPublicCategoryPage('filtros', 1, null, 'price-asc', world.carId))?.state).toBe('empty-category');
+    expect(await getPublicCategoryPage('filtros', 1, null, 'price-asc', world.carId)).toBeNull();
   });
 
   it('still answers an unknown or malformed category null with a car', async () => {

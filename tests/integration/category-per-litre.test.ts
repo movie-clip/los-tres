@@ -533,15 +533,10 @@ describe('withoutVolumeCount (AC 36, 37; D-31)', () => {
 
   it('is null on every category but aceite-de-motor: a note never draws there (AC 37)', async () => {
     const filter = await filterTarget();
+    // A filter category needs a public product to have a page at all (S18.1 R6).
+    await insertListedProduct({ slug: 'filtro-sin-volumen', prices: [500], categoryId: filter.id });
     expect((await must(filter.slug, 'price-asc')).withoutVolumeCount).toBeNull();
     expect((await must('mantenimiento-del-coche', 'price-asc')).withoutVolumeCount).toBeNull();
-  });
-
-  it('is 0 for an engine-oil category with no product: still not null', async () => {
-    await resetDatabase();
-    const page = await must(OIL, PER_LITRE);
-    expect(page.state).toBe('empty-category');
-    expect(page.withoutVolumeCount).toBe(0);
   });
 });
 
