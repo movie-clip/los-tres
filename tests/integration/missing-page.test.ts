@@ -171,13 +171,13 @@ describe('isMissingPublicPage agrees with the category loader', () => {
     expect(await isMissingPublicPage(at('/categoria/con-marca?marca=bosch&pagina=2'))).toBe(true);
   });
 
-  it('is false for a brand with no products, which the page answers 200 with the no-match state', async () => {
+  it('is false for a brand with no products, which the page answers 200 as it lists with no brand', async () => {
     const category = await insertCategory({ slug: 'con-marca' });
     await insertListedProduct({ slug: 'b1', prices: [1000], categoryId: category.id, brand: 'Bosch' });
     await brand('b1', 'Bosch');
 
     const read = await getPublicCategoryPage('con-marca', 1, 'no-existe', 'price-asc');
-    expect(read?.state).toBe('no-match');
+    expect(read?.state).toBe('results');
     expect(await isMissingPublicPage(at('/categoria/con-marca?marca=no-existe'))).toBe(false);
   });
 

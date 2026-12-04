@@ -150,7 +150,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | product, approvals above 8, decimal-comma volume (S15.3) | producible on the demo: approvals above 8 on `/producto/demo-aceite-shell-10w-40-mineral-5-l` (10, "Mostrar 2 más"); decimal-comma volume on `/producto/demo-aceite-repsol-5w-30-sintetico-5-l` ("4,5 L"). A dev database imported before 2dfaf31 keeps the old values (2 approvals, "5 L"), because a held attribute is never rewritten: use a fresh database |
 | category, empty (200) | `/categoria/filtros-de-combustible` |
 | category, one brand | `/categoria/filtros-de-aire?marca=bosch` (2 cards) |
-| category, no match (200) | `/categoria/filtros-de-aire?marca=no-existe` |
+| category, no match (200) | `/categoria/aceite-de-motor?viscosidad=0w-20`: the "No hay productos con estos filtros" card (`?marca=no-existe` lists the plain page since S17.5) |
 | category, sorted | `?orden=precio-desc`, `?orden=nombre` on any populated category |
 | category, scripted sort control (S17.1b) | wait for `aria-describedby="category-sort-hint"` on the select (`#category-sort`): the "Ordenar" button is absent after it and present before it; script off is a context with `javaScriptEnabled: false` |
 | category, sort control, opened list (S17.1b) | Playwright keys to an opened list reach the popup, not the select; a change fires when the list closes (Enter, Escape, Tab or a click away), and the list then applies the option it shows (the owner accepted this in S17.1b); steps on the closed select never apply |
@@ -221,7 +221,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | theme storage refused | init script making `localStorage.getItem` and `setItem` throw |
 | theme stored junk | init script `tema=otro` (follows the system setting) |
 | admin dark | signed in, light system, `tema=claro`: the admin still renders the dark set |
-| secondary button wrapped | `/buscar?q=zzzz` at 195 (wraps at 261 and below), `/categoria/filtros-de-aire?marca=no-existe` at 195, `/buscar?q=bosch%20aire&coche=<car>` at 195; two lines, 66 px tall |
+| secondary button wrapped | `/buscar?q=zzzz` at 195 (wraps at 261 and below), `/categoria/aceite-de-motor?viscosidad=0w-20` at 195, `/buscar?q=bosch%20aire&coche=<car>` at 195; two lines, 66 px tall |
 | retired car | not producible on the demo database (no retired vehicle in the shipped list); report not checked |
 | product, banner fits (S5.9; `<car>` is `seat-leon-iii-2012-2020-1-6-tdi-115cv`, `<bosch>` is `demo-filtro-de-aceite-bosch-of-3306`) | `/producto/<bosch>?coche=<car>` |
 | product, banner no fit (link) | `/producto/demo-filtro-de-aceite-mahle-of-1124?coche=<car>`; with the longest car, `/producto/<bosch>?coche=citroen-c3-aircross-i-2017-1-2-puretech-110cv` |
@@ -245,7 +245,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | filters, group with no option, list empty (D-1) | `?viscosidad=5w-30&volumen=5000` on a fresh demo database shows the ACEA group as the line "Sin opciones con tu selección." and no chip (replaces the lone "Cualquier norma" of the earlier D-9 row) |
 | filters, group with no option, list not empty (D-1) | scratch database only: `update products set attr_acea = null` on the Castrol and Mobil 5W-30 4 l products (Shell and Repsol keep A3/B4 and C3, so ACEA still draws), then `?volumen=4000` lists 2 cards with the line in the ACEA group |
 | category, selected brand at 0 under a car (D-19) | `/categoria/filtros-de-aire?coche=<car>&marca=bosch` (S17.1): the selected brand keeps its chip at count 0, "1 seleccionado", a strip chip and the all-left-out card |
-| category, unknown marca (D-18) | `/categoria/filtros-de-aire?marca=no-existe` (S17.1): the panel shows nothing selected, no strip, no count chip, and the card says "No hay productos de esta marca" (the loader no-match stays, D-23) |
+| category, unknown marca (D-18) | `/categoria/filtros-de-aire?marca=no-existe` (S17.1): lists the 12 products as the plain page (S17.5); nothing is selected in the panel, no strip, no brand card; the card is unreachable from a request |
 | filters, long group overflow, real render | a scratch database with 14 distinct grades in `attr_viscosity` gives 8 then "Más viscosidades (6)" in the bar and 6 then "(8)" in the column; no DOM injection needed |
 | demo notice | shown on the demo product, `/categoria/mantenimiento-del-coche`, `?pagina=2`, `/categoria/aceite-de-motor`; absent on home, the empty category, 404 and the legal pages |
 

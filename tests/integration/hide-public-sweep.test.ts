@@ -219,8 +219,11 @@ describe('a hidden product is on no public surface (AC 32 to 38)', () => {
     });
     const root = await getPublicCategoryPage('raiz', 1, null, 'price-asc');
     expect(root?.categoryProductCount).toBe(1);
-    // The brand filter on its own brand finds nothing either.
-    expect((await getPublicCategoryPage('raiz', 1, brandSlug('ALFA'), 'price-asc'))?.products ?? []).toEqual([]);
+    // Its brand is no chip now, so the brand filter lists as no brand (US-17.5): the plain list, and never the hidden product.
+    const alfaSlugs = ((await getPublicCategoryPage('raiz', 1, brandSlug('ALFA'), 'price-asc'))?.products ?? []).map((c) => c.slug);
+    expect(alfaSlugs.sort()).toEqual(v.rootCards);
+    expect(alfaSlugs).toEqual([w.b.slug]);
+    expect(alfaSlugs).not.toContain(w.a.slug);
   });
 
   it('AC 34: the home category counts leave it out', async () => {
