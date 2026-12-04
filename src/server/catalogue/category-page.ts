@@ -366,13 +366,32 @@ async function readBrandGroups(
     .groupBy(products.brandNormalised);
 }
 
+/**
+ * `fitScope` as a derived table PostgreSQL neither pulls up into the statement
+ * that joins it nor pushes a `fit` condition into: DISTINCT ON (id) is never
+ * flattened, and a condition on a column outside its key stays outside (ids are
+ * unique, so it removes no row). Flattened, the fit state's CASE and its EXISTS
+ * subplans were copied into every reference to `fit` (the count filters, WHERE,
+ * GROUP BY, ORDER BY) and priced per joined offer row: the with-car card
+ * statement cost 510,503 and the fit counts 169,542 on the 5,000 fixture, above
+ * jit_above_cost, so each call was JIT-compiled (2.2 s). Fenced, the state is
+ * computed once per product, as fit-listing.ts intends (order 07).
+ */
+function fencedFitScope(vehicleId: number, where: SQL | undefined) {
+  const scope = fitScope(vehicleId, where);
+  return getDb()
+    .selectDistinctOn([scope.id], { id: scope.id, fit: scope.fit })
+    .from(scope)
+    .as('listed_scope');
+}
+
 /** The fits, unknown and left-out counts of the listed scope (after the brand filter). */
 async function readFitCounts(
   categoryId: number,
   vehicleId: number,
   brandWhere: SQL | undefined,
 ): Promise<CategoryFitCounts> {
-  const scope = fitScope(
+  const scope = fencedFitScope(
     vehicleId,
     and(visibleProductWhere(), inSubtree(categoryId), brandWhere),
   );
@@ -519,7 +538,7 @@ async function readCategoryPage(
     rows = plain.map((row) => ({ ...row, fitGroup: null }));
   } else {
     // Fits first, then unknown, each in the chosen sort; no-fit is not listed.
-    const scope = fitScope(
+    const scope = fencedFitScope(
       vehicleId,
       and(visibleProductWhere(), inSubtree(category.id), listedWhere),
     );

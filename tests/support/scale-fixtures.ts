@@ -64,6 +64,7 @@ async function seedCostRows(o: {
   attributes: boolean;
 }): Promise<{ carId: number }> {
   const db = getDb();
+  await compactListingTables();
   const feedA = await insertFeed((await insertShop()).id);
   const feedB = await insertFeed((await insertShop()).id);
 
@@ -112,8 +113,24 @@ async function seedCostRows(o: {
   await db.execute(sql`vacuum (analyze) products`);
   await db.execute(sql`vacuum (analyze) offers`);
   await db.execute(sql`vacuum (analyze) fitments`);
+  // The small tables a listing joins, too: otherwise their statistics are whatever
+  // autovacuum last sampled on this worker, at a moment no test controls (order 07).
+  await db.execute(sql`vacuum (analyze) feeds, shops, vehicles, categories`);
 
   return { carId };
+}
+
+/**
+ * Rewrites the tables a listing reads to their live rows (`vacuum full`), so a
+ * seed's statistics are its own. resetDatabase deletes rows and a plain vacuum
+ * keeps the file, so every earlier seed on the worker left dead pages: the
+ * planner prices a scan by pages, and the same statement cost 96,451 in a file
+ * run alone and 101,912 after other seeds on its worker (relpages of products
+ * 97 vs 222, offers 173 vs 348; order 07). The worker's own database only.
+ */
+async function compactListingTables(): Promise<void> {
+  await assertTestDatabase();
+  await getDb().execute(sql`vacuum full products, offers, fitments, feeds, shops, vehicles, categories`);
 }
 
 /**

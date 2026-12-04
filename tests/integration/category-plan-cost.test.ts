@@ -7,7 +7,7 @@ import type { CategorySort } from '@/server/catalogue/category-query';
 import { insertCategory, insertFeed, insertFitment, insertListedProduct, insertShop, insertVehicle } from '../support/catalogue';
 import { resetDatabase } from '../support/db';
 import { captureQueries } from '../support/query-count';
-import { explainPlan, perRowLimitSubplans, seedFitCostCategory } from '../support/scale-fixtures';
+import { explainPlan, FIT_COST_BRAND, perRowLimitSubplans, seedFitCostCategory } from '../support/scale-fixtures';
 
 // 334 follow-ups, point 3: the category listing picks the text offer (S7.7) as one
 // set per statement, not once per joined offer row. The correlated pick is an
@@ -22,13 +22,24 @@ const SORTS: CategorySort[] = ['price-asc', 'name'];
 
 describe('getPublicCategoryPage plan cost (334 follow-ups, point 3)', () => {
   it('no statement picks the text offer per row, and none reaches the JIT threshold after the planner saw a large catalogue', { timeout: 60_000 }, async () => {
+    // The seed starts from compacted tables (seedFitCostCategory), so the statistics
+    // below are the fixture's own, whatever the worker ran before (order 07).
     const { slug, carId } = await seedFitCostCategory();
+    const client = getDb().$client;
+    const threshold = Number((await client.query("select current_setting('jit_above_cost') as cost")).rows[0].cost);
+    expect(threshold).toBeGreaterThan(0);
     for (const sort of SORTS) {
       for (const car of [null, carId]) {
-        const { result, queries } = await captureQueries(() => getPublicCategoryPage(slug, 1, null, sort, car));
-        expect(result?.state, `${sort}, car ${car}`).toBe('results');
-        for (const query of queries) {
-          expect(perRowLimitSubplans(await explainPlan(query)), `${sort}, car ${car}: per-row text pick`).toBe(0);
+        for (const brand of [null, FIT_COST_BRAND]) {
+          const label = `${sort}, car ${car}, brand ${brand}`;
+          const { result, queries } = await captureQueries(() => getPublicCategoryPage(slug, 1, brand, sort, car));
+          expect(result?.state, label).toBe('results');
+          for (const query of queries) {
+            const plan = await explainPlan(query);
+            expect(perRowLimitSubplans(plan), `${label}: per-row text pick`).toBe(0);
+            // Above it, PostgreSQL JIT-compiles the statement on every call (06: 420-940 ms).
+            expect(plan['Total Cost'], `${label}: cost on the 5,000 fixture`).toBeLessThan(threshold);
+          }
         }
       }
     }
@@ -42,9 +53,6 @@ describe('getPublicCategoryPage plan cost (334 follow-ups, point 3)', () => {
     await insertListedProduct({ slug: 'desconocido', title: 'Filtro desconocido', prices: [100, 200], categoryId: category.id });
     await insertFitment(fits.id, vehicle.id, feed);
 
-    const client = getDb().$client;
-    const threshold = Number((await client.query("select current_setting('jit_above_cost') as cost")).rows[0].cost);
-    expect(threshold).toBeGreaterThan(0);
     for (const sort of SORTS) {
       for (const car of [null, vehicle.id]) {
         const { result, queries } = await captureQueries(() => getPublicCategoryPage('pocos', 1, null, sort, car));
