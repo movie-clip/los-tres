@@ -160,7 +160,10 @@ export default async function HomePage() {
                         data-testid="home-group-link"
                       >
                         <span>{t('groupAllLink', { name: group.name })}</span>
-                        <span className={styles.allCount} data-testid="home-group-count">
+                        <span
+                          className={`${styles.allCount} ${styles.groupCount}`}
+                          data-testid="home-group-count"
+                        >
                           {t('productCount', { count: group.productCount })}
                         </span>
                       </a>

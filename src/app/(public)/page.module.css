@@ -172,6 +172,29 @@
   margin-bottom: 0;
 }
 
+/* A group link's count and chevron are one unbreakable unit, so the chevron never sits alone
+   on a line (CR-2, D-22). The count draws the chevron; the link's own is switched off. The
+   one-group link keeps its own chevron as on main. */
+.groupCount {
+  display: inline-flex;
+  align-items: center;
+  column-gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.groupCount::after {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.875rem;
+  background: var(--color-ink);
+  clip-path: polygon(0 0, 35% 0, 100% 50%, 35% 100%, 0 100%, 65% 50%);
+}
+
+.group .allLink::after {
+  content: none;
+}
+
 /* A long group name wraps in the heading and in the link label, with no clamp. */
 .group .sectionTitle,
 .group .allLink {

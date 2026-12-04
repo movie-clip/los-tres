@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -579,6 +582,27 @@ describe('the home page with one or several groups (S18.3 TT-6)', () => {
     const [first, second] = sections(html);
     expect(second.match(/data-illustration="generic"/g)).toHaveLength(2);
     expect(first).not.toContain('data-illustration="generic"');
+  });
+
+  it('keeps a group link\'s count and chevron in one unbreakable unit, and the one-group link as on main (CR-2, D-22)', async () => {
+    const css = readFileSync(path.join(process.cwd(), 'src/app/(public)/page.module.css'), 'utf8').replace(/\r\n/g, '\n');
+    const ruleBody = (selector: string): string | null => {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(?:^|\\n|,\\s*)${escaped}(?:\\s*,[^{]*)?\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? null;
+    };
+    // The chevron is drawn by the count of a group link, never by the link itself.
+    expect(ruleBody('.groupCount::after')).toMatch(/clip-path:\s*polygon/);
+    expect(ruleBody('.group .allLink::after')).toMatch(/content:\s*none/);
+    expect(ruleBody('.groupCount')).toMatch(/white-space:\s*nowrap/);
+    expect(ruleBody('.groupCount')).toMatch(/display:\s*inline-flex/);
+    // One group keeps today's chevron on the link.
+    expect(ruleBody('.allLink::after')).toMatch(/clip-path:\s*polygon/);
+
+    const html = await renderHome(null, world(FIRST, SECOND));
+    for (const block of sections(html)) {
+      // The count is the link's last element, so the chevron after it closes the link.
+      expect(block).toMatch(/data-testid="home-group-count"[^>]*>[^<]*<\/span><\/a>/);
+    }
   });
 
   it('reads the figure from the read, never from a group count (06-backend contract note)', async () => {
