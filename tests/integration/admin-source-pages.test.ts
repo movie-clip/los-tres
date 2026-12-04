@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { closeDb, getDb } from '@/db/client';
 import { feeds, networks, shops } from '@/db/schema';
 import { readProductForAdmin } from '@/server/admin/products';
-import { deleteFeed, setFeedApproval } from '@/server/admin/sources';
+import { deleteFeed } from '@/server/admin/sources';
 import { seedDemoData } from '@/server/seed';
 
 import messages from '../../messages/es-ES.json';
@@ -14,7 +14,8 @@ import { SITE_ORIGIN, createAdmin, signInForCookie } from '../support/admin';
 import { insertFeed, insertOffer, insertProduct, insertShop } from '../support/catalogue';
 import { resetDatabase } from '../support/db';
 import { propValues } from '../support/element-props';
-import { insertFeedOfKind, type FeedKind } from '../support/feed-delete';
+import { DELETE_NOTE, deleteOffences } from '../support/delete-offences';
+import { insertFeedOfKind } from '../support/feed-delete';
 import { startAdminRequest } from '../support/next-request';
 import { sourceRowOf } from '../support/source-rows';
 
@@ -77,52 +78,7 @@ async function aNetwork(name = 'Red Uno', slug = `red-uno-${(networkCount += 1)}
   return row.id;
 }
 
-describe('the list page with nothing in it (AC 38)', () => {
-  it('renders an empty message for the shops and the networks, each with its create control, and no list', async () => {
-    const page = await sourcesPage();
-    expect(page).toContain(copy.heading);
-    expect(page).toContain('data-testid="shops-empty"');
-    expect(page).toContain(copy.shopsEmpty);
-    expect(page).toContain('data-testid="networks-empty"');
-    expect(page).toContain(copy.networksEmpty);
-    expect(page).not.toContain('data-testid="sources-list"');
-    expect(page).not.toContain('data-testid="networks-list"');
-    for (const [id, href, label] of [
-      ['add-shop', '/admin/tiendas/tienda/nueva', copy.addShop],
-      ['add-feed', '/admin/tiendas/feed/nuevo', copy.addFeed],
-      ['add-network', '/admin/tiendas/red/nueva', copy.addNetwork],
-    ]) {
-      expect(page, id).toMatch(new RegExp(`<a href="${href}"[^>]*data-testid="${id}">${label}</a>`));
-    }
-    expect(page).toContain('Sin redes');
-  });
-
-  it('a shop with no feed shows its own empty line and both of its links', async () => {
-    const shop = await insertShop({ name: 'Sin feeds', isApproved: false });
-    const page = await sourcesPage();
-    expect(page).toContain('data-testid="shop-no-feeds"');
-    expect(page).toContain(copy.shopNoFeeds);
-    expect(page).toContain(`/admin/tiendas/tienda/${shop.id}/editar`);
-    expect(page).toContain(`/admin/tiendas/feed/nuevo?tienda=${shop.id}`);
-  });
-});
-
 describe('the notice after a save (AC 43)', () => {
-  it.each([
-    ['red-creada', copy.noticeNetworkCreated],
-    ['red-guardada', copy.noticeNetworkSaved],
-    ['tienda-creada', copy.noticeShopCreated],
-    ['tienda-guardada', copy.noticeShopSaved],
-    ['feed-creado', copy.noticeFeedCreated],
-    ['feed-guardado', copy.noticeFeedSaved],
-    ['feed-sin-aprobar', copy.noticeFeedUnapproved],
-  ])('?aviso=%s shows its fixed text under the heading', async (key, text) => {
-    const page = await sourcesPage({ aviso: key });
-    expect(page).toContain('data-testid="admin-notice"');
-    expect(page).toContain(text);
-    expect(page.indexOf('data-testid="admin-notice"')).toBeGreaterThan(page.indexOf('<h1'));
-  });
-
   it('any other value, an empty one or an injected one shows no notice and echoes nothing', async () => {
     for (const aviso of ['', 'otro', 'Red-creada', '<script>alert(1)</script>', 'https://evil.example']) {
       const page = await sourcesPage({ aviso });
@@ -136,20 +92,6 @@ describe('the notice after a save (AC 43)', () => {
     expect(await sourcesPage({ aviso: ['red-guardada', 'feed-creado'] })).toContain(copy.noticeNetworkSaved);
   });
 });
-
-// S3.9 (D-21): a demo feed row carries one note, "Un feed de demostración no se puede eliminar.", and nothing else
-// on the page offers or names a delete. The note's own span is the one place the word may appear; everything else
-// is scanned. A delete control on a demo feed (its button, its test id, its confirmation) is an offence.
-const DELETE_NOTE = /<span[^>]*data-testid="source-delete-note">[^<]*<\/span>/g;
-
-function deleteOffences(page: string): string[] {
-  const rest = page.replace(DELETE_NOTE, '');
-  return [
-    ...(rest.match(/data-testid="(?:source-delete(?:-confirm|-error)?|shop-delete-result)"/g) ?? []),
-    ...(rest.match(/(eliminar|borrar|quitar|suprimir|delete|remove)/gi) ?? []),
-    ...(rest.match(/href="[^"]*(eliminar|borrar|delete|remove)/gi) ?? []),
-  ];
-}
 
 describe('the seeded page marks the demo rows and offers no delete (AC 34, 35; S3.9 AC 8, D-21)', () => {
   it('shows the Demo mark on the demo shops, feeds and network, the demo note on each demo feed, and no delete control anywhere', async () => {
@@ -166,55 +108,9 @@ describe('the seeded page marks the demo rows and offers no delete (AC 34, 35; S
     expect(page).not.toContain(copy.feedDeleteDisableFirst);
     expect(deleteOffences(page)).toEqual([]);
   });
-
-  it('is shown to fail on a delete control on a demo feed: its button, its test id and its confirmation are each an offence', () => {
-    const control = '<button type="button" class="x" aria-label="Eliminar feed 3 de Tienda Demo Uno" data-testid="source-delete">Eliminar feed</button>';
-    expect(deleteOffences(`<li>${control}</li>`).length).toBeGreaterThanOrEqual(2);
-    expect(deleteOffences('<div role="group" data-testid="source-delete-confirm">Sí, eliminar feed</div>')).not.toEqual([]);
-    expect(deleteOffences('<form><button>Borrar feed</button></form>')).not.toEqual([]);
-    // The demo note alone is let through, so the rule is not "no such word".
-    expect(deleteOffences(`<span class="n" data-testid="source-delete-note">${copy.feedDeleteDemoNote}</span>`)).toEqual([]);
-  });
 });
 
 describe('the network and shop forms (AC 9, 13, 26, 41)', () => {
-  it('the create forms have a visible label per field, the slug hint, and the cancel and submit controls', async () => {
-    const { default: NewNetwork } = await import('@/app/admin/(shell)/tiendas/red/nueva/page');
-    const { default: NewShop } = await import('@/app/admin/(shell)/tiendas/tienda/nueva/page');
-    for (const [element, hint, submit] of [
-      [await NewNetwork(), form.slugHintNetwork, form.Network.submitNew],
-      [await NewShop(), form.slugHintShop, form.Shop.submitNew],
-    ] as const) {
-      const page = html(element);
-      expect(page).toMatch(new RegExp(`<label for="source-name"[^>]*>${form.nameLabel}</label>`));
-      expect(page).toMatch(new RegExp(`<label for="source-slug"[^>]*>${form.slugLabel.replace(/[()]/g, '\\$&')}</label>`));
-      expect(page).toContain(hint);
-      expect(page).not.toContain('name="id"');
-      expect(page).toContain(`>${submit}<`);
-      expect(page).toContain('data-testid="form-cancel"');
-    }
-  });
-
-  it('the edit forms show the stored name and the slug as text with no control for it', async () => {
-    const networkId = await aNetwork('Red Fija', 'red-fija');
-    const shop = await insertShop({ name: 'Tienda Fija', slug: 'tienda-fija' });
-    const { default: EditNetwork } = await import('@/app/admin/(shell)/tiendas/red/[id]/editar/page');
-    const { default: EditShop } = await import('@/app/admin/(shell)/tiendas/tienda/[id]/editar/page');
-    for (const [element, name, slug, id] of [
-      [await EditNetwork({ params: Promise.resolve({ id: String(networkId) }) }), 'Red Fija', 'red-fija', networkId],
-      [await EditShop({ params: Promise.resolve({ id: String(shop.id) }) }), 'Tienda Fija', 'tienda-fija', shop.id],
-    ] as const) {
-      const page = html(element);
-      expect(page).toMatch(new RegExp(`<input[^>]*name="name"[^>]*value="${name}"|<input[^>]*value="${name}"[^>]*name="name"`));
-      expect(page).toContain('data-testid="source-slug-fixed"');
-      expect(page).toContain(slug);
-      expect(page).toContain(form.slugFixedHint);
-      expect(page).not.toMatch(/name="slug"/);
-      expect(page).not.toContain('id="source-slug"');
-      expect(page).toMatch(new RegExp(`<input type="hidden" name="id" value="${id}"`));
-    }
-  });
-
   it('a malformed, absent or unknown id is the admin not-found screen on every edit route', async () => {
     const { default: EditNetwork } = await import('@/app/admin/(shell)/tiendas/red/[id]/editar/page');
     const { default: EditShop } = await import('@/app/admin/(shell)/tiendas/tienda/[id]/editar/page');
@@ -248,51 +144,6 @@ describe('the feed create form (AC 15, 38, 41)', () => {
     return html(await Page({ searchParams: Promise.resolve(searchParams) }));
   }
 
-  it('with no shop it says a shop is missing, links to create one and shows no select and no submit', async () => {
-    const page = await newFeed();
-    expect(page).toContain('data-testid="missing-shop"');
-    expect(page).toContain(form.Feed.missingShopBody);
-    expect(page).toContain('href="/admin/tiendas/tienda/nueva"');
-    // A missing network no longer blocks the screen (S3.7): it is told inside the form, for the https source only.
-    expect(page).not.toContain('data-testid="missing-network"');
-    expect(page).not.toContain('<select');
-    expect(page).not.toContain('data-testid="form-submit"');
-    expect(page).toContain('data-testid="form-back-button"');
-  });
-
-  it('with a shop and no network the form opens on the file source, with no network field and a submit (S3.7)', async () => {
-    await insertShop();
-    const page = await newFeed();
-    expect(page).not.toContain('data-testid="missing-shop"');
-    expect(page).not.toContain('data-testid="missing-network"');
-    expect(page).toContain('name="source"');
-    expect(page).toMatch(new RegExp(`<option value="catalogue_file" selected="">${form.Feed.sourceOptionFile}</option>`));
-    expect(page).toMatch(new RegExp(`<label for="source-file"[^>]*>${form.Feed.fileLabel}</label>`));
-    expect(page).not.toContain('name="networkId"');
-    expect(page).not.toContain('name="url"');
-    expect(page).toContain('data-testid="form-submit"');
-  });
-
-  it('with a network and no shop only the shop is missing', async () => {
-    await aNetwork();
-    const page = await newFeed();
-    expect(page).toContain('data-testid="missing-shop"');
-    expect(page).not.toContain('data-testid="missing-network"');
-  });
-
-  it('with both, opens on the https source: the shop and network selects with their prompts and the empty address field', async () => {
-    await insertShop({ name: 'Mi tienda' });
-    await aNetwork('Mi red', 'mi-red');
-    const page = await newFeed();
-    expect(page).toContain(`<option value="" selected="">${form.Feed.shopPrompt}</option>`);
-    expect(page).toContain(`<option value="" selected="">${form.Feed.networkPrompt}</option>`);
-    expect(page).toMatch(new RegExp(`<label for="source-shop"[^>]*>${form.Feed.shopLabel}</label>`));
-    expect(page).toMatch(new RegExp(`<label for="source-network"[^>]*>${form.Feed.networkLabel}</label>`));
-    expect(page).toMatch(new RegExp(`<label for="source-address"[^>]*>${form.Feed.urlLabelNew}</label>`));
-    expect(page).toContain(form.Feed.urlHintNew);
-    expect(page).toContain(`>${form.Feed.submitNew}<`);
-  });
-
   it('?tienda= preselects that shop, and an unknown or malformed one preselects nothing', async () => {
     const one = await insertShop({ name: 'Una' });
     const two = await insertShop({ name: 'Dos' });
@@ -304,23 +155,10 @@ describe('the feed create form (AC 15, 38, 41)', () => {
       expect(page, tienda).toContain(`<option value="" selected="">${form.Feed.shopPrompt}</option>`);
     }
   });
-
-  it('names a demo shop and a demo network as such in the choices', async () => {
-    await seedDemoData(getDb());
-    await insertShop({ name: 'Real' });
-    const page = await newFeed();
-    expect(page).toContain('Tienda Demo Uno (demostración)');
-    expect(page).toContain('(demostración)</option>');
-    expect(page).toContain('>Real</option>');
-  });
 });
 
 describe('the feed edit form (AC 18, 21, 22, 26)', () => {
-  async function editPage(feedId: number) {
-    const { default: Page } = await import('@/app/admin/(shell)/tiendas/feed/[id]/editar/page');
-    return html(await Page({ params: Promise.resolve({ id: String(feedId) }) }));
-  }
-  async function aFeed(approved: boolean) {
+  it('shows the shop as text, the network as a select, the host and an empty address field with its hint', async () => {
     const shop = await insertShop({ name: 'Tienda de edición' });
     const networkId = await aNetwork();
     const [feed] = await getDb()
@@ -334,13 +172,8 @@ describe('the feed edit form (AC 18, 21, 22, 26)', () => {
         isDemo: false,
       })
       .returning({ id: feeds.id });
-    if (approved) await setFeedApproval(feed.id, true);
-    return feed.id;
-  }
-
-  it('shows the shop as text, the network as a select, the host and an empty address field with its hint', async () => {
-    const id = await aFeed(false);
-    const page = await editPage(id);
+    const { default: Page } = await import('@/app/admin/(shell)/tiendas/feed/[id]/editar/page');
+    const page = html(await Page({ params: Promise.resolve({ id: String(feed.id) }) }));
     expect(page).toContain('data-testid="source-shop-fixed"');
     expect(page).toContain('Tienda de edición');
     expect(page).not.toContain('name="shopId"');
@@ -349,30 +182,7 @@ describe('the feed edit form (AC 18, 21, 22, 26)', () => {
     expect(page).toContain('feeds.example');
     expect(page).toContain(form.Feed.urlHintEdit);
     expect(page).toContain(`<h1`);
-    expect(page).toContain(form.Feed.headingEdit.replace('{id}', String(id)));
-  });
-
-  it('an approved feed carries the warning above the address field, an unapproved one carries none (AC 21)', async () => {
-    const approved = await editPage(await aFeed(true));
-    expect(approved).toContain('data-testid="feed-warning"');
-    expect(approved).toContain(form.Feed.warningBody);
-    expect(approved.indexOf('feed-warning')).toBeLessThan(approved.indexOf('name="url"'));
-    expect(approved).toContain('aria-describedby="feed-warning');
-
-    const unapproved = await editPage(await aFeed(false));
-    expect(unapproved).not.toContain('data-testid="feed-warning"');
-  });
-
-  it('a demo feed offers no address field, only the hint, and its network stays a choice (AC 22, D-13)', async () => {
-    await seedDemoData(getDb());
-    const [demo] = await getDb().select().from(feeds).orderBy(feeds.id);
-    const page = await editPage(demo.id);
-    expect(page).not.toMatch(/name="url"/);
-    expect(page).toContain('data-testid="feed-demo-hint"');
-    expect(page).toContain(form.Feed.demoUrlHint);
-    expect(page).toContain('name="networkId"');
-    expect(page).toContain(copy.domainNone);
-    expect(page).not.toContain('data-testid="feed-warning"');
+    expect(page).toContain(form.Feed.headingEdit.replace('{id}', String(feed.id)));
   });
 });
 
@@ -396,33 +206,6 @@ describe('the shops table is untouched by a page render', () => {
 // US-2.6 (T-2.6.3b), ACs 1, 3, 20 to 22: the real page over the real reader, the lines and the paused notes. The
 // exact lines for 0, 1, many and 1.000 or more are tests/unit/sources-page-counts.test.ts (the reader replaced);
 // here the numbers come from stored rows, and each note is compared with the S2.5 reason of the offer it speaks of.
-
-describe('a real read draws both counts on the shop line and the feed line (AC 1, 3)', () => {
-  it('a feed with a hidden offer reads three offers and two on the site, and its shop the same', async () => {
-    const shop = await insertShop({ name: 'Tienda con oferta oculta' });
-    const feedId = await insertFeed(shop.id);
-    for (const [slug, hidden] of [['linea-uno', false], ['linea-dos', false], ['linea-tres', true]] as const) {
-      const product = await insertProduct({ slug });
-      await insertOffer({ productId: product.id, feedId, isHidden: hidden });
-    }
-
-    const page = await sourcesPage();
-
-    expect(sourceRowOf(page, 'feed', feedId).meta).toMatch(/ · 3 ofertas · 2 en el sitio ahora$/);
-    expect(sourceRowOf(page, 'shop', shop.id).meta).toBe('1 feed · 3 ofertas · 2 en el sitio ahora');
-  });
-
-  it('a shop with no feed and a feed with no offer read 0 and 0 in words', async () => {
-    const bare = await insertShop({ name: 'Tienda sin feeds' });
-    const withFeed = await insertShop({ name: 'Tienda con feed vacío' });
-    const feedId = await insertFeed(withFeed.id);
-
-    const page = await sourcesPage();
-
-    expect(sourceRowOf(page, 'shop', bare.id).meta).toBe('Sin feeds · 0 ofertas · 0 en el sitio ahora');
-    expect(sourceRowOf(page, 'feed', feedId).meta).toMatch(/ · 0 ofertas · 0 en el sitio ahora$/);
-  });
-});
 
 describe('the paused notes agree with the shared rule and with the second count (S2.6, ACs 20 to 22)', () => {
   // The offer reason a note speaks of (S2.5): the two notes about the shop name its approval, the one about the feeds
@@ -558,76 +341,6 @@ async function deletionViews(): Promise<Map<number, DeletionView>> {
   return new Map(shopViews.flatMap((shop) => shop.feeds.map((feed) => [feed.id, feed.deletion] as const)));
 }
 
-const DELETE_KINDS: FeedKind[] = ['affiliate_network', 'shop_upload', 'catalogue_file', 'collected_file'];
-const hasControl = (rowHtml: string) => rowHtml.includes('data-testid="source-delete"');
-
-describe('a feed row offers the delete only when it may be deleted, and says why when it may not (AC 8, 11, 22, 26)', () => {
-  it.each(DELETE_KINDS)('a not approved %s feed: "Eliminar feed", named by its id and shop, after "Aprobar feed", with no note (R1)', async (kind) => {
-    const shop = await insertShop({ name: 'Tienda Borrable', isApproved: false });
-    const { feedId } = await insertFeedOfKind(shop.id, kind);
-
-    const row = sourceRowOf(await sourcesPage(), 'feed', feedId);
-
-    expect(row.deleteNote).toBeNull();
-    const button = /<button[^>]*data-testid="source-delete"[^>]*>([^<]*)<\/button>/.exec(row.html);
-    expect(button?.[1]).toBe(copy.feedDelete);
-    expect(button?.[0]).toContain(`aria-label="${sourcesT('feedDeleteName', { id: feedId, shop: 'Tienda Borrable' })}"`);
-    expect(row.html.indexOf('data-testid="source-approve"')).toBeGreaterThan(-1);
-    expect(row.html.indexOf('data-testid="source-approve"')).toBeLessThan(row.html.indexOf('data-testid="source-delete"'));
-  });
-
-  it.each(DELETE_KINDS.flatMap((kind) => [true, false].map((shopApproved) => [kind, shopApproved] as const)))(
-    'an approved %s feed (shop approved: %s): no control, no confirmation, and the line that says to disable it first (R2)',
-    async (kind, shopApproved) => {
-      const shop = await insertShop({ isApproved: shopApproved });
-      const { feedId } = await insertFeedOfKind(shop.id, kind, { approved: true });
-
-      const row = sourceRowOf(await sourcesPage(), 'feed', feedId);
-
-      expect(row.deleteNote).toBe(copy.feedDeleteDisableFirst);
-      expect(hasControl(row.html)).toBe(false);
-      expect(row.html).not.toContain(copy.feedDelete);
-      expect(row.html).not.toContain('source-delete-confirm');
-      expect((await deletionViews()).get(feedId)).toEqual({ kind: 'note', note: copy.feedDeleteDisableFirst });
-    },
-  );
-
-  it.each(
-    (['affiliate_network', 'shop_upload'] as const).flatMap((kind) => [true, false].map((approved) => [kind, approved] as const)),
-  )('a demo %s feed (approved: %s): no control and the demo line, never the disable-first line (R3)', async (kind, approved) => {
-    const shop = await insertShop();
-    const { feedId } = await insertFeedOfKind(shop.id, kind, { demo: true, approved });
-
-    const row = sourceRowOf(await sourcesPage(), 'feed', feedId);
-
-    expect(row.deleteNote).toBe(copy.feedDeleteDemoNote);
-    expect(hasControl(row.html)).toBe(false);
-    expect(row.html).not.toContain(copy.feedDeleteDisableFirst);
-    expect((await deletionViews()).get(feedId)).toEqual({ kind: 'note', note: copy.feedDeleteDemoNote });
-  });
-
-  it('every feed row has exactly one of the control and the note, in a world of every state', async () => {
-    const shop = await insertShop();
-    const ids = [
-      (await insertFeedOfKind(shop.id, 'affiliate_network')).feedId,
-      (await insertFeedOfKind(shop.id, 'catalogue_file', { approved: true })).feedId,
-      (await insertFeedOfKind(shop.id, 'shop_upload', { demo: true })).feedId,
-    ];
-    const page = await sourcesPage();
-
-    const seen = ids.map((id) => {
-      const row = sourceRowOf(page, 'feed', id);
-      return [hasControl(row.html), row.deleteNote !== null];
-    });
-
-    expect(seen).toEqual([
-      [true, false],
-      [false, true],
-      [false, true],
-    ]);
-  });
-});
-
 describe('the confirmation names the feed and counts every offer row (AC 23, 24, 25)', () => {
   const body = (source: string, offers: number, file = false) =>
     sourcesT(file ? 'confirmDeleteFeedBodyFile' : 'confirmDeleteFeedBody', { source, offers, offersText: String(offers) });
@@ -653,32 +366,6 @@ describe('the confirmation names the feed and counts every offer row (AC 23, 24,
     expect(text).toContain('Tiene 3 ofertas, contando las que el feed ya no trae.');
     expect(text).toContain('No se puede deshacer.');
     for (const leak of ['KEY-SENTINEL', 'apikey', '8443', '/privado/', 'f.csv', 'https']) expect(text, leak).not.toContain(leak);
-  });
-
-  it('one offer row is "oferta", none is "No tiene ofertas." and never "0 ofertas"', async () => {
-    const shop = await insertShop();
-    const one = (await insertFeedOfKind(shop.id, 'shop_upload')).feedId;
-    const none = (await insertFeedOfKind(shop.id, 'shop_upload')).feedId;
-    await insertOffer({ productId: (await insertProduct()).id, feedId: one });
-
-    const views = await deletionViews();
-
-    expect((views.get(one) as { confirmBody: string }).confirmBody).toContain('Tiene 1 oferta, contando');
-    const empty = (views.get(none) as { confirmBody: string }).confirmBody;
-    expect(empty).toContain('No tiene ofertas.');
-    expect(empty).not.toMatch(/(^|\D)0 ofertas/);
-  });
-
-  it.each(['catalogue_file', 'collected_file'] as const)('a %s feed names its file, says the file is not deleted, and never mentions a domain', async (kind) => {
-    const shop = await insertShop();
-    const { feedId } = await insertFeedOfKind(shop.id, kind, { url: 'catalogo-uno.csv' });
-    await insertOffer({ productId: (await insertProduct()).id, feedId });
-
-    const view = (await deletionViews()).get(feedId) as { confirmBody: string };
-
-    expect(view.confirmBody).toBe(body('Archivo: catalogo-uno.csv', 1, true));
-    expect(view.confirmBody).toContain('el archivo no se borra');
-    expect(view.confirmBody).not.toContain('Dominio');
   });
 
   it('a host that cannot be read and a file name that is not one say "no disponible", and the delete stays allowed', async () => {

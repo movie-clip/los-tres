@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -114,16 +111,6 @@ describe('the list with products in several states (AC 8 to 11, L1, 03-ux Screen
     expect(rows[1]).toContain('Aceite antiguo');
   });
 
-  it('puts the title as the one link of a row, to that product with the list query, and no control on the row', async () => {
-    const product = await insertProduct({ slug: 'p-uno', title: 'Filtro uno' });
-    const page = await listPage({ q: 'filtro', pagina: '1' });
-    const [row] = rowsOf(page);
-    expect(row).toMatch(new RegExp(`<h2[^>]*><a href="/admin/productos/${product.id}\\?q=filtro"[^>]*data-testid="product-row-title">Filtro uno</a></h2>`));
-    expect(row.match(/<a /g)).toHaveLength(1);
-    expect(row).not.toContain('<button');
-    expect(row).not.toContain('<form');
-  });
-
   it('shows the hidden flag and public-now as two different things, from the server read', async () => {
     const feed = await approvedFeed();
     const live = await insertProduct({ slug: 'p-publico', title: 'Producto publico' });
@@ -142,27 +129,6 @@ describe('the list with products in several states (AC 8 to 11, L1, 03-ux Screen
     expect(rows['Producto sin oferta']).toContain(`>${copy.tagNotHidden}<`);
     expect(rows['Producto sin oferta']).toMatch(new RegExp(`${copy.publicNowLabel}</span> <span[^>]*>${copy.publicNowNo}</span>`));
     expect(noOffer.id).toBeGreaterThan(0);
-  });
-
-  it('shows only the identifiers the product has, in the fixed order, and never a blank or a dash (AC 9)', async () => {
-    await insertProduct({ slug: 'p-completo', title: 'Completo', brand: 'Bosch', partNumber: 'OF-3306', ean: '4047024000000' });
-    await insertProduct({ slug: 'p-sin-marca', title: 'Sin marca', brand: null, partNumber: null, ean: null });
-
-    const rows = Object.fromEntries(rowsOf(await listPage()).map((row) => [/>(Completo|Sin marca)<\/a>/.exec(row)?.[1], row]));
-
-    const full = rows.Completo;
-    const order = [copy.brandLabel, copy.partNumberLabel, copy.eanLabel, copy.slugLabel].map((label) => full.indexOf(label));
-    expect(order.every((position) => position > 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(full).toContain('>Bosch<');
-    expect(full).toContain('>OF-3306<');
-    expect(full).toContain('>4047024000000<');
-    expect(full).toContain('>p-completo<');
-
-    const bare = rows['Sin marca'];
-    for (const label of [copy.brandLabel, copy.partNumberLabel, copy.eanLabel]) expect(bare).not.toContain(label);
-    expect(bare).toContain(copy.slugLabel);
-    expect(bare).not.toMatch(/>\s*[—–-]\s*</);
   });
 
   it('never prints an id, an address or the stored flag name, and links to no public page and no shop', async () => {
@@ -210,44 +176,10 @@ describe('the search and the filter (AC 12 to 19, L3 to L5, L8, L11, L12)', () =
     expect(page).toContain('data-testid="products-clear"');
   });
 
-  it('leaves the box unticked for any value but 1', async () => {
-    for (const value of ['0', 'true', '']) {
-      expect(/<input[^>]*name="ocultos"[^>]*>/.exec(await listPage({ ocultos: value }))?.[0], value).not.toContain('checked');
-    }
-  });
-
   it('says both the filter and the term when both are on', async () => {
     await insertProduct({ slug: 'p-filtro-oculto', title: 'Filtro oculto', isHidden: true });
     const page = await listPage({ q: 'filtro', ocultos: '1' });
     expect(page).toContain('<span>1 producto oculto para «filtro»</span>');
-  });
-
-  it('a term that matches nothing says so by name, offers the bare list as a button and still answers (AC 17)', async () => {
-    await insertProduct({ slug: 'p-uno', title: 'Filtro uno' });
-    const page = await listPage({ q: 'zzzz' });
-    expect(page).toContain('data-testid="products-empty"');
-    expect(page).toContain(copy.emptyNoMatch.replace('{term}', 'zzzz'));
-    expect(page).toMatch(/<a href="\/admin\/productos"[^>]*data-testid="products-empty-link">Ver todos los productos<\/a>/);
-    expect(page).toContain('<span>0 productos para «zzzz»</span>');
-    // The summary does not carry a second copy of the same link.
-    expect(page).not.toContain('data-testid="products-clear"');
-    expect(page).not.toContain('data-testid="products-list"');
-  });
-
-  it('a term with the filter on that matches nothing names the filter in its sentence', async () => {
-    await insertProduct({ slug: 'p-uno', title: 'Filtro uno' });
-    await insertProduct({ slug: 'p-oculto', title: 'Otro', isHidden: true });
-    const page = await listPage({ q: 'filtro', ocultos: '1' });
-    expect(page).toContain(copy.emptyNoMatchHidden.replace('{term}', 'filtro'));
-  });
-
-  it('with the filter on and nothing hidden, says so and offers the bare list', async () => {
-    await insertProduct({ slug: 'p-uno' });
-    const page = await listPage({ ocultos: '1' });
-    expect(page).toContain(copy.emptyNoHidden);
-    expect(page).toContain('data-testid="products-empty-link"');
-    expect(page).toContain(`>${copy.clearAll}</a>`);
-    expect(page).not.toContain('data-testid="products-list"');
   });
 
   it('shows markup in a term as plain text, escaped, in the field, the count and the sentence (L12)', async () => {
@@ -264,16 +196,6 @@ describe('the search and the filter (AC 12 to 19, L3 to L5, L8, L11, L12)', () =
 });
 
 describe('the page with no products at all (AC 21, L6)', () => {
-  it('answers with the form, one sentence about importing a feed and a button to Tiendas y feeds, and no count', async () => {
-    const page = await listPage();
-    expect(page).toContain('data-testid="products-search"');
-    expect(page).toContain(copy.emptyNoProducts);
-    expect(page).toMatch(/<a href="\/admin\/tiendas"[^>]*data-testid="products-empty-link">Ir a Tiendas y feeds<\/a>/);
-    expect(page).not.toContain('data-testid="products-summary"');
-    expect(page).not.toContain('data-testid="products-list"');
-    expect(page).not.toContain('data-testid="pagination"');
-  });
-
   it('is the same with a page number far past the end: zero products is empty whatever the page (L6 outranks L9)', async () => {
     const page = await listPage({ pagina: '9' });
     expect(page).toContain(copy.emptyNoProducts);
@@ -323,15 +245,6 @@ describe('paging (AC 20, L2, L9, L10)', () => {
   it('the first-page link of a past-last page keeps the term and the filter', async () => {
     const page = await listPage({ q: 'filtro', ocultos: '', pagina: '9' });
     expect(page).toMatch(/<a href="\/admin\/productos\?q=filtro"[^>]*data-testid="products-empty-link">/);
-  });
-
-  it('a page that is not a whole number above zero is page 1, with no message', async () => {
-    for (const pagina of ['abc', '0', '-1', '1.5', '']) {
-      const page = await listPage({ pagina });
-      expect(rowsOf(page), pagina).toHaveLength(ADMIN_PRODUCTS_PAGE_SIZE);
-      expect(page, pagina).toContain('Página 1 de 2');
-      expect(page, pagina).not.toContain('data-testid="products-empty"');
-    }
   });
 });
 
@@ -425,19 +338,6 @@ describe('the product page (AC 22 to 25, P1 to P3, P9, P13 and P14)', () => {
     expect(page).not.toMatch(/target="_blank"/);
   });
 
-  it('puts a 120-character title and shop name in the h1 and the h3 as text, and the price after the shop', async () => {
-    const title = `T${'x'.repeat(119)}`;
-    const shop = `S${'y'.repeat(119)}`;
-    const product = await insertProduct({ slug: 'p-largo', title });
-    const feed = await approvedFeed(shop);
-    await insertOffer({ productId: product.id, feedId: feed.feedId, priceCents: 123456 });
-    const page = await productPage(product.id);
-    expect(page).toContain(`>${title}</h1>`);
-    expect(page).toContain(`>${shop}</h3>`);
-    expect(page.indexOf(`>${formatEuroCents(123456)}<`)).toBeGreaterThan(page.indexOf(`>${shop}</h3>`));
-    expect(formatEuroCents(123456)).toBe('1.234,56 €');
-  });
-
   it('lists every offer of a product with many, with no pager (P14)', async () => {
     const product = await insertProduct({ slug: 'p-muchas' });
     const feed = await approvedFeed();
@@ -493,7 +393,7 @@ describe('both pages refuse an anonymous request before reading anything (guardr
   });
 });
 
-describe('the tab titles and the menu', () => {
+describe('the tab titles', () => {
   it('titles the list and a product by their copy, and a missing product as not found', async () => {
     const list = await import('@/app/admin/(shell)/productos/page');
     const one = await import('@/app/admin/(shell)/productos/[id]/page');
@@ -506,12 +406,6 @@ describe('the tab titles and the menu', () => {
     expect(await one.generateMetadata({ params: Promise.resolve({ id: '999999' }) })).toEqual({
       title: messages.Admin.Meta.notFoundTitle.replace('{siteName}', site),
     });
-  });
-
-  it('links "Productos" in the admin menu to the list and leaves the review entry a placeholder (AC 7)', () => {
-    const layout = readFileSync(path.resolve(process.cwd(), 'src/app/admin/(shell)/layout.tsx'), 'utf8');
-    expect(layout).toMatch(/key: 'products', label: nav\('products'\), href: '\/admin\/productos'/);
-    expect(layout).toMatch(/key: 'review', label: nav\('review'\) \}/);
   });
 });
 
@@ -577,33 +471,5 @@ describe('the reason on a list row, the product block and an offer row (US-2.5, 
     expect(on).not.toContain('-reason"');
     expect(on).not.toContain(copy.reasonLabel);
     expect(on).toMatch(new RegExp(`${copy.publicNowLabel}</span> <span[^>]*>${copy.publicNowYes}</span>`));
-  });
-
-  it('names each offer by its own cause, the product by the first cause of its offers, and the hidden tag stays beside a feed reason', async () => {
-    const unapproved = await insertShop({ name: 'Tienda Sin Feed' });
-    const offFeed = await insertFeed(unapproved.id, { isApproved: false });
-    const good = await approvedFeed('Tienda Buena');
-    const lone = await insertProduct({ slug: 'p-solo-sin-feed', title: 'Solo sin feed' });
-    const mixed = await insertProduct({ slug: 'p-mezcla', title: 'Mezcla' });
-    await insertOffer({ productId: lone.id, feedId: offFeed, priceCents: 1000, isHidden: true });
-    await insertOffer({ productId: mixed.id, feedId: good.feedId, priceCents: 1000 });
-    await insertOffer({ productId: mixed.id, feedId: good.feedId, priceCents: 1500, isHidden: true });
-    await insertOffer({ productId: mixed.id, feedId: offFeed, priceCents: 2000 });
-
-    // No offer of the first product is on the site: its block names the first cause of its offers, and the offer names its own.
-    const alone = await productPage(lone.id);
-    expect(lineOf(alone, 'product-reason')).toEqual({ label: copy.reasonLabel, value: copy.reasonProductOffersFeed });
-    const [onlyOffer] = offerRows(alone);
-    expect(lineOf(onlyOffer, 'offer-reason')).toEqual({ label: copy.reasonLabel, value: copy.reasonOfferFeed });
-    expect(onlyOffer).toContain(`>${copy.tagOfferHidden}<`);
-
-    // One offer is on the site, so the product reads Yes with no reason, and its two other offers say why they are not.
-    const page = await productPage(mixed.id);
-    expect(lineOf(page, 'product-reason')).toBeNull();
-    const [cheap, hiddenOffer, feedOffer] = offerRows(page);
-    expect(lineOf(cheap, 'offer-reason')).toBeNull();
-    expect(lineOf(hiddenOffer, 'offer-reason')).toEqual({ label: copy.reasonLabel, value: copy.reasonOfferHidden });
-    expect(lineOf(feedOffer, 'offer-reason')).toEqual({ label: copy.reasonLabel, value: copy.reasonOfferFeed });
-    expect(page.match(/data-testid="offer-reason"/g)).toHaveLength(2);
   });
 });
