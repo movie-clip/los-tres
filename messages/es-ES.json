@@ -636,6 +636,7 @@
       "reasonProductCollected": "el producto viene de un archivo recopilado y el ajuste local no lo permite. Solo se muestra en el sitio local, con el ajuste local activado.",
       "reasonProductHidden": "un administrador ha ocultado el producto. Se deshace con «Dejar de ocultar producto», en la página del producto.",
       "reasonProductNoOffers": "el producto no tiene ninguna oferta. Las ofertas se crean al importar un feed.",
+      "reasonProductNoText": "el producto no tiene texto que mostrar: ninguna de sus ofertas en el sitio ha guardado el texto de su feed. Se guarda en la próxima importación. Un producto que no es recopilado no usa el texto de ofertas recopiladas.",
       "reasonProductOffersShop": "ninguna de sus ofertas está en el sitio. Causa principal: la tienda no está aprobada. Se aprueba en Tiendas y feeds.",
       "reasonProductOffersFeed": "ninguna de sus ofertas está en el sitio. Causa principal: el feed no está aprobado. Se aprueba en Tiendas y feeds.",
       "reasonProductOffersCollected": "ninguna de sus ofertas está en el sitio. Causa principal: viene de un archivo recopilado y el ajuste local no lo permite. Solo se muestra en el sitio local, con el ajuste local activado.",

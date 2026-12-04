@@ -740,15 +740,17 @@ describe('freshness (AC 12)', () => {
     expect(slugsOf(await search('PN 100'))).toHaveLength(1);
   });
 
-  it('an update of the title or brand refreshes the searchable text with no other step', async () => {
+  it('an update of the brand refreshes the searchable text with no other step; the stored title is not searched (S7.7)', async () => {
     const product = await insertListedProduct({ slug: 'cambia', title: 'Filtro viejo', brand: 'Antes', prices: [1000] });
     expect(slugsOf(await search('viejo'))).toEqual(['cambia']);
 
     await getDb().update(products).set({ title: 'Filtro nuevo', brand: 'Despues' }).where(eq(products.id, product.id));
 
-    expect(slugsOf(await search('viejo'))).toEqual([]);
     expect(slugsOf(await search('antes'))).toEqual([]);
-    expect(slugsOf(await search('nuevo despues'))).toEqual(['cambia']);
+    expect(slugsOf(await search('viejo despues'))).toEqual(['cambia']);
+    // Since S7.7 (US-7.7 AC 14, R-8) the searched title is the text offer's, which the offer stored from its own row;
+    // the product's stored title is the admin's (D-12), so changing it changes no public search.
+    expect(slugsOf(await search('nuevo'))).toEqual([]);
   });
 });
 

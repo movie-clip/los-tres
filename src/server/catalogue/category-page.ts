@@ -34,6 +34,7 @@ import {
 } from './fit-listing';
 import { buildFilterGroups, type CategoryAttributeFilter } from './filter-groups';
 import { toOilRow, type OilRow } from './oil-row';
+import { joinTextOffer, textColumns, textNameOrder, textOffer } from './product-text';
 import { distinctShopCountSql } from './shop-count';
 
 export type { ListingGroup } from './fit-listing';
@@ -473,20 +474,21 @@ async function readCategoryPage(
 
   const lowestPrice = sql<number>`min(${offers.priceCents})::int`;
   // Every order ends on products.id, so pages never repeat or skip a product.
-  // Name order is the ICU root collation: no language, accents and case ignored
-  // at the primary level (D-8, D-11). Per litre: rows with a volume by the exact
-  // ratio, then the rest by price (S17.2 § Sort).
+  // Name order is the shown title (S7.7) in the ICU root collation: no
+  // language, accents and case ignored at the primary level (D-8, D-11). Per
+  // litre: rows with a volume by the exact ratio, then the rest by price
+  // (S17.2 § Sort).
   const order =
     sort === 'price-desc'
       ? [desc(lowestPrice), asc(products.id)]
       : sort === 'name'
-        ? [sql`${products.title} collate "und-x-icu" asc`, asc(products.id)]
+        ? [textNameOrder(), asc(products.id)]
         : sort === 'price-per-litre'
           ? [...perLitreOrder(lowestPrice), asc(products.id)]
           : [asc(lowestPrice), asc(products.id)];
   const cardColumns = {
     slug: products.slug,
-    title: products.title,
+    title: textColumns.title,
     brand: products.brand,
     partNumber: products.partNumber,
     lowestPriceCents: lowestPrice,
@@ -508,8 +510,9 @@ async function readCategoryPage(
       .innerJoin(feeds, eq(offers.feedId, feeds.id))
       .innerJoin(shops, eq(feeds.shopId, shops.id))
       .innerJoin(categories, eq(products.categoryId, categories.id))
+      .innerJoin(textOffer, joinTextOffer())
       .where(and(visibleProductWhere(), visibleOfferWhere(), inSubtree(category.id), listedWhere))
-      .groupBy(products.id, categories.id)
+      .groupBy(products.id, categories.id, textOffer.id)
       .orderBy(...order)
       .limit(CATEGORY_PAGE_SIZE)
       .offset((page - 1) * CATEGORY_PAGE_SIZE);
@@ -528,6 +531,7 @@ async function readCategoryPage(
       .innerJoin(shops, eq(feeds.shopId, shops.id))
       .innerJoin(categories, eq(products.categoryId, categories.id))
       .innerJoin(scope, eq(scope.id, products.id))
+      .innerJoin(textOffer, joinTextOffer())
       .where(
         and(
           visibleProductWhere(),
@@ -537,7 +541,7 @@ async function readCategoryPage(
           listedFitSql(scope.fit),
         ),
       )
-      .groupBy(products.id, categories.id, scope.fit)
+      .groupBy(products.id, categories.id, scope.fit, textOffer.id)
       .orderBy(groupRankSql(scope.fit), ...order)
       .limit(CATEGORY_PAGE_SIZE)
       .offset((page - 1) * CATEGORY_PAGE_SIZE);

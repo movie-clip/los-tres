@@ -20,6 +20,7 @@ export type ReasonKey =
   | 'reasonProductNoCategory'
   | 'reasonProductCollected'
   | 'reasonProductHidden'
+  | 'reasonProductNoText'
   | 'reasonProductNoOffers'
   | 'reasonProductOffersShop'
   | 'reasonProductOffersFeed'
@@ -43,6 +44,7 @@ export const REASON_KEY: Record<NotPublicReason, ReasonKey> = {
   product_no_category: 'reasonProductNoCategory',
   product_collected: 'reasonProductCollected',
   product_hidden: 'reasonProductHidden',
+  product_no_text: 'reasonProductNoText',
   product_no_offers: 'reasonProductNoOffers',
   offers_shop_not_approved: 'reasonProductOffersShop',
   offers_feed_not_approved: 'reasonProductOffersFeed',

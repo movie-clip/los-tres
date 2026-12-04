@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, eq, exists, isNotNull, not, sql, type SQL } from 'drizzle-orm';
+import { and, eq, exists, isNotNull, not, or, sql, type SQL } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
 
 import { collectedRowsShown } from '../config/local-flag';
@@ -17,7 +17,8 @@ import { feeds, offers, products, shops, vehicles } from '../db/schema';
 //                     removed by import (S3.3)
 //   product public = product not hidden AND product mapped to a category
 //                     (products.category_id is not null) AND it has at least
-//                     one visible offer
+//                     one visible offer AND one of them may supply its text
+//                     (textSourceOfferWhere, S7.7)
 //   fitment counted = feed approved AND shop approved AND vehicle not retired
 //                     AND feed not a collected feed (no offer or product flag:
 //                     a fitment never makes a product public, S5.5)
@@ -57,8 +58,11 @@ export const OFFER_CAUSES = [
 ] as const;
 export type OfferCause = (typeof OFFER_CAUSES)[number];
 
-/** Product causes of its own, in the order a reason names them (D-1). */
-export const PRODUCT_CAUSES = ['no_category', 'collected', 'hidden'] as const;
+/**
+ * Product causes of its own, in the order a reason names them (D-1). `no_text`
+ * (S7.7) is last: it is tested only once the product has a listed offer.
+ */
+export const PRODUCT_CAUSES = ['no_category', 'collected', 'hidden', 'no_text'] as const;
 export type ProductCause = (typeof PRODUCT_CAUSES)[number];
 
 /** Reason on an offer row: its own cause first, else its product's own cause. */
@@ -90,7 +94,7 @@ export const PRODUCT_NOT_PUBLIC_REASONS: readonly ProductNotPublicReason[] = [
   'unknown',
 ];
 
-/** The closed set, all 17 codes, each once. */
+/** The closed set, all 18 codes, each once. */
 export const NOT_PUBLIC_REASONS: readonly NotPublicReason[] = [
   ...OFFER_CAUSES.map(offerCode),
   ...PRODUCT_CAUSES.map(productCode),
@@ -153,7 +157,27 @@ function productRuleTable(
       cause: 'has_visible_offer',
       holds: exists(productOffers({ one: sql`1` }, allHold(offerRules(shown)))),
     },
+    // S7.7 (D-15, D-21): a public product shows the text of one of its listed
+    // offers, so a product with no text offer is not public anywhere.
+    { cause: 'no_text', holds: exists(productOffers({ one: sql`1` }, textSourceOfferWhere(shown))) },
   ]);
+}
+
+/**
+ * Condition over `offers` ⋈ `feeds` ⋈ `shops`, inside a scope that has the
+ * product as `products` (S7.7, D-5, D-15): the offer may supply the product's
+ * title and description. It is listed (the offer rule table itself, never a
+ * copy), it has stored its own row's text (the CHECK keeps a description from
+ * existing without a title), and, on a product not made from a collected file,
+ * it is not from a collected feed: the wall is flag-independent, so the flag
+ * decides what is shown and never whose text (guardrail 2).
+ */
+export function textSourceOfferWhere(shown: boolean = collectedRowsShown()): SQL {
+  return and(
+    allHold(offerRules(shown)),
+    isNotNull(offers.title),
+    or(not(markedFeedSql()), markedProductSql()),
+  ) as SQL;
 }
 
 /** The offer rules, in D-1 order. The collected rule is omitted when `shown` is true. */
@@ -161,7 +185,7 @@ export function offerRules(shown: boolean = collectedRowsShown()): Rule<OfferCau
   return offerRuleTable(shown ? undefined : not(markedFeedSql()));
 }
 
-/** The product rules: no_category, collected (omitted when `shown`), hidden, has_visible_offer. */
+/** The product rules: no_category, collected (omitted when `shown`), hidden, has_visible_offer, no_text. */
 export function productRules(shown: boolean = collectedRowsShown()): Rule<ProductCause | 'has_visible_offer'>[] {
   return productRuleTable(shown ? undefined : not(markedProductSql()), shown);
 }

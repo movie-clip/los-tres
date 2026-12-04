@@ -11,6 +11,7 @@ import { visibleOfferWhere, visibleProductWhere } from '../visibility';
 import { oilRowColumns } from './category-filters';
 import { nonBlank } from './non-blank';
 import { toOilRow, type OilRow } from './oil-row';
+import { joinTextOffer, textColumns, textOffer } from './product-text';
 import { distinctShopCountSql } from './shop-count';
 
 // The product page's similar block (S17.3, 06-design § Similar ranking). A
@@ -25,7 +26,7 @@ export const SIMILAR_PRODUCTS_LIMIT = 4;
 export type SimilarProduct = {
   /** products.slug; the page links to /producto/<slug> through productPath + withCar. */
   slug: string;
-  /** Never empty. */
+  /** Never empty. The text offer's title (S7.7). */
   title: string;
   /** Trimmed; null when null or blank (no brand line). */
   brand: string | null;
@@ -90,7 +91,7 @@ async function readCandidates(seed: Seed): Promise<SimilarProduct[]> {
   const rows = await getDb()
     .select({
       slug: products.slug,
-      title: products.title,
+      title: textColumns.title,
       brand: products.brand,
       partNumber: products.partNumber,
       lowestPriceCents: lowestPrice,
@@ -102,6 +103,7 @@ async function readCandidates(seed: Seed): Promise<SimilarProduct[]> {
     .innerJoin(products, eq(offers.productId, products.id))
     .innerJoin(feeds, eq(offers.feedId, feeds.id))
     .innerJoin(shops, eq(feeds.shopId, shops.id))
+    .innerJoin(textOffer, joinTextOffer())
     .where(
       and(
         visibleProductWhere(),
@@ -111,7 +113,7 @@ async function readCandidates(seed: Seed): Promise<SimilarProduct[]> {
         sql`((${sameBrand}) or (${sameViscosity}))`,
       ),
     )
-    .groupBy(products.id)
+    .groupBy(products.id, textOffer.id)
     .orderBy(tier, asc(lowestPrice), asc(products.id))
     .limit(SIMILAR_PRODUCTS_LIMIT);
 

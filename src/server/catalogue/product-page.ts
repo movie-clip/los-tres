@@ -21,6 +21,7 @@ import { bestPriceFlags } from './best-price';
 import { readCategoryTrail, type PublicCategoryCrumb } from './category-trail';
 import { indexableProductWhere } from './demo';
 import { nonBlank } from './non-blank';
+import { joinTextOffer, textColumns, textOffer } from './product-text';
 import { shopSpread } from './shop-count';
 
 // The backend/frontend contract for the product page (C-11). The page formats;
@@ -60,7 +61,7 @@ export type ProductAttributes = {
 
 export type PublicProductPage = {
   slug: string;
-  /** Never empty. */
+  /** Never empty. The text offer's title (S7.7), not the product's stored one. */
   title: string;
   /** Trimmed; null when null or blank. */
   brand: string | null;
@@ -68,7 +69,10 @@ export type PublicProductPage = {
   partNumber: string | null;
   /** Trimmed; null when null or blank. */
   ean: string | null;
-  /** Trimmed; null when null or blank. Plain text: the page must render it as text, never as HTML. */
+  /**
+   * The text offer's description (S7.7: never another offer's or the product's). Trimmed; null when null or
+   * blank. Plain text: the page must render it as text, never as HTML.
+   */
   description: string | null;
   /** categories.slug of the product's own category; equals categoryTrail.at(-1).slug. */
   categorySlug: string;
@@ -156,11 +160,12 @@ export async function getPublicProductBySlug(slug: string): Promise<PublicProduc
   const rows = await getDb()
     .select({
       slug: products.slug,
-      title: products.title,
+      // The text offer's title and description, together (S7.7, D-15).
+      title: textColumns.title,
       brand: products.brand,
       partNumber: products.partNumber,
       ean: products.ean,
-      description: products.description,
+      description: textColumns.description,
       categorySlug: categories.slug,
       categoryId: products.categoryId,
       offerId: offers.id,
@@ -182,6 +187,7 @@ export async function getPublicProductBySlug(slug: string): Promise<PublicProduc
     .innerJoin(feeds, eq(offers.feedId, feeds.id))
     .innerJoin(shops, eq(feeds.shopId, shops.id))
     .innerJoin(categories, eq(products.categoryId, categories.id))
+    .innerJoin(textOffer, joinTextOffer())
     .where(and(eq(products.slug, slug), visibleProductWhere(), visibleOfferWhere()))
     .orderBy(asc(offers.priceCents), asc(shops.name), asc(offers.id));
 
