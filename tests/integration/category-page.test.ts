@@ -5,6 +5,7 @@ import { closeDb, getDb } from '@/db/client';
 import { categories, feeds, offers, products } from '@/db/schema';
 import { selectedVehicleId, type CarContext } from '@/server/car/state';
 import { CATEGORY_PAGE_SIZE, getPublicCategoryPage } from '@/server/catalogue/category-page';
+import { isMissingPublicPage } from '@/server/catalogue/missing-page';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
 
 import {
@@ -493,7 +494,7 @@ describe('ancestors (S11.6)', () => {
     expect(page?.ancestors.map((crumb) => crumb.slug)).toEqual(['raiz']);
   });
 
-  it('is the same in every state: results, no-match and empty-category', async () => {
+  it('is the same in every state: empty-category, results, and an unknown brand that lists as results', async () => {
     const { child } = await chain();
     const expected = [{ slug: 'raiz', name: 'Raíz' }];
     // empty-category
@@ -504,10 +505,10 @@ describe('ancestors (S11.6)', () => {
     const results = await getPublicCategoryPage('hija', 1, null, 'price-asc');
     expect(results?.state).toBe('results');
     expect(results?.ancestors).toEqual(expected);
-    // no-match
-    const noMatch = await getPublicCategoryPage('hija', 1, 'no-existe', 'price-asc');
-    expect(noMatch?.state).toBe('no-match');
-    expect(noMatch?.ancestors).toEqual(expected);
+    // an unknown brand is no brand (US-17.5): the plain read's state
+    const unknownBrand = await getPublicCategoryPage('hija', 1, 'no-existe', 'price-asc');
+    expect(unknownBrand?.state).toBe(results?.state);
+    expect(unknownBrand?.ancestors).toEqual(expected);
   });
 
   it('is the same on every page, brand and sort', async () => {
@@ -845,7 +846,7 @@ describe('brand list and filter hide what the public must not see (guardrail 1, 
     expect(page?.productCount).toBe(1);
   });
 
-  it('drops a brand chip altogether when its last public product is hidden, and then the filter matches nothing', async () => {
+  it('drops a brand chip altogether when its last public product is hidden, and then the brand lists as no brand', async () => {
     const category = await insertCategory({ slug: 'filtros' });
     await listBranded({ slug: 'solo', categoryId: category.id, brand: 'Bosch' });
     await listBranded({ slug: 'otro', categoryId: category.id, brand: 'Mahle' });
@@ -854,8 +855,10 @@ describe('brand list and filter hide what the public must not see (guardrail 1, 
     const page = await getPublicCategoryPage('filtros', 1, 'bosch', 'price-asc');
 
     expect(brandSlugs(page)).toEqual(['mahle']);
-    expect(page).toMatchObject({ state: 'no-match', selectedBrand: null, productCount: 0 });
-    expect(page?.products).toEqual([]);
+    expect(page).toMatchObject({ state: 'results', selectedBrand: null, productCount: 1 });
+    expect(slugsOf(page)).toEqual(['otro']);
+    expect(slugsOf(page)).not.toContain('solo');
+    expect(page).toEqual(await getPublicCategoryPage('filtros', 1, null, 'price-asc'));
   });
 
   it('follows an admin hiding a product between two reads', async () => {
@@ -962,38 +965,64 @@ describe('the three listing states (S11.4)', () => {
     });
   });
 
-  it('is no-match, not empty-category and not null, for a well-formed brand the category lacks', async () => {
+  it('lists as no brand, not as no-match, for a well-formed brand the category lacks (US-17.5)', async () => {
     const category = await insertCategory({ slug: 'filtros' });
     await listBranded({ slug: 'a', categoryId: category.id, brand: 'Bosch' });
 
     const page = await getPublicCategoryPage('filtros', 1, 'no-existe', 'price-asc');
+    const plain = await getPublicCategoryPage('filtros', 1, null, 'price-asc');
 
     expect(page).toMatchObject({
-      state: 'no-match',
-      productCount: 0,
+      state: plain?.state,
+      productCount: plain?.productCount,
       categoryProductCount: 1,
-      pageCount: 1,
+      pageCount: plain?.pageCount,
       page: 1,
       selectedBrand: null,
+      demoOnly: plain?.demoOnly,
     });
-    expect(page?.products).toEqual([]);
-    expect(page?.demoOnly).toBe(false);
-    // The panel still has its chips to leave through.
+    expect(page?.state).toBe('results');
+    expect(slugsOf(page)).toEqual(slugsOf(plain));
+    expect(slugsOf(page)).toEqual(['a']);
+    // The panel keeps the whole subtree's chips.
     expect(brandSlugs(page)).toEqual(['bosch']);
   });
 
-  it('is no-match for a brand that only another category has', async () => {
+  it('lists as no brand for a brand that only another category has', async () => {
     const category = await insertCategory({ slug: 'filtros' });
     const other = await insertCategory({ slug: 'otra' });
     await listBranded({ slug: 'a', categoryId: category.id, brand: 'Bosch' });
     await listBranded({ slug: 'b', categoryId: other.id, brand: 'Mahle' });
-    expect((await getPublicCategoryPage('filtros', 1, 'mahle', 'price-asc'))?.state).toBe('no-match');
+    const page = await getPublicCategoryPage('filtros', 1, 'mahle', 'price-asc');
+    expect(page).toMatchObject({ state: 'results', selectedBrand: null });
+    expect(slugsOf(page)).toEqual(slugsOf(await getPublicCategoryPage('filtros', 1, null, 'price-asc')));
+    expect(slugsOf(page)).toEqual(['a']);
   });
 
-  it('answers null for page 2 of a no-match, which has exactly one page', async () => {
+  it('answers page 2 of an unknown brand as the plain URL does, and null past the last page for both (US-17.5)', async () => {
     const category = await insertCategory({ slug: 'filtros' });
-    await listBranded({ slug: 'a', categoryId: category.id, brand: 'Bosch' });
-    expect(await getPublicCategoryPage('filtros', 2, 'no-existe', 'price-asc')).toBeNull();
+    const feedId = await insertFeed((await insertShop()).id);
+    for (let index = 0; index < CATEGORY_PAGE_SIZE + 1; index += 1) {
+      await insertListedProduct({
+        slug: `p-${String(index).padStart(2, '0')}`,
+        prices: [1000 + index],
+        categoryId: category.id,
+        feedId,
+      });
+    }
+
+    const second = await getPublicCategoryPage('filtros', 2, 'no-existe', 'price-asc');
+    const plainSecond = await getPublicCategoryPage('filtros', 2, null, 'price-asc');
+
+    expect(plainSecond?.products).toHaveLength(1);
+    expect(second).toEqual(plainSecond);
+    expect(await getPublicCategoryPage('filtros', 3, 'no-existe', 'price-asc')).toBeNull();
+    expect(await getPublicCategoryPage('filtros', 3, null, 'price-asc')).toBeNull();
+
+    // The 404 decision of the proxy follows the loader (AC 13).
+    const at = (query: string) => new URL(`http://127.0.0.1:3010/categoria/filtros?${query}`);
+    expect(await isMissingPublicPage(at('marca=no-existe&pagina=2'))).toBe(false);
+    expect(await isMissingPublicPage(at('marca=no-existe&pagina=3'))).toBe(true);
   });
 
   it('answers null for an unknown category whatever the brand and the sort', async () => {
@@ -1049,11 +1078,13 @@ describe('demoOnly and indexable under a filter (D-10, D-7, S11.4)', () => {
     }
   });
 
-  it('has demoOnly false for a no-match: nothing is listed', async () => {
+  it('has demoOnly true for an unknown brand on a demo-only category: it lists those products (US-17.5)', async () => {
     const category = await insertCategory({ slug: 'filtros' });
     const demoFeed = await insertFeed((await insertShop()).id, { isDemo: true });
     await listBranded({ slug: 'a', categoryId: category.id, brand: 'Bosch', feedId: demoFeed });
-    expect((await getPublicCategoryPage('filtros', 1, 'no-existe', 'price-asc'))?.demoOnly).toBe(false);
+    const plain = await getPublicCategoryPage('filtros', 1, null, 'price-asc');
+    expect(plain?.demoOnly).toBe(true);
+    expect((await getPublicCategoryPage('filtros', 1, 'no-existe', 'price-asc'))?.demoOnly).toBe(true);
   });
 });
 
@@ -1573,12 +1604,38 @@ describe('with a selected car: the brand filter and the chip counts (S5.8, AC 14
     });
   });
 
-  it('answers a brand with no products at all no-match, with a car as without one', async () => {
+  it('answers a brand with no products at all as no brand, with a car as without one (US-17.5)', async () => {
     const world = await carWorld();
     await carProduct(world, { slug: 'b-f', fit: 'fits', brand: 'Bosch' });
     const page = await getPublicCategoryPage('filtros', 1, 'no-existe', 'price-asc', world.carId);
-    expect(page).toMatchObject({ state: 'no-match', products: [], selectedBrand: null });
-    expect(page?.fit).toEqual({ fitsCount: 0, unknownCount: 0, leftOutCount: 0 });
+    const plain = await getPublicCategoryPage('filtros', 1, null, 'price-asc', world.carId);
+    expect(page).toMatchObject({ state: 'results', selectedBrand: null });
+    expect(slugsOf(page)).toEqual(['b-f']);
+    expect(page?.fit).toEqual({ fitsCount: 1, unknownCount: 0, leftOutCount: 0 });
+    expect(page).toEqual(plain);
+  });
+
+  it('reads an unknown brand with a car as the plain read does, and is all-left-out when the car leaves every product out', async () => {
+    const world = await carWorld();
+    await carProduct(world, { slug: 'b-f', fit: 'fits', brand: 'Bosch' });
+    await carProduct(world, { slug: 'm-n', fit: 'no-fit', brand: 'Mahle' });
+    await carProduct(world, { slug: 'x-u', fit: 'unknown', brand: null });
+
+    const unknown = await getPublicCategoryPage('filtros', 1, 'no-existe', 'price-asc', world.carId);
+    const plain = await getPublicCategoryPage('filtros', 1, null, 'price-asc', world.carId);
+    expect(unknown).toEqual(plain);
+    expect(unknown?.fit).toEqual({ fitsCount: 1, unknownCount: 1, leftOutCount: 1 });
+    expect(slugsOf(unknown)).toEqual(['b-f', 'x-u']);
+
+    // A category whose products the car leaves out entirely: both reads are all-left-out.
+    await resetDatabase();
+    const left = await carWorld();
+    await carProduct(left, { slug: 'm-n1', fit: 'no-fit', brand: 'Mahle' });
+    await carProduct(left, { slug: 'm-n2', fit: 'no-fit', brand: 'Mahle' });
+    const emptied = await getPublicCategoryPage('filtros', 1, 'no-existe', 'price-asc', left.carId);
+    const emptiedPlain = await getPublicCategoryPage('filtros', 1, null, 'price-asc', left.carId);
+    expect(emptiedPlain).toMatchObject({ state: 'all-left-out', fit: { fitsCount: 0, unknownCount: 0, leftOutCount: 2 } });
+    expect(emptied).toEqual(emptiedPlain);
   });
 
   it('orders the chips by the listed count, then label', async () => {

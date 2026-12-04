@@ -167,7 +167,7 @@ async function view(w: World) {
     mCategoryState: catM?.state ?? null,
     mCategoryCount: catM?.productCount ?? null,
     mBrandChip: root?.brands.some((brand) => brand.slug === brandSlug('MONO')) ?? false,
-    mBrandFilter: (await getPublicCategoryPage('raiz', 1, brandSlug('MONO'), 'price-asc'))?.products.map((c) => c.slug) ?? [],
+    mBrandFilter: ((await getPublicCategoryPage('raiz', 1, brandSlug('MONO'), 'price-asc'))?.products.map((c) => c.slug) ?? []).sort(),
     mHome: rootGroup?.children.some((child) => child.slug === 'cat-m') ?? false,
     mSearchByTitle: await searchSlugs(TERM_M),
     mSearchByBrand: await searchSlugs('Mono'),
@@ -228,7 +228,8 @@ const HIDDEN = {
   mCategoryState: 'empty-category',
   mCategoryCount: 0,
   mBrandChip: false,
-  mBrandFilter: [],
+  // MONO is no chip while M is excluded, so its slug lists as no brand (US-17.5): the plain list, with M in none of it.
+  mBrandFilter: ['producto-c', 'producto-u'],
   mHome: false,
   mSearchByTitle: [],
   mSearchByBrand: [],
@@ -309,6 +310,9 @@ describe.each(['off', ...BACKSTOP_MODES] as LocalFlagMode[])('flag mode %s: mark
 
     expect(seen).toMatchObject(HIDDEN);
     expect(seen).toMatchObject(ALWAYS);
+    // The marked brand is no chip, so its filter lists as no brand: the plain list, and never M (US-17.5).
+    expect(seen.mBrandFilter).toEqual(seen.rootCards);
+    expect(seen.mBrandFilter).not.toContain(w.m.slug);
     // #313: the root page's links are the home tiles' set, so a marked-only child gets no link either.
     expect(seen.rootSubcategories).toEqual(seen.homeChildren);
     expect(seen.rootSubcategories).not.toContain('cat-m');
