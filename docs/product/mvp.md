@@ -8,6 +8,7 @@ ruling, see *Prototype phase*).
 Amended on 2026-11-19 (owner ruling, decision 0017): data sources, the
 prototype's done line, feed offer links and outgoing clicks.
 Amended on 2026-11-27 (owner ruling, S15.2, #401): category attributes and the engine-oil filters (see *Category attributes*).
+Amended on 2026-12-04 (owner rulings on #542, S18.1, decision 0019), **pending the owner's approval**: the category tree is managed by the admin, and a category with no public product has no public page (see *Catalogue scope* and *Admin area*).
 This is the approved MVP scope: what is in, what is out, and the owner calls
 already settled. A change to anything here is the owner's call.
 
@@ -57,14 +58,35 @@ system setting. The approved system is `docs/design/system.md`; its build is
 
 ## Catalogue scope
 
-- **Car maintenance basics only** (owner ruling, 2026-10-26): one top
-  category, **Mantenimiento del coche**, with five children: Aceite de motor,
-  Filtros de aceite, Filtros de aire, Filtros de combustible and Filtros de
-  habitáculo. Other spare parts, tyres and the power and hand tools vertical
-  are out of the MVP.
-- **Categories:** this tree is fixed and seeded in code (S4.0); changing it is
-  a code change, and there is no admin tree editor. Each feed category is
-  mapped once by the admin to one of the five (S4.2). Products from an
+- **Car maintenance basics only** (owner ruling, 2026-10-26): the catalogue
+  starts with one top group, **Mantenimiento del coche**, with five
+  categories: Aceite de motor, Filtros de aceite, Filtros de aire, Filtros de
+  combustible and Filtros de habitáculo. Other spare parts, tyres and the power
+  and hand tools vertical are out of the MVP.
+- **[Amendment 2026-12-04, pending the owner's approval: S18.1, decision 0019]
+  The category tree is managed by the admin, not fixed in code.** It has two
+  levels, exactly: a *group* holds only categories, and products go only into
+  categories. The admin creates, renames, reorders, moves and removes them on an
+  admin screen, with no code change. The six rows above are the starting data:
+  they are created only on an empty database and never rewritten after that, so
+  an admin's rename or reorder stays, and their addresses do not change. The
+  address (`/categoria/<slug>`) comes from the name once, at creation, and never
+  changes on a rename or a move; the admin cannot type one. A name whose address
+  already exists is refused, so no two categories or groups share a name; a name
+  is 1 to 60 characters. A category can move to another group, never into a
+  group. Removing is allowed only when the category has no product at all
+  (public or not), no feed category mapped to it and no children; its address
+  then answers not found, with no redirect. Engine oil can be renamed, moved and
+  reordered, and cannot be removed while its filters depend on its address
+  (#545). **A category or group with no public product answers not found at its
+  address and is on no public page or sitemap until it has one;** a group counts
+  the public products of its categories. A filter or a selected car that leaves
+  no result is not this case: that page stays as it is. An import never creates
+  a category. After S18.1 a second group can exist, and the home page reads the
+  first group only until #544 changes it.
+- **Mapping:** each feed category is mapped once by the admin to a category of
+  the tree, never to a group (S4.2; since S18.1, to any category of the tree and
+  not only the five starting ones). Products from an
   unmapped feed category are not public until the admin maps the category
   (owner ruling, 2026-10-17). Since S4.2 (shipped 2026-11-19) the admin does
   this at `/admin/categorias`: a save, change or removal re-applies to the
@@ -117,7 +139,7 @@ system setting. The approved system is `docs/design/system.md`; its build is
 
 ## Category attributes
 
-Owner ruling, 2026-11-27 (S15.2, #401). Each category has a fixed list of attributes, defined in code like the category tree (S4.0), with no admin editor; changing it is a code change. The list, with each attribute's unit or closed set and its rule for a value that does not parse, is `docs/product/category-attributes.md`.
+Owner ruling, 2026-11-27 (S15.2, #401). Each category has a fixed list of attributes, defined in code, with no admin editor; changing it is a code change. (The category tree itself is managed by the admin since S18.1, see *Catalogue scope*; the engine-oil attributes belong to the category with the address `aceite-de-motor`, which the admin can rename and move but not remove while its filters depend on that address, #545. Amendment 2026-12-04, pending the owner's approval.) The list, with each attribute's unit or closed set and its rule for a value that does not parse, is `docs/product/category-attributes.md`.
 
 - Attributes come from feeds only; nothing is read from a title, a description or a shop page.
 - Engine oil stores five attributes, all shown on the product page. Viscosity grade, volume and ACEA norm are also category-page filters. Oil type and manufacturer approvals are shown only and are not filters. On result rows (category pages, the root category and search), an engine-oil row also shows viscosity, volume and ACEA norm as tags, and the price per litre of its lowest price when the volume is stored; the product page shows the same per-litre figure. A volume is written "4 L" everywhere (owner ruling, S17.2, #436).
@@ -230,9 +252,14 @@ and the backup passphrase are kept in a password manager plus an offline copy
 - The admin:
   - manages networks, shops and feeds (creates and edits them, S3.1), and
     approves or disables them;
-  - maps feed categories onto the five fixed categories, or marks one outside
+  - maps feed categories onto the categories of the tree, or marks one outside
     scope, at `/admin/categorias` (S4.2); a save moves the existing products
     at once;
+  - **[Amendment 2026-12-04, pending the owner's approval: S18.1, decision
+    0019]** creates, renames, reorders, moves and removes the groups and
+    categories of the tree on its own admin screen, with the rules of
+    *Catalogue scope*; every action checks the role and the origin on the
+    server;
   - hides any product or offer, and unhides it, at `/admin/productos` (S2.4);
   - reads, on each product and offer row there that is not on the site, the one
     reason it is not (S2.5);
@@ -346,7 +373,8 @@ section is its home until one exists.
 
 Removed: Umami analytics (S1.2), an owner review of the copy, and on
 2026-10-26 the category tree editor (S4.1, replaced by the fixed tree in
-S4.0), merge and split (S7.4, S7.5), shop logos (S8.2) and shop ranking for
+S4.0; **brought back on 2026-12-04 as S18.1, decision 0019, pending the owner's
+approval**), merge and split (S7.4, S7.5), shop logos (S8.2) and shop ranking for
 product text (S8.5).
 
 

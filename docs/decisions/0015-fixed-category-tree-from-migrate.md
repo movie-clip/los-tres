@@ -1,7 +1,9 @@
 # 0015 — Fixed category tree created by migrate, from code
 
 Status: accepted, 2026-10-27. The owner approved the mechanism on 2026-10-27
-(run 2026-10-26-s4-0-fixed-category-tree, S4.0).
+(run 2026-10-26-s4-0-fixed-category-tree, S4.0). To be superseded by
+[0019](0019-admin-managed-category-tree.md) (proposed 2026-12-04, pending the
+owner's approval); until the owner approves 0019, this decision stands.
 
 ## Decision
 
