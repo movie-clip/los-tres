@@ -38,23 +38,37 @@ function sentence(key: 'figuresBoth' | 'figuresProducts', values: { products: nu
 const textOf = (html: string): string => html.replace(/<[^>]+>/g, '');
 const boldOf = (html: string): string[] => [...html.matchAll(/<strong>([^<]*)<\/strong>/g)].map(([, text]) => text);
 
-describe('toHomeFigures (06-design § Contract)', () => {
-  it('is null without a root group, whatever the shop count says', () => {
-    expect(toHomeFigures(undefined, 0)).toBeNull();
-    expect(toHomeFigures(undefined, 7)).toBeNull();
+/** Groups as the tree reader gives them, reduced to what the figure reads. */
+const groups = (...counts: number[]) => counts.map((productCount) => ({ productCount }));
+
+describe('toHomeFigures (S18.3 05-design § Contract "Home figure")', () => {
+  it('is null without a group, whatever the shop count says', () => {
+    expect(toHomeFigures([], 0)).toBeNull();
+    expect(toHomeFigures([], 7)).toBeNull();
   });
 
-  it.each([0, 1])('keeps the products and hides the shops figure for %i shop(s) (AC 26, 27)', (shops) => {
-    expect(toHomeFigures(12, shops)).toEqual({ products: 12, shops: null });
+  it.each([0, 1])('keeps the products and hides the shops figure for %i shop(s) (S17.4 AC 26, 27)', (shops) => {
+    expect(toHomeFigures(groups(12), shops)).toEqual({ products: 12, shops: null });
   });
 
   it('gives the shops figure from the threshold up', () => {
-    expect(toHomeFigures(12, SHOPS_FIGURE_MIN)).toEqual({ products: 12, shops: SHOPS_FIGURE_MIN });
-    expect(toHomeFigures(12, SHOPS_FIGURE_MIN + 5)).toEqual({ products: 12, shops: SHOPS_FIGURE_MIN + 5 });
+    expect(toHomeFigures(groups(12), SHOPS_FIGURE_MIN)).toEqual({ products: 12, shops: SHOPS_FIGURE_MIN });
+    expect(toHomeFigures(groups(12), SHOPS_FIGURE_MIN + 5)).toEqual({ products: 12, shops: SHOPS_FIGURE_MIN + 5 });
   });
 
-  it('carries the product count as given, one product included', () => {
-    expect(toHomeFigures(1, 3)).toEqual({ products: 1, shops: 3 });
+  it('carries the one group count as given, one product included', () => {
+    expect(toHomeFigures(groups(1), 3)).toEqual({ products: 1, shops: 3 });
+  });
+
+  it('sums every group, not the first one only (S18.3 AC 19, 20)', () => {
+    expect(toHomeFigures(groups(12, 3), 2)).toEqual({ products: 15, shops: 2 });
+    expect(toHomeFigures(groups(1, 1, 1), 0)).toEqual({ products: 3, shops: null });
+    expect(toHomeFigures(groups(2, 40, 7), 5)).toEqual({ products: 49, shops: 5 });
+  });
+
+  it('keeps the shops threshold whatever the number of groups', () => {
+    expect(toHomeFigures(groups(4, 6), 1)).toEqual({ products: 10, shops: null });
+    expect(toHomeFigures(groups(4, 6), SHOPS_FIGURE_MIN)).toEqual({ products: 10, shops: SHOPS_FIGURE_MIN });
   });
 
   it('pins the threshold of the shops figure at two shops (D-2)', () => {
