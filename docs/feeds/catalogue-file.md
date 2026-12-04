@@ -92,6 +92,8 @@ goes in its own folder, never in `catalogue-files/`. The full guide is the
 - **Not done:** the flag covers collected files only, not hand-written ones.
   Using collected data on a public site needs a new owner decision (0017).
 
+## About this guide
+
 Added by S3.7 (#303, run `2026-11-20-s3-7-catalogue-file`). This is the owner's guide to turning a spreadsheet you write into products and shop links on your local site. It uses only tools that already exist: the admin forms, the `import-feeds` command and the category screen.
 
 A catalogue file is a **registered feed** like any other. Writing the file, registering the feed, importing it and mapping its categories each publish nothing by themselves. A product reaches the public pages only when its shop is approved, its feed is approved, the offer is not hidden and the product has a mapped category.
