@@ -57,22 +57,58 @@ vi.mock('@/config/site', async (importOriginal) => ({
   getSiteName: () => 'Sitio de prueba',
 }));
 
+// #517: on /categoria and /buscar the chrome reads the page's own cached loader to build the page's address
+// (02-design § Contract). The two loaders are mocked here: a fifth module boundary, no database.
+const loads = vi.hoisted(() => ({
+  category: { current: null as unknown },
+  search: { current: null as unknown },
+  categoryCalls: [] as unknown[][],
+  searchCalls: [] as unknown[][],
+}));
+vi.mock('@/server/catalogue/page-loads', () => ({
+  loadCategoryPage: async (...args: unknown[]) => {
+    loads.categoryCalls.push(args);
+    return loads.category.current;
+  },
+  loadSearchPage: async (...args: unknown[]) => {
+    loads.searchCalls.push(args);
+    return loads.search.current;
+  },
+}));
+
 const ENTRY = VEHICLE_CATALOGUE[0];
 const SLUG = ENTRY.slug;
 
+/** What the category loader returns, reduced to the fields the own address is built from. */
+function listed(over: Record<string, unknown> = {}) {
+  return {
+    slug: 'filtros',
+    state: 'results',
+    page: 1,
+    sort: 'price-asc',
+    selectedBrand: null,
+    attributeFilter: null,
+    ...over,
+  };
+}
+
 /** The header of a request the proxy has marked with the car and the page path, rendered to markup. */
-async function renderHeader(path: string): Promise<string> {
+async function renderHeader(path: string, missing = false): Promise<string> {
   startRequest({ [CAR_HEADER]: SLUG, [PATH_HEADER]: path });
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { PublicChrome } = await import('@/app/PublicChrome');
-  return renderToStaticMarkup(await PublicChrome({ children: null }));
+  return renderToStaticMarkup(await PublicChrome({ children: null, ...(missing ? { missing: true } : {}) }));
 }
 
-/** The `car-change` anchors of the markup, as their href with HTML escaping undone. */
-function changeLinks(html: string): string[] {
-  return [...html.matchAll(/<a\b[^>]*data-testid="car-change"[^>]*>/g)].map(([tag]) =>
+/** The anchors of one test id in the markup, as their href with HTML escaping undone. */
+function linksOf(html: string, testId: string): string[] {
+  return [...html.matchAll(new RegExp(`<a\\b[^>]*data-testid="${testId}"[^>]*>`, 'g'))].map(([tag]) =>
     (/href="([^"]*)"/.exec(tag)?.[1] ?? '').replaceAll('&amp;', '&'),
   );
+}
+
+function changeLinks(html: string): string[] {
+  return linksOf(html, 'car-change');
 }
 
 function expectNoTopLevelCoche(href: string): void {
@@ -85,10 +121,15 @@ function expectNoTopLevelCoche(href: string): void {
 
 beforeEach(() => {
   startRequest();
+  loads.category.current = null;
+  loads.search.current = null;
+  loads.categoryCalls.length = 0;
+  loads.searchCalls.length = 0;
 });
 
 describe('the public header change link, rendered by PublicChrome (US-5.7 AC 43, #387)', () => {
   it('leads to the picker with the car\'s make and model and the page, with the car, in volver (a path with no query)', async () => {
+    loads.category.current = listed();
     const hrefs = changeLinks(await renderHeader('/categoria/filtros'));
 
     expect(hrefs).toEqual([
@@ -99,6 +140,7 @@ describe('the public header change link, rendered by PublicChrome (US-5.7 AC 43,
   });
 
   it('keeps the page\'s own query inside volver, with the car after it (a path with a query)', async () => {
+    loads.category.current = listed({ page: 2 });
     const hrefs = changeLinks(await renderHeader('/categoria/filtros?pagina=2'));
 
     expect(hrefs).toEqual([
@@ -108,5 +150,84 @@ describe('the public header change link, rendered by PublicChrome (US-5.7 AC 43,
     expect(new URL(hrefs[0], 'http://h.invalid').searchParams.get('volver')).toBe(
       `/categoria/filtros?pagina=2&coche=${SLUG}`,
     );
+  });
+});
+
+// #517 (T5): volver and remove carry the page's own built address, never the raw request query.
+describe('the header car links carry the page\'s own address, not the raw query (#517)', () => {
+  it('drops a parameter no page reads and a brand the loader did not select, and keeps the applied sort', async () => {
+    loads.category.current = listed({ slug: 'aceite-de-motor', sort: 'price-desc' });
+    const html = await renderHeader('/categoria/aceite-de-motor?foo=bar&marca=no-existe&orden=precio-desc');
+
+    expect(changeLinks(html)).toEqual([
+      `/mi-coche?marca=seat&modelo=seat-leon-iii&volver=%2Fcategoria%2Faceite-de-motor%3Forden%3Dprecio-desc%26coche%3D${SLUG}`,
+    ]);
+    expect(linksOf(html, 'car-remove')).toEqual(['/categoria/aceite-de-motor?orden=precio-desc']);
+    // The chrome asked the page's own loader, with the page's own eight arguments (vehicle id 1 is the mocked car).
+    expect(loads.categoryCalls).toEqual([['aceite-de-motor', 1, 'no-existe', 'price-desc', 1, null, null, null]]);
+  });
+
+  it('brings an accepted filtered query back in canonical order', async () => {
+    loads.category.current = listed({
+      slug: 'aceite-de-motor',
+      page: 2,
+      selectedBrand: { slug: 'castrol', label: 'Castrol', productCount: 3 },
+      attributeFilter: {
+        groups: [],
+        selection: { viscosity: '5W-30', volumeMl: null, acea: 'A3/B4' },
+        activeKeys: ['viscosity', 'acea'],
+        leftOutCount: 0,
+      },
+    });
+    const html = await renderHeader('/categoria/aceite-de-motor?pagina=2&acea=a3-b4&marca=castrol&viscosidad=5w-30');
+
+    const volver = new URL(changeLinks(html)[0], 'http://h.invalid').searchParams.get('volver');
+    expect(volver).toBe(
+      `/categoria/aceite-de-motor?marca=castrol&viscosidad=5w-30&acea=a3-b4&pagina=2&coche=${SLUG}`,
+    );
+    expect(linksOf(html, 'car-remove')).toEqual([
+      '/categoria/aceite-de-motor?marca=castrol&viscosidad=5w-30&acea=a3-b4&pagina=2',
+    ]);
+  });
+
+  it('carries the search loader\'s cleaned term and nothing else on /buscar', async () => {
+    loads.search.current = { state: 'no-results', term: 'filtro' };
+    const html = await renderHeader('/buscar?q=++filtro&foo=1');
+
+    const volver = new URL(changeLinks(html)[0], 'http://h.invalid').searchParams.get('volver');
+    expect(volver).toBe(`/buscar?q=filtro&coche=${SLUG}`);
+    expect(loads.searchCalls).toEqual([['filtro', 1, 1]]);
+    expect(loads.categoryCalls).toEqual([]);
+  });
+
+  it('carries only the pathname of a page that reads no parameter', async () => {
+    const html = await renderHeader('/producto/filtro-x?foo=bar');
+
+    const volver = new URL(changeLinks(html)[0], 'http://h.invalid').searchParams.get('volver');
+    expect(volver).toBe(`/producto/filtro-x?coche=${SLUG}`);
+    expect(linksOf(html, 'car-remove')).toEqual(['/producto/filtro-x']);
+    expect(loads.categoryCalls).toEqual([]);
+    expect(loads.searchCalls).toEqual([]);
+  });
+
+  it('carries only the pathname when the loader finds no page (a 404 inside the layout)', async () => {
+    loads.category.current = null;
+    const html = await renderHeader('/categoria/filtros?pagina=99&marca=mahle');
+
+    const volver = new URL(changeLinks(html)[0], 'http://h.invalid').searchParams.get('volver');
+    expect(volver).toBe(`/categoria/filtros?coche=${SLUG}`);
+  });
+});
+
+// #517 (T6): the root not-found chrome reads no loader: a missing page read no parameter.
+describe('the root not-found chrome (#517)', () => {
+  it('carries the pathname only and calls neither loader', async () => {
+    const html = await renderHeader('/categoria/filtros?pagina=99&foo=bar', true);
+
+    const volver = new URL(changeLinks(html)[0], 'http://h.invalid').searchParams.get('volver');
+    expect(volver).toBe(`/categoria/filtros?coche=${SLUG}`);
+    expect(linksOf(html, 'car-remove')).toEqual(['/categoria/filtros']);
+    expect(loads.categoryCalls).toEqual([]);
+    expect(loads.searchCalls).toEqual([]);
   });
 });

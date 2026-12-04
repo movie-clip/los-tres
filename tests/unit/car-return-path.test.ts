@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { carLinks, parseReturnPath, returnPath } from '@/server/car/return-path';
 import type { CarContext, SelectedVehicle } from '@/server/car/state';
-import { withCar } from '@/server/catalogue/paths';
 
 // `volver` is user input (S5.7, C4, AC 18): the hostile table is the open-redirect guard.
 
@@ -109,6 +108,9 @@ describe('returnPath', () => {
   });
 });
 
+// #517: volver and remove are the page's own built address (`ownPath`), never the raw request path the proxy
+// forwarded in `car.path`. Every car below carries a raw path with a parameter no page reads, and a different own
+// path, so a link built from `car.path` fails.
 describe('carLinks', () => {
   const vehicle: SelectedVehicle = {
     id: 7,
@@ -117,64 +119,83 @@ describe('carLinks', () => {
     modelSlug: 'seat-leon-iii',
     name: 'Seat León III 1.6 TDI',
   };
-  const PATH = '/categoria/aceite?pagina=2';
+  const RAW = '/categoria/aceite?foo=bar&pagina=02&marca=no-existe';
+  const OWN = '/categoria/aceite?pagina=2';
 
-  it('none: select returns to the page, no change or remove', () => {
-    const car: CarContext = { state: 'none', path: PATH };
-    expect(carLinks(car)).toEqual({
-      select: `/mi-coche?volver=${encodeURIComponent(PATH)}`,
+  it('none: select returns to the own path, no change or remove', () => {
+    const car: CarContext = { state: 'none', path: RAW };
+    expect(carLinks(car, OWN)).toEqual({
+      select: '/mi-coche?volver=%2Fcategoria%2Faceite%3Fpagina%3D2',
       change: null,
       remove: null,
     });
   });
 
-  it('selected: volver carries the car, change starts at the model step, remove is the coche-free page', () => {
-    const car: CarContext = { state: 'selected', vehicle, path: PATH };
-    const volver = encodeURIComponent(withCar(PATH, vehicle.slug));
-    expect(carLinks(car)).toEqual({
+  it('selected: volver is the own path with the car, change starts at the model step, remove is the coche-free own path', () => {
+    const car: CarContext = { state: 'selected', vehicle, path: RAW };
+    const volver = '%2Fcategoria%2Faceite%3Fpagina%3D2%26coche%3Dseat-leon-iii-1-6-tdi';
+    expect(carLinks(car, OWN)).toEqual({
       select: `/mi-coche?volver=${volver}`,
       change: `/mi-coche?marca=seat&modelo=seat-leon-iii&volver=${volver}`,
-      remove: PATH,
+      remove: '/categoria/aceite?pagina=2',
     });
   });
 
-  it('selected with no path: bare picker links and a home remove', () => {
-    const car: CarContext = { state: 'selected', vehicle, path: null };
-    expect(carLinks(car)).toEqual({
+  it('selected with no own path: bare picker links and a home remove, whatever car.path holds', () => {
+    const car: CarContext = { state: 'selected', vehicle, path: RAW };
+    expect(carLinks(car, null)).toEqual({
       select: '/mi-coche',
       change: '/mi-coche?marca=seat&modelo=seat-leon-iii',
       remove: '/',
     });
   });
 
+  it('selected with an own path and no car.path: the own path still travels', () => {
+    const car: CarContext = { state: 'selected', vehicle, path: null };
+    expect(carLinks(car, '/x').remove).toBe('/x');
+    expect(carLinks(car, '/x').select).toBe('/mi-coche?volver=%2Fx%3Fcoche%3Dseat-leon-iii-1-6-tdi');
+  });
+
+  it('ignores car.path: a raw /x?foo=bar with own path /x gives volver /x', () => {
+    const car: CarContext = { state: 'none', path: '/x?foo=bar' };
+    const volver = new URL(carLinks(car, '/x').select, 'http://h.test').searchParams.get('volver');
+    expect(volver).toBe('/x');
+  });
+
   it.each<CarContext>([
-    { state: 'unrecognised', raw: 'gone', path: PATH },
-    { state: 'unrecognised', raw: null, path: PATH },
-    { state: 'unavailable', path: PATH },
-  ])('$state: volver has no car and there is no change or remove', (car) => {
-    expect(carLinks(car)).toEqual({
-      select: `/mi-coche?volver=${encodeURIComponent(PATH)}`,
+    { state: 'unrecognised', raw: 'gone', path: RAW },
+    { state: 'unrecognised', raw: null, path: RAW },
+    { state: 'unavailable', path: RAW },
+  ])('$state: volver is the own path with no car and there is no change or remove', (car) => {
+    expect(carLinks(car, OWN)).toEqual({
+      select: '/mi-coche?volver=%2Fcategoria%2Faceite%3Fpagina%3D2',
       change: null,
       remove: null,
     });
   });
 
   it('encodes a volver so it stays one parameter', () => {
-    const car: CarContext = { state: 'none', path: '/buscar?q=a&b=c' };
-    const { select } = carLinks(car);
+    const car: CarContext = { state: 'none', path: null };
+    const { select } = carLinks(car, '/buscar?q=a&b=c');
     expect(new URL(select, 'http://h.test').searchParams.get('volver')).toBe('/buscar?q=a&b=c');
   });
 
-  it('round-trips: the select link volver parses back to the page', () => {
-    const car: CarContext = { state: 'none', path: PATH };
-    const volver = new URL(carLinks(car).select, 'http://h.test').searchParams.get('volver');
-    expect(parseReturnPath(volver ?? undefined)).toBe(PATH);
+  it('round-trips: the select link volver parses back to the own path', () => {
+    const car: CarContext = { state: 'none', path: RAW };
+    const volver = new URL(carLinks(car, OWN).select, 'http://h.test').searchParams.get('volver');
+    expect(parseReturnPath(volver ?? undefined)).toBe('/categoria/aceite?pagina=2');
+  });
+
+  it('round-trips with a car: the change link volver parses back to the own path with coche last', () => {
+    const car: CarContext = { state: 'selected', vehicle, path: RAW };
+    const volver = new URL(carLinks(car, OWN).change ?? '', 'http://h.test').searchParams.get('volver');
+    expect(parseReturnPath(volver ?? undefined)).toBe('/categoria/aceite?pagina=2&coche=seat-leon-iii-1-6-tdi');
   });
 });
 
 // S15.5, AC 25: choosing a different car through the picker returns to the same engine-oil listing with every
-// selection still in the URL. The way back is the page's own path and query, so nothing here knows the three
-// parameters: this pins that it keeps them, in order, with the new car last.
+// selection still in the URL. Since #517 the way back is the page's own built address (own-path.ts), in the
+// builders' order; this pins that such an address, with the new car last, survives the way back.
 describe('the way back to a filtered engine-oil listing (S15.5, AC 25)', () => {
   const vehicle: SelectedVehicle = {
     id: 7,
@@ -195,21 +216,28 @@ describe('the way back to a filtered engine-oil listing (S15.5, AC 25)', () => {
     expect(returnPath(parseReturnPath(`${FILTERED}&coche=otro`), 'seat-ibiza')).toBe(`${FILTERED}&coche=seat-ibiza`);
   });
 
-  it('carries the whole filtered page in volver, with and without a selected car', () => {
-    const none = carLinks({ state: 'none', path: FILTERED });
+  it('carries the built filtered page in volver, with and without a selected car, whatever the raw request held', () => {
+    const raw = `${FILTERED}&foo=bar`;
+    const none = carLinks({ state: 'none', path: raw }, FILTERED);
     const volverNone = new URL(none.select, 'http://h.test').searchParams.get('volver');
     expect(volverNone).toBe(FILTERED);
 
-    const selected = carLinks({ state: 'selected', vehicle, path: FILTERED });
+    const selected = carLinks({ state: 'selected', vehicle, path: raw }, FILTERED);
     const volver = new URL(selected.change ?? '', 'http://h.test').searchParams.get('volver');
-    expect(volver).toBe(`${FILTERED}&coche=${vehicle.slug}`);
-    // The remove link is the page as it is, selections and all, with no car.
+    expect(volver).toBe(`${FILTERED}&coche=seat-leon-iii-1-6-tdi`);
+    expect(parseReturnPath(volver ?? undefined)).toBe(`${FILTERED}&coche=seat-leon-iii-1-6-tdi`);
+    // The remove link is the built page, selections and all, with no car.
     expect(selected.remove).toBe(FILTERED);
   });
 
-  it('keeps a return path with all three selections, a brand, a sort, a page and a car inside the length limit', () => {
-    const longest = `/categoria/aceite-de-motor?marca=${'a'.repeat(64)}&viscosidad=25w-60&volumen=999999&acea=a9-b9&orden=precio-desc&pagina=999&coche=${'b'.repeat(80)}`;
-    expect(longest.length).toBeLessThan(512);
-    expect(parseReturnPath(longest)).toBe(longest);
+  it('keeps a built path with all three selections, a brand, a sort, page 2 and a car inside the length limit', () => {
+    const longCar: SelectedVehicle = { ...vehicle, slug: 'b'.repeat(80) };
+    const own = `/categoria/aceite-de-motor?marca=${'a'.repeat(64)}&viscosidad=25w-60&volumen=999999&acea=a9-b9&orden=precio-desc&pagina=2`;
+    const links = carLinks({ state: 'selected', vehicle: longCar, path: null }, own);
+    const volver = new URL(links.change ?? '', 'http://h.test').searchParams.get('volver');
+    const expected = `${own}&coche=${'b'.repeat(80)}`;
+    expect(expected.length).toBeLessThan(512);
+    expect(volver).toBe(expected);
+    expect(parseReturnPath(volver ?? undefined)).toBe(expected);
   });
 });

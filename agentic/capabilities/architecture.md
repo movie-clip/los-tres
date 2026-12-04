@@ -56,6 +56,7 @@ one lives in code:
 - **Feed URL masking** (`src/server/admin/feed-host.ts` `feedHost`): the only function that turns a stored feed URL into display text, the host or null, and the only path from `feeds.url` to admin text; `sources.ts` is the only other admin file that names the URL (guardrails 3 and 5; `seams.test.ts` enforces it).
 - **Owner identity** (`src/config/owner.ts`). The only reader of `OWNER_*` and `CONTACT_EMAIL`; only the `aviso-legal` and `privacidad` `page.tsx` call it.
 - **Selected car** (`src/server/car/context.ts` `getCarContext()`): the only reader of the `x-car-slug` and `x-car-path` request headers, which only `src/proxy.ts` sets; no page reads `searchParams.coche`.
+- **A page's own address** (`src/server/catalogue/own-path.ts`, pure): the one builder of the address the car links' `volver=` and remove link carry (#517): the parameters the page read, with the values it accepted, never `car.path`; `carLinks(car, ownPath)` takes it as a required argument. `src/server/catalogue/page-loads.ts` holds the one `cache()` of each listing reader (`loadCategoryPage`, `loadSearchPage`), shared by the page, its metadata and the chrome's `getOwnPath()`, so the header adds no database read.
 - **Demo flag.** `demoOnly` is computed only in `src/server/catalogue` from `feeds.is_demo`, inside the `visibleOfferWhere()` query; no file under `src/app` or `src/components` names `isDemo` (`seams.test.ts` enforces).
 
 ## Proposing a stack
