@@ -54,11 +54,33 @@ export function textNameOrder(): SQL {
 }
 
 /**
- * The /buscar text route over `products` alone (S5.4 rule, R-8): every word of
- * `term` is in the shown title, stemmed and unaccented with viscosity codes
- * folded (as migration 0005 builds the stored vector), or in the stored brand,
- * unaccented. A word only in another offer's title never matches.
+ * The /buscar text route (S5.4 rule, R-8): the ids of the products whose shown
+ * title, stemmed and unaccented with viscosity codes folded (as migration 0005
+ * builds the stored vector), together with the stored brand, unaccented, holds
+ * every word of `term`. A word only in another offer's title never matches.
+ *
+ * A set, read once per statement, and not a condition per product (CR-1): the
+ * text offer of every product is picked by DISTINCT ON (the same lowest id of
+ * the same rule as `textOfferIdSql`), and only that offer's title is matched.
+ * Used as `products.id in (...)`, the planner estimates the match as a join on
+ * the matching set. As a per-product subquery it could not, priced every
+ * visible product as a match, and the with-car statements, which evaluate the
+ * fit state per matched product, passed PostgreSQL's JIT threshold, whose
+ * compile took the time. Uncorrelated: the inner `products` is its own.
  */
-export function textMatchSql(term: string): SQL {
-  return sql`exists (select 1 from ${offers} where ${offers.id} = ${textOfferIdSql()} and (to_tsvector('public.search_es'::regconfig, public.search_fold_codes(${offers.title})) || to_tsvector('public.search_simple'::regconfig, coalesce(${products.brand}, ''))) @@ public.search_text_query(${term}))`;
+export function textMatchIdsSql(term: string): SQL {
+  const pick = new QueryBuilder()
+    .selectDistinctOn([offers.productId], {
+      productId: offers.productId,
+      title: offers.title,
+      brand: products.brand,
+    })
+    .from(offers)
+    .innerJoin(feeds, eq(offers.feedId, feeds.id))
+    .innerJoin(shops, eq(feeds.shopId, shops.id))
+    .innerJoin(products, eq(offers.productId, products.id))
+    .where(textSourceOfferWhere())
+    .orderBy(asc(offers.productId), asc(offers.id))
+    .as('text_pick');
+  return sql`select ${pick.productId} from ${pick} where (to_tsvector('public.search_es'::regconfig, public.search_fold_codes(${pick.title})) || to_tsvector('public.search_simple'::regconfig, coalesce(${pick.brand}, ''))) @@ public.search_text_query(${term})`;
 }

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm';
+import { QueryBuilder } from 'drizzle-orm/pg-core';
 
 import { getDb } from '../../db/client';
 import { categories, feeds, offers, products, shops } from '../../db/schema';
@@ -12,7 +13,7 @@ import type { CategoryFitCounts, CategoryProductCard } from './category-page';
 import { fitCountsSql, fitScope, groupRankSql, listedFitSql, type ListingGroup } from './fit-listing';
 import type { FitState } from './fit-state';
 import { toOilRow, type HeldOilAttributes } from './oil-row';
-import { joinTextOffer, textColumns, textMatchSql, textOffer } from './product-text';
+import { joinTextOffer, textColumns, textMatchIdsSql, textOffer } from './product-text';
 import { eanCandidate } from './search-query';
 import { distinctShopCountSql } from './shop-count';
 
@@ -115,7 +116,7 @@ function toCard(row: CardFields, fitGroup: ListingGroup | null): SearchResultCar
  * term answers `empty-query` whatever the page.
  *
  * Three routes, OR'd, one row per product: text (every word, in the shown
- * title stemmed or in the brand unstemmed, see textMatchSql), exact EAN, and
+ * title stemmed or in the brand unstemmed, see textMatchIdsSql), exact EAN, and
  * exact normalised part number. Order: an EAN or part-number match first, then
  * the lowest visible price, then products.id.
  *
@@ -142,14 +143,20 @@ export async function getPublicSearchPage(
   if (term === '') return { state: 'empty-query', term: '' };
 
   // The shown title and the stored brand (S7.7, R-8): built on read, never the stored vector.
-  const text = textMatchSql(term);
   const ean = eanCandidate(term);
   const partNumber = normalizePartNumber(term);
   const codeMatch: SQL | undefined = or(
     ean === null ? undefined : eq(products.eanNormalised, ean),
     partNumber === null ? undefined : eq(products.partNumberNormalised, partNumber),
   );
-  const match = or(text, codeMatch) as SQL;
+  // One set of matching ids, the text ones and the exact-code ones, so the match
+  // is a semi-join the planner can estimate (CR-1); an OR of the two would be a
+  // filter it prices as half of the visible products.
+  const codeIds =
+    codeMatch === undefined
+      ? sql``
+      : sql` union all ${new QueryBuilder().select({ id: products.id }).from(products).where(codeMatch)}`;
+  const match = sql`${products.id} in (${textMatchIdsSql(term)}${codeIds})`;
   const tier = codeMatch === undefined ? sql`1` : sql`case when ${codeMatch} then 0 else 1 end`;
   // eanNormalised and partNumberNormalised are nullable: a null code match inside
   // `not exact` would drop rows from a count filter, so every use is coalesced.
