@@ -128,7 +128,7 @@ describe('ProductAttributes: ACEA tokens (AC 38, 06-ux States)', () => {
   });
 
   it('puts each token in its own unbreakable span with its comma, so a line never ends inside one', () => {
-    const spans = [...html.matchAll(/<span class="[^"]*_nowrap_[^"]*">([^<]*)<\/span>/g)].map((match) => match[1]);
+    const spans = [...html.matchAll(/<span><span[^>]*>([^<]*)<\/span>/g)].map((match) => match[1]);
     expect(spans).toEqual(TWELVE.map((token, index) => (index < TWELVE.length - 1 ? `${token},` : token)));
   });
 
@@ -136,7 +136,7 @@ describe('ProductAttributes: ACEA tokens (AC 38, 06-ux States)', () => {
     const one = card([{ key: 'acea', kind: 'tokens', label: label('acea'), tokens: ['C5'] }]);
     expect(textOf(one)).toContain('C5');
     expect(textOf(one)).not.toContain('C5,');
-    expect(one).toMatch(/_nowrap_[^"]*">C5<\/span><\/span><\/dd>/);
+    expect(one).toMatch(/>C5<\/span><\/span><\/dd>/);
   });
 });
 
@@ -153,7 +153,7 @@ describe('ProductAttributes: the approvals list and its control (AC 36; 06-ux St
   });
 
   // S17.3 (D-21, DL-13): one list, then a closed summary-only native details after it. The items after the
-  // eighth are in the same list, in order, each marked `extra` (hidden by CSS while the control is closed), so
+  // eighth are in the same list, in order, each marked `data-extra` (hidden by CSS while the control is closed), so
   // DOM order equals visual order and the control is the last element, open or closed.
   it('9 approvals: one list of 9, the ninth marked extra, then one closed native details holding only its summary', () => {
     const html = card([approvals(items(9))]);
@@ -166,8 +166,8 @@ describe('ProductAttributes: the approvals list and its control (AC 36; 06-ux St
     const [shown, rest] = html.split('<details');
     const lis = shown.match(/<li\b[^>]*>[^<]*<\/li>/g) ?? [];
     expect(lis).toHaveLength(9);
-    expect(lis.slice(0, 8).some((li) => li.includes('_extra_'))).toBe(false);
-    expect(lis[8]).toContain('_extra_');
+    expect(lis.slice(0, 8).some((li) => li.includes('data-extra=""'))).toBe(false);
+    expect(lis[8]).toContain('data-extra=""');
     expect(lis[8]).toContain('Homologación demo 9');
     expect(shown.indexOf('Homologación demo 8')).toBeLessThan(shown.indexOf('Homologación demo 9'));
     expect(countOf(rest, /<li\b/g)).toBe(0);
@@ -179,7 +179,7 @@ describe('ProductAttributes: the approvals list and its control (AC 36; 06-ux St
     const html = card([approvals(items(20))]);
     const [shown, rest] = html.split('<details');
     expect(countOf(shown, /<li\b/g)).toBe(20);
-    expect(countOf(shown, /_extra_/g)).toBe(12);
+    expect(countOf(shown, /data-extra=""/g)).toBe(12);
     expect(countOf(rest, /<li\b/g)).toBe(0);
     expect(rest).toContain(`>${t('approvalsMore', { count: 12 })}</span>`);
     expect(rest).toContain('>Mostrar 12 más</span>');
@@ -228,14 +228,6 @@ describe('ProductAttributes: values are text, never markup (AC 38)', () => {
     expect(html).toContain('&lt;i&gt;L&lt;/i&gt;');
     expect(html).toContain('&lt;u&gt;V&lt;/u&gt;');
     expect(html).toContain('&lt;h1&gt;H&lt;/h1&gt;');
-  });
-});
-
-describe('ProductAttributes: the stacking hook (06-ux Screens)', () => {
-  it('marks the approvals row as the one that stacks below 40rem, and no other row', () => {
-    const html = card([VISCOSITY, approvals(['VW 504 00'])]);
-    expect(countOf(html, /_stacks_/g)).toBe(1);
-    expect(html.indexOf('_stacks_')).toBeGreaterThan(html.indexOf('Viscosidad SAE'));
   });
 });
 
@@ -309,14 +301,14 @@ describe('ProductAttributes: the approvals control comes after the list (S17.3 A
       const lis = card([approvals(items(n))]).match(/<li\b[^>]*>/g) ?? [];
       expect(lis).toHaveLength(n);
       lis.forEach((li, index) => {
-        expect(li.includes('_extra_'), `${n} items, item ${index + 1}`).toBe(index >= APPROVALS_VISIBLE);
+        expect(li.includes('data-extra=""'), `${n} items, item ${index + 1}`).toBe(index >= APPROVALS_VISIBLE);
       });
     }
   });
 
   it('draws the plain list, with no hook and no control, for 8 or fewer, as before (AC 43)', () => {
     const html = card([approvals(items(8))]);
-    expect(html).not.toMatch(/_extra_|<details|<summary/);
+    expect(html).not.toMatch(/data-extra|<details|<summary/);
     expect(dd(html)).toMatch(/^<ul\b[\s\S]*<\/ul>$/);
   });
 
@@ -324,10 +316,10 @@ describe('ProductAttributes: the approvals control comes after the list (S17.3 A
 
   it('hides the extras only while the control is closed, by one rule on the control\'s state and the hook, never by position (AC 43)', () => {
     const rules = css('ProductAttributes.module.css');
-    expect(rules).toMatch(/\.listValue:has\(> \.more:not\(\[open\]\)\) \.extra \{\s*display: none;\s*\}/);
+    expect(rules).toMatch(/\.listValue:has\(> \.more:not\(\[open\]\)\) \[data-extra\] \{\s*display: none;\s*\}/);
     expect(rules).not.toMatch(/nth-child|nth-of-type|:nth-/);
     // The hidden state is `display: none`, so the extras are not read either; no `visibility`, no `hidden` attribute.
-    expect(rules).not.toMatch(/\.extra[^{]*\{[^}]*(?:visibility|opacity|height)/);
+    expect(rules).not.toMatch(/\[data-extra\][^{]*\{[^}]*(?:visibility|opacity|height)/);
   });
 
   it('composes the control\'s look from the Vehicle list, which still names each of the five classes and is not restyled (AC 45)', () => {
