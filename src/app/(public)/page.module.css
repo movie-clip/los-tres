@@ -149,6 +149,35 @@
   line-height: var(--leading-snug);
 }
 
+/* Several groups (S18.3): one block per group. Every block after the first keeps the steps
+   section's own top gap, so the page has one rhythm. With one group no block is drawn. */
+.group + .group {
+  margin-top: var(--space-3);
+}
+
+@media (min-width: 40rem) {
+  .group + .group {
+    margin-top: var(--space-4);
+  }
+}
+
+/* The hairline under a group's head, drawn only when the block has tiles (D-13). */
+.groupHead {
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* A group with no tile is its head alone: the block gap is the only space after it (D-7). */
+.headOnly {
+  margin-bottom: 0;
+}
+
+/* A long group name wraps in the heading and in the link label, with no clamp. */
+.group .sectionTitle,
+.group .allLink {
+  overflow-wrap: anywhere;
+}
+
 /* The root link: text, count and chevron on one line while they fit, then the
    count and chevron drop under the label, left aligned. A full-height tap target. */
 .allLink {

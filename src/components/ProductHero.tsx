@@ -13,8 +13,8 @@ export type ProductHeroProps = {
   /** Null renders no brand line. */
   brand: string | null;
   imageLabel: string;
-  /** The product's own leaf category drawing; null keeps the plain grey square. */
-  illustration: IllustrationKey | null;
+  /** The product's category drawing: its own, or the generic one. */
+  illustration: IllustrationKey;
   /** Only the details that exist: a missing one is left out by the caller. Empty renders no list. */
   details: ProductDetail[];
   /** "Desde", or null when fewer than two shops sell the product. */

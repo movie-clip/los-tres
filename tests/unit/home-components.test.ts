@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { CategoryEmpty } from '@/components/CategoryEmpty';
-import { ILLUSTRATION_KEYS } from '@/components/CategoryIllustration';
+import { GENERIC_ILLUSTRATION, ILLUSTRATION_KEYS } from '@/components/CategoryIllustration';
 import { CategoryTiles, type CategoryTile } from '@/components/CategoryTiles';
 import { SearchForm, type SearchFormProps } from '@/components/SearchForm';
 
@@ -80,10 +80,11 @@ describe('CategoryTiles', () => {
     expect(html).toMatch(/aria-hidden="true"[^>]*>(<svg|<img)/);
   });
 
-  it('still renders a tile when its illustration is null, with an empty box', () => {
-    const html = renderTiles([tile(1, { illustration: null })]);
+  it('draws the generic drawing in the box of a tile with no drawing of its own, never an empty box (S18.3 TT-5)', () => {
+    const html = renderTiles([tile(1, { illustration: GENERIC_ILLUSTRATION })]);
     expect(count(html, 'data-testid="category-tile"')).toBe(1);
-    expect(html).not.toContain('data-testid="category-illustration"');
+    expect(count(html, 'data-illustration="generic"')).toBe(1);
+    expect(html).toMatch(/aria-hidden="true"[^>]*><svg[^>]*data-illustration="generic"/);
     expect(html).toContain('Nombre 1');
   });
 });

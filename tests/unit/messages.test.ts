@@ -54,6 +54,7 @@ describe('messages/es-ES.json (C-8)', () => {
     'Home.searchButton',
     'Home.searchHint',
     'Home.allLink',
+    'Home.groupAllLink',
     'Home.productCount',
     'Home.emptyHeading',
     'Home.emptyBody',
@@ -80,6 +81,12 @@ describe('messages/es-ES.json (C-8)', () => {
 
   it('Metadata.title takes the {siteName} placeholder', () => {
     expect(lookup('Metadata.title')).toContain('{siteName}');
+  });
+
+  it('words the S18.3 group link and the generic drawing label, and retires the missing-image label (D-3, D-2, D-19)', () => {
+    expect(lookup('Home.groupAllLink')).toBe('Ver todo en {name}');
+    expect(lookup('Product.imageGeneric')).toBe('Ilustración genérica. No es una foto del producto.');
+    expect(lookup('Product.imagePlaceholder')).toBeUndefined();
   });
 
   it('Home.heading is the promise and takes no placeholder', () => {
@@ -195,7 +202,7 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
     'Product.priceUpdatedOn',
     'Product.goToShopShort',
     'Product.goToShop',
-    'Product.imagePlaceholder',
+    'Product.imageGeneric',
   ])('has a non-empty string at %s', (key) => {
     const value = lookup(key);
     expect(typeof value).toBe('string');

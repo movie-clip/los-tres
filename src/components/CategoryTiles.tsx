@@ -9,8 +9,8 @@ export type CategoryTile = {
   name: string;
   /** Finished count text, for example "16 productos". */
   count: string;
-  /** The category drawing. Null renders the same tile with an empty box. */
-  illustration: IllustrationKey | null;
+  /** The category drawing: its own, or the generic one. Never an empty box. */
+  illustration: IllustrationKey;
 };
 
 export type CategoryTilesProps = {
@@ -34,7 +34,7 @@ export function CategoryTiles({ tiles }: CategoryTilesProps) {
         <li key={key} className={styles.tile} data-testid="category-tile">
           <a href={href} className={styles.link} data-testid="category-tile-link">
             <span className={styles.art} aria-hidden="true">
-              {illustration ? <CategoryIllustration illustration={illustration} /> : null}
+              <CategoryIllustration illustration={illustration} />
             </span>
             <span className={styles.name} data-testid="category-tile-name">
               {name}

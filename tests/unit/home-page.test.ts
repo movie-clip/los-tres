@@ -464,3 +464,125 @@ describe('the page reads through the one catalogue call (ACs 36, 53, 54)', () =>
     expect(warn).not.toHaveBeenCalled();
   });
 });
+
+// S18.3 TT-6 (ACs 1 to 8, 11, 16, 46, 48, 49, 51, 52): the part between the masthead and the steps follows
+// the number of groups the read gives. Invented groups and categories only.
+describe('the home page with one or several groups (S18.3 TT-6)', () => {
+  type Group = HomeCatalogue['tree'][number];
+  const FIRST: Group = DEMO.tree[0];
+  const SECOND: Group = {
+    slug: 'grupo-de-prueba',
+    name: 'Grupo de prueba',
+    productCount: 7,
+    children: [
+      { slug: 'categoria-nueva', name: 'Categoría nueva', productCount: 4 },
+      { slug: 'categoria-nueva-dos', name: 'Categoría nueva dos', productCount: 3 },
+    ],
+  };
+  const THIRD: Group = { slug: 'grupo-sin-categorias', name: 'Grupo sin categorías', productCount: 1, children: [] };
+  const world = (...tree: Group[]): HomeCatalogue => ({
+    tree,
+    figures: { products: tree.reduce((sum, group) => sum + group.productCount, 0), shops: 4 },
+  });
+  const count = (n: number) => (n === 1 ? '1 producto' : `${n} productos`);
+  const headings = (html: string) =>
+    (html.match(/<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/g) ?? []).map((h) => [/^<h([1-6])/.exec(h)?.[1], h.replace(/<[^>]+>/g, '')]);
+  const sections = (html: string) =>
+    [...html.matchAll(/<section [^>]*data-testid="home-group"[^>]*>([\s\S]*?)<\/section>/g)].map(([whole]) => whole);
+
+  it('with one group draws today\'s head, link and tiles, and no group heading, section or id', async () => {
+    const html = await renderHome(null, world(FIRST));
+    expect(headings(html)).toEqual([
+      ['1', messages.Home.heading],
+      ['2', messages.Home.categoriesHeading],
+      ['2', messages.Home.stepsHeading],
+    ]);
+    expect(html).toMatch(new RegExp(`data-testid="home-all-link"><span>${messages.Home.allLink}</span>`));
+    expect(html).toMatch(/data-testid="home-all-count">50 productos</);
+    expect(html).not.toMatch(/home-group|id="home-group/);
+    expect(html).not.toContain(FIRST.name);
+    expect(html.match(/data-testid="category-tile"/g)).toHaveLength(3);
+  });
+
+  it('with one group and no tile draws only the link row with its count: no "Elige una categoría" (D-8, AC 52)', async () => {
+    const html = await renderHome(null, world({ ...FIRST, children: [] }));
+    expect(headings(html)).toEqual([
+      ['1', messages.Home.heading],
+      ['2', messages.Home.stepsHeading],
+    ]);
+    expect(html).not.toContain(messages.Home.categoriesHeading);
+    expect(html).toMatch(/data-testid="home-all-count">50 productos</);
+    expect(anchors(html).find(({ testId }) => testId === 'home-all-link')?.href).toBe(`/categoria/${ROOT}`);
+    expect(html).not.toContain('category-tiles');
+    expect(at(html, 'data-testid="home-all-link"')).toBeLessThan(at(html, 'data-testid="home-steps"'));
+  });
+
+  it('with two groups draws one named section per group, in the order read, then the steps (ACs 1, 2, 48)', async () => {
+    const html = await renderHome(null, world(FIRST, SECOND));
+    expect(headings(html)).toEqual([
+      ['1', messages.Home.heading],
+      ['2', FIRST.name],
+      ['2', SECOND.name],
+      ['2', messages.Home.stepsHeading],
+    ]);
+    expect(html).not.toContain(messages.Home.categoriesHeading);
+    expect(html).not.toMatch(/home-all-(link|count)/);
+    const blocks = sections(html);
+    expect(blocks).toHaveLength(2);
+    for (const [index, group] of [FIRST, SECOND].entries()) {
+      expect(blocks[index]).toContain(`aria-labelledby="home-group-${group.slug}"`);
+      expect(blocks[index]).toMatch(new RegExp(`<h2 [^>]*id="home-group-${group.slug}"[^>]*>${group.name}</h2>`));
+      expect(blocks[index].match(/data-testid="category-tile"/g)).toHaveLength(group.children.length);
+    }
+    expect(at(html, `id="home-group-${SECOND.slug}"`)).toBeLessThan(at(html, 'data-testid="home-steps"'));
+  });
+
+  it('links each group as "Ver todo en {name}" with its own count, to its own page (ACs 4, 46)', async () => {
+    const html = await renderHome(null, world(FIRST, SECOND));
+    const blocks = sections(html);
+    for (const [index, group] of [FIRST, SECOND].entries()) {
+      const link = anchors(blocks[index]).find(({ testId }) => testId === 'home-group-link');
+      expect(link?.href).toBe(`/categoria/${group.slug}`);
+      expect(blocks[index]).toMatch(
+        new RegExp(`data-testid="home-group-link"[^>]*><span>Ver todo en ${group.name}</span><span [^>]*data-testid="home-group-count"[^>]*>${count(group.productCount)}<`),
+      );
+    }
+    const tiles = anchors(blocks[1]).filter(({ testId }) => testId === 'category-tile-link').map(({ href }) => href);
+    expect(tiles).toEqual(['/categoria/categoria-nueva', '/categoria/categoria-nueva-dos']);
+  });
+
+  it('draws a group with no tile among several as its head only (D-7, AC 51)', async () => {
+    const html = await renderHome(null, world(FIRST, SECOND, THIRD));
+    const blocks = sections(html);
+    expect(blocks).toHaveLength(3);
+    expect(blocks[2]).toContain(`>${THIRD.name}</h2>`);
+    expect(blocks[2]).toMatch(/data-testid="home-group-count"[^>]*>1 producto</);
+    expect(blocks[2]).not.toContain('category-tiles');
+    expect(blocks[2]).not.toContain('<ul');
+  });
+
+  it('leads the car browse link to the first group with the car kept, and every block link carries the car (ACs 11, 49)', async () => {
+    const html = await renderHome(CAR, world(SECOND, FIRST));
+    const browse = anchors(html).find(({ testId }) => testId === 'home-car-browse');
+    expect(browse?.href).toBe(`/categoria/${SECOND.slug}?coche=${CAR.slug}`);
+    const inBlocks = sections(html).flatMap((block) => anchors(block));
+    expect(inBlocks.length).toBe(2 + SECOND.children.length + FIRST.children.length);
+    for (const { href } of inBlocks) {
+      const url = new URL(href, 'http://h.invalid');
+      expect(url.searchParams.getAll('coche'), href).toEqual([CAR.slug]);
+      expect([...url.searchParams.keys()].at(-1), href).toBe('coche');
+    }
+  });
+
+  it('draws the generic drawing on a new category\'s tile and the own drawing on one of the five (AC 25, 26)', async () => {
+    const html = await renderHome(null, world(FIRST, SECOND));
+    const [first, second] = sections(html);
+    expect(second.match(/data-illustration="generic"/g)).toHaveLength(2);
+    expect(first).not.toContain('data-illustration="generic"');
+  });
+
+  it('reads the figure from the read, never from a group count (06-backend contract note)', async () => {
+    const html = await renderHome(null, world(FIRST, SECOND));
+    expect(figuresOf(html)).toBe('57 productos de 4 tiendas');
+  });
+});
