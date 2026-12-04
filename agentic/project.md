@@ -165,7 +165,7 @@ exists. `phases.md`'s `verify` rows are what `check_report.py` reads.
 - **`integration` cannot pass a build until `npm run check` exits 0**
   (`architecture.md` § Integration review).
 - **`integration` reports a time and counts** (decision 0006 rules 13 to 15):
-  the duration its one `npm run check` printed next to its budget, and the
+  the wall time of its one `npm run check`, wrapped in `time`, next to its budget, and the
   tests added and removed per level. A step over its budget is one line in the
   close-out report and the pull request body, never a block.
 - **Git and GitHub:** `CLAUDE.md` § Git and tickets.

@@ -245,8 +245,8 @@ rules continue the numbering of the amendment above.
     nothing else heavy running, and the report records the CPU count and
     `INTEGRATION_WORKERS`. The e2e and full-gate budgets were provisional until
     issue #363 merged, and all four were met when measured after #339 and #340.
-14. **Budgets are an alarm.** The integration review reports the duration its
-    one `npm run check` printed next to its budget (amendments 2026-12-03 and
+14. **Budgets are an alarm.** The integration review reports the wall time of
+    its one `npm run check`, wrapped in `time`, next to its budget (amendments 2026-12-03 and
     2026-12-04). A step over its budget is one line in the close-out report and
     the pull request body. It never blocks a story and needs no trim or owner
     ruling.

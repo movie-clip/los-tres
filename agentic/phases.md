@@ -61,8 +61,8 @@ they report (decision 0006 rule 8, amendment 2026-12-04). `integration` runs
 orchestrator sends it. The full browser suite is the `e2e` job of the pull
 request's required check `gate` (decision 0006, amendment 2026-12-03), named
 in `## Tracker`, row `check`.
-`integration` also reports the duration its one `npm run check` printed next to
-its budget, with no separate timing runs, and the tests added and removed per
+`integration` also wraps its one `npm run check` in `time` and reports that wall
+time next to its budget, with no separate timing runs, and the tests added and removed per
 level (decision 0006 rules 13 to 15); the orchestrator copies that table into
 the pull request body. A step over its budget is one line there and in the
 close-out report, never a `BLOCKING` finding.
