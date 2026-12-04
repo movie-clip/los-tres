@@ -10,7 +10,7 @@ import { normalizePartNumber } from '../matching';
 import { visibleOfferWhere, visibleProductWhere } from '../visibility';
 import { oilRowColumns } from './category-filters';
 import type { CategoryFitCounts, CategoryProductCard } from './category-page';
-import { fitCountsSql, fitScope, groupRankSql, listedFitSql, type ListingGroup } from './fit-listing';
+import { fencedFitScope, fitCountsSql, groupRankSql, listedFitSql, type ListingGroup } from './fit-listing';
 import type { FitState } from './fit-state';
 import { toOilRow, type HeldOilAttributes } from './oil-row';
 import { joinTextOfferSet, textColumns, textMatchIdsSql, textOffer } from './product-text';
@@ -177,7 +177,9 @@ export async function getPublicSearchPage(
       productCount = counted?.productCount ?? 0;
       if (productCount === 0) return page === 1 ? { state: 'no-results', term } : null;
     } else {
-      const scope = fitScope(vehicleId, and(visibleProductWhere(), match));
+      // Fenced: `fit` is read by four count filters, each a copy of the fit probes if
+      // the scope were pulled up (#521).
+      const scope = fencedFitScope(vehicleId, and(visibleProductWhere(), match));
       const [counted] = await db
         .select(fitCountsSql(scope.fit, exact))
         .from(products)
@@ -239,8 +241,9 @@ export async function getPublicSearchPage(
       // The match is applied once, inside the scope: the inner join on scope.id keeps
       // only matched products. A second copy in the outer WHERE was planned as a
       // semi-join on a one-row estimate, re-filtering the whole text set for every
-      // joined offer row (36 s on 5,000 matches, 334 follow-ups order 06).
-      const scope = fitScope(vehicleId, and(visibleProductWhere(), match));
+      // joined offer row (36 s on 5,000 matches, 334 follow-ups order 06). Fenced:
+      // `fit` is read in WHERE, GROUP BY, ORDER BY and the select (#521).
+      const scope = fencedFitScope(vehicleId, and(visibleProductWhere(), match));
       const rows = await db
         .select({ ...cardColumns, fit: scope.fit, exact })
         .from(offers)
