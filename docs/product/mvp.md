@@ -96,8 +96,19 @@ system setting. The approved system is `docs/design/system.md`; its build is
 - **Saving line** (S17.3, #437). With two or more distinct shops the price summary says "N tiendas, hasta X de diferencia", X being the lowest visible price of the dearest shop minus that of the cheapest, in integer cents; with equal prices it says "N tiendas, todas al mismo precio". It replaces the shop-count chip, which one shop keeps. It counts shops, not offers, and only the offers the page shows; it is never stored, never a percentage and never a promise ("ahorras").
 - **Similar products** (S17.3, #437). Last on the page, up to four public products of the product's own category, never the product itself, as standard result rows: for the filter categories the same brand; for engine oil the same brand and viscosity first, then the same viscosity of other brands, then the same brand, the cheapest first within each. Absent when none exists, and a failed read shows nothing. A selected car changes only the links, not the rows.
 - **Product text** (title, brand, part number, EAN, description and the attributes of *Category attributes*)
-  comes from the feeds. When feeds disagree, the first feed's text stays (no
-  shop ranking in the MVP). On the product page a blank or whitespace-only
+  comes from the feeds. The **title and description** a visitor sees (US-7.7,
+  #334, owner ruling D-1) are those of a text offer: each offer stores the title
+  and description of its own feed row, once, and the text offer is the lowest-numbered
+  offer the product page lists now (shop and feed approved, not hidden, not
+  removed, not in review) that has stored its text; offers from a collected feed
+  are left out on a product that is not collected. The price never decides it
+  (no shop ranking in the MVP), and re-enabling a feed returns its text with no
+  import. A product with no text offer is not public until one exists. The
+  product's own stored title and description are written once, when it is
+  created, and never rewritten; its address does not change, and the admin
+  screens keep showing the stored title. **Brand, part number, EAN and the
+  attributes** stay the creating feed's: when feeds disagree, the first feed's
+  value stays. On the product page a blank or whitespace-only
   brand, part number, EAN or description counts as absent (read as null) and
   its line is not shown.
 - **Deferred until after the prototype** (owner ruling, 2026-10-26): product
@@ -324,6 +335,11 @@ section is its home until one exists.
 - **Admin second factor.** The admin area is not deployed before the TOTP
   second factor (S2.2) lands (see Admin area, decision 0012), and feed URLs are
   encrypted at rest before go-live (see Shops and feeds are data).
+- **First import after migrating.** Run one ordinary `import-feeds` after
+  migrating a database that already holds products, and before opening the site
+  (US-7.7, D-6): an offer stored before migration `0012_offer_text` takes its
+  row's text on that import, and a product with no text offer stays off the site
+  until then. On a fresh deploy the first import stores the text at creation.
 - **Runtime image: done.** The image no longer holds `drizzle-kit`, `esbuild`,
   `tsx`, `vitest` or `playwright` (D-2). The Dockerfile guard fails the build if
   any of them reappears, and the gate's e2e runs on that image.
