@@ -81,9 +81,12 @@ npm and Node 22 (`.nvmrc`). **The pull request's `gate` check is the gate**
 `static`, `integration` and `e2e`, and the required check `gate` is green only
 when all three are. The integration review runs `npm run check` and its review,
 and `npm run gate` or `npm run test:e2e` only to reproduce a red check it is
-sent. Build lanes verify with `npm run check` while they build (0006 rule 8); a
-test lane also runs the browser specs it added or changed. `npm run gate` stays
-the local form of the same steps.
+sent. Build lanes write the tests of the test targets they build, run the tests
+their change affects while they build (`npm run db:up`, then `npx vitest related
+<changed or added files> --run`, and any browser spec they changed) and
+`npm run check` once before they report (0006 rule 8, amendment 2026-12-04). The
+test lane does tests-only work. `npm run gate` stays the local form of the same
+steps.
 
 First run on a fresh clone: `npm ci`, `npm run env:init`,
 `npm run test:e2e:install`. The gate also needs Docker running and a free host
@@ -379,10 +382,12 @@ the shell (Bash: `INTEGRATION_WORKERS=2 npm run test:integration`; PowerShell:
 not read for it. A value that is not a positive whole number fails the run.
 
 Budgets on the dev machine (0006 rules 13 to 15): `check` 90 s, integration
-60 s, e2e 90 s, full gate 4 min; the integration review reports the measured
-`check` and integration times and the tests added and removed per level (the
-e2e and full-gate times are not measured in every run, 0006 amendment
-2026-12-03).
+60 s, e2e 90 s, full gate 4 min, an alarm that never blocks a story: the
+integration review reports the duration its one `npm run check` printed next to
+its budget, and over it is one line in the close-out report and the pull request
+body, with no separate timing runs (0006 amendment 2026-12-04); it also reports
+the tests added and removed per level (the e2e and full-gate times are not
+measured in every run, 0006 amendment 2026-12-03).
 
 **Time in tests (0006, § Amendment 2026-11-23).** The unit, integration and
 support test files do not use `Date.now()`, `performance.now()`,

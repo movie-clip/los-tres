@@ -52,18 +52,20 @@ row as `not triggered (the delivery brief in <nn> is the specification)`, and
 
 ### What the gates run
 
-Build lanes verify with `npm run check` while they build; a test lane also runs
-the browser specs it added or changed. `integration` runs `npm run check`, as
-`CLAUDE.md` § Commands lists it, and its review. If it lists none, that is a
+Build lanes run the tests their change affects while they build (`vitest
+related`, and any browser spec they changed) and `npm run check` once before
+they report (decision 0006 rule 8, amendment 2026-12-04). `integration` runs
+`npm run check` once, as `CLAUDE.md` § Commands lists it, and its review. If it lists none, that is a
 `BLOCKING` finding on any build, not a pass by default. `integration` runs
 `npm run test:e2e` or `npm run gate` only to reproduce a red check the
 orchestrator sends it. The full browser suite is the `e2e` job of the pull
 request's required check `gate` (decision 0006, amendment 2026-12-03), named
 in `## Tracker`, row `check`.
-`integration` also reports the measured `check` and integration times next to
-their budgets and the tests added and removed per level (decision 0006 rules 13
-to 15); the orchestrator copies that table into the pull request body. A step
-over its budget is a `BLOCKING` finding unless the owner ruled on it.
+`integration` also reports the duration its one `npm run check` printed next to
+its budget, with no separate timing runs, and the tests added and removed per
+level (decision 0006 rules 13 to 15); the orchestrator copies that table into
+the pull request body. A step over its budget is one line there and in the
+close-out report, never a `BLOCKING` finding.
 `architecture.md` carries the rules. `ux-review` screenshots the running app at
 phone and desktop widths and checks the UX spec (`ux.md`), except admin screens, which get no phone width and no visual review; it runs after
 `integration` passes, because a screen that fails the gate is not worth

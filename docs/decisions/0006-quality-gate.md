@@ -10,7 +10,8 @@ project of its own, and the gate is `check` then the e2e run, with no
 2026-11-26 (issue #398, owner ruling #397 D-14): the browser-test ceiling, rule
 16 (the last section). Amended 2026-12-03 (run 2026-12-03-e2e-on-pull-request):
 the full browser suite is the pull request's gate (rules 8, 13 and 14, and the
-last section).
+section "Amendment 2026-12-03"). Amended 2026-12-04 (issue #519): tests ride
+with the build lane (rules 8, 10, 13 and 14, and the last section).
 
 ## Decision
 
@@ -166,10 +167,18 @@ rules continue the numbering of the amendment above.
 
 8. **The fast check.** `npm run check` runs `lint`, `typecheck`, `db:up` and
    all of Vitest (`npm test`, both projects, every file): no image build, no
-   Playwright, no changed-files subset. Build lanes verify with it while they
-   build. The integration review runs `npm run check` and its review; the full
+   Playwright, no changed-files subset. While they build, build lanes run the
+   tests their change affects: `npm run db:up`, then
+   `npx vitest related <every changed or added file> --run`, and any browser spec
+   they changed; they run `npm run check` once before they report (amendment
+   2026-12-04, last section). `vitest related` selects every test when
+   `vitest.config.mts`, `package.json`, `.env` or a file the integration global
+   setup imports changes, and a related set holding any integration file needs
+   the database up. It does not select a test that reads source as text (such as
+   `seams.test.ts`) for the file it reads; the one `npm run check` runs it. The
+   integration review runs `npm run check` once and its review; the full
    browser suite runs on the pull request, as the `e2e` job of the required
-   check `gate` (amendment 2026-12-03, last section). `gate` starts with
+   check `gate` (amendment 2026-12-03). `gate` starts with
    `npm run check`, so the shared steps have one definition. The scripts read:
    `"check": "npm run lint && npm run typecheck && npm run db:up && npm test"`
    and `"gate": "npm run check && npm run test:e2e"`. CI runs the same
@@ -185,9 +194,11 @@ rules continue the numbering of the amendment above.
    - E2E: what needs a browser, or the built server or image: headers from
      `next.config.ts`, proxy rewrites, Set-Cookie on the wire, entrypoint
      verbs.
-10. **One test per behaviour.** A behaviour has one level. An acceptance
-    criterion is proved once, at the lowest level rule 9 allows; a second test
-    of it at a higher level needs a reason written in the story's test report.
+10. **One test per behaviour, and only a test target owes one.** A behaviour
+    named as a test target (amendment 2026-12-04, last section) is proved once,
+    at the lowest level rule 9 allows; a second test of it at a higher level
+    needs a reason written in the lane's report. An acceptance criterion no
+    longer owes a test: the acceptance review accepts it by reading the code.
     The standing exception is one smoke e2e per page family (rule 11).
 11. **UI tests assert behaviour and structure, not presentation.** The site is
     an MVP whose look will change often: a UI test fails only when a visitor or
@@ -223,23 +234,21 @@ rules continue the numbering of the amendment above.
     the Decision first named: it keeps the first, corrects the second and
     removes two entries whose features are deferred.
 13. **Budgets.** On the dev machine: `check` 90 s, integration 60 s, e2e 90 s,
-    full gate 4 min. Each is measured with `time` on the command alone, after
-    the build is final, on a warm Docker and database. Since the amendment of
-    2026-12-03 (last section) the integration review measures `check` then
-    `npm run test:integration` only; the e2e and full-gate times are measured only
-    when an order asks, and their budgets stand. In that order `npm run gate`
-    runs first, then `npm run test:e2e` alone (each builds and removes its own
-    stack; the image build is cached by the second, so the e2e time is the
-    run alone).
-    Nothing else heavy runs during a measurement, and the report records the CPU
-    count and `INTEGRATION_WORKERS`. All four budgets apply (rule 14): the
-    e2e and full-gate budgets were provisional until issue #363 merged, and
-    all four were met when measured after #339 and #340.
-14. **Budgets are checked.** The integration review reports the measured
-    `check` and integration times next to their budgets (amendment 2026-12-03,
-    last section). A story
-    that takes a step over its budget trims in the same pull request or stops
-    for an owner ruling; it is not merged over budget silently.
+    full gate 4 min. The four numbers are an alarm, not a gate. Since the
+    amendment of 2026-12-04 (last section) the integration review reports the
+    duration its one `npm run check` printed, and no separate timing run is made.
+    The e2e and full-gate times are measured only when an order asks (amendment
+    2026-12-03); in that order `npm run gate` runs first, then
+    `npm run test:e2e` alone (each builds and removes its own stack; the image
+    build is cached by the second, so the e2e time is the run alone), with
+    nothing else heavy running, and the report records the CPU count and
+    `INTEGRATION_WORKERS`. The e2e and full-gate budgets were provisional until
+    issue #363 merged, and all four were met when measured after #339 and #340.
+14. **Budgets are an alarm.** The integration review reports the duration its
+    one `npm run check` printed next to its budget (amendments 2026-12-03 and
+    2026-12-04). A step over its budget is one line in the close-out report and
+    the pull request body. It never blocks a story and needs no trim or owner
+    ruling.
 15. **Counts per story.** The integration review states the tests added and
     removed per level (unit, integration, e2e). Runner totals at HEAD come from
     the `Tests` lines of `npm run test:unit` and `npm run test:integration` and
@@ -293,9 +302,9 @@ no longer starts, refreshes or leaves up the development app.
 |---|---|
 | 8 (the steps) | `tests/unit/gate-determinism.test.ts`, pinned: `check` expands to `lint`, `typecheck`, `db:up`, `test` in order; nothing reached from it, hooks included, is `stack:up`, an e2e run, `build`, `dev` or text with `playwright` or `--build`; `scripts.test` is `vitest run`; `gate` expands to the steps of `check` plus `test:e2e`, 5 steps; `check` and `gate` are each bare npm calls joined by `&&`; `gate` does not reach `stack:up` or `stack:down`, and `test:e2e` is `playwright test` and nothing more. A second describe, "CI and the local gate run the same browser tests (#339)", fails on a `grep` or `grepInvert` setting in `playwright.config.ts`, on `@layout` in a spec, on a `gate:ci` or `test:e2e:ci` script, and on either name in a non-comment line of a workflow. The walk of rule 5 now also starts from `check`, so no timing run is reachable from it. A change to the gate's step list updates those literals on purpose. |
 | 7, 8 (the e2e stack, #363) | `tests/unit/gate-determinism.test.ts`, pinned, describe "the e2e run owns its stack: one project, set in the config (#363)", items (a) to (g): `playwright.config.ts` has one `globalSetup` and one `globalTeardown`, both files existing, and assigns `COMPOSE_PROJECT_NAME` once, as the development project's name followed by `-e2e` (so `los-tres-e2e` unless `.env` names the development project; two checkouts that name it differently get two e2e projects), with the default equal to the `name:` of `compose.yaml`, the name read once from the text of the `.env` file with no other line of code naming the variable (a worker runs the config again with the e2e name already in the environment), the validation (lowercase letters and digits joined by single `-` or `_`, not ending in `-e2e`) and its one message line, which never repeats the value, before the assignment, and every `image:` of `tests/e2e/compose.e2e.yaml` equal to `${COMPOSE_PROJECT_NAME}-app`; and `COMPOSE_FILE` naming `compose.yaml` and the override; `tests/support/e2e-stack.ts` refuses a project name that does not end in `-e2e`; no file in `tests/e2e` or `tests/support` assigns those variables, names `E2E_BASE_URL` or passes `-p`, `--project-name`, `-f` or `--file`, and only `tests/support/e2e-stack.ts` reads the project name or spawns `docker`; the files holding a lifecycle command (`run`, `rm`, `create`, `start`, `stop`, `kill`, `restart`, `up`, `down`, `build`, `pause`, `unpause`, or `--network`) are exactly `global-setup.ts` and `global-teardown.ts`, so no spec starts or stops a container; `SERIAL_SPECS` is a literal list of existing spec stems, with every spec that writes the main e2e database in it (a bare `psql(` call, `createAdminWithCommand(`, or `verb(` whose first argument is not the literal `'app-no-db'`, `'app-flag-off'` or `'app-flag-on'`), at least five stems; the projects are exactly `chromium` (`testIgnore: SERIAL`, no `dependencies`, no `workers`) and `serial` (`testMatch: SERIAL`, `dependencies: ['chromium']`, `workers: 1`); `tests/support/isolated-app.ts` does not exist and `createAdminWithCommand(` is called once in the specs, in `admin.spec.ts`. Review, not pinned: that a lifecycle command built from a variable or joined string, or a `compose exec` that changes a container's state, is not seen (the `docker events` check of the integration review covers it). |
-| 8 (lanes verify with it) | The work orders and the integration review. Nothing machine-checks which command a lane ran. |
+| 8 (what lanes run) | The work orders and the integration review. Nothing machine-checks which command a lane ran. |
 | 9, 10, 11, 12 | The integration review only. Nothing machine-checks the level of a test, its locators or the journey list. |
-| 13, 14, 15 | The integration review only. Nothing machine-checks a time or a count; the numbers are measured by the commands rule 13 names, as amended 2026-12-03 (last section). |
+| 13, 14, 15 | The integration review only. Nothing machine-checks a time or a count; the duration is the one `npm run check` prints and rule 13 names the rest, as amended 2026-12-03 and 2026-12-04. |
 
 ## Amendment 2026-11-26: the browser-test ceiling
 
@@ -362,4 +371,67 @@ rule number and no budget number; rules 8, 13 and 14 and the enforcement row
 
 | Rule | Checked by |
 |---|---|
-| 8, 13, 14 (as amended) | The orchestrator, which reads the `gate` check on the pull request, and the integration review, which runs `npm run check` and reports its time and the integration time. Nothing is checked by machine: no pin reads which command a lane or a review ran. |
+| 8, 13, 14 (as amended) | The orchestrator, which reads the `gate` check on the pull request, and the integration review, which runs `npm run check` and reports its time. Nothing is checked by machine: no pin reads which command a lane or a review ran. |
+
+## Amendment 2026-12-04: tests ride with the build lane
+
+Owner rulings of 2026-12-04 (issue #519, test targets from agentic-core v0.10.21
+and the build lanes' tests from v0.10.22). It changes who writes the tests, which
+behaviours owe one, what build lanes run and what a budget does. It changes no
+rule number and no budget number; rules 8, 10, 13 and 14 and the enforcement rows
+for them are edited in place to match what follows. Rules 15 and 16 (counts per
+story, the ceiling of 76) do not change.
+
+**What changes.**
+
+- **A test target owes a test; an acceptance criterion does not.** A behaviour
+  named as a test target is proved once, at the lowest level rule 9 allows
+  (rule 10). The acceptance review accepts a criterion by reading the code.
+- **A test target is** one of: a guardrail, or a rule the testing pack lists as
+  always covered; logic with branches (money, matching, parsing, a rule over
+  states, message text that is logic, such as a plural); one of the journeys of
+  rule 12 or a smoke test of rule 11; or a bug that reached `main` (one test that
+  fails on the bug).
+- **Not a test target,** in the words of story #507, which removed such tests: a
+  heading, a label, a copy key, an empty-state sentence, markup order, CSS text or
+  config text, or a parse, an href or a money format that a lower test already
+  owns. No new test pins these unless a guardrail fences them, and no new test
+  mocks React.
+- **A test of that kind broken by a story's change** is removed by the lane that
+  broke it and named in its report. A guardrail test is never removed this way
+  ("What must always be covered" in the testing pack), and "Not weakened" below
+  stands.
+- **Rule 8: what build lanes run.** While they build, build lanes run the tests
+  their change affects: `vitest related` on the changed files, and any browser
+  spec they changed. They run `npm run check` once before they report. The
+  integration review runs `npm run check` once, and the pull request runs
+  everything. `vitest related` does not pick tests that read source as text, such
+  as `seams.test.ts`; the one `check` does.
+- **Rules 13 and 14: the four numbers stay, as an alarm.** The integration review
+  reports the duration its one `npm run check` printed. Over the number is one
+  line in the close-out report and the pull request body. It never blocks a story,
+  and no separate timing runs are made.
+- **Who writes the tests.** Build lanes write the tests of what they build,
+  before the code. The test lane does tests-only work: pruning, test
+  infrastructure, a flaky test, backfill, and a new journey a design plan gives it.
+
+**What does not change.** Rules 1 to 7, 9, 11, 12, 15 and 16, the browser-test
+ceiling of 76, `package.json`, `npm run gate`, `gate.yml`, `gate-repeat.yml`,
+every existing test and every budget number.
+
+**The owner's evidence** (measured 2026-12-04, before #507 merged).
+
+- The test lane is 27% of all lane time over 97 dispatches; test plus
+  integration is 45%.
+- Tests were 68,036 lines against 21,551 of source; recent stories add 3 to 5 test
+  lines per source line (#499: +537 source, +2,082 tests).
+- 41% of unit test lines sit in files that read repository text.
+- A test dispatch reads about 60,000 characters of its pack; running tests is
+  about 3 of its 11.5 minutes.
+- All lanes together run the whole suite a median of 11 times a run.
+
+**What enforces it.**
+
+| Rule | Checked by |
+|---|---|
+| 8, 10, 13, 14 (as amended) | The work orders, which name the test targets a lane owes, and the integration review, which runs `npm run check` once, reports its duration and judges each new test against rules 9 to 11. Nothing is checked by machine: no pin reads which command a lane ran, which behaviour a test covers or how long `check` took. |
