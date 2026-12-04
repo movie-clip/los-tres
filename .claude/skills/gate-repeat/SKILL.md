@@ -30,7 +30,9 @@ runs, in parallel on separate runners:
   (`TIMING_LABEL=alone`) and beside three busy loops (`TIMING_LABEL=cpu-load`),
   and prints in its summary the commit, the runner's CPU count and model, for
   each run the exit code of `test:timing` and the load averages before and after,
-  and the tables from `timing-results/`. It records the exit code instead of
+  and the tables from `timing-results/` (a table can carry `cut short` and
+  `not measured` rows: the first call at or over the ceiling ended that test, so
+  those rows show no median). It records the exit code instead of
   failing on it, so a slow or failing timing does not turn the job red; the job
   fails only when its setup fails (`npm ci`, `env:init`, the database).
 

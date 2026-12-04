@@ -67,6 +67,8 @@ The timing config's global setup drops every integration database and clones onl
 
 `tests/timing` holds three files: `category-fit-cost`, `sitemap` and `search-cost` (the `/buscar` timing, on `seedFitCostCategory`; with a car it now runs in under a minute). Vitest orders the slowest file first, so `timing-results/` files can appear out of the usual order.
 
+Cost-test calls in `search-cost` and `category-fit-cost` go through `measureUntilCeiling` (`tests/support/timing-run.ts`): the first call at or over `CEILING_MS` ends the test; the table keeps every row (`cut short`, `not measured`), then the test fails.
+
 Integration run time no longer depends on the previous run: `resetDatabase` deletes rows instead of truncating, so it leaves no new relation files and the next run's first `drop database` forces a checkpoint of about 3 s (measured 2.8 s after a full run, 87 s with the TRUNCATE reset). `pg_stat_checkpointer.sync_time` shows it. A run right after another takes the same time as one after idle. Medians of three on 2026-12-04 (16 CPUs, 8 workers, `INTEGRATION_WORKERS` unset): `npm run test:integration` 53.8 s and `npm run check` 80.8 s, inside the 60 s and 90 s budgets (before #507 they were 57.1 s and 81.8 s).
 
 Per-file durations: `npm run test:integration -- --reporter=default --reporter=json --outputFile.json=<path>`; each `testResults[]` entry has `startTime`, `endTime` and per-assertion `duration`. In Python open the file with encoding utf-8 on Windows.
