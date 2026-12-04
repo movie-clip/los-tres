@@ -894,6 +894,7 @@ const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): C
   brand: 'Castrol',
   lowestPriceCents: 1999,
   offerCount: 2,
+  shopCount: 2,
   categorySlug: OIL,
   partNumber: null,
   fitGroup,

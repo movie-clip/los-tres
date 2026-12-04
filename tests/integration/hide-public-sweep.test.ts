@@ -117,14 +117,14 @@ async function view(w: World) {
     rootBrands: root?.brands.map((brand) => ({ slug: brand.slug, count: brand.productCount })) ?? [],
     catACount: catA?.productCount ?? null,
     catAState: catA?.state ?? null,
-    card: card === null ? null : { lowestPriceCents: card.lowestPriceCents, offerCount: card.offerCount },
+    card: card === null ? null : { lowestPriceCents: card.lowestPriceCents, offerCount: card.offerCount, shopCount: card.shopCount },
     homeRoot: rootGroup?.productCount ?? 0,
     homeChildren: rootGroup?.children.map((child) => child.slug) ?? [],
     // #313: the links of the root category page, the same rule as the home tiles.
     rootSubcategories: (await getPublicSubcategories('raiz')).map((child) => child.slug),
     searchState: search?.state ?? null,
     searchCount: search?.state === 'results' ? search.productCount : 0,
-    searchCard: found === null ? null : { lowestPriceCents: found.lowestPriceCents, offerCount: found.offerCount },
+    searchCard: found === null ? null : { lowestPriceCents: found.lowestPriceCents, offerCount: found.offerCount, shopCount: found.shopCount },
     sitemapProduct: (await sitemapProducts()).includes(w.a.slug),
     sitemapCategories: (await getSitemapCategorySlugs()).sort(),
     carFits: carRoot?.fit?.fitsCount ?? null,
@@ -145,13 +145,13 @@ const PUBLIC_A = {
     { slug: brandSlug('BETA'), count: 1 },
   ],
   catACount: 1,
-  card: { lowestPriceCents: 1000, offerCount: 2 },
+  card: { lowestPriceCents: 1000, offerCount: 2, shopCount: 2 },
   homeRoot: 2,
   homeChildren: ['cat-a', 'cat-b'],
   rootSubcategories: ['cat-a', 'cat-b'],
   searchState: 'results',
   searchCount: 1,
-  searchCard: { lowestPriceCents: 1000, offerCount: 2 },
+  searchCard: { lowestPriceCents: 1000, offerCount: 2, shopCount: 2 },
   sitemapProduct: true,
   sitemapCategories: ['cat-a', 'cat-b', 'raiz'],
   carFits: 2,
@@ -305,8 +305,8 @@ describe('a hidden offer is on no public surface (AC 39 to 42)', () => {
     await setOfferHidden(w.a.offerNear, true);
     const v = await view(w);
 
-    expect(v.card).toEqual({ lowestPriceCents: 2000, offerCount: 1 });
-    expect(v.searchCard).toEqual({ lowestPriceCents: 2000, offerCount: 1 });
+    expect(v.card).toEqual({ lowestPriceCents: 2000, offerCount: 1, shopCount: 1 });
+    expect(v.searchCard).toEqual({ lowestPriceCents: 2000, offerCount: 1, shopCount: 1 });
     // The product itself is still listed, counted and found.
     expect(v).toMatchObject({ rootCount: 2, searchCount: 1, carSearchCount: 1 });
   });
@@ -344,7 +344,7 @@ describe('a hidden offer is on no public surface (AC 39 to 42)', () => {
       pagePrices: [1000],
       missingProduct: false,
       rootCards: ['producto-a', 'producto-b'],
-      card: { lowestPriceCents: 1000, offerCount: 1 },
+      card: { lowestPriceCents: 1000, offerCount: 1, shopCount: 1 },
       sitemapProduct: true,
       sitemapCategories: ['cat-a', 'cat-b', 'raiz'],
       homeChildren: ['cat-a', 'cat-b'],
@@ -475,8 +475,8 @@ describe('a removed offer is on no public surface (S3.3, AC 2)', () => {
     await setOfferRemoved(w.a.offerNear, true);
     const v = await view(w);
 
-    expect(v.card).toEqual({ lowestPriceCents: 2000, offerCount: 1 });
-    expect(v.searchCard).toEqual({ lowestPriceCents: 2000, offerCount: 1 });
+    expect(v.card).toEqual({ lowestPriceCents: 2000, offerCount: 1, shopCount: 1 });
+    expect(v.searchCard).toEqual({ lowestPriceCents: 2000, offerCount: 1, shopCount: 1 });
     expect(v).toMatchObject({ rootCount: 2, searchCount: 1, carSearchCount: 1, productPage: true, sitemapProduct: true });
   });
 
@@ -511,7 +511,7 @@ describe('a removed offer is on no public surface (S3.3, AC 2)', () => {
       pagePrices: [1000],
       missingProduct: false,
       rootCards: ['producto-a', 'producto-b'],
-      card: { lowestPriceCents: 1000, offerCount: 1 },
+      card: { lowestPriceCents: 1000, offerCount: 1, shopCount: 1 },
       sitemapProduct: true,
       sitemapCategories: ['cat-a', 'cat-b', 'raiz'],
       homeChildren: ['cat-a', 'cat-b'],

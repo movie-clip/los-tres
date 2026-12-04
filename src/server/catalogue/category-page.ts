@@ -34,6 +34,7 @@ import {
 } from './fit-listing';
 import { buildFilterGroups, type CategoryAttributeFilter } from './filter-groups';
 import { toOilRow, type OilRow } from './oil-row';
+import { distinctShopCountSql } from './shop-count';
 
 export type { ListingGroup } from './fit-listing';
 export type {
@@ -69,9 +70,16 @@ export type CategoryProductCard = {
   lowestPriceCents: number;
   /**
    * count(visible offers). Integer >= 1. The same number the product page
-   * shows as offers.length.
+   * shows as offers.length. The "Desde" gate reads it (>= 2); the chip does not
+   * (S17.6 D-2).
    */
   offerCount: number;
+  /**
+   * count(distinct shops.id) over the same visible offers, from
+   * distinctShopCountSql() (shop-count.ts). Integer >= 1 and <= offerCount. The
+   * same number the product page shows as shopCount. The row chip reads it (S17.6).
+   */
+  shopCount: number;
   /** categories.slug of the product's own category; never null for a public product. */
   categorySlug: string;
   /** products.part_number as received, trimmed; null when null or blank. */
@@ -292,6 +300,7 @@ type CardRow = {
   partNumber: string | null;
   lowestPriceCents: number;
   offerCount: number;
+  shopCount: number;
   categorySlug: string;
   allDemo: boolean;
   fitGroup: ListingGroup | null;
@@ -482,6 +491,7 @@ async function readCategoryPage(
     partNumber: products.partNumber,
     lowestPriceCents: lowestPrice,
     offerCount: sql<number>`count(*)::int`,
+    shopCount: distinctShopCountSql(),
     categorySlug: categories.slug,
     allDemo: sql<boolean>`bool_and(${feeds.isDemo})`,
     ...oilRowColumns,
@@ -559,6 +569,7 @@ async function readCategoryPage(
       brand: row.brand,
       lowestPriceCents: row.lowestPriceCents,
       offerCount: row.offerCount,
+      shopCount: row.shopCount,
       categorySlug: row.categorySlug,
       partNumber: row.partNumber?.trim() || null,
       fitGroup: row.fitGroup,

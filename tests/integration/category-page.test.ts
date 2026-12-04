@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
-import { categories, feeds, offers, products } from '@/db/schema';
+import { categories, feeds, offers, products, shops } from '@/db/schema';
 import { selectedVehicleId, type CarContext } from '@/server/car/state';
 import { CATEGORY_PAGE_SIZE, getPublicCategoryPage } from '@/server/catalogue/category-page';
 import { isMissingPublicPage } from '@/server/catalogue/missing-page';
@@ -17,6 +17,7 @@ import {
   insertProduct,
   insertShop,
   insertVehicle,
+  setOfferRemoved,
 } from '../support/catalogue';
 import { insertOilProduct } from '../support/attributes';
 import { resetDatabase } from '../support/db';
@@ -65,6 +66,7 @@ describe('getPublicCategoryPage shape (C-3)', () => {
           brand: 'MarcaX',
           lowestPriceCents: 1149,
           offerCount: 2,
+          shopCount: 2,
           categorySlug: 'filtros',
           partNumber: null,
           fitGroup: null,
@@ -108,40 +110,54 @@ describe('the lowest price and the shop count (AC 17, AC 18)', () => {
     expect(card).toMatchObject({ lowestPriceCents: 4990, offerCount: 1 });
   });
 
-  it('equals the first offer and the offer count of the same product page', async () => {
+  it('equals the first offer, the offer count and the shop count of the same product page', async () => {
     const category = await insertCategory({ slug: 'filtros' });
     await insertListedProduct({ slug: 'a', prices: [1299, 1149, 2000], categoryId: category.id });
     await insertListedProduct({ slug: 'b', prices: [350], categoryId: category.id });
+    // A same-shop pair (S17.6): two offers, one shop, on the card and on the product page.
+    const pairFeed = await insertFeed((await insertShop()).id);
+    await insertListedProduct({ slug: 'c', prices: [700, 600], categoryId: category.id, feedId: pairFeed });
 
     const listing = await getPublicCategoryPage('filtros', 1, null, 'price-asc');
-    expect(listing?.products).toHaveLength(2);
+    expect(listing?.products).toHaveLength(3);
     for (const card of listing?.products ?? []) {
       const product = await getPublicProductBySlug(card.slug);
       expect(card.lowestPriceCents).toBe(product?.offers[0].priceCents);
       expect(card.offerCount).toBe(product?.offers.length);
+      expect(card.shopCount).toBe(product?.shopCount);
     }
+    expect(listing?.products.find((card) => card.slug === 'c')).toMatchObject({ offerCount: 2, shopCount: 1 });
   });
 
-  it('ignores a cheaper offer that is not visible, in both the price and the count', async () => {
+  it('ignores a cheaper offer that is not visible, in the price, the offer count and the shop count', async () => {
     const category = await insertCategory({ slug: 'filtros' });
+    // Each offer on its own shop, so a counted invisible offer would also count a shop.
     const product = await insertListedProduct({
       slug: 'con-oculta',
-      prices: [100, 200, 300, 400],
+      prices: [100, 200, 300, 400, 500, 600],
       categoryId: category.id,
     });
-    const [hidden, inReview, unapprovedFeed] = product.offerIds;
+    const [hidden, inReview, unapprovedFeed, removed, unapprovedShop] = product.offerIds;
     await getDb().update(offers).set({ isHidden: true }).where(eq(offers.id, hidden));
     await getDb().update(offers).set({ inReview: true }).where(eq(offers.id, inReview));
     const [row] = await getDb().select().from(offers).where(eq(offers.id, unapprovedFeed));
     await getDb().update(feeds).set({ isApproved: false }).where(eq(feeds.id, row.feedId));
+    await setOfferRemoved(removed, true);
+    const [shopRow] = await getDb()
+      .select({ shopId: feeds.shopId })
+      .from(offers)
+      .innerJoin(feeds, eq(offers.feedId, feeds.id))
+      .where(eq(offers.id, unapprovedShop));
+    await getDb().update(shops).set({ isApproved: false }).where(eq(shops.id, shopRow.shopId));
 
     const [card] = (await getPublicCategoryPage('filtros', 1, null, 'price-asc'))?.products ?? [];
-    expect(card).toMatchObject({ lowestPriceCents: 400, offerCount: 1 });
+    expect(card).toMatchObject({ lowestPriceCents: 600, offerCount: 1, shopCount: 1 });
     const page = await getPublicProductBySlug('con-oculta');
-    expect(page?.offers.map((offer) => offer.priceCents)).toEqual([400]);
+    expect(page?.offers.map((offer) => offer.priceCents)).toEqual([600]);
+    expect(page?.shopCount).toBe(1);
   });
 
-  it('counts two offers from the same shop as two (D-5, same number as the product page)', async () => {
+  it('counts two offers from two feeds of one shop as two offers and one shop (S17.6, D-6)', async () => {
     const category = await insertCategory({ slug: 'filtros' });
     const shop = await insertShop();
     const feedA = await insertFeed(shop.id);
@@ -157,7 +173,25 @@ describe('the lowest price and the shop count (AC 17, AC 18)', () => {
     });
     const [card] = (await getPublicCategoryPage('filtros', 1, null, 'price-asc'))?.products ?? [];
     expect(card.offerCount).toBe((await getPublicProductBySlug('mismo-shop'))?.offers.length);
-    expect(card).toMatchObject({ lowestPriceCents: 800, offerCount: 2 });
+    expect(card).toMatchObject({ lowestPriceCents: 800, offerCount: 2, shopCount: 1 });
+  });
+
+  it('counts two external ids in one feed of one shop as two offers and one shop (S17.6)', async () => {
+    const category = await insertCategory({ slug: 'filtros' });
+    const feedId = await insertFeed((await insertShop()).id);
+    await insertListedProduct({ slug: 'un-feed', prices: [900, 800], categoryId: category.id, feedId });
+    const [card] = (await getPublicCategoryPage('filtros', 1, null, 'price-asc'))?.products ?? [];
+    expect(card).toMatchObject({ lowestPriceCents: 800, offerCount: 2, shopCount: 1 });
+  });
+
+  it('counts three offers over two shops as three offers and two shops (S17.6)', async () => {
+    const category = await insertCategory({ slug: 'filtros' });
+    const feedA = await insertFeed((await insertShop()).id);
+    const feedB = await insertFeed((await insertShop()).id);
+    const product = await insertListedProduct({ slug: 'tres', prices: [900, 800], categoryId: category.id, feedId: feedA });
+    await insertOffer({ productId: product.id, feedId: feedB, priceCents: 700 });
+    const [card] = (await getPublicCategoryPage('filtros', 1, null, 'price-asc'))?.products ?? [];
+    expect(card).toMatchObject({ lowestPriceCents: 700, offerCount: 3, shopCount: 2 });
   });
 });
 
@@ -1493,6 +1527,25 @@ describe('with a selected car: each number counts a product once (S5.8, AC 10)',
     expect(page?.fit).toEqual({ fitsCount: 1, unknownCount: 1, leftOutCount: 1 });
     expect(page?.products.filter((card) => card.slug === 'rico')).toHaveLength(1);
     expect(page?.products.find((card) => card.slug === 'rico')).toMatchObject({ offerCount: 3, lowestPriceCents: 100 });
+  });
+
+  it('counts the shops of a fitting same-shop pair once, the same as without a car (S17.6)', async () => {
+    const world = await carWorld();
+    const pairFeed = await insertFeed((await insertShop()).id);
+    const pair = await listBranded({ slug: 'par', categoryId: world.category.id, brand: null, prices: [900, 800], feedId: pairFeed });
+    await insertFitment(pair.id, world.carId, world.fitFeed);
+    const spread = await carProduct(world, { slug: 'tres-tiendas', fit: 'fits', prices: [500, 600, 700] });
+    const spreadFeed = (await getDb().select({ feedId: offers.feedId }).from(offers).where(eq(offers.productId, spread.id)))[0].feedId;
+    await insertOffer({ productId: spread.id, feedId: spreadFeed, priceCents: 650 });
+
+    const counts = (page: Awaited<ReturnType<typeof getPublicCategoryPage>>) =>
+      page?.products.map(({ slug, offerCount, shopCount }) => ({ slug, offerCount, shopCount }));
+    const withCar = counts(await getPublicCategoryPage('filtros', 1, null, 'price-asc', world.carId));
+    expect(withCar).toEqual([
+      { slug: 'tres-tiendas', offerCount: 4, shopCount: 3 },
+      { slug: 'par', offerCount: 2, shopCount: 1 },
+    ]);
+    expect(counts(await getPublicCategoryPage('filtros', 1, null, 'price-asc'))).toEqual(withCar);
   });
 });
 

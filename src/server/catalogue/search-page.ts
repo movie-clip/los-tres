@@ -13,6 +13,7 @@ import { fitCountsSql, fitScope, groupRankSql, listedFitSql, type ListingGroup }
 import type { FitState } from './fit-state';
 import { toOilRow, type HeldOilAttributes } from './oil-row';
 import { eanCandidate } from './search-query';
+import { distinctShopCountSql } from './shop-count';
 
 // The backend/frontend contract for the search page (S5.4, S5.8). Same shape as
 // getPublicCategoryPage: a count, then a grouped card query, both through the
@@ -97,6 +98,7 @@ function toCard(row: CardFields, fitGroup: ListingGroup | null): SearchResultCar
     brand: row.brand,
     lowestPriceCents: row.lowestPriceCents,
     offerCount: row.offerCount,
+    shopCount: row.shopCount,
     categorySlug: row.categorySlug,
     partNumber: row.partNumber?.trim() || null,
     fitGroup,
@@ -196,6 +198,7 @@ export async function getPublicSearchPage(
       partNumber: products.partNumber,
       lowestPriceCents: lowestPrice,
       offerCount: sql<number>`count(*)::int`,
+      shopCount: distinctShopCountSql(),
       categorySlug: categories.slug,
       allDemo: sql<boolean>`bool_and(${feeds.isDemo})`,
       // The engine-oil row data (S17.2 D-7); the order below is unchanged.
