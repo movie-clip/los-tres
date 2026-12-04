@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { createTranslator } from 'use-intl/core';
 
 import messages from '../../messages/es-ES.json';
-import { DEMO_CATEGORY_COUNTS, DEMO_CATEGORY_NAMES } from '../fixtures/demo';
+import { DEMO_CATEGORY_COUNTS, DEMO_CATEGORY_NAMES, DEMO_OIL_BRAND } from '../fixtures/demo';
 import { icuPlural } from '../support/messages';
 import { aria, expectSmoke, PRICE, PRODUCTS, SHOPS } from '../support/smoke';
 
@@ -29,9 +29,10 @@ const PER_LITRE_LEADERS = [
 // and clears both with "Quitar todos". The viewport is the project's Desktop Chrome, 1280 wide:
 // the panel's column is the visible render and the phone bar is `display: none`, so every panel query is scoped to
 // the column; the strip is outside it, in the results, at every width. The listing is matched as a subset: the
-// groups' shape and the first card's shape, not every option or every card. The brand to choose is read from the
-// panel after 5W-30 is chosen: the group offers only a brand that still holds a product, so its first option is a
-// brand of the demo data that holds 5W-30, and its count is the number of cards the choice must leave. The browser
+// groups' shape and the first card's shape, not every option or every card. The brand to choose is the fixture's
+// DEMO_OIL_BRAND, found in the panel by name after 5W-30 is chosen: the group offers only a brand that still holds a
+// product, so the option is there because one of its products holds 5W-30, and its count is read from the option and
+// is the number of cards the choice must leave. The browser
 // cannot see the phone bar, the 1023 and 1024 boundary, the one-brand state or the page with script off; those are
 // unit and integration (tests/unit/category-filters-components.test.ts, tests/integration/category-filters.test.ts).
 test.describe('category journey (#339, S15.5, S17.1)', () => {
@@ -130,17 +131,18 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await expect(chips).toHaveAccessibleName(t('filterRemoveLabel', { group: messages.Category.filterGroupName.viscosity, value: '5W-30' }));
     await expect(removeAll).toHaveCount(0);
 
-    // Choose a brand from the same panel: the group now offers the brands that still hold a 5W-30 product, so the
-    // first is a demo brand that does, and its count is what the listing must show.
-    const firstBrand = brandGroup.getByTestId('filter-option').first();
-    const named = /^(.+):\s(\d+) productos?$/u.exec((await firstBrand.getAttribute('aria-label')) ?? '');
-    expect(named, 'the first brand option names the brand and its count').not.toBeNull();
-    const brandName = named?.[1] ?? '';
+    // Choose the fixture's brand from the same panel: the group now offers the brands that still hold a 5W-30
+    // product, and the demo brand is one of them, so its option is there and its count is what the listing must show.
+    const brandOption = brandGroup.getByTestId('filter-option').filter({ hasText: DEMO_OIL_BRAND.name });
+    await expect(brandOption).toHaveCount(1);
+    const named = /^(.+):\s(\d+) productos?$/u.exec((await brandOption.getAttribute('aria-label')) ?? '');
+    expect(named, 'the brand option names the brand and its count').not.toBeNull();
+    expect(named?.[1]).toBe(DEMO_OIL_BRAND.name);
     const brandCount = Number(named?.[2]);
     expect(brandCount).toBeGreaterThan(0);
     expect(brandCount).toBeLessThanOrEqual(AT_5W_30);
-    await firstBrand.click();
-    await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?marca=[a-z0-9-]+&viscosidad=5w-30$`));
+    await brandOption.click();
+    await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?marca=${DEMO_OIL_BRAND.slug}&viscosidad=5w-30$`));
     await expect(cards).toHaveCount(brandCount);
     await expect(page.getByTestId('category-summary')).toHaveText(icuPlural(messages.Category.summary, brandCount));
 
@@ -148,14 +150,14 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await expect(column.getByText(t('filtersSelected', { count: 2 }), { exact: true })).toBeVisible();
     const chosenBrand = brandGroup.getByTestId('filter-option').and(page.locator('[aria-current="true"]'));
     await expect(chosenBrand).toHaveCount(1);
-    await expect(chosenBrand).toHaveAccessibleName(t('brandChipSelectedLabel', { brand: brandName, count: brandCount }));
+    await expect(chosenBrand).toHaveAccessibleName(t('brandChipSelectedLabel', { brand: DEMO_OIL_BRAND.name, count: brandCount }));
 
     // The strip is outside the column, with two remove chips, brand first, then "Quitar todos".
     await expect(column.getByTestId('filter-active')).toHaveCount(0);
     await expect(strip).toBeVisible();
     await expect(chips).toHaveCount(2);
-    await expect(chips).toHaveText([brandName, '5W-30']);
-    await expect(chips.first()).toHaveAccessibleName(t('filterRemoveLabel', { group: t('brandGroupName'), value: brandName }));
+    await expect(chips).toHaveText([DEMO_OIL_BRAND.name, '5W-30']);
+    await expect(chips.first()).toHaveAccessibleName(t('filterRemoveLabel', { group: t('brandGroupName'), value: DEMO_OIL_BRAND.name }));
     await expect(chips.last()).toHaveAccessibleName(t('filterRemoveLabel', { group: messages.Category.filterGroupName.viscosity, value: '5W-30' }));
     await expect(removeAll).toHaveCount(1);
     await expect(removeAll).toHaveText(messages.Category.filterRemoveAll);

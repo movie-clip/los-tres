@@ -29,6 +29,7 @@ import {
 } from '@/server/catalogue/category-query';
 import { buildFilterGroups, type AttributeFacets } from '@/server/catalogue/filter-groups';
 import { categoryListingPath } from '@/server/catalogue/paths';
+import { propValues } from '../support/element-props';
 
 // S15.5 and S17.1: the filter components as markup (ACs 1 to 3, 6, 10 to 13, 17 to 22, 36, 38, 40 to 42, 46, 47,
 // 60) and the category page that composes them (ACs 3, 4, 5, 6, 8, 15 to 16, 20 to 30, 39, 44, 45, 47, 49, 50, 52,
@@ -928,18 +929,26 @@ function oilPage(
   };
 }
 
+/** The element tree the page returns, before it is rendered: the props it hands to its client components. */
+async function pageElement(
+  category: PublicCategoryPage | null,
+  query: Record<string, string | string[]> = {},
+  car: CarContext = NO_CAR,
+  slug: string = category?.slug ?? OIL,
+) {
+  carHolder.current = car;
+  categoryHolder.current = category;
+  const { default: CategoryPage } = await import('@/app/(public)/categoria/[slug]/page');
+  return await CategoryPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(query) });
+}
+
 async function renderPage(
   category: PublicCategoryPage | null,
   query: Record<string, string | string[]> = {},
   car: CarContext = NO_CAR,
   slug: string = category?.slug ?? OIL,
 ): Promise<string> {
-  carHolder.current = car;
-  categoryHolder.current = category;
-  const { default: CategoryPage } = await import('@/app/(public)/categoria/[slug]/page');
-  return renderToStaticMarkup(
-    await CategoryPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(query) }),
-  );
+  return renderToStaticMarkup(await pageElement(category, query, car, slug));
 }
 
 /**
@@ -1649,5 +1658,21 @@ describe('the search page draws no filter and carries none of the parameters (AC
     expect(names).toContain('q');
     expect(names).toContain('coche');
     for (const name of names) expect(['viscosidad', 'volumen', 'acea'], name).not.toContain(name);
+  });
+});
+
+describe('the page hands the sort control its keyboard hint; the no-script page describes nothing (S17.1b, #460)', () => {
+  it('passes Category.sortApplyHint to CategorySort, and its server markup has no hint and no aria-describedby on the select', async () => {
+    const tree = await pageElement(oilPage());
+    // CategorySort is the only component with this prop, so one value of exactly this text is the page passing it.
+    expect(propValues(tree, 'applyHint')).toEqual([messages.Category.sortApplyHint]);
+
+    // A static render is the control's server mode, before the script: nothing describes the select.
+    const html = renderToStaticMarkup(tree);
+    const select = openingTags(html).find((tag) => tag.startsWith('<select') && tag.includes('data-testid="category-sort-select"'));
+    expect(select, 'the sort select is drawn').toBeDefined();
+    expect(select).not.toContain('aria-describedby');
+    expect(html).not.toContain('category-sort-hint');
+    expect(html).not.toContain(messages.Category.sortApplyHint);
   });
 });
