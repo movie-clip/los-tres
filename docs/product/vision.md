@@ -33,10 +33,10 @@ price, lowest first.
 
 - **Fit for your car.** The visitor picks make, model and engine, and the pages
   show parts that fit first, then parts with no fitment data, and say whether a
-  part fits. The choice stays in the visitor's browser, never on a server.
+  part fits. The choice stays in the visitor's browser and the page address, and is never stored on a server.
 - **Engine oil by the litre.** Oil rows show the price per litre and can be
-  sorted and filtered by viscosity, volume and ACEA norm, so different bottle
-  sizes can be compared fairly.
+  sorted by it, and filtered by viscosity, volume and ACEA norm, so different
+  bottle sizes can be compared fairly.
 - **One product, many shops.** Offers from different shops are merged into one
   product page by EAN, or by brand and part number. When the data disagrees,
   the offer stays separate instead of being merged wrongly.
