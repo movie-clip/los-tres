@@ -135,6 +135,7 @@ Always:
 
 | Doc | Role |
 |---|---|
+| `docs/product/vision.md` | one-page product vision: who it is for, the problem, what sets it apart, how it earns, where it goes; sits above `mvp.md` and changes no scope |
 | `docs/product/mvp.md` | approved MVP scope: in, out, settled owner calls |
 | `docs/decisions/` | stack and architecture decisions, numbered |
 | `docs/development/local-setup.md` | read it when a port is taken, the stack will not start, a second checkout runs the gate, or the work touches `.env` settings |
