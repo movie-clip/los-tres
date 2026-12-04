@@ -38,6 +38,10 @@ import { readHeader, validateRow, type ColumnIndex, type ValidRow } from './vali
 // The only writer of `offers.is_removed` (S3.3): set on this feed's offers that
 // are absent from an import that passed the removal guard (./removal.ts), and
 // cleared on every accepted row.
+// The only writer of `offers.title` and `offers.description` (S7.7): each offer
+// stores its own row's text on insert, or once, together, while it has none;
+// never changed or cleared after (D-10), whatever the offer's eligibility (D-23).
+// No product column is written for it.
 // Product text is written once (TD-23), except an empty EAN, which
 // `fillEmptyEan` may set once (S7.6). The engine-oil attributes (S15.3,
 // `products.attr_*`) are written by the row that creates the product, whatever
@@ -613,6 +617,13 @@ async function createProduct(
  * feed_category (all feed data) and the removed flag, cleared because the row
  * is in this import (S3.3): never product_id, is_hidden or in_review (TD-21,
  * TD-24). An insert takes the removed flag's default, false.
+ * The offer's own text (S7.7, D-10): an insert writes the row's title and
+ * description; the update fills both, together, only while the stored title is
+ * null (an offer stored before migration 0012), and otherwise keeps them, so a
+ * later changed or blank cell never changes or clears them. Every SET reads the
+ * old row, so the two columns decide on the same stored title. No eligibility
+ * gate (D-23): the offer's text is its own data, and the read side decides who
+ * sees it.
  */
 async function writeOffer(
   tx: Executor,
@@ -631,6 +642,8 @@ async function writeOffer(
       url: row.url,
       feedCategory: row.feedCategory,
       priceUpdatedAt: startedAt,
+      title: row.title,
+      description: row.description,
     })
     .onConflictDoUpdate({
       target: [offers.feedId, offers.externalId],
@@ -640,6 +653,8 @@ async function writeOffer(
         feedCategory: row.feedCategory,
         priceUpdatedAt: startedAt,
         isRemoved: false,
+        title: sql`coalesce(${offers.title}, excluded.title)`,
+        description: sql`case when ${offers.title} is null then excluded.description else ${offers.description} end`,
       },
     });
 }

@@ -118,11 +118,19 @@ export const offers = pgTable(
     isRemoved: boolean('is_removed').notNull().default(false),
     priceUpdatedAt: timestamp('price_updated_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    // S7.7: the title and description of this offer's own feed row. Written by
+    // the importer only: on insert, or filled once, together, while the title is
+    // null (an offer stored before migration 0012); never changed or cleared
+    // after (D-10). Null title = not filled yet; a set title with a null
+    // description = the row had none. The product's own text is not this.
+    title: text('title'),
+    description: text('description'),
   },
   (table) => [
     unique('offers_feed_id_external_id_unique').on(table.feedId, table.externalId),
     index('offers_product_id_idx').on(table.productId),
     check('offers_price_cents_positive', sql`${table.priceCents} > 0`),
+    check('offers_description_needs_title', sql`${table.title} IS NOT NULL OR ${table.description} IS NULL`),
   ],
 );
 
