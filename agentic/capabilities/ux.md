@@ -92,6 +92,8 @@ running when you finish.
 
 When the 3010 image is stale, build on the host: `node --env-file` fails inside `next build`, so export `.env` with `set -a` (quote `SITE_NAME`), run `npx next build`, then `npx next start -p <port> -H 127.0.0.1` with `SITE_URL` set to that origin. For a scratch database, export `DATABASE_URL` and `SITE_URL` in the shell and run `npx next build` then `npx next start -p <port> -H 127.0.0.1`; shell values win over `.env` for Next and for `node --env-file`. Make the scratch URL by replacing only the database name (`sed` on `/lostres$`), never the user: a wrong user prints "migrate: failed (error)", then "up to date" once fixed.
 
+A worktree with its own `.env` (its own `APP_PORT` and `DB_HOST_PORT`) has no app up: do not assume the stack on another checkout's port serves this branch. Export that `.env` with `set -a`, build with `npx next build`, start with `npx next start -p <APP_PORT> -H 127.0.0.1`, and when the review ends stop the process by its PID with `taskkill /T` (on Windows a plain kill leaves the child node process running).
+
 Take screenshots from the repo root with Playwright's CLI, which the repo
 already installs:
 
@@ -122,7 +124,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | a product with offers | `/producto/demo-filtro-de-aceite-oc-1234` (demo data, two shops) |
 | not found | `/producto/no-existe` |
 | home, populated | `/` (the home lists only categories that hold products, so the empty fuel category is not on it; four of the five children are populated, so the five-tile home is not producible; report not checked) |
-| home, S17.4 layout A | `/` (50 productos de 4 tiendas; `home-*` test ids); with a car `/?coche=seat-leon-iii-2012-2020-1-6-tdi-115cv`; the empty catalogue, one shop and one product are not producible on the demo, report not checked; a current-branch review builds `.next` from the branch and runs it (see § Running the app), since the 3010 and 3020 stacks serve a stale image without `home-car-action`; with a car every y is 48 px lower (the header is 104 px) |
+| home, S17.4 layout A | `/` (50 productos de 4 tiendas; `home-*` test ids); with a car `/?coche=seat-leon-iii-2012-2020-1-6-tdi-115cv`; the empty catalogue, one shop and one product are not producible on the demo, report not checked; a current-branch review builds `.next` from the branch and runs it (see § Running the app), since a running stack may serve a stale image without `home-car-action` (a worktree with its own `.env` may have no app up at all, see § Running the app); with a car every y is 48 px lower (the header is 104 px) |
 | home, form | `/` (the hero form with the hint "Por nombre, referencia o EAN" and no header box); `/?q=filtro` renders the plain home, no note |
 | category root, subcategory links (S4.3) | `/categoria/mantenimiento-del-coche` shows four links (Aceite de motor, Filtros de aceite, Filtros de aire, Filtros de habitáculo; Filtros de combustible is empty so absent); five-link layout only by DOM-injecting a fifth `li` in a Playwright script (labelled synthetic) |
 | category root group heights | four links: 145 px at 390 (label 22.4, tiles 44 then 62.8, gaps 8), 164 at 360, 287 at 195, 74 at 1280; count line at y 690 at 390 with the demo notice |
@@ -237,7 +239,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | filters, no selection | `/categoria/aceite-de-motor` (viscosity 5W-30 3 and 10W-40 1; volume 4 L 2, 4,5 L 1, 5 L 1; ACEA A3/B4 1 and C3 3) |
 | filters, one selection | press the 5W-30 chip (3 products, note "12 productos"); typed form `?viscosidad=5w-30` |
 | filters, nothing held | `?viscosidad=0w-20` gives the neutral empty card |
-| filters, group drawn for its selection (A-4) | brand Castrol plus viscosity 5W-30, only the viscosity group draws |
+| filters, group drawn for its selection (A-4) | brand Castrol plus viscosity 5W-30: Marca and Viscosidad SAE draw (each for its selection); Volumen and Norma ACEA do not (one value each) |
 | filters, singular note | brand Mobil plus viscosity 5W-30 reads "1 producto no aparece ..." |
 | filters with a car | `?coche=<car>` plus a selection; read both counts from the page |
 | filters, long group overflow | synthetic only (DOM injection), not producible on the demo; for a real render see "filters, long group overflow, real render" |
