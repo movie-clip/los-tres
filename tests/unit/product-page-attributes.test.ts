@@ -216,7 +216,7 @@ describe('the approvals control is wired from the number held (06-ux States)', (
     // the eighth marked extra, none inside it.
     const [list, control] = section.split('<details');
     expect(list.match(/<li\b/g)).toHaveLength(n);
-    expect(list.match(/_extra_/g)).toHaveLength(behind);
+    expect(list.match(/data-extra=""/g)).toHaveLength(behind);
     expect(control).not.toMatch(/<li\b/);
   });
 });

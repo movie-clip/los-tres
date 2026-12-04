@@ -105,11 +105,11 @@
   composes: chevron from './VehicleList.module.css';
 }
 
-/* The approvals after the eighth (S17.3, D-21): while the control after the list is
+/* The approvals after the eighth carry `data-extra` (S17.3, D-21): while the control after the list is
    closed they are not drawn, so not read either; open, they follow the eighth in the
    one list and the control comes last. Where :has() is not supported every approval
    shows. */
-.listValue:has(> .more:not([open])) .extra {
+.listValue:has(> .more:not([open])) [data-extra] {
   display: none;
 }
 

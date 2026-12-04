@@ -9,6 +9,7 @@ import { driverErrorCode } from '../error-code';
 import { isWellFormedSlug } from '../slug';
 import { visibleOfferWhere, visibleProductWhere } from '../visibility';
 import { oilRowColumns } from './category-filters';
+import { nonBlank } from './non-blank';
 import { toOilRow, type OilRow } from './oil-row';
 import { distinctShopCountSql } from './shop-count';
 
@@ -41,10 +42,6 @@ export type SimilarProduct = {
   /** toOilRow(categorySlug, lowestPriceCents, held): null exactly off aceite-de-motor (AC 20). */
   oil: OilRow | null;
 };
-
-function nonBlank(value: string | null): string | null {
-  return value?.trim() || null;
-}
 
 /** What the viewed product offers to match on. Null keys mean "no such match". */
 type Seed = {
