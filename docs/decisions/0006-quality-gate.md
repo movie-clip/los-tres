@@ -252,10 +252,11 @@ rules continue the numbering of the amendment above.
     ruling.
 15. **Counts per story.** The integration review states the tests added and
     removed per level (unit, integration, e2e). Runner totals at HEAD come from
-    the output of the review's one `npm run check`, where Vitest prints the
-    files and tests per project, and from `npx playwright test --list`; the
-    review runs no `npm run test:unit` or `npm run test:integration` after the
-    check (amendment 2026-12-04). Added and removed come from the
+    the `Test Files` and `Tests` lines of the one Vitest summary that the
+    review's one `npm run check` prints, all projects combined, and from the
+    `Total` line of `npx playwright test --list`; the review runs no
+    `npm run test:unit` or `npm run test:integration` after the check. Added
+    and removed per level come from the
     declarations in the diff against `main`, which undercount parametrised
     tests; the report says so beside the numbers.
 
