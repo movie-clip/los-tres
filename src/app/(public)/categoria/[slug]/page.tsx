@@ -294,15 +294,13 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
 
   let listing;
   if (category.state === 'no-match') {
-    // The attribute copy is true for any mix of brand and attributes; a brand alone keeps its own.
-    listing = attributesActive ? (
+    // No-match is reached only with an attribute selection (S17.5, #518).
+    listing = (
       <CategoryEmpty
         heading={t('filterNoMatchHeading')}
         body={t('filterNoMatchBody')}
         action={removeFilter}
       />
-    ) : (
-      <CategoryEmpty heading={t('noMatchHeading')} body={t('noMatchBody')} action={removeFilter} />
     );
   } else if (category.state === 'all-left-out' && carFit !== null) {
     // Every product of the category or brand was hidden: the way out is another car (or no brand).

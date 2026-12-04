@@ -315,8 +315,6 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     'Category.sortPriceDesc',
     'Category.sortName',
     'Category.specRef',
-    'Category.noMatchHeading',
-    'Category.noMatchBody',
     'Category.noMatchAction',
   ])('has a non-empty string at %s', (key) => {
     const value = lookup(key);
