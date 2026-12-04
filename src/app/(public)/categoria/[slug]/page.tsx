@@ -279,10 +279,10 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       brand: product.brand,
       spec:
         product.partNumber === null ? null : t('specRef', { partNumber: product.partNumber }),
-      // "Desde" only when the price is the lowest of several shops.
+      // "Desde" only when the price is the lowest of several offers.
       priceFrom: product.offerCount >= 2 ? t('priceFrom') : null,
       price: formatEuroCents(product.lowestPriceCents),
-      shopCount: tProduct('shopCount', { count: product.offerCount }),
+      shopCount: tProduct('shopCount', { count: product.shopCount }),
       illustration: toIllustrationKey(product.categorySlug),
       fit:
         kind === null
