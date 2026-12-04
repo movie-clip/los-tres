@@ -419,6 +419,16 @@ story, the ceiling of 76) do not change.
   before the code. The test lane does tests-only work: pruning, test
   infrastructure, a flaky test, backfill, and a new journey a design plan gives it.
 
+**Note, 2026-12-04, after the amendment above.** Rule 15 changed after it was
+written, on a further owner ruling the same day, so "rules 15 and 16 do not
+change" holds of the amendment as first written, and of rule 16 still. The
+integration review takes the runner totals from the combined summary of its one
+`npm run check` (all of Vitest, unit and integration together) and from
+`npx playwright test --list`, and takes the tests added and removed per level
+from the diff. It runs no unit or integration run after the check, because Vitest
+prints only combined totals under its agent reporter, so a per-level total is not
+available from the check.
+
 **What does not change.** Rules 1 to 7, 9, 11, 12, 15 and 16, the browser-test
 ceiling of 76, `package.json`, `npm run gate`, `gate.yml`, `gate-repeat.yml`,
 every existing test and every budget number.
@@ -438,4 +448,4 @@ every existing test and every budget number.
 
 | Rule | Checked by |
 |---|---|
-| 8, 10, 13, 14 (as amended) | The work orders, which name the test targets a lane owes, and the integration review, which runs `npm run check` once, reports its duration and judges each new test against rules 9 to 11. Nothing is checked by machine: no pin reads which command a lane ran, which behaviour a test covers or how long `check` took. |
+| 8, 10, 13, 14 (as amended) | The work orders, which name the test targets a lane owes, and the integration review, which runs `npm run check` once, reports the wall time of that one check and judges each new test against rules 9 to 11. Nothing is checked by machine: no pin reads which command a lane ran, which behaviour a test covers or how long `check` took. |
