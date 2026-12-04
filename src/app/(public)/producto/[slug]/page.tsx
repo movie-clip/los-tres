@@ -38,7 +38,7 @@ import styles from './page.module.css';
 
 export const dynamic = 'force-dynamic';
 
-// The two formatters of the engine-oil row strings, as on the category page (S17.2).
+// The two formatters of the engine-oil strings, for the hero and the similar rows, as on the category page (S17.2).
 const OIL_FORMAT: OilRowFormat = { euros: formatEuroCents, volume: formatVolumeMl };
 
 // One database read per request, shared by generateMetadata and the page.
@@ -258,10 +258,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
               shops={shops}
               vatNote={t('vatIncluded')}
               // The per-litre of the lowest price: engine oil with a volume only, else no line (S17.2).
-              perLitre={perLitreCopy(tCategory, product.pricePerLitreCents, {
-                euros: formatEuroCents,
-                volume: formatVolumeMl,
-              })}
+              perLitre={perLitreCopy(tCategory, product.pricePerLitreCents, OIL_FORMAT)}
               stackOnWide={withCard}
             />
             {fit.banner !== null && (

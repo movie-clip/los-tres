@@ -11,6 +11,16 @@
   overflow-wrap: anywhere;
 }
 
+/* At 200% zoom on a narrow phone the title steps down the type scale, as the
+   home title does, and a word that still does not fit hyphenates before it
+   breaks anywhere. */
+@media (max-width: 14rem) {
+  .title {
+    font-size: var(--text-title);
+    hyphens: auto;
+  }
+}
+
 .note {
   margin: 0;
   font-size: var(--text-md);

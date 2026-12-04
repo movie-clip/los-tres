@@ -70,7 +70,7 @@ function Value({ row }: { row: ProductAttributeRow }) {
     );
   }
   // One list, then the control after it (S17.3, D-21, DL-13): the items after the
-  // eighth carry `extra` and are not drawn while the summary-only details is closed,
+  // eighth carry `data-extra` and are not drawn while the summary-only details is closed,
   // so DOM order, visual order and reading order agree, open or closed, with no script.
   return (
     <dd className={`${styles.value} ${styles.listValue}`}>
@@ -78,7 +78,8 @@ function Value({ row }: { row: ProductAttributeRow }) {
         {row.items.map((item, index) => (
           <li
             key={index}
-            className={index < APPROVALS_VISIBLE ? styles.item : `${styles.item} ${styles.extra}`}
+            className={styles.item}
+            data-extra={index >= APPROVALS_VISIBLE ? '' : undefined}
           >
             {item}
           </li>

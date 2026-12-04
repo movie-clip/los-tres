@@ -203,3 +203,6 @@ export const DEMO_CATEGORY_NAMES = {
   'filtros-de-combustible': 'Filtros de combustible',
   'filtros-de-habitaculo': 'Filtros de habitáculo',
 } as const;
+
+/** The engine-oil brand J14 chooses after 5W-30: one of its products holds 5W-30 (CAS-5W30-4, tienda-demo-uno and tienda-demo-cuatro). */
+export const DEMO_OIL_BRAND = { name: 'Castrol', slug: 'castrol' } as const;

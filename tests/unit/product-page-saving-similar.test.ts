@@ -132,7 +132,8 @@ const lineOf = (html: string) => /<p\b[^>]*data-testid="shop-line"[^>]*>([\s\S]*
 const chipOf = (html: string) => /<span\b[^>]*data-testid="shop-count"[^>]*>([\s\S]*?)<\/span>/.exec(html)?.[1] ?? null;
 /** The block, from its section to the end of it: the section holds no other section. */
 const blockOf = (html: string) => /<section\b[^>]*data-testid="similar-products"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
-const ldOf = (html: string) => /<script\b[^>]*application\/ld\+json[^>]*>[\s\S]*?<\/script>/.exec(html)?.[0] ?? '';
+/** Every JSON-LD script of the page, in order: a second script is a finding, so a test never reads only the first. */
+const ldsOf = (html: string) => html.match(/<script\b[^>]*application\/ld\+json[^>]*>[\s\S]*?<\/script>/g) ?? [];
 
 const SELECTED: CarContext = {
   state: 'selected',
@@ -212,11 +213,13 @@ describe('the shops in the hero: the chip for one shop, the line for two or more
   });
 
   it('puts no figure of the line in the structured data, and the same structured data whatever the shops (AC 35, 52)', async () => {
-    const apart = ldOf(await render(product({ shopCount: 2, savingCents: 650 })));
-    const equal = ldOf(await render(product({ shopCount: 2, savingCents: 0 })));
-    expect(apart).not.toBe('');
-    expect(equal).toBe(apart);
-    expect(apart).not.toMatch(/diferencia|650|6[.,]50|todas al mismo precio/);
+    const apart = ldsOf(await render(product({ shopCount: 2, savingCents: 650 })));
+    const equal = ldsOf(await render(product({ shopCount: 2, savingCents: 0 })));
+    // Exactly one script in each render, so the comparison below covers every script the page draws.
+    expect(apart).toHaveLength(1);
+    expect(equal).toHaveLength(1);
+    expect(equal).toEqual(apart);
+    expect(apart.join('')).not.toMatch(/diferencia|650|6[.,]50|todas al mismo precio/);
   });
 });
 
@@ -247,13 +250,13 @@ describe('the "Productos similares" block: absence, place and anatomy (AC 18, 19
     const withBlock = await render(page);
 
     // Non-vacuity: the structured data exists, and the block is drawn in one render and not in the other.
-    expect(ldOf(without)).not.toBe('');
+    expect(ldsOf(without)).toHaveLength(1);
     expect(blockOf(without)).toBe('');
     expect(blockOf(withBlock)).not.toBe('');
     expect(blockOf(withBlock)).toContain('Similar Uno');
-    expect(ldOf(withBlock)).toBe(ldOf(without));
-    // And no row, slug or price of the block is in it.
-    expect(ldOf(withBlock)).not.toMatch(/similar-|Similar |\b(?:111|222|333|444)\b/i);
+    expect(ldsOf(withBlock)).toEqual(ldsOf(without));
+    // And no row, slug or price of the block is in any of them.
+    expect(ldsOf(withBlock).join('')).not.toMatch(/similar-|Similar |\b(?:111|222|333|444)\b/i);
   });
 
   it('asks for the block of the page\'s own product and never in the metadata (AC 35, DL-9)', async () => {
