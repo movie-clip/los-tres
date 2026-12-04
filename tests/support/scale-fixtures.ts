@@ -12,6 +12,7 @@ import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 import { defaultCategoryId, insertCategory, insertFeed, insertShop, vehicleIdBySlug } from './catalogue';
 import { engineOilTarget } from './attributes';
 import { assertTestDatabase } from './db';
+import type { CapturedQuery } from './query-count';
 
 // Data sets at the scale the cost tests need, shared by the gate's counting tests
 // (tests/integration/category-fit-cost.test.ts, sitemap-performance.test.ts) and
@@ -63,6 +64,7 @@ async function seedCostRows(o: {
   attributes: boolean;
 }): Promise<{ carId: number }> {
   const db = getDb();
+  await compactListingTables();
   const feedA = await insertFeed((await insertShop()).id);
   const feedB = await insertFeed((await insertShop()).id);
 
@@ -111,8 +113,24 @@ async function seedCostRows(o: {
   await db.execute(sql`vacuum (analyze) products`);
   await db.execute(sql`vacuum (analyze) offers`);
   await db.execute(sql`vacuum (analyze) fitments`);
+  // The small tables a listing joins, too: otherwise their statistics are whatever
+  // autovacuum last sampled on this worker, at a moment no test controls (order 07).
+  await db.execute(sql`vacuum (analyze) feeds, shops, vehicles, categories`);
 
   return { carId };
+}
+
+/**
+ * Rewrites the tables a listing reads to their live rows (`vacuum full`), so a
+ * seed's statistics are its own. resetDatabase deletes rows and a plain vacuum
+ * keeps the file, so every earlier seed on the worker left dead pages: the
+ * planner prices a scan by pages, and the same statement cost 96,451 in a file
+ * run alone and 101,912 after other seeds on its worker (relpages of products
+ * 97 vs 222, offers 173 vs 348; order 07). The worker's own database only.
+ */
+async function compactListingTables(): Promise<void> {
+  await assertTestDatabase();
+  await getDb().execute(sql`vacuum full products, offers, fitments, feeds, shops, vehicles, categories`);
 }
 
 /**
@@ -136,6 +154,60 @@ export async function seedSitemapProducts(count: number): Promise<void> {
   `);
   await db.execute(sql`vacuum (analyze) products`);
   await db.execute(sql`vacuum (analyze) offers`);
+}
+
+// Plan shape (the plan-cost tests, tests/integration/*-plan-cost.test.ts). A cost
+// and a shape of a statement's plan, never a time: what the machine's speed cannot change.
+
+/** One node of `explain (format json)`, the fields the plan-cost tests read. */
+export type PlanNode = {
+  'Node Type': string;
+  'Parent Relationship'?: string;
+  'Total Cost': number;
+  Plans?: PlanNode[];
+  /** Present on a scan of a named relation or subquery. */
+  Alias?: string;
+  /** Present only under `explain (analyze)`. */
+  'Actual Loops'?: number;
+};
+
+/** The root plan node of a captured statement, planned (not run) on the worker's database. */
+export async function explainPlan(query: CapturedQuery): Promise<PlanNode> {
+  const plan = await getDb().$client.query(`explain (format json) ${query.text}`, query.params);
+  return plan.rows[0]['QUERY PLAN'][0].Plan as PlanNode;
+}
+
+/**
+ * The root plan node of a captured statement, run with `explain (analyze)`, so
+ * every node carries its `Actual Loops`. It executes the statement: read-only
+ * statements only.
+ */
+export async function explainAnalyzePlan(query: CapturedQuery): Promise<PlanNode> {
+  const plan = await getDb().$client.query(`explain (analyze, format json) ${query.text}`, query.params);
+  return plan.rows[0]['QUERY PLAN'][0].Plan as PlanNode;
+}
+
+/**
+ * The `Actual Loops` of every scan of a subquery aliased `alias` or `<alias>_<n>`
+ * (PostgreSQL numbers a repeated alias), in plan order. A loop count above 1 is a
+ * set the executor rebuilt and re-filtered for every row of the loop above it.
+ * Needs an analysed plan.
+ */
+export function subqueryScanLoops(node: PlanNode, alias: string): number[] {
+  const named = node.Alias === alias || node.Alias?.startsWith(`${alias}_`) === true;
+  const own = named ? [node['Actual Loops'] ?? 0] : [];
+  return [...own, ...(node.Plans ?? []).flatMap((child) => subqueryScanLoops(child, alias))];
+}
+
+/**
+ * The number of `Limit` nodes at or under a node whose parent relationship is
+ * `SubPlan`: a correlated `order by ... limit 1` pick, which the executor runs
+ * once per row of the node it hangs on. Zero when the plan has none.
+ */
+export function perRowLimitSubplans(node: PlanNode, insideSubplan = false): number {
+  const inside = insideSubplan || node['Parent Relationship'] === 'SubPlan';
+  const own = inside && node['Node Type'] === 'Limit' ? 1 : 0;
+  return own + (node.Plans ?? []).reduce((sum, child) => sum + perRowLimitSubplans(child, inside), 0);
 }
 
 // Timing output (tests/timing/). A table is printed and written before any

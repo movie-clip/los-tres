@@ -15,7 +15,10 @@ import { psql, psqlScalar } from '../support/e2e-stack';
 // again on every run and put back to their starting state (no record, no category, nothing approved),
 // so repeated runs add no row. The feed stays NOT approved for the whole spec, on purpose: that makes the
 // public side of guardrail 1 the thing this spec shows end to end (a mapping on an unapproved feed
-// publishes nothing). That a removal takes an approved feed's product off every public reader at once is
+// publishes nothing). The shop IS approved and every offer carries a title of its own (S7.7: a public
+// product shows the text of a listed offer), so the unapproved feed is the one thing that keeps the rows off
+// the public site: a regression that ignored feed approval would publish them and AC 40 would fail. The
+// shop is approved only while the spec runs and released as before. That a removal takes an approved feed's product off every public reader at once is
 // proved in integration, with the real readers (category-mapping-writer.test.ts, AC 31). It signs in as the
 // e2e admin the global setup created.
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
@@ -55,7 +58,7 @@ function releaseRows(): void {
 /** Puts the fixed rows in their starting state: created when missing, otherwise reset. */
 function resetRows(): void {
   psql(
-    `insert into shops (slug, name, is_approved) values ('${SHOP.slug}', '${SHOP.name}', false) on conflict (slug) do update set name = excluded.name, is_approved = false`,
+    `insert into shops (slug, name, is_approved) values ('${SHOP.slug}', '${SHOP.name}', true) on conflict (slug) do update set name = excluded.name, is_approved = true`,
   );
   for (const url of [URL_MAIN, URL_EMPTY]) {
     psql(
@@ -69,7 +72,7 @@ function resetRows(): void {
       `insert into products (slug, title, category_id, is_hidden) values ('${slug}', 'Producto ${slug}', null, false) on conflict (slug) do update set category_id = null, is_hidden = false`,
     );
     psql(
-      `insert into offers (product_id, feed_id, external_id, price_cents, url, feed_category, price_updated_at) select p.id, ${feedId}, 'e2e-cat-${index + 1}', 1000, 'https://affiliate.example/e2e-cat/${index + 1}', ${category === null ? 'null' : `'${category}'`}, now() from products p where p.slug = '${slug}' on conflict (feed_id, external_id) do update set feed_category = excluded.feed_category, is_hidden = false, in_review = false`,
+      `insert into offers (product_id, feed_id, external_id, title, price_cents, url, feed_category, price_updated_at) select p.id, ${feedId}, 'e2e-cat-${index + 1}', 'Oferta e2e-cat ${index + 1}', 1000, 'https://affiliate.example/e2e-cat/${index + 1}', ${category === null ? 'null' : `'${category}'`}, now() from products p where p.slug = '${slug}' on conflict (feed_id, external_id) do update set title = excluded.title, feed_category = excluded.feed_category, is_hidden = false, in_review = false`,
     );
   });
 }
@@ -147,7 +150,12 @@ test.describe('saving (AC 18 to 22, 24, 26 to 33, 40, 49)', () => {
       expect(product.status(), slug).toBe(404);
     }
     const category = await request.get('/categoria/filtros-de-aceite');
-    expect(await category.text()).not.toContain('Producto e2e-cat');
+    const body = await category.text();
+    expect(body).not.toContain('Oferta e2e-cat'); // the title a public card would show
+    expect(body).not.toContain('/producto/e2e-cat-'); // a card link, whatever its title
+    expect(body).not.toContain('Producto e2e-cat');
+    // The feed is the only gate: the shop is approved, the feed is not.
+    expect(psqlScalar(`select count(*) from shops where slug = '${SHOP.slug}' and is_approved`)).toBe('1');
     expect(psqlScalar(`select count(*) from feeds where url = '${URL_MAIN}' and is_approved`)).toBe('0');
   });
 });

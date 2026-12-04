@@ -17,7 +17,9 @@ import { textSourceOfferWhere } from '../visibility';
 
 /**
  * The id of the product's text offer, correlated to the outer `products`, or
- * null when it has none (then the product is not public, rule `no_text`).
+ * null when it has none (then the product is not public, rule `no_text`). The
+ * point-read form: one product (the product page) or a handful (similar
+ * products). A listing uses `joinTextOfferSet()`, the same rule as a set.
  */
 export function textOfferIdSql(): SQL<number> {
   const pick = new QueryBuilder()
@@ -34,9 +36,48 @@ export function textOfferIdSql(): SQL<number> {
 /** The text offer, as a second copy of `offers` a reader joins with `joinTextOffer()`. */
 export const textOffer = alias(offers, 'text_offer');
 
-/** Join condition for `textOffer`: an inner join keeps only products with a text offer, which every public product has. */
+/**
+ * Join condition for `textOffer`, the point-read form: an inner join keeps only
+ * products with a text offer, which every public product has. The pick is
+ * correlated, so it runs once per joined row; a listing, which joins every
+ * offer row of its scope before GROUP BY and LIMIT, uses `joinTextOfferSet()`.
+ */
 export function joinTextOffer(): SQL {
   return eq(textOffer.id, textOfferIdSql());
+}
+
+/**
+ * The text offer of every product that has one, read once per statement: of
+ * the offers passing `textSourceOfferWhere()`, the lowest id per product (the
+ * same rule, and the same offer, as `textOfferIdSql`). DISTINCT ON over the
+ * offers, ordered by product then id. Uncorrelated: the inner `products` is its
+ * own, so `markedProductSql()` in the rule reads the offer's own product.
+ */
+function textPick() {
+  return new QueryBuilder()
+    .selectDistinctOn([offers.productId], {
+      productId: offers.productId,
+      offerId: offers.id,
+      title: offers.title,
+      brand: products.brand,
+    })
+    .from(offers)
+    .innerJoin(feeds, eq(offers.feedId, feeds.id))
+    .innerJoin(shops, eq(feeds.shopId, shops.id))
+    .innerJoin(products, eq(offers.productId, products.id))
+    .where(textSourceOfferWhere())
+    .orderBy(asc(offers.productId), asc(offers.id));
+}
+
+/**
+ * Join condition for `textOffer`, the listing form (334 follow-ups): the same
+ * text offer as `joinTextOffer()`, taken from one set per statement rather than
+ * a pick per joined offer row, which a listing ran for every offer row of its
+ * scope. `textOffer`, `textColumns` and `textNameOrder()` are unchanged.
+ */
+export function joinTextOfferSet(): SQL {
+  const set = textPick().as('text_set');
+  return and(eq(textOffer.productId, products.id), sql`${textOffer.id} in (select ${set.offerId} from ${set})`) as SQL;
 }
 
 /**
@@ -60,8 +101,9 @@ export function textNameOrder(): SQL {
  * every word of `term`. A word only in another offer's title never matches.
  *
  * A set, read once per statement, and not a condition per product (CR-1): the
- * text offer of every product is picked by DISTINCT ON (the same lowest id of
- * the same rule as `textOfferIdSql`), and only that offer's title is matched.
+ * text offer of every product is picked by DISTINCT ON (`textPick`, the same
+ * lowest id of the same rule as `textOfferIdSql`), and only that offer's title
+ * is matched.
  * Used as `products.id in (...)`, the planner estimates the match as a join on
  * the matching set. As a per-product subquery it could not, priced every
  * visible product as a match, and the with-car statements, which evaluate the
@@ -69,18 +111,6 @@ export function textNameOrder(): SQL {
  * compile took the time. Uncorrelated: the inner `products` is its own.
  */
 export function textMatchIdsSql(term: string): SQL {
-  const pick = new QueryBuilder()
-    .selectDistinctOn([offers.productId], {
-      productId: offers.productId,
-      title: offers.title,
-      brand: products.brand,
-    })
-    .from(offers)
-    .innerJoin(feeds, eq(offers.feedId, feeds.id))
-    .innerJoin(shops, eq(feeds.shopId, shops.id))
-    .innerJoin(products, eq(offers.productId, products.id))
-    .where(textSourceOfferWhere())
-    .orderBy(asc(offers.productId), asc(offers.id))
-    .as('text_pick');
+  const pick = textPick().as('text_pick');
   return sql`select ${pick.productId} from ${pick} where (to_tsvector('public.search_es'::regconfig, public.search_fold_codes(${pick.title})) || to_tsvector('public.search_simple'::regconfig, coalesce(${pick.brand}, ''))) @@ public.search_text_query(${term})`;
 }

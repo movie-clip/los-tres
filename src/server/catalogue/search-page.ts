@@ -13,7 +13,7 @@ import type { CategoryFitCounts, CategoryProductCard } from './category-page';
 import { fitCountsSql, fitScope, groupRankSql, listedFitSql, type ListingGroup } from './fit-listing';
 import type { FitState } from './fit-state';
 import { toOilRow, type HeldOilAttributes } from './oil-row';
-import { joinTextOffer, textColumns, textMatchIdsSql, textOffer } from './product-text';
+import { joinTextOfferSet, textColumns, textMatchIdsSql, textOffer } from './product-text';
 import { eanCandidate } from './search-query';
 import { distinctShopCountSql } from './shop-count';
 
@@ -223,7 +223,7 @@ export async function getPublicSearchPage(
         .innerJoin(feeds, eq(offers.feedId, feeds.id))
         .innerJoin(shops, eq(feeds.shopId, shops.id))
         .innerJoin(categories, eq(products.categoryId, categories.id))
-        .innerJoin(textOffer, joinTextOffer())
+        .innerJoin(textOffer, joinTextOfferSet())
         .where(and(visibleProductWhere(), visibleOfferWhere(), match))
         .groupBy(products.id, categories.id, textOffer.id)
         // Every order ends on products.id, so pages never repeat or skip a product.
@@ -236,6 +236,10 @@ export async function getPublicSearchPage(
       demoOnly = rows.every((row) => row.allDemo);
     } else {
       // Fits, then unknown, then the exact-code no-fit; the no-car order inside each.
+      // The match is applied once, inside the scope: the inner join on scope.id keeps
+      // only matched products. A second copy in the outer WHERE was planned as a
+      // semi-join on a one-row estimate, re-filtering the whole text set for every
+      // joined offer row (36 s on 5,000 matches, 334 follow-ups order 06).
       const scope = fitScope(vehicleId, and(visibleProductWhere(), match));
       const rows = await db
         .select({ ...cardColumns, fit: scope.fit, exact })
@@ -245,12 +249,11 @@ export async function getPublicSearchPage(
         .innerJoin(shops, eq(feeds.shopId, shops.id))
         .innerJoin(categories, eq(products.categoryId, categories.id))
         .innerJoin(scope, eq(scope.id, products.id))
-        .innerJoin(textOffer, joinTextOffer())
+        .innerJoin(textOffer, joinTextOfferSet())
         .where(
           and(
             visibleProductWhere(),
             visibleOfferWhere(),
-            match,
             or(listedFitSql(scope.fit), exact),
           ),
         )
