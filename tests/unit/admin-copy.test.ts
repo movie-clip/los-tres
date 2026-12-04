@@ -138,6 +138,14 @@ function offerPromises(text: string): string[] {
     .filter((sentence) => SHOWS_OFFERS.test(sentence) && !CONDITIONAL.test(sentence));
 }
 
+/**
+ * The owner's own line for `product_no_text` (US-7.7 AC 30, ruling D-18) says the product has no "texto que mostrar":
+ * a noun phrase naming what is missing, not a step that shows anything. It is the one phrase the word pins of the
+ * product screens let through, and only that line may hold it (pinned in the reason-line describe below).
+ */
+const RULED_PHRASE = /\btexto que mostrar\b/i;
+const unruled = (text: string): string => text.replace(new RegExp(RULED_PHRASE.source, 'gi'), 'texto');
+
 describe('no copy promises that approval publishes offers (AC 40, D-6)', () => {
   const block = [...leaves(messages.Admin.Sources, 'Sources'), ...leaves(messages.Admin.Form, 'Form')];
 
@@ -358,7 +366,7 @@ describe('no copy on the product screens promises that unhiding publishes (AC 59
     for (const name of [detail.unhideProduct, detail.unhideOffer, detail.unhideOfferName]) {
       expect(name).toMatch(/^Dejar de ocultar\b/);
     }
-    expect(block.filter(([, value]) => /\b(mostrar|publicar|aprobar|eliminar|borrar)\b/i.test(value))).toEqual([]);
+    expect(block.filter(([, value]) => /\b(mostrar|publicar|aprobar|eliminar|borrar)\b/i.test(unruled(value)))).toEqual([]);
   });
 
   it('puts no id, slug, term or shop in a result or an error line (AC 61)', () => {
@@ -379,7 +387,7 @@ describe('no copy on the product screens promises that unhiding publishes (AC 59
   });
 });
 
-// US-2.5 (T-2.5.3b), ACs 8, 30 to 33 and 5: the 17 reason lines of Admin.Products. Each code has its own line
+// US-2.5 (T-2.5.3b), ACs 8, 30 to 33 and 5: the 18 reason lines (17, and S7.7's product_no_text) of Admin.Products. Each code has its own line
 // (one key per code, no key left over), the lines pass the S2.4 pins that scan the whole block (the "promises"
 // describe above reads them because they are keys of Admin.Products), and a line never holds a value, an address
 // or a promise. The wording is the owner's; these tests pin its rules, not its sentences.
@@ -420,8 +428,18 @@ describe('the not-public reason lines of the product screens (US-2.5, AC 30 to 3
     for (const [code, line] of lines) {
       expect(offerPromises(line), code).toEqual([]);
       expect(line, code).not.toMatch(/\bvisibles?\b|\bp[úu]blic[oa]s?\b/i);
-      expect(line, code).not.toMatch(/\b(mostrar|publicar|aprobar|eliminar|borrar)\b/i);
+      expect(unruled(line), code).not.toMatch(/\b(mostrar|publicar|aprobar|eliminar|borrar)\b/i);
     }
+  });
+
+  it('lets the ruled phrase "texto que mostrar" through on the product_no_text line alone (US-7.7 AC 30, D-18)', () => {
+    expect(lines.filter(([, line]) => RULED_PHRASE.test(line)).map(([code]) => code)).toEqual(['product_no_text']);
+    expect(leaves(messages.Admin, 'Admin').filter(([, value]) => RULED_PHRASE.test(value)).map(([key]) => key)).toEqual([
+      'Admin.Products.reasonProductNoText',
+    ]);
+    // Non-vacuity: without the exemption the word pins would catch that line.
+    expect(lineOf('product_no_text')).toMatch(/\bmostrar\b/);
+    expect(unruled(lineOf('product_no_text'))).not.toMatch(/\bmostrar\w*/i);
   });
 
   it('lets the "only on the local site" lines through only because they are conditional (non-vacuity of AC 31)', () => {
@@ -435,7 +453,7 @@ describe('the not-public reason lines of the product screens (US-2.5, AC 30 to 3
 
   it('says no step makes the item appear: no future or promise verb on any line (AC 32)', () => {
     for (const [code, line] of lines) {
-      expect(line, code).not.toMatch(/\b(aparec\w*|publicar\w*|mostrar\w*|ver[aá]n?|quedar\w*|volver\w*|saldr\w*|ser[aá]n? visible\w*)\b/i);
+      expect(unruled(line), code).not.toMatch(/\b(aparec\w*|publicar\w*|mostrar\w*|ver[aá]n?|quedar\w*|volver\w*|saldr\w*|ser[aá]n? visible\w*)\b/i);
     }
   });
 

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 import { getDb } from '@/db/client';
 import {
@@ -111,10 +111,22 @@ export async function insertProduct(
   return { id: row.id, slug };
 }
 
+/**
+ * One offer. Its own text (S7.7) is copied from its product's title and description when the test
+ * passes neither, as the creating row would have stored it; an explicit `title` wins, and
+ * `title: null` builds an offer stored before migration 0012 (no text yet).
+ */
 export async function insertOffer(
   o: { productId: number; feedId: number } & Partial<typeof offers.$inferInsert>,
 ): Promise<number> {
   await assertTestDatabase();
+  const text =
+    o.title === undefined && o.description === undefined
+      ? {
+          title: sql<string>`(select ${products.title} from ${products} where ${products.id} = ${o.productId})`,
+          description: sql<string | null>`(select ${products.description} from ${products} where ${products.id} = ${o.productId})`,
+        }
+      : {};
   const [row] = await getDb()
     .insert(offers)
     .values({
@@ -122,6 +134,7 @@ export async function insertOffer(
       priceCents: 1000,
       url: 'https://affiliate.example/never-public',
       priceUpdatedAt: new Date('2026-10-01T10:00:00Z'),
+      ...text,
       ...o,
     })
     .returning({ id: offers.id });

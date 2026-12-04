@@ -6,7 +6,7 @@ import { GET as getSitemapIndex } from '@/app/(public)/sitemap.xml/route';
 import { GET as getSitemapFile } from '@/app/(public)/sitemaps/[file]/route';
 import robots from '@/app/robots';
 import { closeDb, getDb } from '@/db/client';
-import { offers } from '@/db/schema';
+import { offers, products } from '@/db/schema';
 import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 import { CATEGORY_PAGE_SIZE, getPublicCategoryPage } from '@/server/catalogue/category-page';
 import { NO_ATTRIBUTE_SELECTION, type AttributeSelection, type CategorySearchParams } from '@/server/catalogue/category-query';
@@ -578,9 +578,11 @@ describe('values the public must not see are no option, no count and no selectio
     await getDb().update(offers).set({ isHidden: true }).where(eq(offers.id, hiddenOffer.offerIds[0]));
     const removed = await insertOilProduct({ ...spec('h-removed', HOSTILE.removedOffer), feedId: visible });
     await setOfferRemoved(removed.offerIds[0], true);
-    // A collected product: listed only where the local flag is on beside a loopback origin.
+    // A collected product: listed only where the local flag is on beside a loopback origin. Marked, as a product a
+    // collected row creates is: since S7.7 an unmarked product never takes a collected offer's text (US-7.7 AC 20).
     const collected = await insertCollectedFeed();
-    await insertOilProduct({ ...spec('h-collected', HOSTILE.collected), feedId: collected.feedId });
+    const collectedProduct = await insertOilProduct({ ...spec('h-collected', HOSTILE.collected), feedId: collected.feedId });
+    await getDb().update(products).set({ isCollected: true }).where(eq(products.id, collectedProduct.id));
     // A product of another category that holds stored values (D-26: stored whatever the category).
     await insertOilProduct({
       ...spec('h-other', HOSTILE.otherCategory),

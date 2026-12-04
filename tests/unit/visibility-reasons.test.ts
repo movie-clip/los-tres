@@ -84,20 +84,25 @@ describe('the public condition is the AND of its rule table, in every mode of th
     ]);
     expect(offerRules(false).map((rule) => rule.cause)).toEqual([...OFFER_CAUSES]);
     expect(offerRules(true).map((rule) => rule.cause)).toEqual(OFFER_CAUSES.filter((cause) => cause !== 'collected'));
-    expect(productRules(false).map((rule) => rule.cause)).toEqual([...PRODUCT_CAUSES, 'has_visible_offer']);
-    expect(productRules(false).map((rule) => rule.cause).slice(0, 3)).toEqual(['no_category', 'collected', 'hidden']);
+    // S7.7 (US-7.7 AC 29): `no_text` comes last, after the offer causes are exhausted.
+    expect(PRODUCT_CAUSES).toEqual(['no_category', 'collected', 'hidden', 'no_text']);
+    expect(productRules(false).map((rule) => rule.cause)).toEqual(['no_category', 'collected', 'hidden', 'has_visible_offer', 'no_text']);
     expect(productRules(true).map((rule) => rule.cause)).toEqual([
       'no_category',
       'hidden',
       'has_visible_offer',
+      'no_text',
     ]);
   });
 });
 
 describe('the closed set of reasons (AC 5, 8, 30)', () => {
-  it('holds the 17 codes, each once, and the offer and product sets together are exactly those', () => {
-    expect(NOT_PUBLIC_REASONS).toHaveLength(17);
-    expect(new Set(NOT_PUBLIC_REASONS).size).toBe(17);
+  it('holds the 18 codes, each once, and the offer and product sets together are exactly those', () => {
+    expect(NOT_PUBLIC_REASONS).toHaveLength(18);
+    expect(new Set(NOT_PUBLIC_REASONS).size).toBe(18);
+    // S7.7 (US-7.7 AC 29): the one new code, on both an offer row and a product.
+    expect(OFFER_NOT_PUBLIC_REASONS).toContain('product_no_text');
+    expect(PRODUCT_NOT_PUBLIC_REASONS).toContain('product_no_text');
     expect(new Set([...OFFER_NOT_PUBLIC_REASONS, ...PRODUCT_NOT_PUBLIC_REASONS])).toEqual(new Set(NOT_PUBLIC_REASONS));
     expect(OFFER_NOT_PUBLIC_REASONS).toContain('unknown');
     expect(PRODUCT_NOT_PUBLIC_REASONS).toContain('unknown');
@@ -137,9 +142,10 @@ describe('the reason builders are literal, ordered and follow one reading of the
     for (const code of ['offer_shop_not_approved', 'offer_removed', 'product_no_category', 'product_hidden']) {
       expect(codesIn(offer.sql), code).toContain(code);
     }
-    for (const code of ['product_no_offers', 'offers_shop_not_approved', 'offers_in_review', 'product_hidden']) {
+    for (const code of ['product_no_offers', 'offers_shop_not_approved', 'offers_in_review', 'product_hidden', 'product_no_text']) {
       expect(codesIn(product.sql), code).toContain(code);
     }
+    expect(codesIn(offer.sql), 'product_no_text').toContain('product_no_text');
   });
 
   it('writes every code as a SQL literal, never a bound parameter, and ends in unknown then null', () => {
@@ -163,6 +169,7 @@ describe('the reason builders are literal, ordered and follow one reading of the
       'product_no_category',
       'product_collected',
       'product_hidden',
+      'product_no_text',
       'unknown',
     ]);
   });

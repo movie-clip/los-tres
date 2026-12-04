@@ -244,6 +244,10 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 - A file with `beforeEach(resetDatabase)` (missing-page.test.ts) wipes a world built in `beforeAll`: build the world inside each it and group assertions per it.
 - The real category page renders in integration over the real loader: mock next-intl/server with a factory returning a real createTranslator per namespace (dynamic imports), next/headers as nextHeadersModule, `startRequest()` first, then renderToStaticMarkup(await Page(...)).
 - A SQL bind parameter in `${slug}::text || g` needs the cast; `${slug} || g` over generate_series does not resolve.
+- `insertOffer` copies its product's title and description into the offer (S7.7) unless the test passes `title` or `description`; pass `title: null` for an offer stored before 0012 (no text).
+- The 0012 backfill is tested in `offer-text-migration.test.ts` by dropping the two offer columns and their CHECK in a rolled-back transaction.
+- Since S7.7 an unmarked product whose only listed offers are collected is not public with the flag on (no text offer): a fixture that wants a collected offer on site with the flag on marks its product (`isCollected: true`).
+- A worker's planner statistics survive `resetDatabase` (it deletes rows; it does not re-analyse). A file run after a scale fixture plans as if the 5,000 products were still there. A statement whose estimated cost passes `jit_above_cost` (100000) is JIT-compiled on every run: about 0.1-0.2 s locally per statement, and seconds on CI. `search-plan-cost.test.ts` shows how to assert a plan cost instead of a time.
 
 ## Browser specs and the e2e stack
 
@@ -382,6 +386,7 @@ Under next dev the HMR websocket writes a console error, so expectSmoke fails th
 
 - AC 20 lives in `seams.test.ts` describe 'S5.5 vehicle fitment': fitments are written only in `src/server/importer/fitments.ts`; S3.9 adds `src/server/admin/sources.ts` as a delete-only writer of fitments, offers and feed category mappings; the non-vacuity test checks the regexes on in-memory violations.
 - The seams 'source tables' rule is `deleteRuleOffenders` (S3.9): any `.delete(shops|networks)` or raw `delete from shops|networks|feeds` fails everywhere; `.delete(feeds)` passes only in sources.ts.
+- `text-source-sweep.test.ts` (S7.7) reads every public reader of a product's text in one `readers()` call (page, generateMetadata, JSON-LD, category price and name sort, search, similar); markers are capitalised words so a lower-case slug never matches them.
 - `tests/integration/product-jsonld.test.ts` feeds `getPublicProductBySlug` into `buildProductJsonLd` to prove hidden and unapproved offers cannot reach the JSON-LD.
 - `tests/support/admin.ts`: `createAdmin`, `signInForCookie` (real Better Auth sign-in, returns cookie/setCookie/token), `requestWith(cookie)`, `expireSessionRow`, `forge`, `sessionRows`/`accountRows`/`userRows`. `tests/support/admin-routes.ts`: `findUnguardedAdminRoutes(appDir, allowlist?, metadataAllowlist?)` (AC 22; imports each admin page and handler and calls it anonymously; returns sorted entries, `file` for an unguarded page or handler, `file#name` for an unguarded generate export; allow-list `admin/acceso/page.tsx`) and `unguardedActions(file, code)`; fixtures in `tests/fixtures/admin-routes/{guarded,unguarded,unguarded-metadata}`.
 

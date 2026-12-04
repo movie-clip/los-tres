@@ -141,6 +141,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | category, one page | `/categoria/aceite-de-motor` (16), `/categoria/filtros-de-aceite` (12), `/categoria/filtros-de-aire` (12), `/categoria/filtros-de-habitaculo` (10), each one page |
 | card with no brand | the first card on `/categoria/aceite-de-motor`; its product is `/producto/demo-aceite-de-motor-5w-30-1-l` |
 | card with a 100-character title | the "DEMO Filtro de habitáculo de carbón activo con triple capa..." card on `/categoria/filtros-de-habitaculo` |
+| product with no text offer (US-7.7) | on a scratch database run `update offers set description=null, title=null where product_id=1` (a CHECK ties description to title). `/producto/demo-filtro-de-aceite-oc-1234` then answers 404, and the reason `product_no_text` reads on `/admin/productos?q=OC%201234`, on `/admin/productos/1` and on both offer rows. For the supplier swap instead, run `update feeds set is_approved=false where id=1`: the page then reads the title "DEMO Filtro aceite OC1234 (Dos)" (offer 40, Tienda Demo Dos) |
 | product with four offers | `/producto/demo-filtro-de-habitaculo-mahle-ca-1118-antipolen` |
 | product with one offer | `/producto/demo-filtro-de-aire-bosch-af-2287` |
 | product with a long title | `/producto/demo-filtro-de-habitaculo-de-carbon-activo-con-triple-capa-para-varios-modelos-d` (Referencia FH-4000, no EAN) |

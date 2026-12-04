@@ -2069,3 +2069,59 @@ describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread 
     expect(planted).toEqual(['src/server/clicks/record.ts']);
   });
 });
+
+// S7.7 (US-7.7, guardrail 1, 03-design § Where the choice is made): an offer's stored title and description are
+// named only by the schema and migrations, the importer (their one writer), the "public now" rule (its not-null
+// test) and the one text-pick file, so no public reader can show an offer's text without the pick. And no public
+// reader reads the product's own stored text or its stored search vector any more: they are the admin's (D-12).
+describe('seams (guardrail 1, S7.7 the text offer)', () => {
+  const codeOf = (file: string) => sources().find((entry) => entry.file === file)?.code ?? '';
+  const TEXT_PICK = 'src/server/catalogue/product-text.ts';
+  const offerText = /\boffers\.(?:title|description)\b|"offers"\."(?:title|description)"/;
+  const mayNameOfferText = (file: string): boolean =>
+    file.startsWith('src/db/') ||
+    file === 'src/server/importer/index.ts' ||
+    file === 'src/server/visibility.ts' ||
+    file === TEXT_PICK;
+  const productText = /\bproducts\.(?:title|description|searchVector)\b/;
+  const isPublicReader = (file: string): boolean =>
+    file.startsWith('src/server/catalogue/') || file.startsWith('src/app/(public)/');
+
+  it('finds the files it scans, so the rules below are not vacuous', () => {
+    expect(codeOf(TEXT_PICK)).toMatch(offerText);
+    expect(codeOf('src/server/visibility.ts')).toMatch(/isNotNull\(offers\.title\)/);
+    expect(codeOf('src/server/importer/index.ts')).toMatch(offerText);
+    expect(sources().filter(({ file }) => isPublicReader(file)).length).toBeGreaterThan(20);
+  });
+
+  it('names an offer\'s stored text only in the schema, the importer, the "public now" rule and the text-pick file', () => {
+    expect(offenders(offerText, mayNameOfferText)).toEqual([]);
+  });
+
+  it('keeps every public reader off the product\'s own stored text and search vector', () => {
+    expect(offenders(productText, (file) => !isPublicReader(file))).toEqual([]);
+  });
+
+  it('keeps the text-pick file free of every visibility flag: it asks the one rule', () => {
+    expect(codeOf(TEXT_PICK)).toContain('textSourceOfferWhere()');
+    expect(codeOf(TEXT_PICK)).not.toMatch(
+      /\b(is_approved|isApproved|is_hidden|isHidden|in_review|inReview|is_removed|isRemoved|isCollected|is_collected|sourceType|source_type|collectedRowsShown|local-flag)\b/,
+    );
+  });
+
+  it('keeps the rules able to fail: each pattern catches a planted reader', () => {
+    const planted = [
+      { file: 'src/server/catalogue/category-page.ts', code: 'title: offers.title' },
+      { file: 'src/server/catalogue/search-page.ts', code: 'sql`"offers"."description"`' },
+      { file: TEXT_PICK, code: 'textOffer.title, offers.title' },
+    ];
+    expect(planted.filter(({ file, code }) => offerText.test(code) && !mayNameOfferText(file)).map(({ file }) => file)).toEqual([
+      'src/server/catalogue/category-page.ts',
+      'src/server/catalogue/search-page.ts',
+    ]);
+    expect(productText.test('title: products.title')).toBe(true);
+    expect(productText.test('sql`${products.searchVector} @@ q`')).toBe(true);
+    expect(productText.test('slug: products.slug')).toBe(false);
+    expect(isPublicReader('src/server/admin/products.ts')).toBe(false);
+  });
+});

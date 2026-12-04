@@ -93,9 +93,9 @@ async function seedCostRows(o: {
     from generate_series(1, ${FIT_COST_PRODUCTS}) as g
   `);
   await db.execute(sql`
-    insert into offers (product_id, feed_id, external_id, price_cents, url, price_updated_at)
+    insert into offers (product_id, feed_id, external_id, price_cents, url, price_updated_at, title, description)
     select p.id, f.feed_id, 'e-' || p.id || '-' || f.feed_id, 500 + ((p.id * 37 + f.feed_id * 11) % 9000),
-           'https://affiliate.example/never-public', now()
+           'https://affiliate.example/never-public', now(), p.title, p.description
     from products p cross join (values (${feedA}::int), (${feedB}::int)) as f(feed_id)
   `);
   await db.execute(sql`
@@ -131,8 +131,8 @@ export async function seedSitemapProducts(count: number): Promise<void> {
     select 'perf-' || g, 'Producto ' || g, ${categoryId} from generate_series(1, ${count}) as g
   `);
   await db.execute(sql`
-    insert into offers (product_id, feed_id, external_id, price_cents, url, price_updated_at)
-    select id, ${feedId}, 'e-' || id, 1000, 'https://affiliate.example/never-public', now() from products
+    insert into offers (product_id, feed_id, external_id, price_cents, url, price_updated_at, title, description)
+    select id, ${feedId}, 'e-' || id, 1000, 'https://affiliate.example/never-public', now(), title, description from products
   `);
   await db.execute(sql`vacuum (analyze) products`);
   await db.execute(sql`vacuum (analyze) offers`);

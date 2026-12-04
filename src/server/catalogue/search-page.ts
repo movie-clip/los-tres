@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm';
+import { QueryBuilder } from 'drizzle-orm/pg-core';
 
 import { getDb } from '../../db/client';
 import { categories, feeds, offers, products, shops } from '../../db/schema';
@@ -12,6 +13,7 @@ import type { CategoryFitCounts, CategoryProductCard } from './category-page';
 import { fitCountsSql, fitScope, groupRankSql, listedFitSql, type ListingGroup } from './fit-listing';
 import type { FitState } from './fit-state';
 import { toOilRow, type HeldOilAttributes } from './oil-row';
+import { joinTextOffer, textColumns, textMatchIdsSql, textOffer } from './product-text';
 import { eanCandidate } from './search-query';
 import { distinctShopCountSql } from './shop-count';
 
@@ -113,8 +115,8 @@ function toCard(row: CardFields, fitGroup: ListingGroup | null): SearchResultCar
  * output and `page` is parsePageParam output; neither is clamped here. An empty
  * term answers `empty-query` whatever the page.
  *
- * Three routes, OR'd, one row per product: text (every word, in the title
- * stemmed or in the brand unstemmed, see migration 0005_search), exact EAN, and
+ * Three routes, OR'd, one row per product: text (every word, in the shown
+ * title stemmed or in the brand unstemmed, see textMatchIdsSql), exact EAN, and
  * exact normalised part number. Order: an EAN or part-number match first, then
  * the lowest visible price, then products.id.
  *
@@ -140,14 +142,21 @@ export async function getPublicSearchPage(
 ): Promise<PublicSearchPage | null> {
   if (term === '') return { state: 'empty-query', term: '' };
 
-  const text = sql`${products.searchVector} @@ public.search_text_query(${term})`;
+  // The shown title and the stored brand (S7.7, R-8): built on read, never the stored vector.
   const ean = eanCandidate(term);
   const partNumber = normalizePartNumber(term);
   const codeMatch: SQL | undefined = or(
     ean === null ? undefined : eq(products.eanNormalised, ean),
     partNumber === null ? undefined : eq(products.partNumberNormalised, partNumber),
   );
-  const match = or(text, codeMatch) as SQL;
+  // One set of matching ids, the text ones and the exact-code ones, so the match
+  // is a semi-join the planner can estimate (CR-1); an OR of the two would be a
+  // filter it prices as half of the visible products.
+  const codeIds =
+    codeMatch === undefined
+      ? sql``
+      : sql` union all ${new QueryBuilder().select({ id: products.id }).from(products).where(codeMatch)}`;
+  const match = sql`${products.id} in (${textMatchIdsSql(term)}${codeIds})`;
   const tier = codeMatch === undefined ? sql`1` : sql`case when ${codeMatch} then 0 else 1 end`;
   // eanNormalised and partNumberNormalised are nullable: a null code match inside
   // `not exact` would drop rows from a count filter, so every use is coalesced.
@@ -193,7 +202,7 @@ export async function getPublicSearchPage(
     const lowestPrice = sql<number>`min(${offers.priceCents})::int`;
     const cardColumns = {
       slug: products.slug,
-      title: products.title,
+      title: textColumns.title,
       brand: products.brand,
       partNumber: products.partNumber,
       lowestPriceCents: lowestPrice,
@@ -214,8 +223,9 @@ export async function getPublicSearchPage(
         .innerJoin(feeds, eq(offers.feedId, feeds.id))
         .innerJoin(shops, eq(feeds.shopId, shops.id))
         .innerJoin(categories, eq(products.categoryId, categories.id))
+        .innerJoin(textOffer, joinTextOffer())
         .where(and(visibleProductWhere(), visibleOfferWhere(), match))
-        .groupBy(products.id, categories.id)
+        .groupBy(products.id, categories.id, textOffer.id)
         // Every order ends on products.id, so pages never repeat or skip a product.
         .orderBy(asc(tier), asc(lowestPrice), asc(products.id))
         .limit(SEARCH_PAGE_SIZE)
@@ -235,6 +245,7 @@ export async function getPublicSearchPage(
         .innerJoin(shops, eq(feeds.shopId, shops.id))
         .innerJoin(categories, eq(products.categoryId, categories.id))
         .innerJoin(scope, eq(scope.id, products.id))
+        .innerJoin(textOffer, joinTextOffer())
         .where(
           and(
             visibleProductWhere(),
@@ -243,7 +254,7 @@ export async function getPublicSearchPage(
             or(listedFitSql(scope.fit), exact),
           ),
         )
-        .groupBy(products.id, categories.id, scope.fit)
+        .groupBy(products.id, categories.id, scope.fit, textOffer.id)
         .orderBy(
           asc(groupRankSql(scope.fit, exact)),
           asc(tier),

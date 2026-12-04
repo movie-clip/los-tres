@@ -111,7 +111,7 @@ Several causes at once (OD-1)
 
 22. A row shows exactly one reason, however many causes hold.
 23. For an offer, the reason is the first that holds in this order: shop not approved, feed not approved, collected feed with the local setting off, removed by import, hidden by an admin, in review; and only when none holds, the product's reason (AC 16).
-24. For a product, the reason is the first that holds in this order: feed category not mapped, collected product with the local setting off, hidden by an admin, none of its offers on the site (ACs 20 and 21).
+24. For a product, the reason is the first that holds in this order: feed category not mapped, collected product with the local setting off, hidden by an admin, none of its offers on the site (ACs 20 and 21). *(Amended by US-7.7, #334: a product that is otherwise public but has no text offer reads `product_no_text`, last in the product's own causes and tested only once the product has a listed offer; a product with no listed offer still reads its offers' cause. The closed set of reason codes is now 18: six `offer_*` (`shop_not_approved`, `feed_not_approved`, `collected`, `removed`, `hidden`, `in_review`), four `product_*` (`no_category`, `collected`, `hidden`, `no_text`), `product_no_offers`, six `offers_*` (the same six causes) and `unknown`; `src/server/visibility.ts`, `src/components/admin/product-reason-labels.ts`.)*
 25. The line that says whether an item itself is hidden (the "Oculto" or "No oculto" tag, and the feminine pair for an offer) keeps showing that flag whatever the reason is: a hidden offer of an unapproved feed shows the feed reason and still reads "Oculta".
 
 The local setting

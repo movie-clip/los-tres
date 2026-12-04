@@ -108,8 +108,15 @@ approvals, hiding and category mapping are unchanged (guardrail 1).
   A known offer may fill its product's empty EAN (S7.6); once filled, a repeat
   import prints nothing more, and the first import after S7.6 ships may fill
   stored products.
-- The first feed's text wins: a product's title, brand, part number and
-  description are written once, when it is created. The EAN is written then too,
+- The first feed's text is the product's stored text: a product's title, brand,
+  part number and description are written once, when it is created, and no join
+  changes them. Since S7.7 (#334, amended 2026-12-04) the title and description a
+  visitor sees are not read from those columns but from the product's text offer,
+  the lowest-numbered offer the page lists now that stored its own row's text
+  (`offers.title`, `offers.description`, migration `0012_offer_text`; the pick is
+  `src/server/catalogue/product-text.ts`). So the first feed's text shows for as
+  long as its offer is public, and a product with no text offer is not public.
+  Brand, part number and EAN stay as this record says. The EAN is written then too,
   except that an empty one may be filled once by an eligible row (S7.6) and is
   never changed or cleared after. An engine-oil attribute follows the same rule
   (S15.3): written at creation, filled once from absent, never changed or
@@ -120,6 +127,9 @@ approvals, hiding and category mapping are unchanged (guardrail 1).
 - Two `import-feeds` processes run at once can each create a product for one
   new key; the command is manual and this is accepted.
 - An offer from an approved feed that converges onto a product created by a feed
-  since disabled makes that product public with the first feed's text; flagged
-  to the owner, not addressed. The EAN fill is gated by the approvals of the
+  since disabled makes that product public. Its title and description were the
+  first feed's, flagged to the owner and not addressed; resolved by S7.7 (#334):
+  the text shown is that of an offer the page lists now, never the disabled
+  feed's. Brand, part number and the attributes can still carry the first feed's
+  value (US-7.7, D-11). The EAN fill is gated by the approvals of the
   row's own shop and feed, never by those of the feed that made the product.

@@ -147,10 +147,12 @@ beforeAll(async () => {
   // A shop with no feed at all (AC 2).
   world.noFeeds = { shopId: (await insertShop()).id, feedId: 0 };
 
-  // The collected rows (AC 11, 14, 15).
+  // The collected rows (AC 11, 14, 15). The collected feed's products are marked, as products its rows create are:
+  // since S7.7 an unmarked product whose only listed offers are collected has no text offer and is never on the site
+  // (US-7.7 AC 20), so only a marked product lets the flag move this feed's second count.
   const collected = await insertCollectedFeed();
-  await addOffer(collected.feedId);
-  await addOffer(collected.feedId);
+  await addOffer(collected.feedId, {}, { isCollected: true });
+  await addOffer(collected.feedId, {}, { isCollected: true });
   world.collectedFeed = collected;
 
   const ordinary = await feedIn();
@@ -259,7 +261,7 @@ describe('collected rows follow the one reading of the local flag, backstop incl
       const feed = feedsById.get(built.feedId);
       return [feed?.offerCount, feed?.onSiteOfferCount];
     };
-    // Two offers of a collected feed, their products ordinary (AC 11, 15).
+    // Two offers of a collected feed, their products marked (AC 11, 15; S7.7 AC 20).
     expect(pair(world.collectedFeed)).toEqual([2, shown ? 2 : 0]);
     // An ordinary feed whose product was made from a collected row (AC 14).
     expect(pair(world.collectedProduct)).toEqual([1, shown ? 1 : 0]);

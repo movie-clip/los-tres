@@ -157,6 +157,11 @@ beforeAll(async () => {
   world['p-hidden'] = await build('p-hidden', [{ feedId: live }], { isHidden: true });
   world['p-no_offers'] = await build('p-no_offers', []);
   world['p-public'] = await build('p-public', [{ feedId: live }, { feedId: live, priceCents: 2000 }]);
+  // S7.7 (AC 29): listed offers, none of them with stored text; and one beside a text offer stored later.
+  world['t-no_text'] = await build('t-no_text', [{ feedId: live, title: null }, { feedId: live, title: null, priceCents: 2000 }]);
+  world['t-one-text'] = await build('t-one-text', [{ feedId: live, title: null }, { feedId: live, priceCents: 2000 }]);
+  // No listed offer and no text: the offer's own cause, never the text reason.
+  world['t-no-listed'] = await build('t-no-listed', [{ feedId: live, title: null, isHidden: true }]);
 
   // Several offers, each with causes of its own: the product names the lowest-ranked cause of any of them (AC 20).
   world['r-removed-first'] = await build('r-removed-first', [
@@ -226,6 +231,26 @@ describe('each cause alone on a product, its offer fine: the offer row names the
     expect(detail).toMatchObject({ publicNow: false, reason: 'product_no_offers', offers: [] });
   });
 
+  it('S7.7: a product whose listed offers have stored no text reads product_no_text, and so does each of its offers (US-7.7 AC 29)', async () => {
+    const detail = await read('t-no_text');
+    expect(detail).toMatchObject({ publicNow: false, reason: 'product_no_text', hidden: false });
+    expect(offerReasons(detail, world['t-no_text'].offerIds)).toEqual(['product_no_text', 'product_no_text']);
+    const listed = (await listProductsForAdmin(FIRST_PAGE)).rows.find((row) => row.slug === slugOf('t-no_text'));
+    expect(listed?.reason).toBe('product_no_text');
+  });
+
+  it('S7.7: one text offer among the listed ones makes the product public with no reason, its unfilled offer included (US-7.7 AC 29)', async () => {
+    const detail = await read('t-one-text');
+    expect(detail).toMatchObject({ publicNow: true, reason: null });
+    expect(offerReasons(detail, world['t-one-text'].offerIds)).toEqual([null, null]);
+  });
+
+  it('S7.7: a product with no listed offer reads its offer\'s cause, never the text reason (US-7.7 AC 29)', async () => {
+    const detail = await read('t-no-listed');
+    expect(detail).toMatchObject({ publicNow: false, reason: 'offers_hidden' });
+    expect(offerReasons(detail, world['t-no-listed'].offerIds)).toEqual(['offer_hidden']);
+  });
+
   it('a public product and its offers read no reason (AC 4)', async () => {
     const detail = await read('p-public');
     expect(detail).toMatchObject({ publicNow: true, reason: null });
@@ -287,8 +312,9 @@ describe('collected rows follow the one reading of the local flag, backstop incl
     stubLocalFlag(mode);
     const shown = mode === 'on';
     const expected: Record<string, { product: NotPublicReason | null; offers: (NotPublicReason | null)[] }> = {
-      // An offer of a collected feed, its product not collected.
-      'o-collected': { product: shown ? null : 'offers_collected', offers: [shown ? null : 'offer_collected'] },
+      // An offer of a collected feed, its product not collected. Shown, it is listed but may not supply the text of an
+      // unmarked product (the S7.7 wall, US-7.7 AC 20, D-22), so the product has no text offer.
+      'o-collected': { product: shown ? 'product_no_text' : 'offers_collected', offers: [shown ? 'product_no_text' : 'offer_collected'] },
       // A collected product, its offer from an ordinary feed.
       'p-collected': { product: shown ? null : 'product_collected', offers: [shown ? null : 'product_collected'] },
       // Both marked: the product's own rule ranks before its offers.
@@ -401,7 +427,9 @@ describe('the shipped reason builders read unknown, never a blank, when the publ
   const HIDDEN = false;
 
   it('an offer of a collected feed reads unknown when only the public offer scope hides it, and when no table does', async () => {
-    const id = world['o-collected'].offerIds[0];
+    // A collected offer on a collected product: since S7.7 an unmarked product never takes a collected offer's text
+    // (US-7.7 AC 20), so the row where the offer scope alone decides is the one where both are marked.
+    const id = world['c-both'].offerIds[0];
     // Controls on the same row: every reading agreeing gives no reason (shown) and the named cause (hidden).
     expect(await offerReasonOf(id, [SHOWN, SHOWN, SHOWN])).toBeNull();
     expect(await offerReasonOf(id, [HIDDEN, HIDDEN, HIDDEN])).toBe('offer_collected');
@@ -420,13 +448,19 @@ describe('the shipped reason builders read unknown, never a blank, when the publ
   it('a product reads unknown when only its public scope hides it, whether the collected rule is its own or its offer\'s', async () => {
     for (const [slug, named] of [
       ['p-collected', 'product_collected'],
-      ['o-collected', 'offers_collected'],
+      ['c-both', 'product_collected'],
     ] as const) {
       const id = world[slug].id;
       expect(await productReasonOf(id, [SHOWN, SHOWN]), `${slug} shown`).toBeNull();
       expect(await productReasonOf(id, [HIDDEN, HIDDEN]), `${slug} hidden`).toBe(named);
       expect(await productReasonOf(id, [SHOWN, HIDDEN]), `${slug} disagreeing`).toBe('unknown');
     }
+    // The offer's collected rule: an unmarked product with only a collected offer. Shown, the S7.7 wall leaves it
+    // with no text offer, a cause its table names (US-7.7 AC 20), so the disagreeing reading names it too.
+    const id = world['o-collected'].id;
+    expect(await productReasonOf(id, [HIDDEN, HIDDEN])).toBe('offers_collected');
+    expect(await productReasonOf(id, [SHOWN, SHOWN])).toBe('product_no_text');
+    expect(await productReasonOf(id, [SHOWN, HIDDEN])).toBe('product_no_text');
   });
 
   it('keeps a named cause named, and a public row public, while the public side disagrees', async () => {
@@ -444,9 +478,9 @@ describe('the shipped reason builders read unknown, never a blank, when the publ
 
   it('reads the real flag again once the readings are used up (the seam leaves nothing behind)', async () => {
     stubLocalFlag('off');
-    expect(await offerReasonOf(world['o-collected'].offerIds[0], [])).toBe('offer_collected');
+    expect(await offerReasonOf(world['c-both'].offerIds[0], [])).toBe('offer_collected');
     stubLocalFlag('on');
-    expect(await offerReasonOf(world['o-collected'].offerIds[0], [])).toBeNull();
+    expect(await offerReasonOf(world['c-both'].offerIds[0], [])).toBeNull();
     expect(flag.readings).toEqual([]);
   });
 });

@@ -51,7 +51,7 @@ function seed(app: Variant): World {
   app.psql(`insert into products (slug, title, brand, brand_normalised, category_id) select '${U.slug}', '${U.title}', 'MarcaE2E', 'MARCAE2E', id from categories where slug = '${cu}'`);
   const offer = (product: string, feed: string, external: string, price: number, url: string) =>
     app.psql(
-      `insert into offers (product_id, feed_id, external_id, price_cents, url, price_updated_at) select p.id, f.id, '${external}', ${price}, '${url}', now() from products p, feeds f where p.slug = '${product}' and f.url = '${feed}'`,
+      `insert into offers (product_id, feed_id, external_id, price_cents, url, price_updated_at, title, description) select p.id, f.id, '${external}', ${price}, '${url}', now(), p.title, p.description from products p, feeds f where p.slug = '${product}' and f.url = '${feed}'`,
     );
   offer(M.slug, 'recopilado-e2e.csv', 'm-1', M.price, M.link);
   offer(U.slug, 'escrito-e2e.csv', 'u-1', U.handPrice, 'https://tienda-escrita.example/p/u1');
