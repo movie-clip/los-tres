@@ -13,7 +13,23 @@ import {
   perRowLimitSubplans,
   seedFitCostCategory,
   subqueryScanLoops,
+  type PlanNode,
 } from '../support/scale-fixtures';
+
+/** True when the node or any node under it scans the `fitments` table. */
+function scansFitments(node: PlanNode & { 'Relation Name'?: string }): boolean {
+  return node['Relation Name'] === 'fitments' || (node.Plans ?? []).some((child) => scansFitments(child));
+}
+
+/**
+ * The SubPlan and InitPlan nodes at or under `node` that scan `fitments`: one per
+ * copy of a fit probe the planner placed in the statement.
+ */
+function fitmentSubplans(node: PlanNode): number {
+  const own =
+    (node['Parent Relationship'] === 'SubPlan' || node['Parent Relationship'] === 'InitPlan') && scansFitments(node) ? 1 : 0;
+  return own + (node.Plans ?? []).reduce((sum, child) => sum + fitmentSubplans(child), 0);
+}
 
 // CR-1 of US-7.7: the with-car search smoke test (search-smoke.test.ts) timed out
 // on CI. Its own file, so the 5,000-product seed does not lengthen that one.
@@ -69,5 +85,30 @@ describe('getPublicSearchPage with a car plan cost (CR-1)', () => {
         expect(perRowLimitSubplans(plan), `${term}: per-row text pick`).toBe(0);
       }
     }
+  });
+
+  // #521: on the broad term the fit scope was pulled up into both with-car statements,
+  // so the fit state's CASE and its two fitment probes were copied into every reference
+  // to `fit` (8 probes in the count, 12 in the card; 314 ms against a 250 ms threshold).
+  // Fenced, the state is evaluated once per product: one probe pair per statement. Its
+  // cost stayed far below jit_above_cost, so only the plan's shape can catch it.
+  it('each with-car search statement probes the fitments once per product on the broad term', { timeout: 60_000 }, async () => {
+    const { carId } = await seedFitCostCategory();
+    const broad = await captureQueries(() => getPublicSearchPage(parseSearchTerm('producto'), 1, carId));
+    // The answer on the fixture is unchanged: a third of the products fit, a third are
+    // unknown, a third are no-fit by text only (left out); 3,333 listed over 139 pages.
+    expect(broad.result).toMatchObject({
+      state: 'results',
+      page: 1,
+      pageCount: 139,
+      productCount: 3333,
+      fit: { fitsCount: 1666, unknownCount: 1667, leftOutCount: 1667, exactNoFitCount: 0 },
+    });
+    expect(broad.queries).toHaveLength(2);
+    const probes: number[] = [];
+    for (const query of broad.queries) probes.push(fitmentSubplans(await explainPlan(query)));
+    // Per statement (the count, then the card): at least one probe, so the count is not vacuous.
+    expect(Math.min(...probes), `fitment subplans per statement: ${probes.join(', ')}`).toBeGreaterThan(0);
+    expect(Math.max(...probes), `fitment subplans per statement: ${probes.join(', ')}`).toBeLessThanOrEqual(2);
   });
 });

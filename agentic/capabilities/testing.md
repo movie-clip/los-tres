@@ -252,6 +252,7 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 - `seedFitCostCategory` and `seedEngineOilCostCategory` compact (`vacuum full`) and analyse every listing table, so a plan-cost assertion on that fixture sees the fixture's own statistics, whatever the worker ran before; dead pages from earlier seeds and autovacuum's samples of the small tables used to move costs by up to 75 %. A statement whose estimated cost passes `jit_above_cost` (100000) is JIT-compiled on every run: about 0.1-0.2 s locally per statement, and seconds on CI. `search-plan-cost.test.ts` shows how to assert a plan cost instead of a time.
 - `explainPlan(query)` and `perRowLimitSubplans(plan)` in tests/support/scale-fixtures.ts: a plan-cost test asserts no Limit under a SubPlan (a correlated per-row pick) beside the `jit_above_cost` check.
 - `explainAnalyzePlan(query)` and `subqueryScanLoops(plan, alias)` in scale-fixtures.ts assert a subquery set is scanned once (Actual Loops), see `search-plan-cost.test.ts`.
+- `search-plan-cost.test.ts` counts SubPlan/InitPlan nodes scanning `fitments` per with-car search statement (local `fitmentSubplans`); a cost below `jit_above_cost` cannot catch a pulled-up fit scope (6,563 / 12,462 on the unfenced shape).
 
 ## Browser specs and the e2e stack
 
