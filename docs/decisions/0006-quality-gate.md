@@ -252,8 +252,10 @@ rules continue the numbering of the amendment above.
     ruling.
 15. **Counts per story.** The integration review states the tests added and
     removed per level (unit, integration, e2e). Runner totals at HEAD come from
-    the `Tests` lines of `npm run test:unit` and `npm run test:integration` and
-    from `npx playwright test --list`. Added and removed come from the
+    the output of the review's one `npm run check`, where Vitest prints the
+    files and tests per project, and from `npx playwright test --list`; the
+    review runs no `npm run test:unit` or `npm run test:integration` after the
+    check (amendment 2026-12-04). Added and removed come from the
     declarations in the diff against `main`, which undercount parametrised
     tests; the report says so beside the numbers.
 
@@ -409,7 +411,7 @@ story, the ceiling of 76) do not change.
   everything. `vitest related` does not pick tests that read source as text, such
   as `seams.test.ts`; the one `check` does.
 - **Rules 13 and 14: the four numbers stay, as an alarm.** The integration review
-  reports the duration its one `npm run check` printed. Over the number is one
+  reports the wall time of that one check, wrapped in `time`. Over the number is one
   line in the close-out report and the pull request body. It never blocks a story,
   and no separate timing runs are made.
 - **Who writes the tests.** Build lanes write the tests of what they build,
