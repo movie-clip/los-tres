@@ -1777,6 +1777,21 @@ describe('seams (guardrails 1, 2 and 3, S15.3 attribute store)', () => {
     expect(listLiteral.test("const copy = ['none', 'engine_oil'] as const;")).toBe(true);
   });
 
+  it('has the admin tree page take FILTER_SETS from the pure tree rules and nothing from src/db (S18.4, 08-integration)', () => {
+    const PAGE = 'src/app/admin/(shell)/arbol/page.tsx';
+    const takesListFromRules = (code: string) =>
+      /import\s*\{[^}]*\bFILTER_SETS\b[^}]*\}\s*from\s*'@\/server\/admin\/category-tree-rules'/.test(code) &&
+      !/from\s*'(?:@\/db(?:\/|')|(?:\.\.\/)+db(?:\/|'))/.test(code);
+    expect(takesListFromRules(codeOf(PAGE))).toBe(true);
+    // Planted: the list taken straight from src/db, beside or instead of the rules import, is reported.
+    const page = codeOf(PAGE);
+    expect(takesListFromRules(`${page}\nimport { FILTER_SETS as LIST } from '@/db/filter-sets';`)).toBe(false);
+    expect(takesListFromRules(`${page}\nimport type { FilterSet } from '../../../../db/filter-sets';`)).toBe(false);
+    expect(
+      takesListFromRules(page.replace(/'@\/server\/admin\/category-tree-rules'/, "'@/db/filter-sets'")),
+    ).toBe(false);
+  });
+
   it('keeps the importer\'s two writes in the two places the design names: the creating insert and the guarded fill update', () => {
     const importer = codeOf(IMPORTER);
     const create = importer.match(/async function createProduct\([\s\S]*?\r?\n\}/)?.[0] ?? '';

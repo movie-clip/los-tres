@@ -233,7 +233,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           ? null
           : { kind, label: kind === 'fits' ? tFit('markFits') : tFit('markNoFit') },
       headingLevel: product.fitGroup === null ? (2 as const) : (3 as const),
-      // Engine oil only: the tags and the per-litre the loader gave (null off aceite-de-motor).
+      // Engine oil only: the tags and the per-litre the loader gave (null unless the row's category has the engine-oil filter set).
       tags: oilRowTags(tCategory, product.oil, OIL_FORMAT),
       perLitre: perLitreCopy(tCategory, product.oil?.pricePerLitreCents ?? null, OIL_FORMAT),
     };

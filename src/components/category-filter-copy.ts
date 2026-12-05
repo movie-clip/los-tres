@@ -72,7 +72,7 @@ export function filtersView(
     brands: readonly CategoryBrand[];
     /** The loader's selected brand; null for no `marca` or a slug that names no brand (D-18). */
     selectedBrand: CategoryBrand | null;
-    /** The loader's attribute filter; null off aceite-de-motor. */
+    /** The loader's attribute filter; null unless the category has the engine-oil filter set. */
     attributes: CategoryAttributeFilter | null;
   },
   links: {

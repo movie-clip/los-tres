@@ -111,8 +111,8 @@ export type CategoryBrand = {
   label: string;
   /**
    * Without a car and with no attribute selection: public products of this brand
-   * in the subtree, integer >= 1. With a car or (on aceite-de-motor) an attribute
-   * selection: the ones of the whole subtree listed under the car and the
+   * in the subtree, integer >= 1. With a car or (on a category with the engine-oil
+   * filter set) an attribute selection: the ones of the whole subtree listed under the car and the
    * selection, whatever the selected brand and the sort, integer >= 0. A chip at
    * 0 stays in the list so a URL brand whose products are all left out still
    * resolves.
@@ -125,8 +125,8 @@ export type CategoryBrand = {
  * (the loader returns null, S18.1 R6).
  * all-left-out: with a car, the listed set is empty and at least one public
  *   product of the subtree was left out for not fitting the car.
- * no-match: the listed set (after the brand filter and, on aceite-de-motor,
- *   the attribute selection) is empty.
+ * no-match: the listed set (after the brand filter and, on a category with the
+ *   engine-oil filter set, the attribute selection) is empty.
  * results: otherwise.
  */
 export type CategoryListingState = 'results' | 'no-match' | 'all-left-out';
@@ -155,8 +155,8 @@ export type PublicCategoryPage = {
   pageCount: number;
   /**
    * Public products in the listed set: the category and every descendant,
-   * narrowed to the selected brand when there is one and, on aceite-de-motor, to
-   * the attribute selection. With a car, only the ones that fit or are unknown
+   * narrowed to the selected brand when there is one and, on a category with the
+   * engine-oil filter set, to the attribute selection. With a car, only the ones that fit or are unknown
    * (`fit.fitsCount + fit.unknownCount`).
    */
   productCount: number;
@@ -323,7 +323,7 @@ type CardRow = {
 /**
  * The brand groups of the whole subtree. With a car each group also carries the
  * count of its listed products (fits + unknown), and with an attribute selection
- * (aceite-de-motor, S15.5 D-4) the count of those that also hold it; with neither
+ * (a category with the engine-oil filter set, S15.5 D-4, S18.4) the count of those that also hold it; with neither
  * the two are equal.
  */
 async function readBrandGroups(

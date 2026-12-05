@@ -138,7 +138,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
 
   const selectedBrandSlug = category.selectedBrand?.slug ?? null;
   const sort = category.sort;
-  // The attribute selection the loader applied: on aceite-de-motor only, so no link elsewhere carries one.
+  // The attribute selection the loader applied: only on a category with the engine-oil filter set, so no link elsewhere carries one.
   const filter = category.attributeFilter;
   const attributes = filter?.selection ?? NO_ATTRIBUTE_SELECTION;
   const attributesActive = (filter?.activeKeys.length ?? 0) > 0;
@@ -266,7 +266,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
           ? null
           : { kind, label: kind === 'fits' ? tFit('markFits') : tFit('markNoFit') },
       headingLevel: product.fitGroup === null ? (2 as const) : (3 as const),
-      // Engine oil only: the tags and the per-litre the loader gave (null off aceite-de-motor).
+      // Engine oil only: the tags and the per-litre the loader gave (null unless the row's category has the engine-oil filter set).
       tags: oilRowTags(t, product.oil, OIL_FORMAT),
       perLitre: perLitreCopy(t, product.oil?.pricePerLitreCents ?? null, OIL_FORMAT),
     };
