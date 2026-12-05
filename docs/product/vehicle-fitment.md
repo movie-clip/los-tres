@@ -23,8 +23,8 @@ that device until they change or remove it.
 ## Rules
 
 1. **Vehicle list.** Our own table, defined in code
-   (`src/db/vehicle-catalogue.ts`) and upserted on every migrate, as the
-   category tree is (decision 0015). Each vehicle has a stable slug, e.g.
+   (`src/db/vehicle-catalogue.ts`) and upserted on every migrate (the category
+   tree is no longer in code: the admin manages it, decision 0019). Each vehicle has a stable slug, e.g.
    `seat-leon-iii-2012-2020-1-6-tdi-115cv`. A slug is never reused or renamed;
    a retired vehicle is marked retired, not deleted. No TecDoc, no plate
    lookup, no scraping of any vehicle database.

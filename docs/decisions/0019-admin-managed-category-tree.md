@@ -1,8 +1,8 @@
 # 0019 — Admin-managed category tree
 
-Status: proposed, 2026-12-04, pending the owner's approval. It replaces
+Status: accepted, 2026-12-04, by the owner. It replaces
 [0015](0015-fixed-category-tree-from-migrate.md) (fixed category tree created by
-migrate, from code) once approved; until then 0015 stands. Source: the owner's
+migrate, from code), which is superseded. Source: the owner's
 ten rulings of 2026-12-04 on issue #542 (story S18.1, epic #546). The story is
 `docs/product/stories/US-18.1-admin-category-tree.md`.
 
@@ -79,15 +79,18 @@ ten rulings of 2026-12-04 on issue #542 (story S18.1, epic #546). The story is
 ## Consequences
 
 - `src/db/category-tree.ts` no longer rewrites the six rows. The step that runs
-  from `runMigrations` creates them only on an empty database. Whether the
-  constant stays as the source of that first creation, and what the demo seed
-  and the test reset do when an admin removed or changed one of the six rows,
-  are design questions of S18.1 (the tech lead's), not decided here.
-- A category an admin creates is not mappable from `/admin/categorias` until
-  the mapping screen reads the tree and not the five fixed slugs. Whether that
-  is part of S18.1 is an open question of the story. Creating a category from
-  the mapping screen is #543, and the engine-oil setting is #545; neither is
-  decided here.
+  from `runMigrations`, `ensureStartingCategoryTree`, creates them only on an
+  empty `categories` table, in one transaction under the table lock every tree
+  writer takes, and only inserts. `FIXED_CATEGORY_TREE` stays exported as the
+  starting data. The demo seed throws only on an empty `categories` table
+  (`seed: category tree missing; run migrate first`) and skips, uncounted, a
+  demo mapping whose category the admin removed.
+- The mapping screen at `/admin/categorias` reads the tree: its targets are
+  the categories (the second level, never a group), and the writer checks the
+  same on the server, so a category an admin creates can receive products
+  (S18.1, owner ruling 2026-12-04). Creating a category from the mapping
+  screen is #543, and the engine-oil setting is #545; neither is decided
+  here.
 - After S18.1 a second group can exist. The home page reads the first group
   only, until #544 changes it; the home page is correct for several groups only
   after #544.
@@ -99,5 +102,5 @@ ten rulings of 2026-12-04 on issue #542 (story S18.1, epic #546). The story is
   loosened.
 - The documents that say the tree is fixed (`CLAUDE.md`, `docs/product/mvp.md`,
   the packs, and the stories that mention it) are reconciled by the docs lane at
-  close-out; `docs/product/mvp.md` is amended with this decision, pending the
-  owner's approval.
+  close-out; `docs/product/mvp.md` is amended with this decision, approved by
+  the owner on 2026-12-04.
