@@ -1,7 +1,7 @@
 # S4.2 Admin maps feed categories onto the five fixed categories
 
 Status: approved by the owner 2026-11-19 (D-11, run `2026-11-19-s4-2-category-mapping`); Q-1 to Q-4 settled 2026-11-19 (D-10, D-12 to D-14); built and gated in that run. Board status follows the human's own move.
-Amended by S18.1 (decision 0019, owner-approved 2026-12-04): the tree is no longer fixed. The screen's targets and the server check (D-4, AC 4, and the lines that say "the five" or "the five fixed categories") are now every category of the tree, never a group; a category an admin created is a target. The text below is the record of S4.2 as shipped.
+Amended by S18.1 (decision 0019, owner-approved 2026-12-04): the tree is no longer fixed. The screen's targets and the server check (D-4, AC 4, and the lines that say "the five" or "the five fixed categories") are now every category of the tree, never a group; a category an admin created is a target. Amended by S18.2 (owner-approved 2026-12-05): a save has a second way to name its target, a new category created in the same save through the tree writer (the form asks a name and an existing group); the effect on products, outside scope, removal and the visibility rules of this story are unchanged. The text below is the record of S4.2 as shipped.
 Epic: E4 (#12) · Priority and Size: per the board (the issue sizes its tickets backend M, frontend M, test S)
 Issue: #33 · Tickets: #110-#112 (T4.2.1-T4.2.3)
 Depends on: S4.0 (the fixed tree, decision 0015), S5.1 (a product is public only with a category) and S3.1 (the admin shell, guards and feed list), all shipped. No open dependency. S4.2 does not wait for S3.5 and S3.5 does not wait for it.

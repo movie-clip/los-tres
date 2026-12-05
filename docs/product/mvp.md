@@ -254,7 +254,10 @@ and the backup passphrase are kept in a password manager plus an offline copy
     approves or disables them;
   - maps feed categories onto the categories of the tree, or marks one outside
     scope, at `/admin/categorias` (S4.2); a save moves the existing products
-    at once;
+    at once; the same screen can also create a category while mapping (S18.2):
+    the admin names it and picks an existing group, and one save creates the
+    category and maps the feed category to it, or neither is kept; a new group
+    is made on the category list only;
   - **[Amendment 2026-12-04, approved by the owner: S18.1, decision
     0019]** creates, renames, reorders, moves and removes the groups and
     categories of the tree on its own admin screen, with the rules of

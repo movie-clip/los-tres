@@ -89,8 +89,11 @@ ten rulings of 2026-12-04 on issue #542 (story S18.1, epic #546). The story is
   the categories (the second level, never a group), and the writer checks the
   same on the server, so a category an admin creates can receive products
   (S18.1, owner ruling 2026-12-04). Creating a category from the mapping
-  screen is #543, and the engine-oil setting is #545; neither is decided
-  here.
+  screen was #543 and is built (S18.2): the save creates the category through
+  `createCategoryInTransaction` in `src/server/admin/category-tree.ts`, still
+  the only writer of `categories` besides the start step, inside the mapping's
+  own transaction. A factual note, not a new decision. The engine-oil setting
+  is #545 and is not decided here.
 - After S18.1 a second group can exist. The home page reads the first group
   only, until #544 changes it; the home page is correct for several groups only
   after #544.
