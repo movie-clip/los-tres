@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 
 import type { Database } from './client';
+import type { FilterSet } from './filter-sets';
 import { categories } from './schema';
 
 /**
@@ -9,20 +10,27 @@ import { categories } from './schema';
  * empty. After that the tree is data the admin edits, and no code rewrites
  * these rows. The constant keeps its name and values because the shipped
  * addresses (`/categoria/<slug>`) and tests read it; it is not the tree as it
- * stands in a database. A unit test pins the whole constant on purpose.
+ * stands in a database. A unit test pins the whole constant on purpose. Each
+ * child carries its filter set (S18.4): the starting data of an empty database,
+ * where migration 0013 has no row to update. The root gets the store's default.
  */
 export const FIXED_CATEGORY_TREE = {
   slug: 'mantenimiento-del-coche',
   name: 'Mantenimiento del coche',
   position: 0,
   children: [
-    { slug: 'aceite-de-motor', name: 'Aceite de motor', position: 0 },
-    { slug: 'filtros-de-aceite', name: 'Filtros de aceite', position: 1 },
-    { slug: 'filtros-de-aire', name: 'Filtros de aire', position: 2 },
-    { slug: 'filtros-de-combustible', name: 'Filtros de combustible', position: 3 },
-    { slug: 'filtros-de-habitaculo', name: 'Filtros de habitáculo', position: 4 },
+    { slug: 'aceite-de-motor', name: 'Aceite de motor', position: 0, filterSet: 'engine_oil' },
+    { slug: 'filtros-de-aceite', name: 'Filtros de aceite', position: 1, filterSet: 'none' },
+    { slug: 'filtros-de-aire', name: 'Filtros de aire', position: 2, filterSet: 'none' },
+    { slug: 'filtros-de-combustible', name: 'Filtros de combustible', position: 3, filterSet: 'none' },
+    { slug: 'filtros-de-habitaculo', name: 'Filtros de habitáculo', position: 4, filterSet: 'none' },
   ],
-} as const;
+} as const satisfies {
+  slug: string;
+  name: string;
+  position: number;
+  children: readonly { slug: string; name: string; position: number; filterSet: FilterSet }[];
+};
 
 export type FixedCategorySlug =
   | typeof FIXED_CATEGORY_TREE.slug
@@ -51,7 +59,13 @@ export async function ensureStartingCategoryTree(db: Database): Promise<void> {
     for (const child of root.children) {
       await tx
         .insert(categories)
-        .values({ slug: child.slug, name: child.name, parentId: rootRow.id, position: child.position });
+        .values({
+          slug: child.slug,
+          name: child.name,
+          parentId: rootRow.id,
+          position: child.position,
+          filterSet: child.filterSet,
+        });
     }
   });
 }

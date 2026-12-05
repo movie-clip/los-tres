@@ -7,7 +7,7 @@ import { CategoryTreePage } from '@/components/admin/CategoryTreePage';
 import { getSiteName } from '@/config/site';
 import { LOCALE } from '@/i18n/locale';
 import { readCategoryTreeForAdmin } from '@/server/admin/category-tree';
-import { CATEGORY_NAME_MAX, UNREMOVABLE_CATEGORY_SLUG } from '@/server/admin/category-tree-rules';
+import { CATEGORY_NAME_MAX } from '@/server/admin/category-tree-rules';
 import { requireAdminPage } from '@/server/auth/guard';
 
 import {
@@ -68,7 +68,7 @@ export default async function AdminCategoryTreePage() {
       summary={t('summary', { groups: tree.groups.length, categories: tree.categoryCount })}
     >
       <NextIntlClientProvider locale={LOCALE} messages={messages}>
-        <CategoryTree tree={tree} actions={ACTIONS} nameMax={CATEGORY_NAME_MAX} engineOilSlug={UNREMOVABLE_CATEGORY_SLUG} />
+        <CategoryTree tree={tree} actions={ACTIONS} nameMax={CATEGORY_NAME_MAX} />
       </NextIntlClientProvider>
     </CategoryTreePage>
   );

@@ -37,8 +37,6 @@ export type CategoryTreeProps = {
   actions: CategoryTreeActions;
   /** The longest name the server accepts, for its refusal message. */
   nameMax: number;
-  /** The address of the category that can never be removed, for its refusal message. */
-  engineOilSlug: string;
 };
 
 const IDLE: TreeShown = { origin: null, result: { status: 'idle' } };
@@ -78,7 +76,7 @@ function originOf(form: FormData): TreeOrigin | null {
  * field `intent`; the server reads no such field. A transport failure becomes a failed answer instead of reaching
  * the error boundary; Next's own redirect (a session that has ended) is rethrown so it still navigates to sign-in.
  */
-export function CategoryTree({ tree, actions, nameMax, engineOilSlug }: CategoryTreeProps) {
+export function CategoryTree({ tree, actions, nameMax }: CategoryTreeProps) {
   const t = useTranslations('Admin.CategoryTree');
   const tForm = useTranslations('Admin.Form');
   const tErrors = useTranslations('Admin.Form.Errors');
@@ -115,7 +113,7 @@ export function CategoryTree({ tree, actions, nameMax, engineOilSlug }: Category
   const [state, formAction, pending] = useActionState(guarded, IDLE);
 
   // The last answer stays until the next action; while one runs no answer is shown.
-  const answer = treeAnswer(pending ? null : state, tree, { t, form: tForm, errors: tErrors, nameMax, engineOilSlug });
+  const answer = treeAnswer(pending ? null : state, tree, { t, form: tForm, errors: tErrors, nameMax });
 
   // After an answer, focus goes to the refused field, else to the slot that holds the answer, wherever it is now.
   // A new state is a new answer, even in the same place, so the state is a dependency of its own.

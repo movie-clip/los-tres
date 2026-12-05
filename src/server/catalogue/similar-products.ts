@@ -3,8 +3,9 @@ import 'server-only';
 import { and, asc, eq, ne, sql, type SQL } from 'drizzle-orm';
 
 import { getDb } from '../../db/client';
+import type { FilterSet } from '../../db/filter-sets';
 import { categories, feeds, offers, products, shops } from '../../db/schema';
-import { ENGINE_OIL_CATEGORY, isViscosityGrade } from '../category-attributes';
+import { hasEngineOilFilters, isViscosityGrade } from '../category-attributes';
 import { driverErrorCode } from '../error-code';
 import { isWellFormedSlug } from '../slug';
 import { visibleOfferWhere, visibleProductWhere } from '../visibility';
@@ -40,7 +41,7 @@ export type SimilarProduct = {
   shopCount: number;
   /** The viewed product's category slug; every row shares it (AC 22). */
   categorySlug: string;
-  /** toOilRow(categorySlug, lowestPriceCents, held): null exactly off aceite-de-motor (AC 20). */
+  /** toOilRow(the category's filter set, lowestPriceCents, held): null exactly off the engine-oil set (AC 20, S18.4). */
   oil: OilRow | null;
 };
 
@@ -49,9 +50,11 @@ type Seed = {
   id: number;
   categoryId: number;
   categorySlug: string;
+  /** The category's filter set (S18.4): it decides the viscosity tier and every row's oil data. */
+  categoryFilterSet: FilterSet;
   /** products.brand_normalised; null never matches (D-32, DL-6). */
   brand: string | null;
-  /** Only on aceite-de-motor and only a valid grade (D-17, D-18); null otherwise. */
+  /** Only with the engine-oil filter set and only a valid grade (D-17, D-18, S18.4); null otherwise. */
   viscosity: string | null;
 };
 
@@ -62,6 +65,7 @@ async function readSeed(slug: string): Promise<Seed | null> {
       id: products.id,
       categoryId: categories.id,
       categorySlug: categories.slug,
+      categoryFilterSet: categories.filterSet,
       brand: products.brandNormalised,
       viscosity: oilRowColumns.viscosity,
     })
@@ -72,7 +76,7 @@ async function readSeed(slug: string): Promise<Seed | null> {
   const row = rows[0];
   if (!row) return null;
   const viscosity =
-    row.categorySlug === ENGINE_OIL_CATEGORY && row.viscosity !== null && isViscosityGrade(row.viscosity)
+    hasEngineOilFilters(row.categoryFilterSet) && row.viscosity !== null && isViscosityGrade(row.viscosity)
       ? row.viscosity
       : null;
   return { ...row, viscosity };
@@ -126,7 +130,7 @@ async function readCandidates(seed: Seed): Promise<SimilarProduct[]> {
     offerCount: row.offerCount,
     shopCount: row.shopCount,
     categorySlug: seed.categorySlug,
-    oil: toOilRow(seed.categorySlug, row.lowestPriceCents, row),
+    oil: toOilRow(seed.categoryFilterSet, row.lowestPriceCents, row),
   }));
 }
 

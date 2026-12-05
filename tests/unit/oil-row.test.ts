@@ -2,19 +2,21 @@ import { createTranslator } from 'use-intl/core';
 import { describe, expect, it } from 'vitest';
 
 import { oilRowTags, perLitreCopy, type OilRowFormat, type OilRowTranslator } from '@/components/oil-row-copy';
-import { FIXED_CATEGORY_TREE } from '@/db/category-tree';
+import { FILTER_SETS } from '@/db/filter-sets';
 import { toOilRow, type OilRow } from '@/server/catalogue/oil-row';
-import { ACEA_SEQUENCES, ENGINE_OIL_CATEGORY, formatVolumeMl } from '@/server/category-attributes';
+import { ACEA_SEQUENCES, formatVolumeMl } from '@/server/category-attributes';
 import { formatEuroCents } from '@/server/money';
 
 import messages from '../../messages/es-ES.json';
 
 // S17.2 (US-17.2) ACs 1 to 6, 9, 11, 14, 15 and 52: the pure data and copy of an engine-oil row. `toOilRow` is the
-// server's decision (what a row holds, and that it holds it for aceite-de-motor only); `oilRowTags` and
+// server's decision (what a row holds, and that it holds it for the engine-oil filter set only, S18.4); `oilRowTags` and
 // `perLitreCopy` make the finished strings the card draws, with the real es-ES message file and the two real
 // formatters, so a key renamed in either place or a second writer of a volume fails here. The markup of the card is
 // category-components.test.ts; the order of the rows is integration/category-per-litre.test.ts. No database.
 
+/** The filter set that shows the row data (S18.4); the address of a category no longer decides it. */
+const ENGINE_OIL = 'engine_oil' as const;
 const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' }) as unknown as OilRowTranslator;
 const format: OilRowFormat = { euros: formatEuroCents, volume: formatVolumeMl };
 const NBSP = ' ';
@@ -27,20 +29,16 @@ const held = (over: Partial<Held> = {}): Held => ({ ...NONE, ...over });
 const oil = (over: Partial<OilRow> = {}): OilRow => ({ viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null, ...over });
 
 describe('toOilRow: what an engine-oil row holds (AC 1, 6, 11, 15)', () => {
-  it('is null for every category but aceite-de-motor, whatever is stored (A-4, AC 6)', () => {
-    const slugs = [
-      FIXED_CATEGORY_TREE.slug,
-      ...FIXED_CATEGORY_TREE.children.map((child) => child.slug).filter((slug) => slug !== ENGINE_OIL_CATEGORY),
-      'una-categoria-hija-de-prueba',
-    ];
-    expect(slugs.length).toBeGreaterThan(4);
-    for (const slug of slugs) {
-      expect(toOilRow(slug, 2949, held({ viscosity: '5W-30', volumeMl: 4000, acea: ['C3'] })), slug).toBeNull();
+  it('is null for every filter set but engine oil, whatever is stored (A-4, AC 6; S18.4 AC 14)', () => {
+    const others = FILTER_SETS.filter((set) => set !== 'engine_oil');
+    expect(others).toEqual(['none']);
+    for (const set of others) {
+      expect(toOilRow(set, 2949, held({ viscosity: '5W-30', volumeMl: 4000, acea: ['C3'] })), set).toBeNull();
     }
   });
 
-  it('carries the three held attributes and the per-litre of the row price for aceite-de-motor', () => {
-    expect(toOilRow(ENGINE_OIL_CATEGORY, 2949, held({ viscosity: '5W-30', volumeMl: 4000, acea: ['C3'] }))).toEqual({
+  it('carries the three held attributes and the per-litre of the row price for the engine-oil filter set', () => {
+    expect(toOilRow(ENGINE_OIL, 2949, held({ viscosity: '5W-30', volumeMl: 4000, acea: ['C3'] }))).toEqual({
       viscosity: '5W-30',
       volumeMl: 4000,
       acea: ['C3'],
@@ -49,13 +47,13 @@ describe('toOilRow: what an engine-oil row holds (AC 1, 6, 11, 15)', () => {
   });
 
   it('divides the price it is given, so a dearer lowest price gives a dearer figure (AC 11)', () => {
-    const at = (price: number) => toOilRow(ENGINE_OIL_CATEGORY, price, held({ volumeMl: 4000 }))?.pricePerLitreCents;
+    const at = (price: number) => toOilRow(ENGINE_OIL, price, held({ volumeMl: 4000 }))?.pricePerLitreCents;
     expect(at(2949)).toBe(737);
     expect(at(3339)).toBe(835);
   });
 
   it('has no figure and no other value when the product holds no volume: no estimate (AC 15)', () => {
-    expect(toOilRow(ENGINE_OIL_CATEGORY, 2949, held({ viscosity: '10W-40' }))).toEqual({
+    expect(toOilRow(ENGINE_OIL, 2949, held({ viscosity: '10W-40' }))).toEqual({
       viscosity: '10W-40',
       volumeMl: null,
       acea: null,
@@ -64,13 +62,13 @@ describe('toOilRow: what an engine-oil row holds (AC 1, 6, 11, 15)', () => {
   });
 
   it('is a row of four nulls, not null, for an oil holding none of the three (AC 5)', () => {
-    expect(toOilRow(ENGINE_OIL_CATEGORY, 2949, held())).toEqual({ viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null });
+    expect(toOilRow(ENGINE_OIL, 2949, held())).toEqual({ viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null });
   });
 
   it('keeps the ACEA tokens as held, in order, and filters what the closed set does not name', () => {
     const tokens = ACEA_SEQUENCES.map((sequence) => sequence.token);
-    expect(toOilRow(ENGINE_OIL_CATEGORY, 1000, held({ acea: [tokens[2], tokens[0]] }))?.acea).toEqual([tokens[2], tokens[0]]);
-    expect(toOilRow(ENGINE_OIL_CATEGORY, 1000, held({ acea: ['Z9', tokens[1], 'x'] }))?.acea).toEqual([tokens[1]]);
+    expect(toOilRow(ENGINE_OIL, 1000, held({ acea: [tokens[2], tokens[0]] }))?.acea).toEqual([tokens[2], tokens[0]]);
+    expect(toOilRow(ENGINE_OIL, 1000, held({ acea: ['Z9', tokens[1], 'x'] }))?.acea).toEqual([tokens[1]]);
   });
 
   it.each([
@@ -78,17 +76,17 @@ describe('toOilRow: what an engine-oil row holds (AC 1, 6, 11, 15)', () => {
     ['only values outside the set', ['Z9', 'E4']],
     ['null', null],
   ])('treats %s as no ACEA at all, never an empty list', (_name, acea) => {
-    expect(toOilRow(ENGINE_OIL_CATEGORY, 1000, held({ acea }))?.acea).toBeNull();
+    expect(toOilRow(ENGINE_OIL, 1000, held({ acea }))?.acea).toBeNull();
   });
 
   it('treats a stored viscosity outside the closed set as not held', () => {
-    expect(toOilRow(ENGINE_OIL_CATEGORY, 1000, held({ viscosity: '99W-999' }))?.viscosity).toBeNull();
-    expect(toOilRow(ENGINE_OIL_CATEGORY, 1000, held({ viscosity: '5w-30' }))?.viscosity).toBeNull();
+    expect(toOilRow(ENGINE_OIL, 1000, held({ viscosity: '99W-999' }))?.viscosity).toBeNull();
+    expect(toOilRow(ENGINE_OIL, 1000, held({ viscosity: '5w-30' }))?.viscosity).toBeNull();
   });
 
   it('does not change what it was given', () => {
     const given = held({ viscosity: '5W-30', acea: ['C3', 'Z9'] });
-    toOilRow(ENGINE_OIL_CATEGORY, 1000, given);
+    toOilRow(ENGINE_OIL, 1000, given);
     expect(given.acea).toEqual(['C3', 'Z9']);
   });
 });

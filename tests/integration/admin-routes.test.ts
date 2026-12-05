@@ -211,8 +211,9 @@ describe('every admin server action starts with the role check (AC 18, AC 22)', 
     expect(unguardedActions(entry?.file ?? '', entry?.code ?? '')).toEqual([]);
   });
 
-  // S18.1 (AC 52): the six tree actions, each guarded first; an action added later and not named here fails.
-  it('scans the category tree actions (S18.1, AC 52) and finds them, guarded and only these six exports', () => {
+  // S18.1 (AC 52) and S18.4 (AC 30): the seven tree actions, each guarded first; an action added later and not
+  // named here fails.
+  it('scans the category tree actions (S18.1, AC 52; S18.4, AC 30) and finds them, guarded and only these seven exports', () => {
     const entry = filesWithServerActions(root, 'src').find(
       ({ file }) => file === 'src/app/admin/(shell)/arbol/actions.ts',
     );
@@ -225,6 +226,7 @@ describe('every admin server action starts with the role check (AC 18, AC 22)', 
       'reorderNodeAction',
       'moveCategoryAction',
       'removeNodeAction',
+      'setFilterSetAction',
     ]);
     expect(unguardedActions(entry?.file ?? '', entry?.code ?? '')).toEqual([]);
   });

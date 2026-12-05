@@ -4,13 +4,13 @@ import { asc, count, eq, sql } from 'drizzle-orm';
 
 // Relative on purpose: files in src/server import each other relatively.
 import { getDb, type Executor } from '../../db/client';
+import { isFilterSet, type FilterSet } from '../../db/filter-sets';
 import { categories, feedCategoryMappings, products } from '../../db/schema';
 import { driverErrorCode } from '../error-code';
 import {
   categorySlugOf,
   checkCategoryName,
   parseDirection,
-  UNREMOVABLE_CATEGORY_SLUG,
   type CategoryNameError,
 } from './category-tree-rules';
 import { parseId, textField } from './source-rules';
@@ -36,6 +36,8 @@ export type AdminTreeCategory = {
   slug: string;
   /** Its group's id. */
   groupId: number;
+  /** The category's filter set; never absent (S18.4). */
+  filterSet: FilterSet;
 };
 
 export type AdminTreeGroup = {
@@ -89,7 +91,7 @@ export type TreeActionState =
     }
   | {
       status: 'unchanged';
-      change: 'name' | 'order' | 'group';
+      change: 'name' | 'order' | 'group' | 'filter_set';
       kind: TreeNodeKind;
       id: number;
       name: string;
@@ -112,14 +114,19 @@ export type TreeActionState =
       kind: TreeNodeKind;
       id: number;
       name: string;
-      /** True for the engine-oil category, whose filters depend on its address (R8); the counts are then 0. */
-      engineOil: boolean;
       /** Products in it, in any state. */
       products: number;
       /** Feed-category mappings pointing at it, from any feed. */
       mappings: number;
       /** Categories under it. */
       children: number;
+    }
+  | { status: 'filter_set_saved'; id: number; name: string; filterSet: FilterSet }
+  | {
+      status: 'refused_filter_set';
+      /** not_in_list: a value outside FILTER_SETS; not_a_category: the node is a group (D-11). */
+      reason: 'not_in_list' | 'not_a_category';
+      id: number;
     }
   | { status: 'gone' }
   | { status: 'failed' };
@@ -131,7 +138,14 @@ export type TreeWrite = Exclude<TreeActionState, { status: 'idle' } | { status: 
 
 // ---------------------------------------------------------------- reader
 
-type TreeNode = { id: number; parentId: number | null; slug: string; name: string; position: number };
+type TreeNode = {
+  id: number;
+  parentId: number | null;
+  slug: string;
+  name: string;
+  position: number;
+  filterSet: FilterSet;
+};
 
 const nodeColumns = {
   id: categories.id,
@@ -139,6 +153,7 @@ const nodeColumns = {
   slug: categories.slug,
   name: categories.name,
   position: categories.position,
+  filterSet: categories.filterSet,
 };
 
 /** Every node, siblings in the order every reader uses: position, name, id. */
@@ -170,7 +185,13 @@ export async function readCategoryTreeForAdmin(): Promise<AdminCategoryTree> {
       slug: group.slug,
       categories: nodes
         .filter((node) => node.parentId === group.id)
-        .map((node) => ({ id: node.id, name: node.name, slug: node.slug, groupId: group.id })),
+        .map((node) => ({
+          id: node.id,
+          name: node.name,
+          slug: node.slug,
+          groupId: group.id,
+          filterSet: node.filterSet,
+        })),
     }));
   return { groups, categoryCount: groups.reduce((sum, group) => sum + group.categories.length, 0) };
 }
@@ -406,8 +427,9 @@ export async function moveCategory(form: FormData): Promise<TreeWrite> {
  * Removes a group or a category that holds no product (in any state), no
  * feed-category mapping (from any feed) and no category (R5). The row is locked
  * FOR UPDATE before the counts, so a product, mapping or child whose insert
- * holds the row's key lock is waited for and counted. The engine-oil category is
- * never removed (R8). Field `id`.
+ * holds the row's key lock is waited for and counted. Every category follows
+ * this one rule, the engine-oil one included (S18.4): its filters follow its
+ * filter set, which is removed with the row. Field `id`.
  */
 export async function removeNode(form: FormData): Promise<TreeWrite> {
   const id = parseId(form.get('id'));
@@ -418,9 +440,6 @@ export async function removeNode(form: FormData): Promise<TreeWrite> {
       const [node] = await tx.select(nodeColumns).from(categories).where(eq(categories.id, id)).for('update');
       if (!node) return GONE;
       const kind = kindOf(node);
-      if (node.slug === UNREMOVABLE_CATEGORY_SLUG) {
-        return { status: 'refused_removal', kind, id, name: node.name, engineOil: true, products: 0, mappings: 0, children: 0 };
-      }
       const [held] = await tx.select({ n: count() }).from(products).where(eq(products.categoryId, id));
       const [mapped] = await tx
         .select({ n: count() })
@@ -429,7 +448,7 @@ export async function removeNode(form: FormData): Promise<TreeWrite> {
       const [under] = await tx.select({ n: count() }).from(categories).where(eq(categories.parentId, id));
       const blockers = { products: held?.n ?? 0, mappings: mapped?.n ?? 0, children: under?.n ?? 0 };
       if (blockers.products > 0 || blockers.mappings > 0 || blockers.children > 0) {
-        return { status: 'refused_removal', kind, id, name: node.name, engineOil: false, ...blockers };
+        return { status: 'refused_removal', kind, id, name: node.name, ...blockers };
       }
       await tx.delete(categories).where(eq(categories.id, id));
       return { status: 'removed', kind, id, name: node.name, slug: node.slug, groupId: node.parentId };
@@ -439,4 +458,27 @@ export async function removeNode(form: FormData): Promise<TreeWrite> {
     if (driverErrorCode(error) === '23503') return GONE;
     throw error;
   }
+}
+
+/**
+ * Sets a category's filter set (S18.4); a group has none (D-11). Fields `id`,
+ * `filterSet`; no other field is read, so a crafted field writes nothing. A value
+ * outside the list is refused before any read; the same value answers unchanged.
+ */
+export async function setCategoryFilterSet(form: FormData): Promise<TreeWrite> {
+  const id = parseId(form.get('id'));
+  if (id === null) return GONE;
+  const value = form.get('filterSet');
+  if (!isFilterSet(value)) return { status: 'refused_filter_set', reason: 'not_in_list', id };
+
+  return underTreeLock(async (tx, nodes) => {
+    const node = nodes.find((candidate) => candidate.id === id);
+    if (!node) return GONE;
+    if (node.parentId === null) return { status: 'refused_filter_set', reason: 'not_a_category', id };
+    if (node.filterSet === value) {
+      return { status: 'unchanged', change: 'filter_set', kind: 'category', id, name: node.name, groupName: null };
+    }
+    await tx.update(categories).set({ filterSet: value }).where(eq(categories.id, id));
+    return { status: 'filter_set_saved', id, name: node.name, filterSet: value };
+  });
 }

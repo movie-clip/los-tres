@@ -11,6 +11,7 @@ import {
   removeNode,
   renameNode,
   reorderNode,
+  setCategoryFilterSet,
 } from '@/server/admin/category-tree';
 import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 import { getPublicCategoryTree } from '@/server/catalogue/category-tree';
@@ -64,8 +65,27 @@ describe('readCategoryTreeForAdmin (03-ux § Data needs)', () => {
       name: 'Filtros de habitáculo',
       slug: 'filtros-de-habitaculo',
       groupId: rootId,
+      filterSet: 'none',
     });
     expect(tree.groups[1].categories).toEqual([]);
+  });
+
+  it('carries each category\'s stored filter set, and none on a group (S18.4 AC 1, 2)', async () => {
+    const group = await insertCategory({ slug: 'grupo-aceites', name: 'Grupo aceites', position: 1 });
+    await insertCategory({ slug: 'aceite-de-caja', name: 'Aceite de caja', parentId: group.id, filterSet: 'engine_oil' });
+    const tree = await readCategoryTreeForAdmin();
+
+    expect(tree.groups[0].categories.map((category) => [category.slug, category.filterSet])).toEqual([
+      ['aceite-de-motor', 'engine_oil'],
+      ['filtros-de-aceite', 'none'],
+      ['filtros-de-aire', 'none'],
+      ['filtros-de-combustible', 'none'],
+      ['filtros-de-habitaculo', 'none'],
+    ]);
+    expect(tree.groups[1].categories.map((category) => [category.slug, category.filterSet])).toEqual([
+      ['aceite-de-caja', 'engine_oil'],
+    ]);
+    for (const listed of tree.groups) expect(listed).not.toHaveProperty('filterSet');
   });
 
   it('orders siblings by position, then name, then id', async () => {
@@ -223,6 +243,20 @@ describe('creating (T-7; ACs 9 to 15)', () => {
     expect(await rowOf('otra-direccion')).toBeUndefined();
     expect(await rowOf('escobillas')).toMatchObject({ parentId: rootId, name: 'Escobillas' });
     expect((await childSlugs(ROOT)).at(-1)).toBe('escobillas');
+  });
+
+  it('gives a created category, a created group and a helper-inserted category the filter set none, unnamed by the caller (S18.4 AC 10)', async () => {
+    const group = await createGroup(categoryForm({ name: 'Grupo sin filtros' }));
+    if (group.status !== 'created') throw new Error('setup');
+    const category = await createCategory(categoryForm({ groupId: group.id, name: 'Categoria sin filtros' }));
+    if (category.status !== 'created') throw new Error('setup');
+    const inserted = await insertCategory({ slug: 'insertada', name: 'Insertada', parentId: group.id });
+
+    expect((await rowOf('grupo-sin-filtros'))?.filterSet).toBe('none');
+    expect((await rowOf('categoria-sin-filtros'))?.filterSet).toBe('none');
+    expect((await rowOf(inserted.slug))?.filterSet).toBe('none');
+    const listed = (await readCategoryTreeForAdmin()).groups.find((candidate) => candidate.id === group.id);
+    expect(listed?.categories.map((entry) => entry.filterSet)).toEqual(['none', 'none']);
   });
 
   it('leaves one node when two creates of the same address run at once; the other is refused as a clash', async () => {
@@ -444,6 +478,106 @@ describe('moving (T-9; ACs 22 to 25)', () => {
   });
 });
 
+describe('setting the filter set (S18.4 ACs 5 to 7)', () => {
+  it('saves another value of the list on a category, changing that one value and nothing else', async () => {
+    const aire = await idOf('filtros-de-aire');
+    const before = await allCategories();
+
+    expect(await setCategoryFilterSet(categoryForm({ id: aire, filterSet: 'engine_oil' }))).toEqual({
+      status: 'filter_set_saved',
+      id: aire,
+      name: 'Filtros de aire',
+      filterSet: 'engine_oil',
+    });
+    expect(await allCategories()).toEqual(
+      before.map((row) => (row.id === aire ? { ...row, filterSet: 'engine_oil' } : row)),
+    );
+
+    const aceite = await idOf('aceite-de-motor');
+    expect(await setCategoryFilterSet(categoryForm({ id: aceite, filterSet: 'none' }))).toEqual({
+      status: 'filter_set_saved',
+      id: aceite,
+      name: 'Aceite de motor',
+      filterSet: 'none',
+    });
+    expect((await rowOf('aceite-de-motor'))?.filterSet).toBe('none');
+  });
+
+  it('writes no other column, whatever extra fields a crafted form carries (AC 6)', async () => {
+    const aire = await idOf('filtros-de-aire');
+    const product = await insertProduct({ slug: 'en-aire', categoryId: aire });
+    const before = await allCategories();
+    const productsBefore = await getDb().select().from(products);
+
+    const state = await setCategoryFilterSet(
+      categoryForm({
+        id: aire,
+        filterSet: 'engine_oil',
+        name: 'Otro nombre',
+        slug: 'otra-direccion',
+        parentId: 1,
+        parent_id: 1,
+        position: 9,
+        groupId: 1,
+      }),
+    );
+
+    expect(state).toMatchObject({ status: 'filter_set_saved', name: 'Filtros de aire' });
+    expect(await allCategories()).toEqual(
+      before.map((row) => (row.id === aire ? { ...row, filterSet: 'engine_oil' } : row)),
+    );
+    expect(await getDb().select().from(products)).toEqual(productsBefore);
+    expect(product.id).toBeGreaterThan(0);
+  });
+
+  it('answers unchanged, writing nothing, for the value the category already has (AC 7)', async () => {
+    const aceite = await idOf('aceite-de-motor');
+    const before = await allCategories();
+    expect(await setCategoryFilterSet(categoryForm({ id: aceite, filterSet: 'engine_oil' }))).toEqual({
+      status: 'unchanged',
+      change: 'filter_set',
+      kind: 'category',
+      id: aceite,
+      name: 'Aceite de motor',
+      groupName: null,
+    });
+    expect(await allCategories()).toEqual(before);
+  });
+
+  it('refuses a value outside the list, before any read, and a group, writing nothing (AC 5)', async () => {
+    const aire = await idOf('filtros-de-aire');
+    const rootId = await idOf(ROOT);
+    const before = await allCategories();
+
+    for (const value of ['brakes', 'ENGINE_OIL', 'engine oil', ' none', '', null]) {
+      const form = categoryForm({ id: aire });
+      if (value !== null) form.set('filterSet', value);
+      expect(await setCategoryFilterSet(form), String(value)).toEqual({
+        status: 'refused_filter_set',
+        reason: 'not_in_list',
+        id: aire,
+      });
+    }
+    for (const value of ['engine_oil', 'none']) {
+      expect(await setCategoryFilterSet(categoryForm({ id: rootId, filterSet: value })), value).toEqual({
+        status: 'refused_filter_set',
+        reason: 'not_a_category',
+        id: rootId,
+      });
+    }
+    expect(await allCategories()).toEqual(before);
+  });
+
+  it('answers gone for a category that does not exist or an id that is not a whole number, writing nothing (AC 5)', async () => {
+    const before = await allCategories();
+    for (const id of ['2000000000', 'abc', '1.5', '-1', '0', '']) {
+      expect(await setCategoryFilterSet(categoryForm({ id, filterSet: 'engine_oil' })), id).toEqual({ status: 'gone' });
+    }
+    expect(await setCategoryFilterSet(categoryForm({ filterSet: 'engine_oil' }))).toEqual({ status: 'gone' });
+    expect(await allCategories()).toEqual(before);
+  });
+});
+
 describe('removing (T-8; ACs 26 to 34)', () => {
   async function fresh(name = 'Pastillas de freno') {
     const created = await createCategory(categoryForm({ groupId: await idOf(ROOT), name }));
@@ -455,7 +589,6 @@ describe('removing (T-8; ACs 26 to 34)', () => {
     kind: o.kind,
     id: o.id,
     name: o.name,
-    engineOil: false,
     products: o.products ?? 0,
     mappings: o.mappings ?? 0,
     children: o.children ?? 0,
@@ -523,26 +656,59 @@ describe('removing (T-8; ACs 26 to 34)', () => {
     expect(await childSlugs(null)).toEqual([ROOT]);
   });
 
-  it('never removes the engine-oil category, even empty and renamed, and it can still be renamed and moved', async () => {
+  it('refuses the engine-oil category by the one rule only: a product, a mapping, a child, each alone, naming that reason (S18.4 AC 22)', async () => {
     const aceite = await idOf('aceite-de-motor');
     expect(await renameNode(categoryForm({ id: aceite, name: 'Aceites' }))).toMatchObject({ status: 'renamed' });
-    const before = await allCategories();
+    const oil = { kind: 'category' as const, id: aceite, name: 'Aceites' };
 
-    expect(await removeNode(categoryForm({ id: aceite }))).toEqual({
-      status: 'refused_removal',
+    const product = await insertProduct({ slug: 'aceite-retenido', categoryId: aceite });
+    let before = await allCategories();
+    expect(await removeNode(categoryForm({ id: aceite }))).toEqual(refusal({ ...oil, products: 1 }));
+    expect(await allCategories()).toEqual(before);
+    await getDb().delete(products).where(eq(products.id, product.id));
+
+    const feed = await insertFeed((await insertShop()).id);
+    await insertCategoryMapping(feed, 'Aceites', aceite);
+    before = await allCategories();
+    expect(await removeNode(categoryForm({ id: aceite }))).toEqual(refusal({ ...oil, mappings: 1 }));
+    expect(await allCategories()).toEqual(before);
+    await getDb().delete(feedCategoryMappings).where(eq(feedCategoryMappings.categoryId, aceite));
+
+    const child = await insertCategory({ slug: 'bajo-el-aceite', name: 'Bajo el aceite', parentId: aceite });
+    before = await allCategories();
+    expect(await removeNode(categoryForm({ id: aceite }))).toEqual(refusal({ ...oil, children: 1 }));
+    expect(await allCategories()).toEqual(before);
+    await getDb().delete(categories).where(eq(categories.id, child.id));
+  });
+
+  it('removes the engine-oil category when it holds nothing, with no flag of its own, and no other setting changes (S18.4 AC 22, 23)', async () => {
+    const aceite = await idOf('aceite-de-motor');
+    const group = await insertCategory({ slug: 'otro-grupo', name: 'Otro grupo', position: 1 });
+    const second = await insertCategory({ slug: 'otro-aceite', name: 'Otro aceite', parentId: group.id, filterSet: 'engine_oil' });
+    const rootId = await idOf(ROOT);
+    const others = (await allCategories()).filter((row) => row.id !== aceite);
+
+    const state = await removeNode(categoryForm({ id: aceite }));
+
+    expect(state).toEqual({
+      status: 'removed',
       kind: 'category',
       id: aceite,
-      name: 'Aceites',
-      engineOil: true,
-      products: 0,
-      mappings: 0,
-      children: 0,
+      name: 'Aceite de motor',
+      slug: 'aceite-de-motor',
+      groupId: rootId,
     });
-    expect(await allCategories()).toEqual(before);
+    expect(await rowOf('aceite-de-motor')).toBeUndefined();
+    expect(await allCategories()).toEqual(others);
+    expect((await rowOf('otro-aceite'))?.filterSet).toBe('engine_oil');
+    expect(second.id).toBeGreaterThan(0);
+  });
 
-    const other = await createGroup(categoryForm({ name: 'Lubricantes' }));
-    if (other.status !== 'created') throw new Error('setup');
-    expect(await moveCategory(categoryForm({ id: aceite, groupId: other.id }))).toMatchObject({ status: 'moved' });
+  it('answers a refusal of any category with no engine-oil field (S18.4 AC 22)', async () => {
+    const rootId = await idOf(ROOT);
+    const state = await removeNode(categoryForm({ id: rootId }));
+    expect(state).toMatchObject({ status: 'refused_removal', children: 5 });
+    expect(state).not.toHaveProperty('engineOil');
   });
 
   it('answers gone for a node that does not exist or an id that is not a whole number', async () => {

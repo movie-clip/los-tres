@@ -283,6 +283,9 @@ describe('no copy on the category screen promises that a mapping publishes (AC 4
 // so the same scan as for Sources and Categories applies to every Admin.CategoryTree key and the tab title.
 describe('no copy on the tree screen promises that a saved change publishes (S18.1)', () => {
   const block = leaves(messages.Admin.CategoryTree, 'CategoryTree');
+  // S18.4 (03-ux § Copy, D-7): a filter-set change does change what a category's public pages show, from the next
+  // visit, and these three lines say so on purpose. They publish no product: the scan below names them, and only them.
+  const FILTER_SET_EFFECT = ['CategoryTree.ruleFilterSet', 'CategoryTree.doneFilterSetEngineOil', 'CategoryTree.doneFilterSetNone'];
 
   it('scans the whole Admin.CategoryTree block, so the rule is not vacuous', () => {
     expect(block.length).toBeGreaterThan(50);
@@ -292,7 +295,14 @@ describe('no copy on the tree screen promises that a saved change publishes (S18
   });
 
   it('finds no sentence that says a create, rename, move or reorder shows anything, in any key', () => {
-    const found = [...block, ['Meta.categoryTreeTitle', messages.Admin.Meta.categoryTreeTitle] as [string, string]].flatMap(
+    const effect = block.filter(([key]) => FILTER_SET_EFFECT.includes(key));
+    expect(effect.map(([key]) => key).sort()).toEqual([...FILTER_SET_EFFECT].sort());
+    for (const [key, value] of effect) {
+      expect(offerPromises(value).length, key).toBeGreaterThan(0);
+      expect(value, key).toMatch(/desde la siguiente visita/);
+      expect(value, key).not.toMatch(/se publica|publicad|aparec/i);
+    }
+    const found = [...block.filter(([key]) => !FILTER_SET_EFFECT.includes(key)), ['Meta.categoryTreeTitle', messages.Admin.Meta.categoryTreeTitle] as [string, string]].flatMap(
       ([key, value]) => offerPromises(value).map((sentence) => `${key}: ${sentence}`),
     );
     expect(found).toEqual([]);
@@ -300,7 +310,8 @@ describe('no copy on the tree screen promises that a saved change publishes (S18
 
   it('says in no result line that the saved node is public or visible, and states only what changed', () => {
     const results = block.filter(([key]) => /^CategoryTree\.done/.test(key));
-    expect(results.length).toBe(10);
+    // S18.1's ten, and S18.4's two saved lines and its unchanged line.
+    expect(results.length).toBe(13);
     for (const [key, value] of results) {
       expect(value, key).not.toMatch(/p[úu]blic|visible|aparec|se publica/i);
     }

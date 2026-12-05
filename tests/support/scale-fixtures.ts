@@ -3,10 +3,11 @@ import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { expect } from 'vitest';
 
 import { getDb } from '@/db/client';
+import { categories } from '@/db/schema';
 import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 
 import { defaultCategoryId, insertCategory, insertFeed, insertShop, vehicleIdBySlug } from './catalogue';
@@ -54,6 +55,8 @@ export const ENGINE_OIL_COST_SLUG = 'aceite-de-motor';
 export async function seedEngineOilCostCategory(): Promise<{ slug: 'aceite-de-motor'; carId: number; products: 5000 }> {
   await assertTestDatabase();
   const target = await engineOilTarget();
+  // The filters follow the category's filter set (S18.4), so the fixture sets it rather than resting on the start step.
+  await getDb().update(categories).set({ filterSet: 'engine_oil' }).where(eq(categories.id, target.id));
   const { carId } = await seedCostRows({ categoryId: target.id, slugPrefix: 'aceite-costo-', attributes: true });
   return { slug: ENGINE_OIL_COST_SLUG, carId, products: FIT_COST_PRODUCTS };
 }

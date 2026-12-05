@@ -6,9 +6,7 @@ import {
   categorySlugOf,
   checkCategoryName,
   parseDirection,
-  UNREMOVABLE_CATEGORY_SLUG,
 } from '@/server/admin/category-tree-rules';
-import { ENGINE_OIL_CATEGORY } from '@/server/category-attributes';
 
 // S18.1 T-1: the name rule of the category tree (R2, R9; ACs 11 to 13). Expected addresses are written
 // out here, never built by the code under test.
@@ -78,12 +76,6 @@ describe('categorySlugOf (R2: the address comes from the name, as the six were m
   it('is empty when nothing addressable is left', () => {
     expect(categorySlugOf('!!!')).toBe('');
     expect(categorySlugOf('   ')).toBe('');
-  });
-});
-
-describe('UNREMOVABLE_CATEGORY_SLUG (R8)', () => {
-  it('is the engine-oil category the attribute filters depend on', () => {
-    expect(UNREMOVABLE_CATEGORY_SLUG).toBe(ENGINE_OIL_CATEGORY);
   });
 });
 

@@ -9,17 +9,17 @@ const SLUG_FORMAT = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 // The slugs are public URLs (/categoria/<slug>) and nothing redirects a renamed
 // one: changing this constant must fail the gate on purpose (S4.0).
 describe('FIXED_CATEGORY_TREE (S4.0)', () => {
-  it('is exactly the approved tree: one root and five children, in position order', () => {
+  it('is exactly the approved tree: one root and five children, in position order, each child with its filter set (S18.4)', () => {
     expect(FIXED_CATEGORY_TREE).toEqual({
       slug: 'mantenimiento-del-coche',
       name: 'Mantenimiento del coche',
       position: 0,
       children: [
-        { slug: 'aceite-de-motor', name: 'Aceite de motor', position: 0 },
-        { slug: 'filtros-de-aceite', name: 'Filtros de aceite', position: 1 },
-        { slug: 'filtros-de-aire', name: 'Filtros de aire', position: 2 },
-        { slug: 'filtros-de-combustible', name: 'Filtros de combustible', position: 3 },
-        { slug: 'filtros-de-habitaculo', name: 'Filtros de habitáculo', position: 4 },
+        { slug: 'aceite-de-motor', name: 'Aceite de motor', position: 0, filterSet: 'engine_oil' },
+        { slug: 'filtros-de-aceite', name: 'Filtros de aceite', position: 1, filterSet: 'none' },
+        { slug: 'filtros-de-aire', name: 'Filtros de aire', position: 2, filterSet: 'none' },
+        { slug: 'filtros-de-combustible', name: 'Filtros de combustible', position: 3, filterSet: 'none' },
+        { slug: 'filtros-de-habitaculo', name: 'Filtros de habitáculo', position: 4, filterSet: 'none' },
       ],
     });
   });

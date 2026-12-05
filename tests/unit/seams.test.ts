@@ -1737,6 +1737,46 @@ describe('seams (guardrails 1, 2 and 3, S15.3 attribute store)', () => {
     expect(sources().filter((entry) => admin(entry.file)).length).toBeGreaterThan(10);
   });
 
+  it('lets the admin area read the one filter-set list and nothing of the reading rules (S18.4 AC 9, 26)', () => {
+    const LIST = 'src/db/filter-sets.ts';
+    const list = readFileSync(path.join(root, LIST), 'utf8');
+    // The list holds no import, so no reading rule can be reached through it.
+    expect(list).not.toMatch(/^\s*import\b|\bimport\s*\(|\brequire\(/m);
+    const exported = [...stripComments(list).matchAll(/export\s+(?:const|function|type)\s+(\w+)/g)].map((match) => match[1]);
+    expect(exported.sort()).toEqual(['FILTER_SETS', 'FilterSet', 'isFilterSet']);
+    // The admin tree uses the one list, and the admin screen reaches it through the pure tree rules: a page or a
+    // component imports nothing from src/db (the two guardrail seams that say so stay as strict).
+    const fromList = /from\s+'(?:\.\.\/)+db\/filter-sets'/;
+    for (const file of ['src/server/admin/category-tree.ts', 'src/server/admin/category-tree-rules.ts']) {
+      expect(codeOf(file), file).toMatch(fromList);
+    }
+    expect(codeOf('src/server/admin/category-tree-rules.ts')).toMatch(
+      /export\s*\{\s*FILTER_SETS,\s*isFilterSet,\s*type FilterSet\s*\}\s*from\s*'\.\.\/\.\.\/db\/filter-sets'/,
+    );
+    expect(codeOf('src/db/schema/catalogue.ts')).toMatch(/pgEnum\(\s*'category_filter_set',\s*FILTER_SETS\s*\)/);
+    expect(codeOf('src/server/category-attributes.ts')).toMatch(/from\s+'\.\.\/db\/filter-sets'/);
+    // No second copy of the list anywhere in src.
+    const listLiteral = /\[\s*'none'\s*,\s*'engine_oil'\s*\]/;
+    expect(offenders(listLiteral, (file) => file === LIST)).toEqual([]);
+    expect(codeOf(LIST)).toMatch(listLiteral);
+    // Planted: the admin may import the list, never the attribute module.
+    const modules = /category-attributes|importer\/attribute-fill/;
+    const admin = (file: string) =>
+      file.startsWith('src/app/admin/') || file.startsWith('src/components/admin/') || file.startsWith('src/server/admin/');
+    expect(
+      planted(
+        [
+          { file: 'src/server/admin/category-tree.ts', code: "import { isFilterSet } from '../../db/filter-sets';" },
+          { file: 'src/components/admin/CategoryTreeNode.tsx', code: "import type { FilterSet } from '@/db/filter-sets';" },
+          { file: 'src/app/admin/(shell)/arbol/page.tsx', code: "import { hasEngineOilFilters } from '@/server/category-attributes';" },
+        ],
+        (code) => modules.test(code),
+        (file) => !admin(file),
+      ),
+    ).toEqual(['src/app/admin/(shell)/arbol/page.tsx']);
+    expect(listLiteral.test("const copy = ['none', 'engine_oil'] as const;")).toBe(true);
+  });
+
   it('keeps the importer\'s two writes in the two places the design names: the creating insert and the guarded fill update', () => {
     const importer = codeOf(IMPORTER);
     const create = importer.match(/async function createProduct\([\s\S]*?\r?\n\}/)?.[0] ?? '';
@@ -2173,5 +2213,103 @@ describe('seams (guardrail 1, S7.7 the text offer)', () => {
     expect(productText.test('sql`${products.searchVector} @@ q`')).toBe(true);
     expect(productText.test('slug: products.slug')).toBe(false);
     expect(isPublicReader('src/server/admin/products.ts')).toBe(false);
+  });
+});
+
+describe('guard: no code compares a category address with the engine-oil address (S18.4 AC 25)', () => {
+  // The engine-oil filters follow a category's filter set (S18.4), never its address. The address may appear in
+  // src only as data, in a closed list of places: the starting tree, the demo feed mappings, and the drawing map
+  // (D-6, the one exemption: it picks a picture, and no server file may import it). Of the migrations, only 0013
+  // names it, in its one data update. Not caught by design: an address assembled from pieces, or a category looked
+  // up by its name; the integration review reads the diff for those.
+  const ADDRESS = 'aceite-de-motor';
+  const STARTING_TREE = 'src/db/category-tree.ts';
+  const DEMO_DATA = 'src/server/seed/demo-data.ts';
+  const DRAWING = 'src/components/CategoryIllustration.tsx';
+  const PLACES = [DRAWING, STARTING_TREE, DEMO_DATA].sort();
+  // A line that compares or looks up: equality, a switch case, a membership test, a SQL equality or `in`.
+  const COMPARES = /===|!==|==|!=|\bcase\b|\.includes\(|\.has\(|\.startsWith\(|\.endsWith\(|\bin\s|\beq\(/;
+  const CONSTANTS = /\b(?:ENGINE_OIL_CATEGORY|UNREMOVABLE_CATEGORY_SLUG)\b/;
+
+  type Entry = { file: string; code: string };
+
+  /** Each rule over a list of files; a finding is `<rule>: <file>`, so a planted entry can name the rule that reports it. */
+  function guardFindings(entries: Entry[]): string[] {
+    const found: string[] = [];
+    for (const { file, code } of entries) {
+      // 1. The address in code only in the closed list of places.
+      if (code.includes(ADDRESS) && !PLACES.includes(file)) found.push(`place: ${file}`);
+      // 3. Inside the data places, no line that names the address compares or looks up.
+      if (file === STARTING_TREE || file === DEMO_DATA) {
+        for (const line of code.split('\n')) {
+          if (line.includes(ADDRESS) && COMPARES.test(line)) found.push(`comparison: ${file}`);
+        }
+      }
+      // 4. The constants that held the address are gone, and the starting tree's slugs are read nowhere else.
+      if (CONSTANTS.test(code)) found.push(`constant: ${file}`);
+      if (/\bFIXED_CATEGORY_TREE\b/.test(code) && file !== STARTING_TREE) found.push(`starting tree: ${file}`);
+      if (/\bFixedCategorySlug\b/.test(code) && file !== STARTING_TREE && file !== DEMO_DATA) {
+        found.push(`slug type: ${file}`);
+      }
+      // 5. The exemption stays a drawing: no server file imports it.
+      if (file.startsWith('src/server/') && /CategoryIllustration/.test(code)) found.push(`drawing: ${file}`);
+    }
+    return found;
+  }
+
+  it('finds the address in code exactly in the closed list of places, so the rule is not vacuous', () => {
+    const places = sources()
+      .filter(({ code }) => code.includes(ADDRESS))
+      .map(({ file }) => file)
+      .sort();
+    expect(places).toEqual(PLACES);
+  });
+
+  it('reports nothing in src: no comparison, no constant, no lookup by the address', () => {
+    expect(guardFindings(sources())).toEqual([]);
+  });
+
+  it('names the address, of the migrations, only in 0013, its one data update', () => {
+    const dir = path.join(root, 'src/db/migrations');
+    const naming = readdirSync(dir)
+      .filter((name) => name.endsWith('.sql'))
+      .filter((name) => readFileSync(path.join(dir, name), 'utf8').includes(ADDRESS));
+    expect(naming).toEqual(['0013_category_filter_set.sql']);
+  });
+
+  it('is shown to fail: each planted offender is reported by its rule, and the data lines are not', () => {
+    const CATALOGUE = 'src/server/catalogue/other.ts';
+    const planted: Entry[] = [
+      { file: CATALOGUE, code: "if (slug === 'aceite-de-motor') return sorts;" },
+      { file: 'src/server/catalogue/b.ts', code: 'const off = slug !== "aceite-de-motor";' },
+      { file: 'src/server/catalogue/c.ts', code: "const on = ({ 'aceite-de-motor': true })[slug];" },
+      { file: 'src/server/catalogue/d.ts', code: "const on = ['aceite-de-motor'].includes(slug);" },
+      { file: 'src/server/catalogue/e.ts', code: 'const OIL = `aceite-de-motor`;' },
+      { file: 'src/server/catalogue/f.ts', code: "where(eq(categories.slug, 'aceite-de-motor'))" },
+      { file: 'src/server/catalogue/g.ts', code: 'if (slug === ENGINE_OIL_CATEGORY) return null;' },
+      { file: 'src/server/catalogue/h.ts', code: 'const oil = FIXED_CATEGORY_TREE.children[0].slug;' },
+      { file: DEMO_DATA, code: "export const isOil = (slug: string) => slug === 'aceite-de-motor';" },
+      { file: 'src/server/catalogue/i.ts', code: "import { toIllustrationKey } from '@/components/CategoryIllustration';" },
+      // Not reported: the starting-tree data line, a demo mapping line, the drawing map.
+      { file: STARTING_TREE, code: "    { slug: 'aceite-de-motor', name: 'Aceite de motor', position: 0, filterSet: 'engine_oil' }," },
+      { file: DEMO_DATA, code: "  { feedFile: 'tienda-demo-dos.csv', feedCategory: 'Aceites', categorySlug: 'aceite-de-motor' }," },
+      { file: DRAWING, code: "  'aceite-de-motor': OilJug," },
+    ];
+    expect(guardFindings(planted)).toEqual([
+      `place: ${CATALOGUE}`,
+      'place: src/server/catalogue/b.ts',
+      'place: src/server/catalogue/c.ts',
+      'place: src/server/catalogue/d.ts',
+      'place: src/server/catalogue/e.ts',
+      'place: src/server/catalogue/f.ts',
+      'constant: src/server/catalogue/g.ts',
+      'starting tree: src/server/catalogue/h.ts',
+      `comparison: ${DEMO_DATA}`,
+      'drawing: src/server/catalogue/i.ts',
+    ]);
+    // A place outside the list fails the closed-list check, and a vanished one does too.
+    const withExtra = [...PLACES, CATALOGUE].sort();
+    expect(withExtra).not.toEqual(PLACES);
+    expect(PLACES.filter((file) => file !== DRAWING)).not.toEqual(PLACES);
   });
 });

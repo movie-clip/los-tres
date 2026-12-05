@@ -26,6 +26,7 @@ export const CREATE_GROUP_FORM = 'create-group';
 export const createCategoryForm = (groupId: number): string => `create-category-${groupId}`;
 export const renameForm = (id: number): string => `rename-${id}`;
 export const moveForm = (id: number): string => `move-${id}`;
+export const filterSetForm = (id: number): string => `filter-set-${id}`;
 
 /** One of the two: a slot that holds the answer, or the form whose field holds it. */
 export type TreePlacement = { slot: string; field: null } | { slot: null; field: string };
@@ -39,7 +40,8 @@ const inField = (field: string): TreePlacement => ({ slot: null, field });
  */
 export function placeResult(shown: TreeShown, tree: AdminCategoryTree): TreePlacement {
   const groups = new Set(tree.groups.map((group) => group.id));
-  const nodes = new Set([...groups, ...tree.groups.flatMap((group) => group.categories.map((category) => category.id))]);
+  const listedCategories = new Set(tree.groups.flatMap((group) => group.categories.map((category) => category.id)));
+  const nodes = new Set([...groups, ...listedCategories]);
   const node = (id: number) => (nodes.has(id) ? inSlot(nodeSlot(id)) : inSlot(PAGE_SLOT));
   const bottom = (groupId: number | null) =>
     groupId !== null && groups.has(groupId) ? inSlot(groupBottomSlot(groupId)) : inSlot(PAGE_SLOT);
@@ -54,7 +56,11 @@ export function placeResult(shown: TreeShown, tree: AdminCategoryTree): TreePlac
     case 'moved':
     case 'unchanged':
     case 'refused_removal':
+    case 'filter_set_saved':
       return node(result.id);
+    case 'refused_filter_set':
+      if (result.reason === 'not_a_category') return node(result.id);
+      return listedCategories.has(result.id) ? inField(filterSetForm(result.id)) : inSlot(PAGE_SLOT);
     case 'refused_name':
       if (origin?.form === 'create-group') return inField(CREATE_GROUP_FORM);
       if (origin?.form === 'create-category' && groups.has(origin.groupId)) return inField(createCategoryForm(origin.groupId));
@@ -98,14 +104,13 @@ export type AnswerCopy = {
   /** `Admin.Form.Errors`. */
   errors: TreeTranslate;
   nameMax: number;
-  /** The address of the category that can never be removed; the refusal names it. */
-  engineOilSlug: string;
 };
 
 /** The message of a refused field, or null for any other answer. */
 function fieldMessage(result: TreeActionState, copy: AnswerCopy): string | null {
   const { t, errors } = copy;
   if (result.status === 'refused_target') return t('errorTargetRequired');
+  if (result.status === 'refused_filter_set' && result.reason === 'not_in_list') return t('errorFilterSetInvalid');
   if (result.status !== 'refused_name') return null;
   switch (result.reason) {
     case 'name_required':
@@ -140,6 +145,7 @@ function slotContent(result: TreeActionState, copy: AnswerCopy): SlotContent | n
     case 'unchanged':
       if (result.change === 'name') return status(t('doneUnchangedName', { name: result.name }));
       if (result.change === 'order') return status(t('doneUnchangedOrder', { name: result.name }));
+      if (result.change === 'filter_set') return status(t('doneUnchangedFilterSet', { name: result.name }));
       return status(t('doneUnchangedGroup', { name: result.name, group: result.groupName ?? '' }));
     case 'removed':
       return status(
@@ -147,7 +153,6 @@ function slotContent(result: TreeActionState, copy: AnswerCopy): SlotContent | n
       );
     case 'refused_removal': {
       const title = t('removeRefusedTitle', { name: result.name });
-      if (result.engineOil) return { kind: 'error', title, body: t('removeRefusedEngineOil', { address: address(copy.engineOilSlug) }) };
       const sentences = [
         result.products > 0 ? t('removeReasonProducts', { count: result.products }) : null,
         result.mappings > 0 ? t('removeReasonMappings', { count: result.mappings }) : null,
@@ -156,10 +161,15 @@ function slotContent(result: TreeActionState, copy: AnswerCopy): SlotContent | n
       ].filter((sentence): sentence is string => sentence !== null);
       return { kind: 'error', title, body: sentences.join(' ') };
     }
+    case 'filter_set_saved':
+      return status(t(result.filterSet === 'engine_oil' ? 'doneFilterSetEngineOil' : 'doneFilterSetNone', { name: result.name }));
     case 'gone':
       return status(t('refusedGone'));
     case 'failed':
       return { kind: 'error', title: form('failedTitle'), body: form('failedBody') };
+    case 'refused_filter_set':
+      if (result.reason === 'not_a_category') return status(t('errorFilterSetNotCategory'));
+      return status(t('errorFilterSetInvalid'));
     case 'refused_name':
     case 'refused_target': {
       // Only when the field it concerns is no longer on the screen: the words then go to the page slot.

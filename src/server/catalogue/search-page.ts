@@ -4,6 +4,7 @@ import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
 
 import { getDb } from '../../db/client';
+import type { FilterSet } from '../../db/filter-sets';
 import { categories, feeds, offers, products, shops } from '../../db/schema';
 import { errorCode } from '../error-code';
 import { normalizePartNumber } from '../matching';
@@ -91,6 +92,7 @@ function searchGroupOf(fit: FitState, exact: boolean): ListingGroup {
 
 type CardFields = Omit<SearchResultCard, 'fitGroup' | 'partNumber' | 'oil'> & {
   partNumber: string | null;
+  categoryFilterSet: FilterSet;
 } & HeldOilAttributes;
 
 function toCard(row: CardFields, fitGroup: ListingGroup | null): SearchResultCard {
@@ -104,7 +106,7 @@ function toCard(row: CardFields, fitGroup: ListingGroup | null): SearchResultCar
     categorySlug: row.categorySlug,
     partNumber: row.partNumber?.trim() || null,
     fitGroup,
-    oil: toOilRow(row.categorySlug, row.lowestPriceCents, row),
+    oil: toOilRow(row.categoryFilterSet, row.lowestPriceCents, row),
   };
 }
 
@@ -211,6 +213,8 @@ export async function getPublicSearchPage(
       offerCount: sql<number>`count(*)::int`,
       shopCount: distinctShopCountSql(),
       categorySlug: categories.slug,
+      // The row's own category decides its oil data (S18.4), from the join it already has.
+      categoryFilterSet: categories.filterSet,
       allDemo: sql<boolean>`bool_and(${feeds.isDemo})`,
       // The engine-oil row data (S17.2 D-7); the order below is unchanged.
       ...oilRowColumns,

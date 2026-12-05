@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 
 import { getDb } from '@/db/client';
+import type { FilterSet } from '@/db/filter-sets';
 import {
   categories,
   feedCategoryMappings,
@@ -65,7 +66,14 @@ export async function insertFeed(
 const DEFAULT_CATEGORY_SLUG = 'categoria-de-prueba';
 
 export async function insertCategory(
-  o: { slug?: string; name?: string; parentId?: number | null; position?: number } = {},
+  o: {
+    slug?: string;
+    name?: string;
+    parentId?: number | null;
+    position?: number;
+    /** S18.4: the store's default (none) when not given; engine_oil needs a parentId (a group has none). */
+    filterSet?: FilterSet;
+  } = {},
 ): Promise<{ id: number; slug: string; name: string }> {
   await assertTestDatabase();
   const n = next();
@@ -73,7 +81,13 @@ export async function insertCategory(
   const name = o.name ?? `Categoría ${n}`;
   const [row] = await getDb()
     .insert(categories)
-    .values({ slug, name, parentId: o.parentId ?? null, position: o.position ?? 0 })
+    .values({
+      slug,
+      name,
+      parentId: o.parentId ?? null,
+      position: o.position ?? 0,
+      ...(o.filterSet === undefined ? {} : { filterSet: o.filterSet }),
+    })
     .returning({ id: categories.id });
   return { id: row.id, slug, name };
 }

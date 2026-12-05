@@ -28,7 +28,6 @@ import { selectedVehicleId } from '@/server/car/state';
 import { getPublicSubcategories } from '@/server/catalogue/category-tree';
 import {
   categoryPageArgs,
-  categorySorts,
   NO_ATTRIBUTE_SELECTION,
   parseCategoryListingQuery,
   sortParamValue,
@@ -173,7 +172,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
         submitLabel={t('sortSubmit')}
         applyHint={t('sortApplyHint')}
         name="orden"
-        options={categorySorts(category.slug).map((option) => ({
+        options={category.sorts.map((option) => ({
           value: sortParamValue(option),
           label: t(SORT_LABEL_KEYS[option]),
         }))}

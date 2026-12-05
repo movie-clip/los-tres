@@ -3,8 +3,9 @@
 // `server-only`, no database, relative imports only. Integer cents, never a
 // formatted amount: the page formats (guardrail 4).
 
+import type { FilterSet } from '../../db/filter-sets';
 import {
-  ENGINE_OIL_CATEGORY,
+  hasEngineOilFilters,
   isAceaSequence,
   isViscosityGrade,
   type AceaSequence,
@@ -31,17 +32,17 @@ export type HeldOilAttributes = {
 };
 
 /**
- * The oil data of one row. Null exactly when `categorySlug` is not
- * ENGINE_OIL_CATEGORY (A-4, AC 6), whatever is stored. An oil product holding
+ * The oil data of one row. Null exactly when the row's own category does not
+ * have the engine-oil filter set (A-4, AC 6; S18.4), whatever is stored. An oil product holding
  * none of the three gets an OilRow of four nulls, and the page draws nothing
  * for it (AC 5). A stored value outside its closed set is treated as absent.
  */
 export function toOilRow(
-  categorySlug: string,
+  filterSet: FilterSet,
   lowestPriceCents: number,
   held: HeldOilAttributes,
 ): OilRow | null {
-  if (categorySlug !== ENGINE_OIL_CATEGORY) return null;
+  if (!hasEngineOilFilters(filterSet)) return null;
   const acea = held.acea?.filter(isAceaSequence) ?? [];
   return {
     viscosity: held.viscosity !== null && isViscosityGrade(held.viscosity) ? held.viscosity : null,
