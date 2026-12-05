@@ -15,16 +15,18 @@ export type CategoryResultLineProps = {
 };
 
 /**
- * What the last save did, in one or two sentences under its row, or at the feed
- * level when the row no longer exists. A status that takes focus after a
+ * What the last save did, in one to three sentences under its row, or at the
+ * feed level when the row no longer exists. A status that takes focus after a
  * result, so it is read once. A failed save is the Error block, which announces
  * itself and takes no focus. Needs the messages of `Admin.Categories`,
- * `Admin.Sources` and `Admin.Form` from the page's provider.
+ * `Admin.Sources`, `Admin.Form` and `Admin.CategoryTree.addressValue` from the
+ * page's provider.
  */
 export function CategoryResultLine({ result, ref }: CategoryResultLineProps) {
   const t = useTranslations('Admin.Categories');
   const tSources = useTranslations('Admin.Sources');
   const tForm = useTranslations('Admin.Form');
+  const tTree = useTranslations('Admin.CategoryTree');
   const formatCount = useCountText();
 
   if (result.status === 'failed') {
@@ -34,7 +36,7 @@ export function CategoryResultLine({ result, ref }: CategoryResultLineProps) {
       </div>
     );
   }
-  const sentences = resultSentences(result, t, formatCount);
+  const sentences = resultSentences(result, t, formatCount, (slug) => tTree('addressValue', { address: slug }));
   return (
     <div ref={ref} role="status" tabIndex={-1} className={styles.line} data-testid="category-result">
       {sentences.map((sentence) => (

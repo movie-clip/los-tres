@@ -46,6 +46,11 @@ const PRODUCTS = [
 /** The five choosable categories, named from the fixed tree and never retyped. */
 const TARGETS = FIXED_CATEGORY_TREE.children.map((child) => child.name);
 const [, FILTRO_ACEITE] = TARGETS;
+/** The one group of the shipped tree. */
+const GROUP = FIXED_CATEGORY_TREE.name;
+/** The category J10 creates while mapping (S18.2); the reset deletes it, so every run starts without it. */
+const NUEVA = 'Nueva categoria e2e';
+const NUEVA_ADDRESS = '/categoria/nueva-categoria-e2e';
 
 const count = (statement: string): number => Number(psqlScalar(statement));
 const feedIdOf = (url: string): number => count(`select id from feeds where url = '${url}'`);
@@ -75,6 +80,13 @@ function resetRows(): void {
       `insert into offers (product_id, feed_id, external_id, title, price_cents, url, feed_category, price_updated_at) select p.id, ${feedId}, 'e2e-cat-${index + 1}', 'Oferta e2e-cat ${index + 1}', 1000, 'https://affiliate.example/e2e-cat/${index + 1}', ${category === null ? 'null' : `'${category}'`}, now() from products p where p.slug = '${slug}' on conflict (feed_id, external_id) do update set title = excluded.title, feed_category = excluded.feed_category, is_hidden = false, in_review = false`,
     );
   });
+  removeCreatedCategory();
+}
+
+/** Deletes the category J10 creates, once its mapping is gone and its products hold no category (S18.2, D-14). */
+function removeCreatedCategory(): void {
+  psql(`update products set category_id = null where category_id in (select id from categories where name = '${NUEVA}')`);
+  psql(`delete from categories where name = '${NUEVA}'`);
 }
 
 let mainId = 0;
@@ -87,6 +99,7 @@ test.beforeAll(() => {
 test.afterAll(() => {
   psql(`delete from feed_category_mappings where feed_id in (select id from feeds where url in ('${URL_MAIN}', '${URL_EMPTY}'))`);
   psql("update products set category_id = null where slug like 'e2e-cat-%'");
+  removeCreatedCategory();
   releaseRows();
 });
 
@@ -140,6 +153,33 @@ test.describe('saving (AC 18 to 22, 24, 26 to 33, 40, 49)', () => {
     expect(categorised()).toBe(2);
     expect(categoryOfProduct('e2e-cat-uno')).toBe(FILTRO_ACEITE);
     expect(categoryOfProduct('e2e-cat-tres')).toBe('none');
+
+    // S18.2 (T-19): "Categoría nueva" on the mapped row creates a category in the one group and maps the row to it
+    // in one save; its two products leave the old target for the new category.
+    await done.getByTestId('category-new').click();
+    const panel = done.getByTestId('category-new-panel');
+    const name = panel.getByTestId('category-new-name');
+    await expect(name).toHaveValue(UNO);
+    await expect(name).toBeFocused();
+    await expect(panel.getByTestId('category-new-group').locator('option')).toHaveText([GROUP]);
+    await name.fill(NUEVA);
+    await panel.getByTestId('category-new-submit').click();
+
+    const created = row(page, UNO);
+    await expect(created.getByTestId('category-tag')).toHaveText(t('tagMapped', { target: NUEVA }));
+    await expect(created.getByTestId('category-new-panel')).toHaveCount(0);
+    const line = created.getByTestId('category-result');
+    await expect(line).toContainText(t('doneCreated', { target: NUEVA, group: GROUP, category: UNO }));
+    await expect(line).toContainText(t('productsMoved', { count: 2, countText: '2', target: NUEVA }));
+    await expect(line).toContainText(t('doneCreatedAddress', { address: NUEVA_ADDRESS }));
+    await expect(line).toBeFocused();
+    // The select sits on the new category, the last option under its group's heading (AC 24, 32).
+    const newId = psqlScalar(`select id from categories where name = '${NUEVA}'`);
+    await expect(created.getByRole('combobox')).toHaveValue(newId);
+    await expect(created.locator(`optgroup[label="${GROUP}"] option`).last()).toHaveText(NUEVA);
+    expect(recordCount()).toBe(1);
+    expect(categorised()).toBe(2);
+    expect(categoryOfProduct('e2e-cat-uno')).toBe(NUEVA);
   });
 
   test('a mapping on a feed that is not approved publishes nothing: no product page, nothing on the category page (AC 40)', async ({ request }) => {

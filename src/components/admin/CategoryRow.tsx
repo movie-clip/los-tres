@@ -7,8 +7,9 @@ import type { AdminCategoryRow, CategoryTarget } from '@/server/admin/category-m
 
 import { ActionButton } from './ActionButton';
 import { CategoryButton, type CategoryIntent } from './CategoryButton';
+import { CategoryNewPanel, type NewCategorySetup } from './CategoryNewPanel';
 import { CategoryResultLine } from './CategoryResultLine';
-import { CategorySelect } from './CategorySelect';
+import { CategorySelect, targetOptionGroups } from './CategorySelect';
 import { CategoryStateTag } from './CategoryStateTag';
 import { ConfirmPanel } from './ConfirmPanel';
 import { isTargetRefusal, type ShownResult } from './category-result';
@@ -24,8 +25,10 @@ const OPENER_TEST_ID = { outside: 'category-mark-outside', remove: 'category-rem
 export type CategoryRowProps = {
   feedId: number;
   row: AdminCategoryRow;
-  /** The five categories of the site, in tree order. */
+  /** The categories of the site, in tree order, each with its group. */
   targets: CategoryTarget[];
+  /** What "Categoría nueva" needs: the groups, the name limit, the category list's address. */
+  newCategory: NewCategorySetup;
   /** The feed's one form action. */
   formAction: (form: FormData) => void;
   /** The feed's latest action state, as an identity: a confirm is open only for the state it was opened in. */
@@ -36,13 +39,16 @@ export type CategoryRowProps = {
 
 /**
  * One feed category: its name, how many products it holds, its state, a select
- * of the five site categories and the buttons its state allows. Marking outside
- * and removing an assigned row open an inline confirm first, because they take
- * products off the public site. The tag and the select follow what the server
- * stored (the row's props), never what the form sent. Escapes the feed text
- * like any other: it is rendered as text and sent back in a hidden input only.
+ * of the site categories under their groups and the buttons its state allows.
+ * Marking outside and removing an assigned row open an inline confirm first,
+ * because they take products off the public site. "Categoría nueva" opens the
+ * new-category panel in place of the select and buttons (S18.2); it closes on
+ * Cancelar, on a created answer or a gone answer for this row, and on nothing
+ * else. The tag and the select follow what the server stored (the row's
+ * props), never what the form sent. Escapes the feed text like any other: it is
+ * rendered as text and sent back in a hidden input only.
  */
-export function CategoryRow({ feedId, row, targets, formAction, version, result }: CategoryRowProps) {
+export function CategoryRow({ feedId, row, targets, newCategory, formAction, version, result }: CategoryRowProps) {
   const t = useTranslations('Admin.Categories');
   const tForm = useTranslations('Admin.Form');
   const formatCount = useCountText();
@@ -57,6 +63,22 @@ export function CategoryRow({ feedId, row, targets, formAction, version, result 
   const formRef = useRef<HTMLFormElement>(null);
   const lineRef = useRef<HTMLDivElement>(null);
   const wasConfirming = useRef<ConfirmKind | null>(null);
+
+  // The new-category panel, with the action state it was opened in: only a result that came after it concerns it.
+  const [newPanel, setNewPanel] = useState<{ openedAt: unknown } | null>(null);
+  const panelResult = newPanel !== null && result !== null && result !== newPanel.openedAt ? result : null;
+  const panelDone =
+    panelResult !== null && (panelResult.status === 'created' || (panelResult.status === 'refused' && panelResult.reason === 'gone'));
+  // Closed during render, never in an effect, so a created row draws its controls and its line in the same pass.
+  if (panelDone) setNewPanel(null);
+  const creating = newPanel !== null && !panelDone;
+  const cancelledPanel = useRef(false);
+  useEffect(() => {
+    if (!creating && cancelledPanel.current) {
+      cancelledPanel.current = false;
+      slotRef.current?.querySelector<HTMLElement>('[data-testid="category-new"]')?.focus();
+    }
+  }, [creating]);
 
   // The select starts on the stored target. A legacy target outside the five has no option, so it starts on the prompt.
   const defaultValue = state.kind === 'mapped' && targets.some((target) => target.id === state.targetId) ? String(state.targetId) : '';
@@ -90,6 +112,14 @@ export function CategoryRow({ feedId, row, targets, formAction, version, result 
     state.kind === 'mapped' ? t('tagMapped', { target: state.targetName }) : state.kind === 'outside' ? t('tagOutside') : t('tagPending');
   const values = { category: feedCategory };
   const close = () => setOpened(null);
+  const opener = (
+    <ActionButton
+      label={t('newOpen')}
+      ariaLabel={t('newOpenName', values)}
+      onClick={() => setNewPanel({ openedAt: version })}
+      testId="category-new"
+    />
+  );
 
   const hidden = (
     <>
@@ -123,7 +153,25 @@ export function CategoryRow({ feedId, row, targets, formAction, version, result 
         ) : null}
       </div>
       <div ref={slotRef} className={styles.slot}>
-        {confirming ? (
+        {creating ? (
+          <CategoryNewPanel
+            idBase={rowId}
+            feedId={feedId}
+            feedCategory={feedCategory}
+            nameId={nameId}
+            current={state}
+            groups={newCategory.groups}
+            nameMax={newCategory.nameMax}
+            treeHref={newCategory.treeHref}
+            formAction={formAction}
+            refusal={panelResult?.status === 'refused_new' ? panelResult : null}
+            ownResult={panelResult}
+            onCancel={() => {
+              cancelledPanel.current = true;
+              setNewPanel(null);
+            }}
+          />
+        ) : confirming ? (
           <form action={formAction}>
             {hidden}
             <input type="hidden" name="intent" value={confirming} />
@@ -151,7 +199,8 @@ export function CategoryRow({ feedId, row, targets, formAction, version, result 
                 label={t('selectLabel')}
                 labelledBy={nameId}
                 prompt={t('selectPrompt')}
-                options={targets.map((target) => ({ value: String(target.id), label: target.name }))}
+                options={[]}
+                optionGroups={targetOptionGroups(newCategory.groups, targets)}
                 defaultValue={defaultValue}
                 error={selectError}
               />
@@ -160,12 +209,14 @@ export function CategoryRow({ feedId, row, targets, formAction, version, result 
               {state.kind === 'not_reviewed' ? (
                 <>
                   <CategoryButton variant="filled" testId="category-assign" {...buttonLabels('assign', 'assign')} />
+                  {opener}
                   <CategoryButton variant="outlined" testId="category-mark-outside" {...buttonLabels('outside', 'markOutside')} />
                 </>
               ) : null}
               {state.kind === 'mapped' ? (
                 <>
                   <CategoryButton variant="filled" testId="category-change" {...buttonLabels('assign', 'change')} />
+                  {opener}
                   <ActionButton
                     label={t('markOutside')}
                     ariaLabel={t('markOutsideName', values)}
@@ -183,6 +234,7 @@ export function CategoryRow({ feedId, row, targets, formAction, version, result 
               {state.kind === 'outside' ? (
                 <>
                   <CategoryButton variant="filled" testId="category-assign" {...buttonLabels('assign', 'assign')} />
+                  {opener}
                   <CategoryButton variant="outlined" testId="category-unmark" {...buttonLabels('remove', 'removeOutside')} />
                 </>
               ) : null}
@@ -190,7 +242,8 @@ export function CategoryRow({ feedId, row, targets, formAction, version, result 
           </form>
         )}
       </div>
-      {result && !refusal ? <CategoryResultLine result={result} ref={lineRef} /> : null}
+      {/* A refusal of the name or the group is drawn in the panel, at its field (03-ux D-f). */}
+      {result && !refusal && result.status !== 'refused_new' ? <CategoryResultLine result={result} ref={lineRef} /> : null}
     </li>
   );
 }
