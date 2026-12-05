@@ -1,6 +1,6 @@
 import styles from './CategoryIllustration.module.css';
 
-/** The leaf category slugs that have a drawing. Narrowing a raw slug to one of these is `toIllustrationKey`. */
+/** The category slugs that have a drawing of their own. Narrowing a raw slug is `toIllustrationKey`. */
 export const ILLUSTRATION_KEYS = [
   'aceite-de-motor',
   'filtros-de-aceite',
@@ -9,11 +9,28 @@ export const ILLUSTRATION_KEYS = [
   'filtros-de-habitaculo',
 ] as const;
 
-export type IllustrationKey = (typeof ILLUSTRATION_KEYS)[number];
+export type OwnIllustrationKey = (typeof ILLUSTRATION_KEYS)[number];
 
-/** A category slug to its drawing. An unknown or root slug is null (the plain tile), never an error. */
-export function toIllustrationKey(slug: string): IllustrationKey | null {
-  return (ILLUSTRATION_KEYS as readonly string[]).includes(slug) ? (slug as IllustrationKey) : null;
+/** The one drawing of every category with none of its own, and of every group (S18.3 ruling 4). */
+export const GENERIC_ILLUSTRATION = 'generic';
+
+export type IllustrationKey = OwnIllustrationKey | typeof GENERIC_ILLUSTRATION;
+
+/**
+ * A category slug to its drawing: one of the five for its own slug, the generic drawing for
+ * every other string (a group, a new category, '', a wrong case). Never null, never throws.
+ */
+export function toIllustrationKey(slug: string): IllustrationKey {
+  return (ILLUSTRATION_KEYS as readonly string[]).includes(slug)
+    ? (slug as OwnIllustrationKey)
+    : GENERIC_ILLUSTRATION;
+}
+
+/** The product-page label's message key under `Product` for a drawing. Pure. */
+export function illustrationLabelKey(
+  key: IllustrationKey,
+): `imageByCategory.${OwnIllustrationKey}` | 'imageGeneric' {
+  return key === GENERIC_ILLUSTRATION ? 'imageGeneric' : `imageByCategory.${key}`;
 }
 
 function OilJug() {
@@ -83,12 +100,27 @@ function CabinFilter() {
   );
 }
 
+/** The generic drawing (S18.3, 03-ux § Generic drawing): a hexagonal nut, a ring and a hole. */
+function Nut() {
+  return (
+    <>
+      <polygon
+        className={styles.outline}
+        points="100,60 80,94.6 40,94.6 20,60 40,25.4 80,25.4"
+      />
+      <circle className={styles.detail} cx="60" cy="60" r="25" />
+      <circle className={styles.solid} cx="60" cy="60" r="12" />
+    </>
+  );
+}
+
 const DRAWINGS: Record<IllustrationKey, () => React.JSX.Element> = {
   'aceite-de-motor': OilJug,
   'filtros-de-aceite': OilFilter,
   'filtros-de-aire': AirFilter,
   'filtros-de-combustible': FuelFilter,
   'filtros-de-habitaculo': CabinFilter,
+  generic: Nut,
 };
 
 /**
@@ -105,6 +137,7 @@ export function CategoryIllustration({ illustration }: { illustration: Illustrat
       focusable="false"
       aria-hidden="true"
       data-testid="category-illustration"
+      data-illustration={illustration}
     >
       <Drawing />
     </svg>

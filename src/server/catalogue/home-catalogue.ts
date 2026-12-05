@@ -11,7 +11,12 @@ import { countPublicShops } from './shop-count';
 export const SHOPS_FIGURE_MIN = 2;
 
 export type HomeFigures = {
-  /** = tree[0].productCount: public products of the whole catalogue (AC 22, invariant I-1). Integer >= 1. */
+  /**
+   * Sum of productCount over every group of `tree`: the public products under every group the home
+   * draws, each counted once (a product has one category; groups are disjoint subtrees). Equals the
+   * sum of the counts beside the group links (S18.3 ACs 19, 20). A group the tree reader drops (a
+   * malformed slug, a parent cycle) adds nothing (S18.3 D-18). Integer >= 1.
+   */
   products: number;
   /** countPublicShops() when >= SHOPS_FIGURE_MIN, else null: the figure is not drawn (AC 26, 27). */
   shops: number | null;
@@ -25,14 +30,17 @@ export type HomeCatalogue = {
 };
 
 /**
- * Pure; exported for unit tests. `productCount` is the root group's count
- * (undefined when the tree is empty), `shopCount` is countPublicShops().
- * null when there is no root group; shops null below SHOPS_FIGURE_MIN.
+ * Pure; exported for unit tests. `groups` are the tree's groups, `shopCount`
+ * is countPublicShops(). null when there is no group; else products is the
+ * sum of the groups' productCount; shops null below SHOPS_FIGURE_MIN.
  */
-export function toHomeFigures(productCount: number | undefined, shopCount: number): HomeFigures | null {
-  if (productCount === undefined) return null;
+export function toHomeFigures(
+  groups: ReadonlyArray<Pick<CategoryTreeGroup, 'productCount'>>,
+  shopCount: number,
+): HomeFigures | null {
+  if (groups.length === 0) return null;
   return {
-    products: productCount,
+    products: groups.reduce((sum, group) => sum + group.productCount, 0),
     shops: shopCount >= SHOPS_FIGURE_MIN ? shopCount : null,
   };
 }
@@ -44,5 +52,5 @@ export function toHomeFigures(productCount: number | undefined, shopCount: numbe
  */
 export async function getHomeCatalogue(): Promise<HomeCatalogue> {
   const [tree, shopCount] = await Promise.all([getPublicCategoryTree(), countPublicShops()]);
-  return { tree, figures: toHomeFigures(tree[0]?.productCount, shopCount) };
+  return { tree, figures: toHomeFigures(tree, shopCount) };
 }

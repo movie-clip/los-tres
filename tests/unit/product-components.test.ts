@@ -22,7 +22,7 @@ function details(props: Partial<Parameters<typeof ProductHero>[0]> = {}) {
       brand: null,
       imageLabel: 'Sin imagen',
       details: [],
-      illustration: null,
+      illustration: 'filtros-de-aceite',
       priceLabel: null,
       price: '10,49 €',
       shops: { kind: 'chip', text: '1 tienda' },
@@ -183,7 +183,9 @@ describe('ProductHero shops: one chip, or one summary line (S17.3, D-16)', () =>
     for (const shops of Object.values(LINES)) {
       const html = details({ shops });
       expect(/<p\b[^>]*data-testid="shop-line"[^>]*>[^<]*<\/p>/.test(html)).toBe(true);
-      expect(html).not.toMatch(/<a\b|<button\b|tabindex|<svg\b/);
+      // The hero always holds its drawing (S18.3), so the scan reads the masthead text, not the image box.
+      const text = html.replace(/<div role="img"[^>]*>[\s\S]*?<\/div>/, '');
+      expect(text).not.toMatch(/<a\b|<button\b|tabindex|<svg\b/);
     }
   });
 
@@ -385,11 +387,12 @@ describe('OfferList', () => {
 });
 
 describe('ImagePlaceholder via ProductHero (S11.2)', () => {
-  it('keeps role="img" and the label, and draws nothing when there is no illustration', () => {
-    const html = details({ illustration: null });
+  it('keeps role="img" and the label around the generic drawing, never an empty square (S18.3 TT-5)', () => {
+    const html = details({ illustration: 'generic', imageLabel: 'Ilustración genérica' });
     expect(html).toContain('role="img"');
-    expect(html).toContain('aria-label="Sin imagen"');
-    expect(html).not.toContain('<svg');
+    expect(html).toContain('aria-label="Ilustración genérica"');
+    expect(html.match(/<svg\b/g)).toHaveLength(1);
+    expect(html).toMatch(/role="img"[^>]*><svg[^>]*data-illustration="generic"/);
   });
 
   it('keeps role="img" and the label around the drawing when there is one', () => {

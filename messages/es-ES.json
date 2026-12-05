@@ -11,6 +11,7 @@
     "searchHint": "Por nombre, referencia o EAN",
     "categoriesHeading": "Elige una categoría",
     "allLink": "Ver todo el catálogo",
+    "groupAllLink": "Ver todo en {name}",
     "productCount": "{count, plural, one {# producto} other {# productos}}",
     "emptyHeading": "Estamos preparando el catálogo",
     "emptyBody": "Todavía no hay productos que comparar. Vuelve pronto.",
@@ -173,7 +174,7 @@
     "priceUpdatedOn": "Actualizado el {date, date, medium}",
     "goToShopShort": "Ir a la tienda",
     "goToShop": "Ir a la tienda de {shopName}",
-    "imagePlaceholder": "Imagen del producto no disponible",
+    "imageGeneric": "Ilustración genérica. No es una foto del producto.",
     "imageByCategory": {
       "aceite-de-motor": "Ilustración de un bidón de aceite de motor. No es una foto del producto.",
       "filtros-de-aceite": "Ilustración de un filtro de aceite. No es una foto del producto.",

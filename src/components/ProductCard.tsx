@@ -27,8 +27,8 @@ export type ProductCardProps = {
   price: string;
   /** Formatted shop count, for example "2 tiendas". */
   shopCount: string;
-  /** The product's own leaf category drawing. Null renders the same tile, empty. */
-  illustration: IllustrationKey | null;
+  /** The product's category drawing: its own, or the generic one. Never an empty tile. */
+  illustration: IllustrationKey;
   /**
    * The fit mark under the spec line, with its finished words. Null or omitted for no mark:
    * no car, or a card with no compatibility data.
@@ -103,7 +103,7 @@ export function ProductCard({
     <li className={styles.card} data-testid="category-card">
       <div className={styles.head}>
         <span className={styles.tile} aria-hidden="true" data-testid="card-tile">
-          {illustration ? <CategoryIllustration illustration={illustration} /> : null}
+          <CategoryIllustration illustration={illustration} />
         </span>
         <div className={styles.text}>
           {brand !== null ? (

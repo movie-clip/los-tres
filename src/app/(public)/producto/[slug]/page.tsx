@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
 import { Breadcrumb } from '@/components/Breadcrumb';
-import { toIllustrationKey } from '@/components/CategoryIllustration';
+import { illustrationLabelKey, toIllustrationKey } from '@/components/CategoryIllustration';
 import { CarNotice } from '@/components/CarNotice';
 import { DemoNotice } from '@/components/DemoNotice';
 import { FitBanner } from '@/components/FitBanner';
@@ -182,11 +182,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
     }
   }
 
-  // The product's own leaf: an unknown or root slug keeps the plain square.
+  // The product's category drawing: its own, or the generic one with its own label (S18.3, AC 47).
   const illustration = toIllustrationKey(product.categorySlug);
-  const imageLabel = illustration
-    ? t(`imageByCategory.${illustration}`)
-    : t('imagePlaceholder');
+  const imageLabel = t(illustrationLabelKey(illustration));
 
   // The shops in the hero (S17.3, D-16): one shop keeps the chip; two or more get the
   // summary line instead, with the saving when the shop prices differ. Zero is never
