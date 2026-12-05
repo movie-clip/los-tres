@@ -7,7 +7,7 @@ import { CategoryTreePage } from '@/components/admin/CategoryTreePage';
 import { getSiteName } from '@/config/site';
 import { LOCALE } from '@/i18n/locale';
 import { readCategoryTreeForAdmin } from '@/server/admin/category-tree';
-import { CATEGORY_NAME_MAX } from '@/server/admin/category-tree-rules';
+import { CATEGORY_NAME_MAX, FILTER_SETS } from '@/server/admin/category-tree-rules';
 import { requireAdminPage } from '@/server/auth/guard';
 
 import {
@@ -17,6 +17,7 @@ import {
   removeNodeAction,
   renameNodeAction,
   reorderNodeAction,
+  setFilterSetAction,
 } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +37,7 @@ const ACTIONS = {
   reorder: reorderNodeAction,
   move: moveCategoryAction,
   remove: removeNodeAction,
+  setFilterSet: setFilterSetAction,
 };
 
 export default async function AdminCategoryTreePage() {
@@ -64,11 +66,11 @@ export default async function AdminCategoryTreePage() {
   return (
     <CategoryTreePage
       heading={t('heading')}
-      rules={[t('ruleStructure'), t('ruleAddress'), t('rulePublic'), t('ruleRemove')]}
+      rules={[t('ruleStructure'), t('ruleAddress'), t('rulePublic'), t('ruleFilterSet'), t('ruleRemove')]}
       summary={t('summary', { groups: tree.groups.length, categories: tree.categoryCount })}
     >
       <NextIntlClientProvider locale={LOCALE} messages={messages}>
-        <CategoryTree tree={tree} actions={ACTIONS} nameMax={CATEGORY_NAME_MAX} />
+        <CategoryTree tree={tree} actions={ACTIONS} nameMax={CATEGORY_NAME_MAX} filterSets={FILTER_SETS} />
       </NextIntlClientProvider>
     </CategoryTreePage>
   );

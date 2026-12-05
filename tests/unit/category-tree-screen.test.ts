@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { AdminCategoryTree, TreeActionState } from '@/app/admin/(shell)/arbol/actions';
 import { CategoryTree, type CategoryTreeActions } from '@/components/admin/CategoryTree';
+import { FILTER_SETS } from '@/server/admin/category-tree-rules';
 
 import messages from '../../messages/es-ES.json';
 
@@ -45,6 +46,7 @@ const ACTIONS: CategoryTreeActions = {
   reorder: action,
   move: action,
   remove: action,
+  setFilterSet: action,
 };
 
 function render(tree: AdminCategoryTree): string {
@@ -66,7 +68,7 @@ function render(tree: AdminCategoryTree): string {
           },
         },
       } as unknown as ComponentProps<typeof NextIntlClientProvider>,
-      createElement(CategoryTree, { tree, actions: ACTIONS, nameMax: 60 }),
+      createElement(CategoryTree, { tree, actions: ACTIONS, nameMax: 60, filterSets: FILTER_SETS }),
     ),
   );
 }

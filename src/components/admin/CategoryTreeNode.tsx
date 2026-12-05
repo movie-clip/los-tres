@@ -1,9 +1,9 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
-import type { AdminTreeCategory, AdminTreeGroup } from '@/app/admin/(shell)/arbol/actions';
+import type { AdminTreeCategory, AdminTreeGroup, FilterSet } from '@/app/admin/(shell)/arbol/actions';
 
 import { CategorySelect } from './CategorySelect';
 import { CategoryTreeButton, CategoryTreeEdgeButton } from './CategoryTreeButton';
@@ -11,6 +11,7 @@ import { CategoryTreeNameField } from './CategoryTreeNameField';
 import {
   CategoryTreeSlot,
   createCategoryForm,
+  filterSetForm,
   groupBottomSlot,
   moveForm,
   nodeSlot,
@@ -28,10 +29,84 @@ export type TreeNodeContext = {
   answer: TreeAnswer;
   /** Every group, in order, for the move select. */
   groups: { id: number; name: string }[];
+  /** The one list of filter sets, in the select's order (S18.4). */
+  filterSets: readonly FilterSet[];
 };
 
 /** The form field that tells the screen which action a form asks for. The server reads no such field. */
 export const INTENT = 'intent';
+
+/** The words of each filter set, picked by the stored value (03-ux § Copy); a new value fails tsc until it has its key. */
+const FILTER_SET_WORD: Record<FilterSet, 'filterSetNone' | 'filterSetEngineOil'> = {
+  none: 'filterSetNone',
+  engine_oil: 'filterSetEngineOil',
+};
+
+type FilterSetFormProps = {
+  id: number;
+  /** The category's stored filter set. */
+  stored: FilterSet;
+  fieldId: string;
+  nameId: string;
+  values: { name: string };
+  ctx: TreeNodeContext;
+};
+
+/**
+ * The filter-set select with "Guardar filtros" (S18.4), on a category only. React resets the form after every
+ * answer, and a select keeps the default it was first drawn with, so after each render the select is set again:
+ * to the value the admin last chose while the stored value is still the one it was chosen against (a refusal or a
+ * failure keeps the choice, so a retry is one press), else to the stored value (a save shows the new one).
+ */
+function FilterSetForm({ id, stored, fieldId, nameId, values, ctx }: FilterSetFormProps) {
+  const t = useTranslations('Admin.CategoryTree');
+  const tForm = useTranslations('Admin.Form');
+  const { formAction, busy, answer } = ctx;
+  const key = filterSetForm(id);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const chosen = useRef<{ against: FilterSet; value: string } | null>(null);
+
+  useEffect(() => {
+    const select = boxRef.current?.querySelector('select');
+    if (!select) return;
+    const kept = chosen.current;
+    const wanted = kept !== null && kept.against === stored ? kept.value : stored;
+    if (select.value !== wanted) select.value = wanted;
+  });
+
+  return (
+    <form action={formAction} className={styles.nameForm} data-tree-form={key}>
+      <input type="hidden" name={INTENT} value="filter-set" />
+      <input type="hidden" name="id" value={id} />
+      <div
+        ref={boxRef}
+        className={styles.field}
+        onChange={(event) => {
+          if (event.target instanceof HTMLSelectElement) chosen.current = { against: stored, value: event.target.value };
+        }}
+      >
+        <CategorySelect
+          id={`${fieldId}-filter-set`}
+          name="filterSet"
+          label={t('filterSetSelectLabel')}
+          labelledBy={nameId}
+          options={ctx.filterSets.map((value) => ({ value, label: t(FILTER_SET_WORD[value]) }))}
+          defaultValue={stored}
+          error={answer.field === key ? (answer.fieldError ?? undefined) : undefined}
+        />
+      </div>
+      <CategoryTreeButton
+        variant="outlined"
+        label={t('filterSetSave')}
+        pendingLabel={tForm('saving')}
+        ariaLabel={t('filterSetSaveFor', values)}
+        busy={busy}
+        testId="tree-filter-set-save"
+        nodeId={id}
+      />
+    </form>
+  );
+}
 
 type ControlsProps = {
   kind: 'group' | 'category';
@@ -44,14 +119,17 @@ type ControlsProps = {
   nextId: number | null;
   /** The category's own group; null for a group. */
   groupId: number | null;
+  /** The category's stored filter set; null for a group, which has no such control (D-11). */
+  filterSet: FilterSet | null;
   ctx: TreeNodeContext;
 };
 
 /**
  * The controls of one node, one form each, so no control submits another's fields: the name with "Guardar
- * nombre", "Subir" and "Bajar", the move select with "Mover" (a category, when another group exists), "Eliminar".
+ * nombre", "Subir" and "Bajar", the move select with "Mover" (a category, when another group exists), the
+ * filter-set select with "Guardar filtros" (a category), "Eliminar".
  */
-function NodeControls({ kind, id, name, nameId, previousId, nextId, groupId, ctx }: ControlsProps) {
+function NodeControls({ kind, id, name, nameId, previousId, nextId, groupId, filterSet, ctx }: ControlsProps) {
   const t = useTranslations('Admin.CategoryTree');
   const tForm = useTranslations('Admin.Form');
   const fieldId = useId();
@@ -143,6 +221,9 @@ function NodeControls({ kind, id, name, nameId, previousId, nextId, groupId, ctx
           />
         </form>
       ) : null}
+      {filterSet !== null ? (
+        <FilterSetForm id={id} stored={filterSet} fieldId={fieldId} nameId={nameId} values={values} ctx={ctx} />
+      ) : null}
       <form action={formAction} className={styles.form}>
         <input type="hidden" name={INTENT} value="remove" />
         <input type="hidden" name="id" value={id} />
@@ -178,6 +259,11 @@ export function CategoryTreeRow({ category, previousId, nextId, ctx }: CategoryT
           {category.name}
         </strong>
         <ValueLine label={t('addressLabel')} value={t('addressValue', { address: category.slug })} testId="tree-address" />
+        <ValueLine
+          label={t('filterSetLabel')}
+          value={t(FILTER_SET_WORD[category.filterSet])}
+          testId="tree-filter-set-value"
+        />
       </div>
       <NodeControls
         kind="category"
@@ -187,6 +273,7 @@ export function CategoryTreeRow({ category, previousId, nextId, ctx }: CategoryT
         previousId={previousId}
         nextId={nextId}
         groupId={category.groupId}
+        filterSet={category.filterSet}
         ctx={ctx}
       />
       <CategoryTreeSlot slotKey={nodeSlot(category.id)} answer={ctx.answer} testId="tree-slot-node" />
@@ -231,6 +318,7 @@ export function CategoryTreeGroup({ group, previousId, nextId, ctx }: CategoryTr
         previousId={previousId}
         nextId={nextId}
         groupId={null}
+        filterSet={null}
         ctx={ctx}
       />
       <CategoryTreeSlot slotKey={nodeSlot(group.id)} answer={answer} testId="tree-slot-node" />

@@ -13,7 +13,7 @@ import styles from './CategoryTreeSlot.module.css';
 export type TreeOrigin =
   | { form: 'create-group' }
   | { form: 'create-category'; groupId: number }
-  | { form: 'rename' | 'reorder' | 'move' | 'remove'; id: number };
+  | { form: 'rename' | 'reorder' | 'move' | 'remove' | 'filter-set'; id: number };
 
 /** The last answer of the screen, with the form that asked for it. */
 export type TreeShown = { origin: TreeOrigin | null; result: TreeActionState };

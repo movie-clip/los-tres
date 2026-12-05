@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { useActionState, useEffect, useId, useRef } from 'react';
 
-import type { AdminCategoryTree, TreeActionState } from '@/app/admin/(shell)/arbol/actions';
+import type { AdminCategoryTree, FilterSet, TreeActionState } from '@/app/admin/(shell)/arbol/actions';
 
 import { CategoryTreeButton } from './CategoryTreeButton';
 import { CategoryTreeNameField } from './CategoryTreeNameField';
@@ -22,7 +22,7 @@ import styles from './CategoryTree.module.css';
 
 type TreeAction = (previous: TreeActionState, form: FormData) => Promise<TreeActionState>;
 
-/** The six server actions, passed down by the page: this component imports nothing from src/server. */
+/** The seven server actions, passed down by the page: this component imports nothing from src/server. */
 export type CategoryTreeActions = {
   createGroup: TreeAction;
   createCategory: TreeAction;
@@ -30,6 +30,7 @@ export type CategoryTreeActions = {
   reorder: TreeAction;
   move: TreeAction;
   remove: TreeAction;
+  setFilterSet: TreeAction;
 };
 
 export type CategoryTreeProps = {
@@ -37,6 +38,8 @@ export type CategoryTreeProps = {
   actions: CategoryTreeActions;
   /** The longest name the server accepts, for its refusal message. */
   nameMax: number;
+  /** The one list of filter sets, in the select's order (S18.4), passed by the page. */
+  filterSets: readonly FilterSet[];
 };
 
 const IDLE: TreeShown = { origin: null, result: { status: 'idle' } };
@@ -62,7 +65,7 @@ function originOf(form: FormData): TreeOrigin | null {
     const groupId = idField(form, 'groupId');
     return groupId === null ? null : { form: 'create-category', groupId };
   }
-  if (intent === 'rename' || intent === 'reorder' || intent === 'move' || intent === 'remove') {
+  if (intent === 'rename' || intent === 'reorder' || intent === 'move' || intent === 'remove' || intent === 'filter-set') {
     const id = idField(form, 'id');
     return id === null ? null : { form: intent, id };
   }
@@ -76,7 +79,7 @@ function originOf(form: FormData): TreeOrigin | null {
  * field `intent`; the server reads no such field. A transport failure becomes a failed answer instead of reaching
  * the error boundary; Next's own redirect (a session that has ended) is rethrown so it still navigates to sign-in.
  */
-export function CategoryTree({ tree, actions, nameMax }: CategoryTreeProps) {
+export function CategoryTree({ tree, actions, nameMax, filterSets }: CategoryTreeProps) {
   const t = useTranslations('Admin.CategoryTree');
   const tForm = useTranslations('Admin.Form');
   const tErrors = useTranslations('Admin.Form.Errors');
@@ -100,7 +103,9 @@ export function CategoryTree({ tree, actions, nameMax }: CategoryTreeProps) {
                 ? actions.move
                 : intent === 'remove'
                   ? actions.remove
-                  : null;
+                  : intent === 'filter-set'
+                    ? actions.setFilterSet
+                    : null;
     if (!action) return { origin, result: { status: 'failed' } };
     try {
       const result = await action(previous.result, form);
@@ -137,6 +142,7 @@ export function CategoryTree({ tree, actions, nameMax }: CategoryTreeProps) {
     busy: pending,
     answer,
     groups: tree.groups.map((group) => ({ id: group.id, name: group.name })),
+    filterSets,
   };
   const addRefused = answer.field === CREATE_GROUP_FORM;
   const { groups } = tree;
