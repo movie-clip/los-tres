@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 
 import {
   assignCategoryAction,
+  createCategoryAndAssignAction,
   markOutsideScopeAction,
   removeCategoryMappingAction,
 } from '@/app/admin/(shell)/categorias/actions';
@@ -11,7 +12,7 @@ import { eq } from 'drizzle-orm';
 import { closeDb, getDb } from '@/db/client';
 import { feeds, offers } from '@/db/schema';
 import { listCategoryMappingsForAdmin, type CategoryActionState } from '@/server/admin/category-mappings';
-import { createCategory, createGroup, reorderNode } from '@/server/admin/category-tree';
+import { createCategory, createGroup, reorderNode, removeNode } from '@/server/admin/category-tree';
 import { signOutAction } from '@/server/auth/actions';
 import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 
@@ -25,8 +26,10 @@ import {
   productIn,
   rootCategory,
   rowsApartFromCategory,
+  withFailingMappingWrites,
   withFailingProductUpdates,
 } from '../support/categories';
+import { allCategories, childSlugs, rowOf } from '../support/category-tree';
 import { resetDatabase } from '../support/db';
 import { nextRequest, redirectOf, startAdminRequest } from '../support/next-request';
 
@@ -43,14 +46,27 @@ vi.mock('next/headers', async () => (await import('../support/next-request')).ne
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 type Action = (previous: CategoryActionState, form: FormData) => Promise<CategoryActionState>;
+type World = Awaited<ReturnType<typeof world>>;
+type Fields = Record<string, string | number>;
 const IDLE: CategoryActionState = { status: 'idle' };
 const KEY = 'KEY-SENTINEL-77d2';
 const CAT = 'Filtros';
+const NEW_NAME = 'Pastillas de freno';
 
-const ACTIONS: [string, Action][] = [
-  ['assignCategoryAction', assignCategoryAction],
-  ['markOutsideScopeAction', markOutsideScopeAction],
-  ['removeCategoryMappingAction', removeCategoryMappingAction],
+/**
+ * Each action with the valid form it is called with (S18.2 design § Test targets): the existing three keep
+ * the S4.2 form; the create-and-map action gets an existing group, a carried feed category and a fresh
+ * name, so a missing check would create a category and the test proves the check by its absence.
+ */
+const ACTIONS: [string, Action, (w: World) => Fields][] = [
+  ['assignCategoryAction', assignCategoryAction, (w) => w.fields],
+  [
+    'createCategoryAndAssignAction',
+    createCategoryAndAssignAction,
+    (w) => ({ feedId: w.feedId, feedCategory: CAT, name: NEW_NAME, groupId: w.root.id }),
+  ],
+  ['markOutsideScopeAction', markOutsideScopeAction, (w) => w.fields],
+  ['removeCategoryMappingAction', removeCategoryMappingAction, (w) => w.fields],
 ];
 
 beforeEach(async () => {
@@ -73,13 +89,19 @@ async function signedIn(): Promise<{ cookie: string; token: string }> {
 /** A feed carrying one category on one product, whose address holds a planted key, plus the submission that names it. */
 async function world() {
   const [aceite] = await fiveTargets();
+  const root = await rootCategory();
   const { feedId } = await aFeed({ url: `https://feeds.example/uno.csv?apikey=${KEY}` });
   const product = await productIn(feedId, CAT);
-  return { aceite, feedId, product, fields: { feedId, feedCategory: CAT, target: aceite.id } };
+  return { aceite, root, feedId, product, fields: { feedId, feedCategory: CAT, target: aceite.id } };
 }
 
 async function snapshot() {
-  return { records: await allRecords(), categories: await categoryBySlug(), rows: await rowsApartFromCategory() };
+  return {
+    records: await allRecords(),
+    categories: await categoryBySlug(),
+    rows: await rowsApartFromCategory(),
+    tree: await allCategories(),
+  };
 }
 
 function capture(): string[] {
@@ -93,8 +115,8 @@ function capture(): string[] {
 }
 
 describe('a request with no valid session is refused before the form is read, and writes nothing (AC 2)', () => {
-  it.each(ACTIONS)('%s: no cookie, a forged, an expired and a signed-out cookie redirect to sign-in', async (_name, action) => {
-    const { fields } = await world();
+  it.each(ACTIONS)('%s: no cookie, a forged, an expired and a signed-out cookie redirect to sign-in', async (_name, action, formOf) => {
+    const fields = formOf(await world());
     const before = await snapshot();
 
     const live = await signedIn();
@@ -124,8 +146,8 @@ describe('a request with no valid session is refused before the form is read, an
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
-  it.each(ACTIONS)('%s: with the session check unavailable it returns failed and writes nothing', async (_name, action) => {
-    const { fields } = await world();
+  it.each(ACTIONS)('%s: with the session check unavailable it returns failed and writes nothing', async (_name, action, formOf) => {
+    const fields = formOf(await world());
     const before = await snapshot();
     startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
     vi.stubEnv('AUTH_SECRET', 'short');
@@ -139,13 +161,13 @@ describe('a request with no valid session is refused before the form is read, an
 });
 
 describe('a submission from another origin is refused and writes nothing (AC 3)', () => {
-  it.each(ACTIONS)('%s: another origin, the string null and no origin all return failed and log only the refusal', async (_name, action) => {
-    const { fields } = await world();
+  it.each(ACTIONS)('%s: another origin, the string null and no origin all return failed and log only the refusal', async (_name, action, formOf) => {
+    const fields = formOf(await world());
     const before = await snapshot();
     const { cookie } = await signedIn();
     const lines = capture();
 
-    for (const origin of ['https://evil.example', 'null', 'http://127.0.0.1:3001', null]) {
+    for (const origin of ['https://evil.example', 'null', 'http://127.0.0.1:3001', '', null]) {
       startAdminRequest({ cookie, origin });
       const state = await action(IDLE, categoryForm(fields));
       expect(state.status, String(origin)).toBe('failed');
@@ -153,7 +175,7 @@ describe('a submission from another origin is refused and writes nothing (AC 3)'
     }
 
     expect(await snapshot()).toEqual(before);
-    expect(lines).toEqual(Array(4).fill('admin-categories: refused (ORIGIN)'));
+    expect(lines).toEqual(Array(5).fill('admin-categories: refused (ORIGIN)'));
     expect(revalidatePath).not.toHaveBeenCalled();
     expect(nextRequest.cookieWrites).toEqual([]);
   });
@@ -235,9 +257,9 @@ describe('a target is accepted only if it is a category of the tree (AC 4; S18.1
 
     const five = await fiveTargets();
     expect(targets).toEqual([
-      { id: pastillas.id, name: 'Pastillas de freno' },
-      ...five.map(({ id, name }) => ({ id, name })),
-      { id: discos.id, name: 'Discos' },
+      { id: pastillas.id, name: 'Pastillas de freno', groupId: group.id, groupName: 'Frenos' },
+      ...five.map(({ id, name }) => ({ id, name, groupId: root.id, groupName: root.name })),
+      { id: discos.id, name: 'Discos', groupId: root.id, groupName: root.name },
     ]);
   });
 
@@ -348,8 +370,8 @@ describe('a crafted submission cannot set anything the screen does not offer (AC
 });
 
 describe('a submission naming a feed or a category the screen would not list is refused (AC 6, 7, 8)', () => {
-  it.each(ACTIONS)('%s: a feed that does not exist is refused with nothing written', async (_name, action) => {
-    const { fields } = await world();
+  it.each(ACTIONS)('%s: a feed that does not exist is refused with nothing written', async (_name, action, formOf) => {
+    const fields = formOf(await world());
     const before = await snapshot();
     startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
 
@@ -360,8 +382,8 @@ describe('a submission naming a feed or a category the screen would not list is 
     expect(await snapshot()).toEqual(before);
   });
 
-  it.each(ACTIONS)('%s: an empty or blank feed category is refused with nothing written', async (_name, action) => {
-    const { fields } = await world();
+  it.each(ACTIONS)('%s: an empty or blank feed category is refused with nothing written', async (_name, action, formOf) => {
+    const fields = formOf(await world());
     const before = await snapshot();
     startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
 
@@ -373,8 +395,8 @@ describe('a submission naming a feed or a category the screen would not list is 
     expect(await snapshot()).toEqual(before);
   });
 
-  it.each(ACTIONS)('%s: a category the feed does not carry, in any case, is refused with nothing written', async (_name, action) => {
-    const { fields } = await world();
+  it.each(ACTIONS)('%s: a category the feed does not carry, in any case, is refused with nothing written', async (_name, action, formOf) => {
+    const fields = formOf(await world());
     const before = await snapshot();
     startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
 
@@ -421,8 +443,10 @@ describe('a submission naming a feed or a category the screen would not list is 
 });
 
 describe('a write that throws returns failed and logs a code only (AC 45)', () => {
-  it.each(ACTIONS)('%s: the state is failed, the log is the fixed prefix and the code, and nothing is half-changed', async (_name, action) => {
-    const { feedId, aceite, fields } = await world();
+  it.each(ACTIONS)('%s: the state is failed, the log is the fixed prefix and the code, and nothing is half-changed', async (_name, action, formOf) => {
+    const w = await world();
+    const { feedId, aceite } = w;
+    const fields = formOf(w);
     // Start from a mapped state so every action has a product to move.
     startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
     await assignCategoryAction(IDLE, categoryForm({ feedId, feedCategory: CAT, target: aceite.id }));
@@ -450,5 +474,163 @@ describe('a write that throws returns failed and logs a code only (AC 45)', () =
     await removeCategoryMappingAction(IDLE, categoryForm({ feedId: 2000000000, feedCategory: CAT }));
 
     expect(lines).toEqual([]);
+  });
+});
+
+// S18.2 (T18.2.1): the create-and-map action. Its role, origin, row and failure checks run in the
+// it.each tables above; here what is its own. The writer's rules are in category-create-and-map.test.ts.
+describe('the create-and-map action (S18.2)', () => {
+  it('creates the category, maps the row to it, and revalidates the mapping screen and the tree (AC 19, 32; D-9)', async () => {
+    const { feedId, root, product } = await world();
+    startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
+    const lines = capture();
+
+    const state = await createCategoryAndAssignAction(
+      IDLE,
+      categoryForm({ feedId, feedCategory: CAT, name: NEW_NAME, groupId: root.id }),
+    );
+
+    const created = await rowOf('pastillas-de-freno');
+    expect(state).toEqual({
+      status: 'created',
+      feedId,
+      feedCategory: CAT,
+      previous: { kind: 'not_reviewed' },
+      stored: { kind: 'mapped', targetId: created.id, targetName: NEW_NAME },
+      productsChanged: 1,
+      category: { id: created.id, name: NEW_NAME, slug: 'pastillas-de-freno', groupId: root.id, groupName: root.name },
+    });
+    expect((await categoryBySlug())[product.slug]).toBe(created.id);
+    expect(vi.mocked(revalidatePath).mock.calls.map((call) => call[0]).sort()).toEqual(['/admin/arbol', '/admin/categorias']);
+    expect(lines).toEqual([]);
+    expect(nextRequest.cookieWrites).toEqual([]);
+  });
+
+  it('answers a name or group refusal with no revalidation, no log and nothing written', async () => {
+    const { feedId, root } = await world();
+    const before = await snapshot();
+    startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
+    const lines = capture();
+
+    const states = [
+      await createCategoryAndAssignAction(IDLE, categoryForm({ feedId, feedCategory: CAT, name: '', groupId: root.id })),
+      await createCategoryAndAssignAction(IDLE, categoryForm({ feedId, feedCategory: CAT, name: NEW_NAME, groupId: '' })),
+      await createCategoryAndAssignAction(IDLE, categoryForm({ feedId, feedCategory: CAT, name: 'Aceite de motor', groupId: root.id })),
+    ];
+
+    expect(states.map((state) => (state.status === 'refused_new' ? state.reason : state.status))).toEqual([
+      'name_required',
+      'group_required',
+      'name_taken',
+    ]);
+    expect(await snapshot()).toEqual(before);
+    expect(revalidatePath).not.toHaveBeenCalled();
+    expect(lines).toEqual([]);
+  });
+
+  it('ignores a crafted address, position, parent, target and any other column (AC 3, 10; D-10)', async () => {
+    const { feedId, root, aceite, product } = await world();
+    const group = await createGroup(categoryForm({ name: 'Frenos' }));
+    if (group.status !== 'created') throw new Error('setup');
+    const before = await rowsApartFromCategory();
+    const lastBefore = (await childSlugs(root.slug)).at(-1);
+    startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
+
+    const state = await createCategoryAndAssignAction(
+      IDLE,
+      categoryForm({
+        feedId,
+        feedCategory: CAT,
+        name: NEW_NAME,
+        groupId: root.id,
+        slug: 'otra-direccion',
+        position: 0,
+        parentId: group.id,
+        parent_id: group.id,
+        target: aceite.id,
+        categoryId: aceite.id,
+        isHidden: 'true',
+        is_hidden: 'true',
+        isApproved: 'true',
+        id: aceite.id,
+        intent: 'remove',
+      }),
+    );
+
+    expect(state).toMatchObject({ status: 'created', category: { slug: 'pastillas-de-freno', groupId: root.id } });
+    const created = await rowOf('pastillas-de-freno');
+    expect(await rowOf('otra-direccion')).toBeUndefined();
+    expect(created).toMatchObject({ name: NEW_NAME, parentId: root.id });
+    // Last in the chosen group, after what was last before.
+    expect((await childSlugs(root.slug)).slice(-2)).toEqual([lastBefore, 'pastillas-de-freno']);
+    expect(await childSlugs('frenos')).toEqual([]);
+    expect(await allRecords()).toMatchObject([{ feedId, feedCategory: CAT, categoryId: created.id }]);
+    expect((await categoryBySlug())[product.slug]).toBe(created.id);
+    expect(await rowsApartFromCategory()).toEqual(before);
+  });
+
+  it('a failing mapping record write keeps nothing: no category, no record, no product moved (AC 19 to 21, ruling 4)', async () => {
+    const { feedId, root, aceite } = await world();
+    startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
+    // Start mapped, so the record write is an upsert's update path and a product could move.
+    await assignCategoryAction(IDLE, categoryForm({ feedId, feedCategory: CAT, target: aceite.id }));
+    const before = await snapshot();
+    const lines = capture();
+    vi.mocked(revalidatePath).mockClear();
+
+    const state = await withFailingMappingWrites(() =>
+      createCategoryAndAssignAction(IDLE, categoryForm({ feedId, feedCategory: CAT, name: NEW_NAME, groupId: root.id })),
+    );
+
+    expect(state).toEqual({ status: 'failed', feedId, feedCategory: CAT });
+    expect(JSON.stringify(state)).not.toMatch(/KEY|apikey|boom|feeds\.example|Pastillas/);
+    expect(lines).toEqual(['admin-categories: failed (P0001)']);
+    expect(await snapshot()).toEqual(before);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('refuses the group a category was just created in, and accepts the new category, as a target of assign (AC 33)', async () => {
+    const { feedId, root } = await world();
+    const group = await createGroup(categoryForm({ name: 'Frenos' }));
+    if (group.status !== 'created') throw new Error('setup');
+    const other = await aFeed();
+    const otherProduct = await productIn(other.feedId, 'Discos de freno');
+    startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
+    const created = await createCategoryAndAssignAction(
+      IDLE,
+      categoryForm({ feedId, feedCategory: CAT, name: NEW_NAME, groupId: group.id }),
+    );
+    if (created.status !== 'created') throw new Error('setup');
+    const before = await snapshot();
+
+    for (const target of [group.id, root.id]) {
+      const refused = await assignCategoryAction(IDLE, categoryForm({ feedId: other.feedId, feedCategory: 'Discos de freno', target }));
+      expect(refused, String(target)).toMatchObject({ status: 'refused', reason: 'target_invalid' });
+    }
+    expect(await snapshot()).toEqual(before);
+
+    const accepted = await assignCategoryAction(
+      IDLE,
+      categoryForm({ feedId: other.feedId, feedCategory: 'Discos de freno', target: created.category.id }),
+    );
+    expect(accepted).toMatchObject({ status: 'saved', stored: { kind: 'mapped', targetId: created.category.id, targetName: NEW_NAME } });
+    expect((await categoryBySlug())[otherProduct.slug]).toBe(created.category.id);
+  });
+
+  it('a group removed on the category list after the page was read is refused as gone, nothing written (AC 5)', async () => {
+    const { feedId } = await world();
+    const group = await createGroup(categoryForm({ name: 'Frenos' }));
+    if (group.status !== 'created') throw new Error('setup');
+    expect(await removeNode(categoryForm({ id: group.id }))).toMatchObject({ status: 'removed' });
+    const before = await snapshot();
+    startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
+
+    const state = await createCategoryAndAssignAction(
+      IDLE,
+      categoryForm({ feedId, feedCategory: CAT, name: NEW_NAME, groupId: group.id }),
+    );
+
+    expect(state).toMatchObject({ status: 'refused_new', reason: 'group_gone', typedGroupId: String(group.id) });
+    expect(await snapshot()).toEqual(before);
   });
 });

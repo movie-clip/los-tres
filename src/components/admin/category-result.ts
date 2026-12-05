@@ -56,5 +56,10 @@ export function resultSentences(
       return [t(REFUSAL_KEYS[result.reason])];
     case 'failed':
       return [];
+    // S18.2: the frontend lane words these (T18.2.3); until then they draw no line.
+    case 'created':
+      return [];
+    case 'refused_new':
+      return [];
   }
 }

@@ -6,7 +6,14 @@ import { alias } from 'drizzle-orm/pg-core';
 // Relative on purpose: files in src/server import each other relatively.
 import { getDb, type Executor } from '../../db/client';
 import { categories, feedCategoryMappings, feeds, offers, products } from '../../db/schema';
+import { driverErrorCode } from '../error-code';
 import { markedFeedSql, markedProductSql } from '../visibility';
+import {
+  checkNewCategoryName,
+  createCategoryInTransaction,
+  type TreeNameRefusal,
+  type TreeNodeKind,
+} from './category-tree';
 import { listSourcesForAdmin, type AdminFeedSource } from './sources';
 import { parseId, textField } from './source-rules';
 
@@ -18,7 +25,10 @@ import { parseId, textField } from './source-rules';
 // flag is named in this file, and publication stays the visibility scope's
 // call. No feed address is read or returned (feed identity comes from
 // `listSourcesForAdmin`, which masks it to a host), and no error object or
-// message leaves a writer: a writer returns a fixed state or throws.
+// message leaves a writer: a writer returns a fixed state or throws. The
+// create-and-map save (S18.2) creates a category only by calling the tree
+// file's `createCategoryInTransaction` inside its own transaction; this file
+// writes no `categories` row itself.
 
 /** Where one feed category stands. `outside` is a record with a null target. */
 export type CategoryRowState =
@@ -26,8 +36,11 @@ export type CategoryRowState =
   | { kind: 'mapped'; targetId: number; targetName: string }
   | { kind: 'outside' };
 
-/** A choosable category: a category of the tree, never a group (S18.1), in tree order. */
-export type CategoryTarget = { id: number; name: string };
+/** A choosable category, in tree order, with its group (S18.1; S18.2 D-2): a category of the tree, never a group. */
+export type CategoryTarget = { id: number; name: string; groupId: number; groupName: string };
+
+/** Every group of the tree in the admin's order, including one with no category. */
+export type CategoryGroup = { id: number; name: string };
 
 export type AdminCategoryRow = {
   /** As stored on the offers or the record: trimmed, case kept. */
@@ -62,9 +75,15 @@ export type AdminCategoryFeed = {
   rows: AdminCategoryRow[];
 };
 
-export type AdminCategoryPage = { targets: CategoryTarget[]; feeds: AdminCategoryFeed[] };
+export type AdminCategoryPage = { targets: CategoryTarget[]; groups: CategoryGroup[]; feeds: AdminCategoryFeed[] };
 
 export type CategoryRefusal = 'target_required' | 'target_invalid' | 'gone';
+
+/** Why a create-and-map save refused its name or its group (S18.2); the name reasons are the tree's own. */
+export type NewCategoryRefusal = TreeNameRefusal | 'group_required' | 'group_gone';
+
+/** The category a create-and-map save made. */
+export type CreatedCategory = { id: number; name: string; slug: string; groupId: number; groupName: string };
 
 export type CategoryActionState =
   | { status: 'idle' }
@@ -76,6 +95,31 @@ export type CategoryActionState =
       stored: CategoryRowState;
       /** null when the move cannot touch a product (not reviewed <-> outside scope). */
       productsChanged: number | null;
+    }
+  | {
+      status: 'created';
+      feedId: number;
+      feedCategory: string;
+      previous: CategoryRowState;
+      /** The new category. */
+      stored: Extract<CategoryRowState, { kind: 'mapped' }>;
+      /** Products that took the new category; never null, a mapped store always runs the product statement. */
+      productsChanged: number;
+      category: CreatedCategory;
+    }
+  | {
+      status: 'refused_new';
+      reason: NewCategoryRefusal;
+      feedId: number;
+      feedCategory: string;
+      /** The name field as submitted, untrimmed; '' when absent. */
+      typedName: string;
+      /** The group field as submitted; '' when absent or not a string. */
+      typedGroupId: string;
+      /** name_taken only: the address the name gives. null for every other reason. */
+      slug: string | null;
+      /** name_taken only: the node holding the address. null for other reasons and for a clash only the database saw. */
+      holder: { name: string; kind: TreeNodeKind } | null;
     }
   | { status: 'unchanged'; feedId: number; feedCategory: string; stored: CategoryRowState }
   | { status: 'refused'; reason: CategoryRefusal; feedId: number | null; feedCategory: string | null }
@@ -129,7 +173,7 @@ export async function listCategoryMappingsForAdmin(): Promise<AdminCategoryPage>
 
   // Every category of the tree, by its group's order and then its own: position, name, id.
   const targets = await db
-    .select({ id: categories.id, name: categories.name })
+    .select({ id: categories.id, name: categories.name, groupId: targetGroup.id, groupName: targetGroup.name })
     .from(categories)
     .innerJoin(targetGroup, eq(targetGroup.id, categories.parentId))
     .where(isNull(targetGroup.parentId))
@@ -141,6 +185,13 @@ export async function listCategoryMappingsForAdmin(): Promise<AdminCategoryPage>
       asc(categories.name),
       asc(categories.id),
     );
+
+  // Every group, in the order the targets use for their group, so a heading and its option sit alike.
+  const groups = await db
+    .select({ id: categories.id, name: categories.name })
+    .from(categories)
+    .where(isNull(categories.parentId))
+    .orderBy(asc(categories.position), asc(categories.name), asc(categories.id));
 
   const carried = await db
     .select({
@@ -226,7 +277,7 @@ export async function listCategoryMappingsForAdmin(): Promise<AdminCategoryPage>
     }
   }
 
-  return { targets, feeds: listed };
+  return { targets, groups, feeds: listed };
 }
 
 // ---------------------------------------------------------------- writers
@@ -298,6 +349,77 @@ function productsOfFeedCategory(tx: Executor, feedId: number, feedCategory: stri
     );
 }
 
+/**
+ * The first lock of every mapping save: the feed row, FOR NO KEY UPDATE. It serialises saves on one
+ * feed (AC 25) and, with the importer's FOR SHARE, keeps an import from interleaving with one. NO KEY
+ * UPDATE does not block the importer's offer inserts, which only take KEY SHARE on this row. Answers
+ * whether the feed is a collected one, or null when it is gone.
+ */
+async function lockFeed(tx: Executor, feedId: number): Promise<{ collected: boolean } | null> {
+  const [feed] = await tx
+    .select({ id: feeds.id, collected: sql<boolean>`${markedFeedSql()}` })
+    .from(feeds)
+    .where(eq(feeds.id, feedId))
+    .for('no key update');
+  return feed ? { collected: feed.collected } : null;
+}
+
+/**
+ * Where the row stands now, from its record; null when there is no record and the feed carries no
+ * such feed category, a string the screen would not list (AC 8, D-14).
+ */
+async function readRow(tx: Executor, feedId: number, feedCategory: string): Promise<CategoryRowState | null> {
+  const [record] = await tx
+    .select({ categoryId: feedCategoryMappings.categoryId, name: categories.name })
+    .from(feedCategoryMappings)
+    .leftJoin(categories, eq(feedCategoryMappings.categoryId, categories.id))
+    .where(and(eq(feedCategoryMappings.feedId, feedId), eq(feedCategoryMappings.feedCategory, feedCategory)));
+  if (!record) {
+    const carried = await tx
+      .select({ id: offers.id })
+      .from(offers)
+      .where(and(eq(offers.feedId, feedId), eq(offers.feedCategory, feedCategory)))
+      .limit(1);
+    if (carried.length === 0) return null;
+  }
+  return stateOf(record);
+}
+
+/**
+ * Stores `stored` as the row's record (none for not reviewed) and re-applies it to the products:
+ * a new target fills the ones with no category (or moves the ones on the old target); leaving a
+ * target clears the ones on it; a move between not reviewed and outside scope touches none (AC 26
+ * to 33). Returns how many products changed, null when the move cannot touch one.
+ */
+async function writeRow(
+  tx: Executor,
+  row: { feedId: number; feedCategory: string; collected: boolean; previous: CategoryRowState },
+  stored: CategoryRowState,
+): Promise<number | null> {
+  const { feedId, feedCategory, collected, previous } = row;
+  if (stored.kind === 'not_reviewed') {
+    await tx
+      .delete(feedCategoryMappings)
+      .where(and(eq(feedCategoryMappings.feedId, feedId), eq(feedCategoryMappings.feedCategory, feedCategory)));
+  } else {
+    const categoryId = stored.kind === 'mapped' ? stored.targetId : null;
+    await tx
+      .insert(feedCategoryMappings)
+      .values({ feedId, feedCategory, categoryId })
+      .onConflictDoUpdate({
+        target: [feedCategoryMappings.feedId, feedCategoryMappings.feedCategory],
+        set: { categoryId },
+      });
+  }
+
+  const inFeedCategory = productsOfFeedCategory(tx, feedId, feedCategory, collected);
+  if (stored.kind === 'mapped') {
+    return recategorise(tx, inFeedCategory, previous.kind === 'mapped' ? previous.targetId : null, stored.targetId);
+  }
+  if (previous.kind === 'mapped') return recategorise(tx, inFeedCategory, previous.targetId, null);
+  return null;
+}
+
 async function writeMapping(form: FormData, intent: Intent): Promise<CategoryWrite> {
   const { feedId, feedCategory } = readFeedCategory(form);
   const refused = (reason: CategoryRefusal): CategoryWrite => ({ status: 'refused', reason, feedId, feedCategory });
@@ -311,17 +433,10 @@ async function writeMapping(form: FormData, intent: Intent): Promise<CategoryWri
   }
 
   return getDb().transaction(async (tx): Promise<CategoryWrite> => {
-    // Serialises saves on one feed (AC 25) and, with the importer's FOR SHARE,
-    // keeps an import from interleaving with one. NO KEY UPDATE does not block
-    // the importer's offer inserts, which only take KEY SHARE on this row.
-    const feed = await tx
-      .select({ id: feeds.id, collected: sql<boolean>`${markedFeedSql()}` })
-      .from(feeds)
-      .where(eq(feeds.id, feedId))
-      .for('no key update');
-    if (feed.length === 0) return refused('gone');
+    const feed = await lockFeed(tx, feedId);
+    if (feed === null) return refused('gone');
 
-    let chosen: CategoryTarget | null = null;
+    let chosen: { id: number; name: string } | null = null;
     if (targetId !== null) {
       // A category of the tree, never a group. FOR KEY SHARE holds the row against a
       // tree removal until this save commits; a removed one reads as no row.
@@ -335,22 +450,8 @@ async function writeMapping(form: FormData, intent: Intent): Promise<CategoryWri
       chosen = found[0];
     }
 
-    const [record] = await tx
-      .select({ categoryId: feedCategoryMappings.categoryId, name: categories.name })
-      .from(feedCategoryMappings)
-      .leftJoin(categories, eq(feedCategoryMappings.categoryId, categories.id))
-      .where(and(eq(feedCategoryMappings.feedId, feedId), eq(feedCategoryMappings.feedCategory, feedCategory)));
-    const previous = stateOf(record);
-
-    // A string the screen would not list is refused (AC 8, D-14).
-    if (!record) {
-      const carried = await tx
-        .select({ id: offers.id })
-        .from(offers)
-        .where(and(eq(offers.feedId, feedId), eq(offers.feedCategory, feedCategory)))
-        .limit(1);
-      if (carried.length === 0) return refused('gone');
-    }
+    const previous = await readRow(tx, feedId, feedCategory);
+    if (previous === null) return refused('gone');
 
     const stored: CategoryRowState =
       intent === 'assign' && chosen
@@ -360,39 +461,73 @@ async function writeMapping(form: FormData, intent: Intent): Promise<CategoryWri
           : NOT_REVIEWED;
     if (sameState(previous, stored)) return { status: 'unchanged', feedId, feedCategory, stored: previous };
 
-    if (intent === 'remove') {
-      await tx
-        .delete(feedCategoryMappings)
-        .where(and(eq(feedCategoryMappings.feedId, feedId), eq(feedCategoryMappings.feedCategory, feedCategory)));
-    } else {
-      const categoryId = chosen ? chosen.id : null;
-      await tx
-        .insert(feedCategoryMappings)
-        .values({ feedId, feedCategory, categoryId })
-        .onConflictDoUpdate({
-          target: [feedCategoryMappings.feedId, feedCategoryMappings.feedCategory],
-          set: { categoryId },
-        });
-    }
-
-    // Products: a new target fills the ones with no category (or moves the ones
-    // on the old target); leaving a target clears the ones on it; a move between
-    // not reviewed and outside scope touches none (AC 26 to 33).
-    let productsChanged: number | null = null;
-    const inFeedCategory = productsOfFeedCategory(tx, feedId, feedCategory, feed[0].collected);
-    if (stored.kind === 'mapped') {
-      productsChanged = await recategorise(
-        tx,
-        inFeedCategory,
-        previous.kind === 'mapped' ? previous.targetId : null,
-        stored.targetId,
-      );
-    } else if (previous.kind === 'mapped') {
-      productsChanged = await recategorise(tx, inFeedCategory, previous.targetId, null);
-    }
-
+    const productsChanged = await writeRow(tx, { feedId, feedCategory, collected: feed.collected, previous }, stored);
     return { status: 'saved', feedId, feedCategory, previous, stored, productsChanged };
   });
+}
+
+/**
+ * Creates a category in the chosen group and maps the feed category to it, in one transaction
+ * (S18.2, ruling 4): the feed row lock, the row read, the category insert through the tree file's
+ * `createCategoryInTransaction` (which takes the tree's table lock), then the record and the
+ * products as `writeRow` does for any mapping. Any throw rolls back all three. Fields `feedId`,
+ * `feedCategory`, `name`, `groupId`; no other field is read.
+ */
+export async function createCategoryAndAssign(form: FormData): Promise<CategoryWrite> {
+  const { feedId, feedCategory } = readFeedCategory(form);
+  if (feedId === null || feedCategory === null) return { status: 'refused', reason: 'gone', feedId, feedCategory };
+
+  const typedName = textField(form, 'name');
+  const typedGroupId = textField(form, 'groupId');
+  const refusedNew = (
+    reason: NewCategoryRefusal,
+    taken: { slug: string; holder: { name: string; kind: TreeNodeKind } | null } | null = null,
+  ): CategoryWrite => ({
+    status: 'refused_new',
+    reason,
+    feedId,
+    feedCategory,
+    typedName,
+    typedGroupId,
+    slug: taken?.slug ?? null,
+    holder: taken?.holder ?? null,
+  });
+
+  const checked = checkNewCategoryName(typedName);
+  if (!checked.ok) return refusedNew(checked.reason);
+  const name = checked.name;
+  if (typedGroupId === '') return refusedNew('group_required');
+  const groupId = parseId(typedGroupId);
+  if (groupId === null) return refusedNew('group_gone');
+
+  try {
+    return await getDb().transaction(async (tx): Promise<CategoryWrite> => {
+      const feed = await lockFeed(tx, feedId);
+      if (feed === null) return { status: 'refused', reason: 'gone', feedId, feedCategory };
+      const previous = await readRow(tx, feedId, feedCategory);
+      if (previous === null) return { status: 'refused', reason: 'gone', feedId, feedCategory };
+
+      const creation = await createCategoryInTransaction(tx, groupId, name);
+      if (creation.status === 'group_gone') return refusedNew('group_gone');
+      if (creation.status === 'name_taken') return refusedNew('name_taken', creation);
+
+      const stored = { kind: 'mapped', targetId: creation.id, targetName: creation.name } as const;
+      const productsChanged =
+        (await writeRow(tx, { feedId, feedCategory, collected: feed.collected, previous }, stored)) ?? 0;
+      const category: CreatedCategory = {
+        id: creation.id,
+        name: creation.name,
+        slug: creation.slug,
+        groupId: creation.groupId,
+        groupName: creation.groupName,
+      };
+      return { status: 'created', feedId, feedCategory, previous, stored, productsChanged, category };
+    });
+  } catch (error) {
+    // Two saves of one address at the same moment: only the database saw the clash (S18.2 A5).
+    if (driverErrorCode(error) === '23505') return refusedNew('name_taken', { slug: name.slug, holder: null });
+    throw error;
+  }
 }
 
 /** Maps a feed category to a category of the tree, or moves it to another. Field `target`. */
