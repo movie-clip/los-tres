@@ -93,6 +93,7 @@ function categoryIn(
     brands: [mahle, other],
     selectedBrand: o.brand === true ? mahle : null,
     sort: 'price-asc',
+    sorts: ['price-asc', 'price-desc', 'name'],
     demoOnly: false,
     indexable: true,
     attributeFilter: null,

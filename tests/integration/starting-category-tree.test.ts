@@ -26,14 +26,14 @@ afterAll(closeDb);
 
 const allCategories = () => getDb().select().from(categories).orderBy(asc(categories.id));
 
-/** The six starting rows as the owner shipped them (S18.1 AC 41), without ids. */
+/** The six starting rows as the owner shipped them (S18.1 AC 41), without ids; the filter set of S18.4. */
 const startingRows = [
-  { slug: 'mantenimiento-del-coche', name: 'Mantenimiento del coche', position: 0, parentSlug: null },
-  { slug: 'aceite-de-motor', name: 'Aceite de motor', position: 0, parentSlug: 'mantenimiento-del-coche' },
-  { slug: 'filtros-de-aceite', name: 'Filtros de aceite', position: 1, parentSlug: 'mantenimiento-del-coche' },
-  { slug: 'filtros-de-aire', name: 'Filtros de aire', position: 2, parentSlug: 'mantenimiento-del-coche' },
-  { slug: 'filtros-de-combustible', name: 'Filtros de combustible', position: 3, parentSlug: 'mantenimiento-del-coche' },
-  { slug: 'filtros-de-habitaculo', name: 'Filtros de habitáculo', position: 4, parentSlug: 'mantenimiento-del-coche' },
+  { slug: 'mantenimiento-del-coche', name: 'Mantenimiento del coche', position: 0, parentSlug: null, filterSet: 'none' },
+  { slug: 'aceite-de-motor', name: 'Aceite de motor', position: 0, parentSlug: 'mantenimiento-del-coche', filterSet: 'engine_oil' },
+  { slug: 'filtros-de-aceite', name: 'Filtros de aceite', position: 1, parentSlug: 'mantenimiento-del-coche', filterSet: 'none' },
+  { slug: 'filtros-de-aire', name: 'Filtros de aire', position: 2, parentSlug: 'mantenimiento-del-coche', filterSet: 'none' },
+  { slug: 'filtros-de-combustible', name: 'Filtros de combustible', position: 3, parentSlug: 'mantenimiento-del-coche', filterSet: 'none' },
+  { slug: 'filtros-de-habitaculo', name: 'Filtros de habitáculo', position: 4, parentSlug: 'mantenimiento-del-coche', filterSet: 'none' },
 ];
 
 async function treeRows() {
@@ -44,6 +44,7 @@ async function treeRows() {
     name: row.name,
     position: row.position,
     parentSlug: row.parentId === null ? null : (slugById.get(row.parentId) ?? '?'),
+    filterSet: row.filterSet,
   }));
 }
 
@@ -88,6 +89,21 @@ describe('the starting category tree (S18.1 R7, ACs 41 to 43)', () => {
     await ensureStartingCategoryTree(getDb());
 
     expect(await allCategories()).toEqual(before);
+  });
+
+  it('keeps an admin\'s filter-set change through every later start: engine oil off, another category on (S18.4 AC 33)', async () => {
+    await getDb().update(categories).set({ filterSet: 'none' }).where(eq(categories.slug, 'aceite-de-motor'));
+    await getDb().update(categories).set({ filterSet: 'engine_oil' }).where(eq(categories.slug, 'filtros-de-aire'));
+    const before = await allCategories();
+
+    await runMigrations(getDb());
+    await ensureStartingCategoryTree(getDb());
+    await runMigrations(getDb());
+
+    expect(await allCategories()).toEqual(before);
+    const sets = Object.fromEntries((await allCategories()).map((row) => [row.slug, row.filterSet]));
+    expect(sets['aceite-de-motor']).toBe('none');
+    expect(sets['filtros-de-aire']).toBe('engine_oil');
   });
 
   it('a table holding only an unrelated category is not empty: none of the six is created', async () => {

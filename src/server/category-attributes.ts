@@ -5,10 +5,15 @@
 // into the CLI build. No float anywhere: a volume is digit arithmetic on the
 // integer and fraction strings.
 
-import type { FixedCategorySlug } from '../db/category-tree';
+import type { FilterSet } from '../db/filter-sets';
 
-/** The one category whose product page shows the attributes (D-26: stored whatever the category). */
-export const ENGINE_OIL_CATEGORY = 'aceite-de-motor' satisfies FixedCategorySlug;
+/**
+ * Whether a category with this filter set shows the engine-oil attributes, filters, per-litre sort and row
+ * data (S18.4). The one reading of the setting; every reader asks it, never a category's address.
+ */
+export function hasEngineOilFilters(filterSet: FilterSet): boolean {
+  return filterSet === 'engine_oil';
+}
 
 export type AttributeKey = 'viscosity' | 'volume' | 'acea' | 'oilType' | 'approvals';
 export type AttributeColumn = 'viscosity' | 'volume_l' | 'acea' | 'oil_type' | 'approvals';
@@ -22,7 +27,7 @@ export const ATTRIBUTES: readonly { key: AttributeKey; column: AttributeColumn }
   { key: 'approvals', column: 'approvals' },
 ];
 
-/** The attributes that filter the aceite-de-motor category page, in group order (S15.5). */
+/** The attributes that filter the page of a category with the engine-oil filter set, in group order (S15.5, S18.4). */
 export const FILTER_ATTRIBUTES = ['viscosity', 'volume', 'acea'] as const satisfies readonly AttributeKey[];
 export type FilterAttributeKey = (typeof FILTER_ATTRIBUTES)[number];
 

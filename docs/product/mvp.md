@@ -76,9 +76,10 @@ system setting. The approved system is `docs/design/system.md`; its build is
   is 1 to 60 characters. A category can move to another group, never into a
   group. Removing is allowed only when the category has no product at all
   (public or not), no feed category mapped to it and no children; its address
-  then answers not found, with no redirect. Engine oil can be renamed, moved and
-  reordered, and cannot be removed while its filters depend on its address
-  (#545). **A category or group with no public product answers not found at its
+  then answers not found, with no redirect. Engine oil is a category like any other for this: it can be renamed, moved,
+  reordered and removed by the same rule. Its filters depend on the category's
+  filter set, not on its address (S18.4, #545; amended 2026-12-05).
+  **A category or group with no public product answers not found at its
   address and is on no public page or sitemap until it has one;** a group counts
   the public products of its categories. A filter or a selected car that leaves
   no result is not this case: that page stays as it is. An import never creates
@@ -116,7 +117,7 @@ system setting. The approved system is `docs/design/system.md`; its build is
   carries a "Mejor precio" tag when at least two distinct prices exist.
 - **Products with a single offer are shown.** The page says "1 shop".
 - **Saving line** (S17.3, #437). With two or more distinct shops the price summary says "N tiendas, hasta X de diferencia", X being the lowest visible price of the dearest shop minus that of the cheapest, in integer cents; with equal prices it says "N tiendas, todas al mismo precio". It replaces the shop-count chip, which one shop keeps. It counts shops, not offers, and only the offers the page shows; it is never stored, never a percentage and never a promise ("ahorras").
-- **Similar products** (S17.3, #437). Last on the page, up to four public products of the product's own category, never the product itself, as standard result rows: for the filter categories the same brand; for engine oil the same brand and viscosity first, then the same viscosity of other brands, then the same brand, the cheapest first within each. Absent when none exists, and a failed read shows nothing. A selected car changes only the links, not the rows.
+- **Similar products** (S17.3, #437). Last on the page, up to four public products of the product's own category, never the product itself, as standard result rows: for the filter categories the same brand; for a category with the "engine oil" filter set the same brand and viscosity first, then the same viscosity of other brands, then the same brand, the cheapest first within each. Absent when none exists, and a failed read shows nothing. A selected car changes only the links, not the rows.
 - **Product text** (title, brand, part number, EAN, description and the attributes of *Category attributes*)
   comes from the feeds. The **title and description** a visitor sees (US-7.7,
   #334, owner ruling D-1) are those of a text offer: each offer stores the title
@@ -139,7 +140,7 @@ system setting. The approved system is `docs/design/system.md`; its build is
 
 ## Category attributes
 
-Owner ruling, 2026-11-27 (S15.2, #401). Each category has a fixed list of attributes, defined in code, with no admin editor; changing it is a code change. (The category tree itself is managed by the admin since S18.1, see *Catalogue scope*; the engine-oil attributes belong to the category with the address `aceite-de-motor`, which the admin can rename and move but not remove while its filters depend on that address, #545. Amendment 2026-12-04, approved by the owner.) The list, with each attribute's unit or closed set and its rule for a value that does not parse, is `docs/product/category-attributes.md`.
+Owner ruling, 2026-11-27 (S15.2, #401). Each category has a fixed list of attributes, defined in code, with no admin editor; changing it is a code change. (The category tree itself is managed by the admin since S18.1, see *Catalogue scope*; the engine-oil attributes are shown and filtered on any category whose filter set is "engine oil", chosen by the admin on `/admin/arbol`; the starting category with the address `aceite-de-motor` has it by default, and no code compares the address. Amended 2026-12-05 by S18.4, #545, owner ruling: this replaces the 2026-12-04 amendment that tied the attributes to that address and kept the category from being removed.) The list, with each attribute's unit or closed set and its rule for a value that does not parse, is `docs/product/category-attributes.md`.
 
 - Attributes come from feeds only; nothing is read from a title, a description or a shop page.
 - Engine oil stores five attributes, all shown on the product page. Viscosity grade, volume and ACEA norm are also category-page filters. Oil type and manufacturer approvals are shown only and are not filters. On result rows (category pages, the root category and search), an engine-oil row also shows viscosity, volume and ACEA norm as tags, and the price per litre of its lowest price when the volume is stored; the product page shows the same per-litre figure. A volume is written "4 L" everywhere (owner ruling, S17.2, #436).
@@ -160,7 +161,7 @@ Decision 0008 holds the detail.
 - Free-text search in PostgreSQL that also matches EAN and part numbers.
 - With a car selected, category pages and search results are filtered by fit
   (decision 0016).
-- Category pages list products as a card grid with sort (price ascending, price descending, name) and a brand filter. The engine-oil category also has three attribute filters, viscosity grade, volume and ACEA norm (owner ruling, S15.2, #401); no other category has an attribute filter. The engine-oil category also has a fourth sort, "Menor precio por litro" (ascending; oils with no stored volume go last), and its result rows show the attributes as tags and the price per litre (owner ruling, S17.2, #436). Price and shop filters are deferred.
+- Category pages list products as a card grid with sort (price ascending, price descending, name) and a brand filter. A category whose filter set is "engine oil" (the starting engine-oil category by default, S18.4) also has three attribute filters, viscosity grade, volume and ACEA norm (owner ruling, S15.2, #401); a category whose filter set is "none" has no attribute filter. Such a category also has a fourth sort, "Menor precio por litro" (ascending; oils with no stored volume go last), and its result rows show the attributes as tags and the price per litre (owner ruling, S17.2, #436). Price and shop filters are deferred.
 - Product pages are server-rendered with schema.org `Product` / `AggregateOffer`
   structured data, so Google can show prices in its results.
 

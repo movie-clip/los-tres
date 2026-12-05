@@ -1,18 +1,16 @@
 // Pure rules of the S18.1 category tree forms: the name limit, the address a
-// name gives and the reorder direction. No database and no `server-only`, so a
-// page, a writer and a test share one copy. A 'use server' file may export only
+// name gives, the reorder direction, and the one list of filter sets (S18.4).
+// No database and no `server-only`, so a page, a writer and a test share one
+// copy. A 'use server' file may export only
 // async functions, which is why these live here and not in the actions file.
 
-import type { FixedCategorySlug } from '../../db/category-tree';
 import { toSlugWords } from '../slug';
 
 /**
- * The address of the category that is never removed (R8): engine oil, whose
- * filters depend on it (#545). The admin area may not import the attribute
- * module (seams, S15.3 AC 41), so the value is held here and a unit test pins
- * it equal to `ENGINE_OIL_CATEGORY`.
+ * The one list of filter sets (S18.4), passed on for the admin screen: a page or a component imports nothing
+ * from src/db (seams), and the list holds none of the attribute reading rules (AC 26).
  */
-export const UNREMOVABLE_CATEGORY_SLUG = 'aceite-de-motor' satisfies FixedCategorySlug;
+export { FILTER_SETS, isFilterSet, type FilterSet } from '../../db/filter-sets';
 
 /** Name length limit, in code points, counted after the trim (R9). */
 export const CATEGORY_NAME_MAX = 60;

@@ -30,8 +30,8 @@ const ACEA_TOKENS_SHOWN = 3;
 
 /**
  * The tag line of an engine-oil row (S17.2, AC 1 to 3): viscosity, volume and
- * ACEA, each only when held, in that order. Null off aceite-de-motor (`oil` null)
- * and for an oil holding none of the three, so the row is today's (AC 5, 6).
+ * ACEA, each only when held, in that order. Null for a row whose category lacks the
+ * engine-oil filter set (`oil` null) and for an oil holding none of the three, so the row is today's (AC 5, 6).
  */
 export function oilRowTags(
   t: OilRowTranslator,

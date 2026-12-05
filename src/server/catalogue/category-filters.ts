@@ -97,7 +97,7 @@ function facetValues<T extends string | number>(rows: FacetRow[] | null): FacetV
 }
 
 /**
- * The facets of the aceite-de-motor listing in one statement (05-design § Reads
+ * The facets of the listing of a category with the engine-oil filter set (S18.4) in one statement (05-design § Reads
  * and cost, D-6). One CTE holds the scope (visible products of the subtree,
  * narrowed by the brand), the three attributes, whether each group's selection
  * holds and, with a car, the fit state; L0 is its listed rows. The single-row

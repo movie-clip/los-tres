@@ -5,6 +5,7 @@ import {
   customType,
   index,
   integer,
+  pgEnum,
   pgTable,
   text,
   timestamp,
@@ -12,6 +13,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
+import { FILTER_SETS } from '../filter-sets';
 import { feeds } from './sources';
 
 // PostgreSQL full-text vector (S5.4). Only ever written by the database, as the
@@ -22,16 +24,29 @@ const tsvector = customType<{ data: string }>({
   },
 });
 
-export const categories = pgTable('categories', {
-  id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
-  parentId: integer('parent_id').references((): AnyPgColumn => categories.id, {
-    onDelete: 'restrict',
-  }),
-  slug: text('slug').notNull().unique(),
-  name: text('name').notNull(),
-  position: integer('position').notNull().default(0),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
+// S18.4: the filter set of a category, from the one list in src/db/filter-sets.ts.
+export const categoryFilterSet = pgEnum('category_filter_set', FILTER_SETS);
+
+export const categories = pgTable(
+  'categories',
+  {
+    id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
+    parentId: integer('parent_id').references((): AnyPgColumn => categories.id, {
+      onDelete: 'restrict',
+    }),
+    slug: text('slug').notNull().unique(),
+    name: text('name').notNull(),
+    position: integer('position').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    // S18.4: which attribute filters the category's pages offer. A new row gets
+    // 'none' from the store, whoever inserts it; written later only by the admin
+    // tree writer (setCategoryFilterSet). A group (no parent) has 'none' (D-11).
+    filterSet: categoryFilterSet('filter_set').notNull().default('none'),
+  },
+  (table) => [
+    check('categories_group_filter_set_none', sql`${table.parentId} IS NOT NULL OR ${table.filterSet} = 'none'`),
+  ],
+);
 
 export const products = pgTable(
   'products',
@@ -60,7 +75,8 @@ export const products = pgTable(
     // src/server/category-attributes.ts (the closed sets live there only). Null
     // = absent; an array is never empty. Written by the importer only: at
     // creation, or filled once from null; never changed or cleared. Stored
-    // whatever the category; the product page shows them in aceite-de-motor only.
+    // whatever the category; the product page shows them only in a category
+    // with the engine-oil filter set (S18.4).
     attrViscosity: text('attr_viscosity'),
     // Integer millilitres, never a float.
     attrVolumeMl: integer('attr_volume_ml'),

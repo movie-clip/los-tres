@@ -6,7 +6,8 @@
 // tables below are the one place that maps them, and only the parsers and the
 // link builder read them.
 
-import { ENGINE_OIL_CATEGORY } from '../category-attributes';
+import type { FilterSet } from '../../db/filter-sets';
+import { hasEngineOilFilters } from '../category-attributes';
 import { toSlugWords } from '../slug';
 import { parsePageParam } from './page-param';
 
@@ -27,12 +28,12 @@ const DEFAULT_SORTS: readonly CategorySort[] = ['price-asc', 'price-desc', 'name
 
 /**
  * The sorts a category offers, in select order (S17.2 DL-6): the per-litre sort
- * on aceite-de-motor only, second; every other slug, the root included, the
- * three of before. The one home of "which sorts a category offers"; the loader
- * treats a sort outside it as the default.
+ * second on a category with the engine-oil filter set only (S18.4); every other
+ * category, a group included, the three of before. The one home of "which sorts
+ * a category offers"; the loader treats a sort outside it as the default.
  */
-export function categorySorts(categorySlug: string): readonly CategorySort[] {
-  return categorySlug === ENGINE_OIL_CATEGORY ? ENGINE_OIL_SORTS : DEFAULT_SORTS;
+export function categorySorts(filterSet: FilterSet): readonly CategorySort[] {
+  return hasEngineOilFilters(filterSet) ? ENGINE_OIL_SORTS : DEFAULT_SORTS;
 }
 
 const BRAND_SLUG_FORMAT = /^[a-z0-9]+(-[a-z0-9]+)*$/;

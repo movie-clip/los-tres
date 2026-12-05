@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { AdminCategoryTree, TreeActionState } from '@/app/admin/(shell)/arbol/actions';
 import { CategoryTree, type CategoryTreeActions } from '@/components/admin/CategoryTree';
+import { FILTER_SETS } from '@/server/admin/category-tree-rules';
 
 import messages from '../../messages/es-ES.json';
 
@@ -21,16 +22,16 @@ const TREE: AdminCategoryTree = {
       name: 'Mantenimiento',
       slug: 'mantenimiento',
       categories: [
-        { id: 11, name: 'Aceite', slug: 'aceite', groupId: 10 },
-        { id: 12, name: 'Filtros de aire', slug: 'filtros-de-aire', groupId: 10 },
-        { id: 13, name: 'Filtros de aceite', slug: 'filtros-de-aceite', groupId: 10 },
+        { id: 11, name: 'Aceite', slug: 'aceite', groupId: 10, filterSet: 'none' },
+        { id: 12, name: 'Filtros de aire', slug: 'filtros-de-aire', groupId: 10, filterSet: 'none' },
+        { id: 13, name: 'Filtros de aceite', slug: 'filtros-de-aceite', groupId: 10, filterSet: 'none' },
       ],
     },
     {
       id: 20,
       name: 'Frenos',
       slug: 'frenos',
-      categories: [{ id: 21, name: 'Pastillas', slug: 'pastillas', groupId: 20 }],
+      categories: [{ id: 21, name: 'Pastillas', slug: 'pastillas', groupId: 20, filterSet: 'none' }],
     },
     { id: 30, name: 'Vacío', slug: 'vacio', categories: [] },
   ],
@@ -45,6 +46,7 @@ const ACTIONS: CategoryTreeActions = {
   reorder: action,
   move: action,
   remove: action,
+  setFilterSet: action,
 };
 
 function render(tree: AdminCategoryTree): string {
@@ -66,7 +68,7 @@ function render(tree: AdminCategoryTree): string {
           },
         },
       } as unknown as ComponentProps<typeof NextIntlClientProvider>,
-      createElement(CategoryTree, { tree, actions: ACTIONS, nameMax: 60, engineOilSlug: 'aceite-de-motor' }),
+      createElement(CategoryTree, { tree, actions: ACTIONS, nameMax: 60, filterSets: FILTER_SETS }),
     ),
   );
 }

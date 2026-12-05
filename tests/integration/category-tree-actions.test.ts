@@ -8,6 +8,7 @@ import {
   removeNodeAction,
   renameNodeAction,
   reorderNodeAction,
+  setFilterSetAction,
   type TreeActionState,
 } from '@/app/admin/(shell)/arbol/actions';
 import { closeDb } from '@/db/client';
@@ -23,7 +24,7 @@ import { nextRequest, redirectOf, startAdminRequest } from '../support/next-requ
 // A hang guard set at over ten times the slowest test of this file (0006, rule 4).
 vi.setConfig({ testTimeout: 30_000 });
 
-// S18.1 T-5 and T-10, ACs 2, 3 and 49 on the six tree actions: the role check comes before the form is
+// S18.1 T-5 and T-10, ACs 2, 3 and 49 on the tree actions (seven with S18.4's setFilterSetAction, ACs 3, 4, 8): the role check comes before the form is
 // read, another origin is refused, a failure leaves the tree whole and a code in the log, and nothing else.
 // The rules of each write are in category-tree-writer.test.ts.
 
@@ -58,6 +59,7 @@ async function world(): Promise<[string, Action, Record<string, string | number>
     ],
     ['moveCategoryAction', moveCategoryAction, { id: await idOf('filtros-de-aire'), groupId: second.id }],
     ['removeNodeAction', removeNodeAction, { id: await idOf('filtros-de-combustible') }],
+    ['setFilterSetAction', setFilterSetAction, { id: await idOf('filtros-de-aire'), filterSet: 'engine_oil' }],
   ];
 }
 
@@ -156,7 +158,7 @@ describe('a signed-in call from the site origin writes, and revalidates only the
     const statuses: string[] = [];
     for (const [, action, fields] of cases) statuses.push((await action(IDLE, categoryForm(fields))).status);
 
-    expect(statuses).toEqual(['created', 'created', 'renamed', 'reordered', 'moved', 'removed']);
+    expect(statuses).toEqual(['created', 'created', 'renamed', 'reordered', 'moved', 'removed', 'filter_set_saved']);
     expect(revalidatePath).toHaveBeenCalledTimes(cases.length);
     expect(vi.mocked(revalidatePath).mock.calls.every((call) => call[0] === '/admin/arbol')).toBe(true);
     expect(lines).toEqual([]);
@@ -180,6 +182,25 @@ describe('a write that fails leaves the tree as it was and logs a code only (T-1
     expect(lines).toEqual(['admin-category-tree: failed (P0001)']);
     expect(JSON.stringify(state)).not.toMatch(/boom|Aceite/);
     expect(await allCategories()).toEqual(before);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('a filter-set save failing on its write keeps the value, answers failed and logs the code only (S18.4 AC 8)', async () => {
+    const aceite = await idOf('aceite-de-motor');
+    startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
+    const before = await allCategories();
+    const lines = capture();
+
+    // The engine-oil category sits at position 0, so the trigger fails its update, the message holding its name.
+    const state = await withFailingCategoryUpdate(0, () =>
+      setFilterSetAction(IDLE, categoryForm({ id: aceite, filterSet: 'none' })),
+    );
+
+    expect(state).toEqual({ status: 'failed' });
+    expect(lines).toEqual(['admin-category-tree: failed (P0001)']);
+    expect(JSON.stringify(state)).not.toMatch(/boom|Aceite/);
+    expect(await allCategories()).toEqual(before);
+    expect(before.find((row) => row.id === aceite)?.filterSet).toBe('engine_oil');
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

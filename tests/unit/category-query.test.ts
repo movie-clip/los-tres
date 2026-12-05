@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { FIXED_CATEGORY_TREE } from '@/db/category-tree';
-import { ACEA_SEQUENCES, ENGINE_OIL_CATEGORY, VISCOSITY_GRADES } from '@/server/category-attributes';
+import { FILTER_SETS } from '@/db/filter-sets';
+import { ACEA_SEQUENCES, VISCOSITY_GRADES } from '@/server/category-attributes';
 import {
   DEFAULT_CATEGORY_SORT,
   NO_ATTRIBUTE_SELECTION,
@@ -77,29 +77,26 @@ describe('parseSortParam', () => {
 
 // S17.2 (AC 25, 28; DL-6): which sorts a category offers, in the order of the select. The parser stays blind to the
 // category, so `?orden=precio-litro` parses everywhere and the loader falls back where the category does not offer it.
-describe('categorySorts (S17.2)', () => {
-  it('offers the per-litre sort second on aceite-de-motor: four, in select order (AC 25)', () => {
-    expect(categorySorts(ENGINE_OIL_CATEGORY)).toEqual(['price-asc', 'price-per-litre', 'price-desc', 'name']);
+describe('categorySorts (S17.2; S18.4: by the filter set, never the address)', () => {
+  it('offers the per-litre sort second on the engine-oil filter set: four, in select order (AC 25)', () => {
+    expect(categorySorts('engine_oil')).toEqual(['price-asc', 'price-per-litre', 'price-desc', 'name']);
   });
 
-  it.each([
-    FIXED_CATEGORY_TREE.slug,
-    ...FIXED_CATEGORY_TREE.children.map((child) => child.slug).filter((slug) => slug !== ENGINE_OIL_CATEGORY),
-    'una-categoria-hija-de-prueba',
-    '',
-  ])('offers the original three on %j, the root and an unknown slug included (AC 25, 28)', (slug) => {
-    expect(categorySorts(slug)).toEqual(['price-asc', 'price-desc', 'name']);
+  it('offers the original three on every other filter set (AC 25, 28; S18.4 AC 13)', () => {
+    const others = FILTER_SETS.filter((set) => set !== 'engine_oil');
+    expect(others).toEqual(['none']);
+    for (const set of others) expect(categorySorts(set), set).toEqual(['price-asc', 'price-desc', 'name']);
   });
 
   it('starts with the default sort in every category, so the select shows it with no orden', () => {
-    for (const slug of [ENGINE_OIL_CATEGORY, FIXED_CATEGORY_TREE.slug, 'filtros-de-aire']) {
-      expect(categorySorts(slug)[0]).toBe(DEFAULT_CATEGORY_SORT);
+    for (const set of FILTER_SETS) {
+      expect(categorySorts(set)[0]).toBe(DEFAULT_CATEGORY_SORT);
     }
   });
 
   it('offers only sorts that have a URL value and no sort twice', () => {
-    for (const slug of [ENGINE_OIL_CATEGORY, 'filtros-de-aire']) {
-      const offered = categorySorts(slug);
+    for (const set of FILTER_SETS) {
+      const offered = categorySorts(set);
       expect(new Set(offered).size).toBe(offered.length);
       for (const sort of offered) expect(parseSortParam(sortParamValue(sort))).toBe(sort);
     }
@@ -109,7 +106,7 @@ describe('categorySorts (S17.2)', () => {
     const parsed = parseCategoryListingQuery({ orden: 'precio-litro' });
     expect(parsed.sort).toBe('price-per-litre');
     expect(categoryPageArgs('filtros-de-aire', parsed, null)[3]).toBe('price-per-litre');
-    expect(categorySorts('filtros-de-aire')).not.toContain(parsed.sort);
+    expect(categorySorts('none')).not.toContain(parsed.sort);
   });
 });
 

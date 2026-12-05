@@ -783,9 +783,16 @@ describe('messages/es-ES.json Admin namespace (US-2.1, D-8)', () => {
         'errorNameNoAddress', 'errorNameTaken', 'errorNameTakenNoHolder', 'errorTargetRequired', 'doneGroupCreated',
         'doneCategoryCreated', 'doneRenamed', 'doneUnchangedName', 'doneOrder', 'doneUnchangedOrder', 'doneMovedGroup',
         'doneUnchangedGroup', 'doneRemovedCategory', 'doneRemovedGroup', 'removeRefusedTitle', 'removeReasonProducts',
-        'removeReasonMappings', 'removeReasonChildren', 'removeHintResolve', 'removeRefusedEngineOil', 'refusedGone',
+        'removeReasonMappings', 'removeReasonChildren', 'removeHintResolve', 'refusedGone',
+        // S18.4: the filter-set control, its answers and its rule line.
+        'filterSetLabel', 'filterSetNone', 'filterSetEngineOil', 'filterSetSelectLabel', 'filterSetSave',
+        'filterSetSaveFor', 'ruleFilterSet', 'doneFilterSetEngineOil', 'doneFilterSetNone', 'doneUnchangedFilterSet',
+        'errorFilterSetInvalid', 'errorFilterSetNotCategory',
       ]),
     );
+    // S18.4 (AC 22, 24): engine oil has no removal refusal of its own, and no copy names its address.
+    expect(admin.CategoryTree).not.toHaveProperty('removeRefusedEngineOil');
+    expect(JSON.stringify(admin.CategoryTree)).not.toContain('aceite-de-motor');
     // The reused strings the screen reads from Admin.Form are still there.
     expect(admin.Form.saving).toBe('Guardando…');
     expect(admin.Form.failedTitle).toBe('No se ha podido guardar el cambio');

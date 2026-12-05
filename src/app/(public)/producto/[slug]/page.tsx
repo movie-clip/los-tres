@@ -132,7 +132,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   if (product.ean !== null) details.push({ label: t('ean'), value: product.ean });
 
   // The attribute rows, finished here, in the spec's order; an absent attribute draws
-  // no row. The reader returns null outside aceite-de-motor and when none is held,
+  // no row. The reader returns null unless the category has the engine-oil filter set, and when none is held,
   // and then the page draws no card.
   const attributes = product.attributes;
   const attributeRows: ProductAttributeRow[] = [];
@@ -218,12 +218,12 @@ export default async function ProductPage({ params }: ProductPageProps) {
     illustration: toIllustrationKey(row.categorySlug),
     fit: null,
     headingLevel: 3,
-    // Engine oil only: the tags and the per-litre of the row (null off aceite-de-motor).
+    // Engine oil only: the tags and the per-litre of the row (null unless the row's category has the engine-oil filter set).
     tags: oilRowTags(tCategory, row.oil, OIL_FORMAT),
     perLitre: perLitreCopy(tCategory, row.oil?.pricePerLitreCents ?? null, OIL_FORMAT),
   }));
 
-  // The engine-oil card: only on aceite-de-motor with an attribute held. With it, from
+  // The engine-oil card: only on a category with the engine-oil filter set and an attribute held. With it, from
   // 64rem it is a column beside the hero, banner and offers (S17.3, D-20, D-26, D-30).
   const withCard = attributeRows.length > 0;
 

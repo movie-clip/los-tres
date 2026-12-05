@@ -3,10 +3,11 @@ import 'server-only';
 import { and, asc, eq, sql } from 'drizzle-orm';
 
 import { getDb } from '../../db/client';
+import type { FilterSet } from '../../db/filter-sets';
 import { categories, feeds, offers, products, shops } from '../../db/schema';
 import {
-  ENGINE_OIL_CATEGORY,
   formatVolumeMl,
+  hasEngineOilFilters,
   isAceaSequence,
   isViscosityGrade,
   OIL_TYPES,
@@ -90,7 +91,8 @@ export type PublicProductPage = {
    */
   indexable: boolean;
   /**
-   * Null when categorySlug is not ENGINE_OIL_CATEGORY, or when the product
+   * Null when the product's category does not have the engine-oil filter set
+   * (S18.4), or when the product
    * holds none of the five. When non-null, at least one field is non-null.
    * Decided here, once; the page draws what it receives (S15.3, D-26).
    */
@@ -98,8 +100,8 @@ export type PublicProductPage = {
   /**
    * pricePerLitreCents(offers[0].priceCents, held volume): the per-litre figure
    * of the lowest visible offer (S17.2 AC 18), integer cents >= 0, a display
-   * figure only. Null when categorySlug is not ENGINE_OIL_CATEGORY or no volume
-   * is held.
+   * figure only. Null when the product's category does not have the engine-oil
+   * filter set (S18.4) or no volume is held.
    */
   pricePerLitreCents: number | null;
   /**
@@ -133,12 +135,13 @@ function nonEmpty<T>(values: readonly T[] | null): readonly T[] | null {
 }
 
 /**
- * The page's attributes: only in aceite-de-motor, and null when none is held.
+ * The page's attributes: only in a category with the engine-oil filter set
+ * (S18.4), and null when none is held.
  * A stored value outside its closed set (only the importer writes them, from
  * the readers) is treated as absent rather than shown.
  */
-function pageAttributes(categorySlug: string, held: HeldAttributes): ProductAttributes | null {
-  if (categorySlug !== ENGINE_OIL_CATEGORY) return null;
+function pageAttributes(filterSet: FilterSet, held: HeldAttributes): ProductAttributes | null {
+  if (!hasEngineOilFilters(filterSet)) return null;
   const attributes: ProductAttributes = {
     viscosity: held.viscosity !== null && isViscosityGrade(held.viscosity) ? held.viscosity : null,
     volume: held.volumeMl === null ? null : formatVolumeMl(held.volumeMl),
@@ -167,6 +170,7 @@ export async function getPublicProductBySlug(slug: string): Promise<PublicProduc
       ean: products.ean,
       description: textColumns.description,
       categorySlug: categories.slug,
+      categoryFilterSet: categories.filterSet,
       categoryId: products.categoryId,
       offerId: offers.id,
       shopId: shops.id,
@@ -217,9 +221,9 @@ export async function getPublicProductBySlug(slug: string): Promise<PublicProduc
     })),
     demoOnly: rows.every((row) => row.isDemo),
     indexable: first.indexable,
-    attributes: pageAttributes(first.categorySlug, first),
+    attributes: pageAttributes(first.categoryFilterSet, first),
     pricePerLitreCents:
-      first.categorySlug === ENGINE_OIL_CATEGORY && first.volumeMl !== null
+      hasEngineOilFilters(first.categoryFilterSet) && first.volumeMl !== null
         ? pricePerLitreCents(first.priceCents, first.volumeMl)
         : null,
     shopCount: spread.shopCount,

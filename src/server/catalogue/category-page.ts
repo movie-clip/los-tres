@@ -3,8 +3,9 @@ import 'server-only';
 import { and, asc, desc, eq, inArray, isNotNull, sql, type SQL } from 'drizzle-orm';
 
 import { getDb } from '../../db/client';
+import type { FilterSet } from '../../db/filter-sets';
 import { categories, feeds, offers, products, shops } from '../../db/schema';
-import { ENGINE_OIL_CATEGORY } from '../category-attributes';
+import { hasEngineOilFilters } from '../category-attributes';
 import { errorCode } from '../error-code';
 import { isWellFormedSlug } from '../slug';
 import { visibleOfferWhere, visibleProductWhere } from '../visibility';
@@ -49,11 +50,11 @@ export type { OilRow } from './oil-row';
 // The page formats; this returns integer cents, never a formatted amount. Every
 // product it lists, and every brand it counts, is public by the one visibility
 // scope, the same one the product page uses. With a selected car (S5.8) the
-// fit of each product is computed inside the listing's own queries. On
-// aceite-de-motor only, the attribute selection (S15.5) narrows the listed set
-// inside the same scope; elsewhere it is ignored. An engine-oil row carries its
-// held attributes and per-litre figure (S17.2) as `oil`, and only there does the
-// per-litre sort apply.
+// fit of each product is computed inside the listing's own queries. On a
+// category with the engine-oil filter set only (S18.4), the attribute selection
+// (S15.5) narrows the listed set inside the same scope; elsewhere it is ignored.
+// A row whose own category has that set carries its held attributes and
+// per-litre figure (S17.2) as `oil`, and only there does the per-litre sort apply.
 
 export const CATEGORY_PAGE_SIZE = 24;
 
@@ -94,7 +95,8 @@ export type CategoryProductCard = {
   /**
    * The engine-oil data of the row (S17.2): the held viscosity, volume and ACEA
    * and the per-litre figure of `lowestPriceCents`. Null exactly when
-   * categorySlug is not aceite-de-motor (A-4), whatever is stored.
+   * the product's own category does not have the engine-oil filter set (A-4,
+   * S18.4), whatever is stored.
    */
   oil: OilRow | null;
 };
@@ -109,8 +111,8 @@ export type CategoryBrand = {
   label: string;
   /**
    * Without a car and with no attribute selection: public products of this brand
-   * in the subtree, integer >= 1. With a car or (on aceite-de-motor) an attribute
-   * selection: the ones of the whole subtree listed under the car and the
+   * in the subtree, integer >= 1. With a car or (on a category with the engine-oil
+   * filter set) an attribute selection: the ones of the whole subtree listed under the car and the
    * selection, whatever the selected brand and the sort, integer >= 0. A chip at
    * 0 stays in the list so a URL brand whose products are all left out still
    * resolves.
@@ -123,8 +125,8 @@ export type CategoryBrand = {
  * (the loader returns null, S18.1 R6).
  * all-left-out: with a car, the listed set is empty and at least one public
  *   product of the subtree was left out for not fitting the car.
- * no-match: the listed set (after the brand filter and, on aceite-de-motor,
- *   the attribute selection) is empty.
+ * no-match: the listed set (after the brand filter and, on a category with the
+ *   engine-oil filter set, the attribute selection) is empty.
  * results: otherwise.
  */
 export type CategoryListingState = 'results' | 'no-match' | 'all-left-out';
@@ -153,8 +155,8 @@ export type PublicCategoryPage = {
   pageCount: number;
   /**
    * Public products in the listed set: the category and every descendant,
-   * narrowed to the selected brand when there is one and, on aceite-de-motor, to
-   * the attribute selection. With a car, only the ones that fit or are unknown
+   * narrowed to the selected brand when there is one and, on a category with the
+   * engine-oil filter set, to the attribute selection. With a car, only the ones that fit or are unknown
    * (`fit.fitsCount + fit.unknownCount`).
    */
   productCount: number;
@@ -181,10 +183,16 @@ export type PublicCategoryPage = {
   /** The entry of `brands` whose slug is the brand argument; null if none or unknown. */
   selectedBrand: CategoryBrand | null;
   /**
-   * The sort applied: the requested one when categorySorts(slug) offers it, else
-   * the default, so never 'price-per-litre' off aceite-de-motor (S17.2 AC 28).
+   * The sort applied: the requested one when `sorts` offers it, else the
+   * default, so never 'price-per-litre' off the engine-oil filter set (S17.2
+   * AC 28, S18.4).
    */
   sort: CategorySort;
+  /**
+   * categorySorts(the category's filter set): the sorts the category offers, in
+   * the select's order; always includes `sort` (S18.4). The page lists these.
+   */
+  sorts: readonly CategorySort[];
   /**
    * True when products.length >= 1 and every visible offer behind the listed
    * cards is from a demo feed. False when nothing is listed.
@@ -197,15 +205,15 @@ export type PublicCategoryPage = {
    */
   indexable: boolean;
   /**
-   * Null exactly when the category is not aceite-de-motor. On aceite-de-motor
-   * never null, even with no group drawn (S15.5).
+   * Null exactly when the category does not have the engine-oil filter set
+   * (S18.4). With it never null, even with no group drawn (S15.5).
    */
   attributeFilter: CategoryAttributeFilter | null;
   /**
-   * On aceite-de-motor, the products of the listed set (after the brand and the
+   * With the engine-oil filter set, the products of the listed set (after the brand and the
    * attribute selection; with a car, fits + unknown) that hold no volume, across
-   * all pages, integer >= 0. Null exactly when the category is not
-   * aceite-de-motor (S17.2 DL-9, D-31). The per-litre sort note's yes or no;
+   * all pages, integer >= 0. Null exactly when the category does not have the
+   * engine-oil filter set (S17.2 DL-9, D-31; S18.4). The per-litre sort note's yes or no;
    * the same whatever the sort.
    */
   withoutVolumeCount: number | null;
@@ -304,6 +312,7 @@ type CardRow = {
   offerCount: number;
   shopCount: number;
   categorySlug: string;
+  categoryFilterSet: FilterSet;
   allDemo: boolean;
   fitGroup: ListingGroup | null;
   viscosity: string | null;
@@ -314,7 +323,7 @@ type CardRow = {
 /**
  * The brand groups of the whole subtree. With a car each group also carries the
  * count of its listed products (fits + unknown), and with an attribute selection
- * (aceite-de-motor, S15.5 D-4) the count of those that also hold it; with neither
+ * (a category with the engine-oil filter set, S15.5 D-4, S18.4) the count of those that also hold it; with neither
  * the two are equal.
  */
 async function readBrandGroups(
@@ -415,20 +424,22 @@ async function readCategoryPage(
   const db = getDb();
 
   const [category] = await db
-    .select({ id: categories.id, slug: categories.slug, name: categories.name })
+    .select({ id: categories.id, slug: categories.slug, name: categories.name, filterSet: categories.filterSet })
     .from(categories)
     .where(eq(categories.slug, slug))
     .limit(1);
   if (!category) return null;
 
   // A sort the category does not offer is an unknown value: the default (S17.2 AC 28).
-  const sort = categorySorts(category.slug).includes(requestedSort)
+  const sorts = categorySorts(category.filterSet);
+  const sort = sorts.includes(requestedSort)
     ? requestedSort
     : DEFAULT_CATEGORY_SORT;
 
-  // The attribute filter is the engine-oil category's alone (D-3): anywhere else
-  // the selection is ignored, so the reads are exactly those without it.
-  const filtersAttributes = category.slug === ENGINE_OIL_CATEGORY;
+  // The attribute filter is a category's with the engine-oil filter set alone
+  // (D-3, S18.4): anywhere else the selection is ignored, so the reads are
+  // exactly those without it.
+  const filtersAttributes = hasEngineOilFilters(category.filterSet);
   const selection = filtersAttributes ? requested : NO_ATTRIBUTE_SELECTION;
   const attributeWhere = filtersAttributes ? attributeSelectionWhere(selection) : undefined;
 
@@ -519,6 +530,8 @@ async function readCategoryPage(
     offerCount: sql<number>`count(*)::int`,
     shopCount: distinctShopCountSql(),
     categorySlug: categories.slug,
+    // The row's own category decides its oil data (S18.4), read from the join it already has.
+    categoryFilterSet: categories.filterSet,
     allDemo: sql<boolean>`bool_and(${feeds.isDemo})`,
     ...oilRowColumns,
   };
@@ -599,11 +612,12 @@ async function readCategoryPage(
       categorySlug: row.categorySlug,
       partNumber: row.partNumber?.trim() || null,
       fitGroup: row.fitGroup,
-      oil: toOilRow(row.categorySlug, row.lowestPriceCents, row),
+      oil: toOilRow(row.categoryFilterSet, row.lowestPriceCents, row),
     })),
     brands,
     selectedBrand,
     sort,
+    sorts,
     demoOnly: rows.length > 0 && rows.every((row) => row.allDemo),
     indexable,
     attributeFilter,
@@ -623,7 +637,8 @@ async function readCategoryPage(
  * `viscosity`, `volumeMl` and `acea` are the attribute selection (S15.5; see
  * parseCategoryListingQuery and categoryPageArgs, the one way callers build
  * them). They narrow the listed set, and so the page count and the past-the-last
- * decision, on aceite-de-motor only; on any other category they are ignored and
+ * decision, on a category with the engine-oil filter set only (S18.4); on any
+ * other category they are ignored and
  * `attributeFilter` is null.
  *
  * `vehicleId` is `selectedVehicleId(car)`: the id of a selected car, else null.

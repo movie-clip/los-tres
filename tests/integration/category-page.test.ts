@@ -78,6 +78,8 @@ describe('getPublicCategoryPage shape (C-3)', () => {
       ancestors: [],
       selectedBrand: null,
       sort: 'price-asc',
+      // S18.4: the sorts the category offers, from its filter set (none here).
+      sorts: ['price-asc', 'price-desc', 'name'],
       demoOnly: false,
       indexable: true,
       attributeFilter: null,

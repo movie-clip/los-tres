@@ -150,7 +150,7 @@ function buildGroup<T>(spec: GroupSpec<T>, selection: AttributeSelection): Categ
 }
 
 /**
- * The filter of the aceite-de-motor page from its facets and the parsed
+ * The filter of the page of a category with the engine-oil filter set (S18.4) from its facets and the parsed
  * selection. A group draws when the listed set holds two or more distinct values
  * of it, or when it holds a selection. Its options are the values counting above
  * zero under the other selections, plus the selected value always (at its count,
