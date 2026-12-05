@@ -301,8 +301,6 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     'Category.nextPage',
     'Category.pageIndicator',
     'Category.priceFrom',
-    'Category.emptyHeading',
-    'Category.emptyBody',
     'Category.brandGroupLabel',
     'Category.brandGroupName',
     'Category.brandChipLabel',
@@ -763,6 +761,29 @@ describe('messages/es-ES.json Admin namespace (US-2.1, D-8)', () => {
     expect(admin.Nav.categories).toBe('Categorías');
   });
 
+  it('keeps the S18.1 tree screen copy in Admin.CategoryTree, its title in Admin.Meta and its entry after Categorías in Admin.Nav', () => {
+    expect(admin.Meta.categoryTreeTitle).toBe('Árbol de categorías | Administración | {siteName}');
+    expect(admin.Nav.categoryTree).toBe('Árbol de categorías');
+    const nav = Object.keys(admin.Nav);
+    expect(nav.indexOf('categoryTree')).toBe(nav.indexOf('categories') + 1);
+    expect(Object.keys(admin.CategoryTree)).toEqual(
+      expect.arrayContaining([
+        'heading', 'ruleStructure', 'ruleAddress', 'rulePublic', 'ruleRemove', 'summary', 'groupListLabel',
+        'categoryListLabel', 'emptyGroups', 'groupEmpty', 'addressLabel', 'addressValue', 'addGroupHeading',
+        'groupNameLabel', 'addGroup', 'categoryNameLabel', 'addCategory', 'addCategoryFor', 'addHint', 'adding',
+        'nameLabel', 'saveName', 'saveNameFor', 'moveUp', 'moveUpFor', 'moveDown', 'moveDownFor', 'moveLabel',
+        'movePrompt', 'move', 'moveFor', 'remove', 'removeCategoryFor', 'removeGroupFor', 'removing',
+        'errorNameNoAddress', 'errorNameTaken', 'errorNameTakenNoHolder', 'errorTargetRequired', 'doneGroupCreated',
+        'doneCategoryCreated', 'doneRenamed', 'doneUnchangedName', 'doneOrder', 'doneUnchangedOrder', 'doneMovedGroup',
+        'doneUnchangedGroup', 'doneRemovedCategory', 'doneRemovedGroup', 'removeRefusedTitle', 'removeReasonProducts',
+        'removeReasonMappings', 'removeReasonChildren', 'removeHintResolve', 'removeRefusedEngineOil', 'refusedGone',
+      ]),
+    );
+    // The reused strings the screen reads from Admin.Form are still there.
+    expect(admin.Form.saving).toBe('Guardando…');
+    expect(admin.Form.failedTitle).toBe('No se ha podido guardar el cambio');
+  });
+
   it('pluralises the session lifetime for 1 and 8 hours', () => {
     const t = createTranslator({
       locale: 'es-ES',
@@ -800,6 +821,9 @@ describe('messages/es-ES.json Admin namespace (US-2.1, D-8)', () => {
       // S3.9 (Admin.Sources feed delete): the confirmation's source line (host or file name, never the address),
       // and the counts the delete removed with their grouped text.
       'source', 'mappings', 'mappingsText', 'fitments', 'fitmentsText',
+      // S18.1 (Admin.CategoryTree): the two counts of the summary, a node's name and address, its group, the
+      // holder of a taken address, the old and new name of a rename and the place a reorder gave.
+      'groups', 'categories', 'name', 'address', 'group', 'holder', 'from', 'to', 'position',
     ]);
     for (const [key, value] of leaves(admin)) {
       for (const match of value.matchAll(/\{([A-Za-z]+)[,}]/g)) {

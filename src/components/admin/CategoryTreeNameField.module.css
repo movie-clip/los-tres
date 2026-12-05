@@ -1,0 +1,21 @@
+/* The Text field look, composed from its module so the two never drift apart. */
+.field {
+  composes: field from './TextField.module.css';
+  min-width: 0;
+}
+
+.label {
+  composes: label from './TextField.module.css';
+}
+
+.input {
+  composes: input from './TextField.module.css';
+}
+
+.invalid {
+  composes: invalid from './TextField.module.css';
+}
+
+.message {
+  composes: message from './TextField.module.css';
+}

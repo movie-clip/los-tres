@@ -1,0 +1,20 @@
+/* An empty slot takes no room; an answer in it sits one step below the controls above. */
+.slot {
+  min-width: 0;
+}
+
+/* The Result line of S4.2: plain text colour, small. A div, not a paragraph, so the muted page colour does not apply. */
+.line {
+  composes: line from './CategoryResultLine.module.css';
+  overflow-wrap: anywhere;
+}
+
+/* Focus arrives by script after an answer, so the ring shows on any focus. */
+.error {
+  composes: error from './CategoryResultLine.module.css';
+}
+
+.error:focus {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}

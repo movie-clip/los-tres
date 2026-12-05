@@ -14,7 +14,8 @@ import type { PublicSearchPage } from '@/server/catalogue/search-page';
 // builders' order (02-design § Rules per page). It is what every car link's volver and remove carry. Expected
 // addresses are written out here, never built by the code under test.
 
-type CategoryInput = Parameters<typeof categoryOwnPath>[0];
+// The state rides along as the loader returns it; the path does not depend on it (S18.1: no empty-category case).
+type CategoryInput = Parameters<typeof categoryOwnPath>[0] & Pick<PublicCategoryPage, 'state'>;
 
 const MAHLE = { slug: 'mahle', label: 'Mahle', productCount: 3 };
 const CASTROL = { slug: 'castrol', label: 'Castrol', productCount: 4 };
@@ -81,12 +82,6 @@ describe('categoryOwnPath (T3)', () => {
 
   it('builds the all-left-out page the same way', () => {
     expect(categoryOwnPath(category({ state: 'all-left-out', selectedBrand: MAHLE }))).toBe('/categoria/filtros?marca=mahle');
-  });
-
-  it('is the bare category for an empty category, whatever it was asked', () => {
-    expect(categoryOwnPath(category({ state: 'empty-category', selectedBrand: MAHLE, sort: 'name', page: 1 }))).toBe(
-      '/categoria/filtros',
-    );
   });
 });
 

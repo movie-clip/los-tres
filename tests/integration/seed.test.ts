@@ -15,6 +15,7 @@ import {
 import { assignCategory, markOutsideScope, removeCategoryMapping } from '@/server/admin/category-mappings';
 import { createFeed, createNetwork, createShop, listNetworksForAdmin, listSourcesForAdmin } from '@/server/admin/sources';
 import { seedDemoData } from '@/server/seed';
+import { demoCategoryMappings } from '@/server/seed/demo-data';
 
 import { DEMO_COUNTS, DEMO_FEED_URLS, DEMO_SHOPS } from '../fixtures/demo';
 import { insertFeed, insertOffer, insertProduct, insertShop } from '../support/catalogue';
@@ -87,10 +88,28 @@ describe('seedDemoData (C-18, TD-21, TD-22)', () => {
     expect(await getDb().select().from(categories).orderBy(categories.id)).toEqual(before);
   });
 
-  it('refuses a database without the fixed tree, naming the slug, and writes nothing', async () => {
+  it('refuses a database with no category at all and writes nothing (S18.1 D-9)', async () => {
     await getDb().delete(categories);
-    await expect(seedDemoData(getDb())).rejects.toThrow(/fixed category missing: .+; run migrate first/);
+    await expect(seedDemoData(getDb())).rejects.toThrow('seed: category tree missing; run migrate first');
     expect(await counts()).toMatchObject({ networks: 0, shops: 0, feeds: 0, categories: 0, categoryMappings: 0 });
+  });
+
+  it('skips, without counting, a demo mapping whose category an admin removed, and seeds the rest (S18.1 D-9)', async () => {
+    await getDb().delete(categories).where(eq(categories.slug, 'filtros-de-aire'));
+    const before = await getDb().select().from(categories).orderBy(categories.id);
+
+    const report = await seedDemoData(getDb());
+
+    const removedMappings = demoCategoryMappings.filter((mapping) => mapping.categorySlug === 'filtros-de-aire').length;
+    expect(removedMappings).toBeGreaterThan(0);
+    expect(report).toMatchObject({
+      networks: 1,
+      shops: DEMO_COUNTS.shops,
+      feeds: DEMO_COUNTS.feeds,
+      categoryMappings: DEMO_COUNTS.categoryMappings - removedMappings,
+    });
+    expect((await counts()).categoryMappings).toBe(DEMO_COUNTS.categoryMappings - removedMappings);
+    expect(await getDb().select().from(categories).orderBy(categories.id)).toEqual(before);
   });
 
   it('run twice changes nothing: the second report inserts 0 and the counts are equal', async () => {

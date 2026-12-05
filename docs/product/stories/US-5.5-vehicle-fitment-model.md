@@ -1,6 +1,7 @@
 # S5.5 The site knows which cars exist and which products fit them
 
 Status: approved 2026-10-29
+Amended by S18.1 (decision 0019, owner-approved 2026-12-04): AC 13 and AC 16 compare the vehicle list to the category tree; the tree is no longer upserted from code on every migrate (it is created only on an empty database and the admin edits it). The vehicle list is unchanged.
 Epic: E5 Browse and search (#13)
 Issue: #261 · Tickets: #262-#264 (T5.5.1-T5.5.3)
 Depends on: none (S5.4 search is merged; S5.6 to S5.9 depend on this story)

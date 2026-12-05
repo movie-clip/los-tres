@@ -12,7 +12,7 @@ import {
   type CategoryPageArgs,
 } from './category-query';
 import { parsePageParam } from './page-param';
-import { categoryListingPath, categoryPath, SEARCH_PATH, searchPath } from './paths';
+import { categoryListingPath, SEARCH_PATH, searchPath } from './paths';
 import type { PublicSearchPage } from './search-page';
 import { parseSearchTerm } from './search-query';
 
@@ -26,13 +26,12 @@ export function pathOnly(path: string | null): string | null {
 /**
  * A category page's own address from what its loader returned: the brand it
  * selected, the sort it applied, its page and the attribute selection it applied,
- * in the order of categoryListingPath (defaults omitted). An empty category draws
- * no filter, sort or page, so it is the bare category.
+ * in the order of categoryListingPath (defaults omitted). A category with no
+ * public product has no page (S18.1 R6), so there is no bare-category case.
  */
 export function categoryOwnPath(
-  c: Pick<PublicCategoryPage, 'slug' | 'state' | 'page' | 'sort' | 'selectedBrand' | 'attributeFilter'>,
+  c: Pick<PublicCategoryPage, 'slug' | 'page' | 'sort' | 'selectedBrand' | 'attributeFilter'>,
 ): string {
-  if (c.state === 'empty-category') return categoryPath(c.slug);
   return categoryListingPath(c.slug, {
     brand: c.selectedBrand?.slug ?? null,
     sort: c.sort,

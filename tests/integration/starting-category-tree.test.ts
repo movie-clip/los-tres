@@ -4,7 +4,7 @@ import path from 'node:path';
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ensureFixedCategoryTree, FIXED_CATEGORY_TREE } from '@/db/category-tree';
+import { ensureStartingCategoryTree, FIXED_CATEGORY_TREE } from '@/db/category-tree';
 import { closeDb, getDb } from '@/db/client';
 import { runMigrations } from '@/db/migrate';
 import { categories, feedCategoryMappings, products } from '@/db/schema';
@@ -26,20 +26,14 @@ afterAll(closeDb);
 
 const allCategories = () => getDb().select().from(categories).orderBy(asc(categories.id));
 
-/** The tree as rows, without ids, to compare with the constant. */
-const expectedRows = [
-  {
-    slug: FIXED_CATEGORY_TREE.slug,
-    name: FIXED_CATEGORY_TREE.name,
-    position: FIXED_CATEGORY_TREE.position,
-    parentSlug: null,
-  },
-  ...FIXED_CATEGORY_TREE.children.map((child) => ({
-    slug: child.slug,
-    name: child.name,
-    position: child.position,
-    parentSlug: FIXED_CATEGORY_TREE.slug,
-  })),
+/** The six starting rows as the owner shipped them (S18.1 AC 41), without ids. */
+const startingRows = [
+  { slug: 'mantenimiento-del-coche', name: 'Mantenimiento del coche', position: 0, parentSlug: null },
+  { slug: 'aceite-de-motor', name: 'Aceite de motor', position: 0, parentSlug: 'mantenimiento-del-coche' },
+  { slug: 'filtros-de-aceite', name: 'Filtros de aceite', position: 1, parentSlug: 'mantenimiento-del-coche' },
+  { slug: 'filtros-de-aire', name: 'Filtros de aire', position: 2, parentSlug: 'mantenimiento-del-coche' },
+  { slug: 'filtros-de-combustible', name: 'Filtros de combustible', position: 3, parentSlug: 'mantenimiento-del-coche' },
+  { slug: 'filtros-de-habitaculo', name: 'Filtros de habitáculo', position: 4, parentSlug: 'mantenimiento-del-coche' },
 ];
 
 async function treeRows() {
@@ -53,69 +47,68 @@ async function treeRows() {
   }));
 }
 
-describe('the fixed category tree after migrate (S4.0, D-2)', () => {
-  it('exists after the reset: six rows, the root and its five children', async () => {
-    const rows = await treeRows();
-    expect(rows).toHaveLength(6);
-    expect(rows).toEqual(expect.arrayContaining(expectedRows));
+describe('the starting category tree (S18.1 R7, ACs 41 to 43)', () => {
+  it('exists after the reset: the six starting rows, root first', async () => {
+    expect(await treeRows()).toEqual(startingRows);
   });
 
-  it('runMigrations twice, with no seed and SEED_DEMO_DATA unset, gives six rows with stable ids', async () => {
+  it('on an empty table every start creates the six, root before children, with today\'s names, addresses and order', async () => {
     vi.stubEnv('SEED_DEMO_DATA', '');
     await getDb().delete(categories);
     expect(await allCategories()).toEqual([]);
 
     await runMigrations(getDb());
     const first = await allCategories();
-    expect(first).toHaveLength(6);
-    expect(await treeRows()).toEqual(expect.arrayContaining(expectedRows));
+    expect(await treeRows()).toEqual(startingRows);
+    // The root is inserted first, so its id is the lowest.
+    expect(first[0].parentId).toBeNull();
 
     await runMigrations(getDb());
     expect(await allCategories()).toEqual(first);
   });
 
-  it('ensureFixedCategoryTree twice leaves the same six rows with the same ids and parents', async () => {
-    const before = await allCategories();
-    await ensureFixedCategoryTree(getDb());
-    await ensureFixedCategoryTree(getDb());
-    expect(await allCategories()).toEqual(before);
-    const root = before.find((row) => row.slug === FIXED_CATEGORY_TREE.slug);
-    expect(root?.parentId).toBeNull();
-    expect(before.filter((row) => row.parentId === root?.id)).toHaveLength(FIXED_CATEGORY_TREE.children.length);
-  });
-
-  it('restores a renamed, moved and re-ordered fixed row, keeping its id', async () => {
-    const [before] = await getDb().select().from(categories).where(eq(categories.slug, 'filtros-de-aire'));
-    const [other] = await getDb().select().from(categories).where(eq(categories.slug, 'aceite-de-motor'));
+  it('on a table holding any category, two starts write nothing: a rename, a move and a removal stay', async () => {
+    const group = await insertCategory({ slug: 'grupo-propio', name: 'Grupo propio', position: 1 });
     await getDb()
       .update(categories)
-      .set({ name: 'Renombrada a mano', parentId: other.id, position: 99 })
+      .set({ name: 'Filtros de aire (nuevo)' })
       .where(eq(categories.slug, 'filtros-de-aire'));
+    await getDb()
+      .update(categories)
+      .set({ parentId: group.id, position: 0 })
+      .where(eq(categories.slug, 'filtros-de-aceite'));
+    await getDb()
+      .update(categories)
+      .set({ position: 9 })
+      .where(eq(categories.slug, 'aceite-de-motor'));
+    await getDb().delete(categories).where(eq(categories.slug, 'filtros-de-combustible'));
+    const before = await allCategories();
 
     await runMigrations(getDb());
+    await ensureStartingCategoryTree(getDb());
 
-    const [after] = await getDb().select().from(categories).where(eq(categories.slug, 'filtros-de-aire'));
-    expect(after).toEqual(before);
-    expect(await treeRows()).toEqual(expect.arrayContaining(expectedRows));
+    expect(await allCategories()).toEqual(before);
   });
 
-  it('re-creates a deleted fixed child and leaves the other categories alone', async () => {
-    const own = await insertCategory({ slug: 'categoria-propia', name: 'Propia', position: 7 });
-    await getDb().delete(categories).where(eq(categories.slug, 'filtros-de-combustible'));
+  it('a table holding only an unrelated category is not empty: none of the six is created', async () => {
+    await getDb().delete(categories);
+    const own = await insertCategory({ slug: 'solo-esta', name: 'Solo esta' });
 
-    await ensureFixedCategoryTree(getDb());
+    await ensureStartingCategoryTree(getDb());
 
-    const rows = await treeRows();
-    expect(rows).toHaveLength(7);
-    expect(rows).toEqual(
-      expect.arrayContaining([...expectedRows, { slug: 'categoria-propia', name: 'Propia', position: 7, parentSlug: null }]),
+    expect(await allCategories()).toEqual([
+      expect.objectContaining({ id: own.id, slug: 'solo-esta', name: 'Solo esta', parentId: null }),
+    ]);
+  });
+
+  it('keeps the constant as the starting data (A9)', () => {
+    expect([FIXED_CATEGORY_TREE.slug, ...FIXED_CATEGORY_TREE.children.map((child) => child.slug)]).toEqual(
+      startingRows.map((row) => row.slug),
     );
-    const [still] = await getDb().select().from(categories).where(eq(categories.slug, 'categoria-propia'));
-    expect(still.id).toBe(own.id);
   });
 });
 
-// Migration 0004 runs once per database, before the tree is ensured. The test
+// Migration 0004 runs once per database, before the starting tree is created. The test
 // database already applied it on an empty schema, so its statements are run here
 // against legacy data (the seven demo categories of the earlier tree).
 describe('migration 0004_retire_legacy_demo_categories (S4.0, D-3)', () => {
@@ -163,9 +156,7 @@ describe('migration 0004_retire_legacy_demo_categories (S4.0, D-3)', () => {
     await runRetirement();
 
     const slugs = (await allCategories()).map((row) => row.slug).sort();
-    expect(slugs).toEqual(
-      [FIXED_CATEGORY_TREE.slug, ...FIXED_CATEGORY_TREE.children.map((child) => child.slug)].sort(),
-    );
+    expect(slugs).toEqual(startingRows.map((row) => row.slug).sort());
     expect(await getDb().select().from(feedCategoryMappings)).toEqual([]);
     const [moved] = await getDb().select().from(products).where(eq(products.id, legacyProduct.id));
     expect(moved.categoryId).toBeNull();
@@ -173,28 +164,28 @@ describe('migration 0004_retire_legacy_demo_categories (S4.0, D-3)', () => {
     expect(untouched.categoryId).toBeNull();
   });
 
-  it('keeps the fixed tree, its mappings and products, and any other category', async () => {
+  it('keeps the starting tree, its mappings and products, and any other category', async () => {
     await seedLegacy();
-    const [fixedChild] = await getDb().select().from(categories).where(eq(categories.slug, 'filtros-de-aire'));
+    const [startingChild] = await getDb().select().from(categories).where(eq(categories.slug, 'filtros-de-aire'));
     const own = await insertCategory({ slug: 'categoria-propia', name: 'Propia' });
     const shop = await insertShop();
     const feed = await insertFeed(shop.id);
-    await insertCategoryMapping(feed, 'Recambios > Filtros de aire', fixedChild.id);
-    const fixedProduct = await insertProduct({ slug: 'producto-en-aire', categoryId: fixedChild.id });
+    await insertCategoryMapping(feed, 'Recambios > Filtros de aire', startingChild.id);
+    const startingProduct = await insertProduct({ slug: 'producto-en-aire', categoryId: startingChild.id });
     const ownProduct = await insertProduct({ slug: 'producto-propio', categoryId: own.id });
-    const fixedBefore = (await allCategories()).filter((row) =>
-      expectedRows.some((expected) => expected.slug === row.slug),
+    const startingBefore = (await allCategories()).filter((row) =>
+      startingRows.some((expected) => expected.slug === row.slug),
     );
 
     await runRetirement();
 
     const after = await allCategories();
-    expect(after.filter((row) => expectedRows.some((expected) => expected.slug === row.slug))).toEqual(fixedBefore);
+    expect(after.filter((row) => startingRows.some((expected) => expected.slug === row.slug))).toEqual(startingBefore);
     expect(after.map((row) => row.slug)).toContain('categoria-propia');
     expect(await getDb().select().from(feedCategoryMappings)).toHaveLength(1);
-    const [keptFixed] = await getDb().select().from(products).where(eq(products.id, fixedProduct.id));
+    const [keptStarting] = await getDb().select().from(products).where(eq(products.id, startingProduct.id));
     const [keptOwn] = await getDb().select().from(products).where(eq(products.id, ownProduct.id));
-    expect(keptFixed.categoryId).toBe(fixedChild.id);
+    expect(keptStarting.categoryId).toBe(startingChild.id);
     expect(keptOwn.categoryId).toBe(own.id);
   });
 

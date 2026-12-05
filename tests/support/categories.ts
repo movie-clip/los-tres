@@ -165,9 +165,12 @@ export const PUBLIC_VIEW: PublicView = {
   go: 302,
 };
 
-/** A view of a product that is absent from every public reader. */
+/**
+ * A view of a product that is absent from every public reader. Its category holds
+ * no other public product, so the category page is not found (S18.1 R6): null.
+ */
 export const ABSENT_VIEW: PublicView = {
-  categoryCount: 0,
+  categoryCount: null,
   productPage: false,
   sitemapProduct: false,
   sitemapCategory: false,

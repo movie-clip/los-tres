@@ -129,19 +129,15 @@ describe('getPublicCategoryPage demoOnly (S9.3)', () => {
     expect((await getPublicCategoryPage('filtros', 1, null, 'price-asc'))?.demoOnly).toBe(false);
   });
 
-  it('is false for an empty category, not vacuously true', async () => {
+  it('is never vacuously true: a category with no public product has no page (S18.1 R6)', async () => {
     await insertCategory({ slug: 'vacia' });
-    const page = await getPublicCategoryPage('vacia', 1, null, 'price-asc');
-    expect(page?.products).toEqual([]);
-    expect(page?.demoOnly).toBe(false);
+    expect(await getPublicCategoryPage('vacia', 1, null, 'price-asc')).toBeNull();
   });
 
-  it('is false when the only product has no visible offer left', async () => {
+  it('gives no page when the only product has no visible offer left, so no demo notice (S18.1 R6)', async () => {
     const category = await insertCategory({ slug: 'filtros' });
     await productWith('oculta', category.id, [{ isDemo: true, hidden: true }]);
-    const page = await getPublicCategoryPage('filtros', 1, null, 'price-asc');
-    expect(page?.products).toEqual([]);
-    expect(page?.demoOnly).toBe(false);
+    expect(await getPublicCategoryPage('filtros', 1, null, 'price-asc')).toBeNull();
   });
 
   it.each([

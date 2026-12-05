@@ -6,10 +6,14 @@ import {
   markOutsideScopeAction,
   removeCategoryMappingAction,
 } from '@/app/admin/(shell)/categorias/actions';
+import { eq } from 'drizzle-orm';
+
 import { closeDb, getDb } from '@/db/client';
-import { offers } from '@/db/schema';
-import { type CategoryActionState } from '@/server/admin/category-mappings';
+import { feeds, offers } from '@/db/schema';
+import { listCategoryMappingsForAdmin, type CategoryActionState } from '@/server/admin/category-mappings';
+import { createCategory, createGroup, reorderNode } from '@/server/admin/category-tree';
 import { signOutAction } from '@/server/auth/actions';
+import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 
 import { SITE_ORIGIN, consoleMethods, createAdmin, expireSessionRow, forge, signInForCookie } from '../support/admin';
 import {
@@ -201,7 +205,9 @@ describe('a signed-in call from the site origin saves, and revalidates only the 
   });
 });
 
-describe('a target is accepted only if it is one of the five (AC 4)', () => {
+// S18.1 (T18.1.4, ACs 46 to 48): the targets are the categories of the tree, never a group; the five
+// starting ones are categories of the tree, so each is still accepted.
+describe('a target is accepted only if it is a category of the tree (AC 4; S18.1 AC 46 to 48)', () => {
   it('accepts each of the five', async () => {
     const targets = await fiveTargets();
     startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
@@ -213,13 +219,55 @@ describe('a target is accepted only if it is one of the five (AC 4)', () => {
     }
   });
 
-  it('refuses the root, a missing id and a value that is not a whole number, and writes nothing', async () => {
+  it('lists every category of the tree as a target, in the tree order, and never a group', async () => {
+    const root = await rootCategory();
+    const group = await createGroup(categoryForm({ name: 'Frenos' }));
+    if (group.status !== 'created') throw new Error('setup');
+    const pastillas = await createCategory(categoryForm({ groupId: group.id, name: 'Pastillas de freno' }));
+    const discos = await createCategory(categoryForm({ groupId: root.id, name: 'Discos' }));
+    if (pastillas.status !== 'created' || discos.status !== 'created') throw new Error('setup');
+    // Groups first: Frenos ahead of Mantenimiento del coche.
+    expect(await reorderNode(categoryForm({ id: group.id, direction: 'up', neighbourId: root.id }))).toMatchObject({
+      status: 'reordered',
+    });
+
+    const { targets } = await listCategoryMappingsForAdmin();
+
+    const five = await fiveTargets();
+    expect(targets).toEqual([
+      { id: pastillas.id, name: 'Pastillas de freno' },
+      ...five.map(({ id, name }) => ({ id, name })),
+      { id: discos.id, name: 'Discos' },
+    ]);
+  });
+
+  it('accepts a category the admin created, and its product is public only under the visibility rule', async () => {
+    const root = await rootCategory();
+    const created = await createCategory(categoryForm({ groupId: root.id, name: 'Pastillas de freno' }));
+    if (created.status !== 'created') throw new Error('setup');
+    const { feedId } = await aFeed({ approved: false });
+    const product = await productIn(feedId, CAT);
+    startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
+
+    const state = await assignCategoryAction(IDLE, categoryForm({ feedId, feedCategory: CAT, target: created.id }));
+
+    expect(state).toMatchObject({ status: 'saved', stored: { kind: 'mapped', targetId: created.id, targetName: 'Pastillas de freno' } });
+    expect((await categoryBySlug())[product.slug]).toBe(created.id);
+    // The feed is not approved, so the category still has no public product and no page.
+    expect(await getPublicCategoryPage('pastillas-de-freno', 1, null, 'price-asc')).toBeNull();
+    await getDb().update(feeds).set({ isApproved: true }).where(eq(feeds.id, feedId));
+    expect(await getPublicCategoryPage('pastillas-de-freno', 1, null, 'price-asc')).toMatchObject({ productCount: 1 });
+  });
+
+  it('refuses a group the admin created, the root, a missing id and a value that is not a whole number, and writes nothing', async () => {
     const { fields } = await world();
     const root = await rootCategory();
+    const group = await createGroup(categoryForm({ name: 'Frenos' }));
+    if (group.status !== 'created') throw new Error('setup');
     const before = await snapshot();
     startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
 
-    const invalid = [String(root.id), '2000000000', 'abc', '1.5', '-1', '0', ' 7', '2147483648', '1e3', '0x10'];
+    const invalid = [String(group.id), String(root.id), '2000000000', 'abc', '1.5', '-1', '0', ' 7', '2147483648', '1e3', '0x10'];
     for (const target of invalid) {
       const state = await assignCategoryAction(IDLE, categoryForm({ ...fields, target }));
       expect(state, target).toMatchObject({ status: 'refused', reason: 'target_invalid' });

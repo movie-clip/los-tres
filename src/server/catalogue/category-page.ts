@@ -119,14 +119,15 @@ export type CategoryBrand = {
 };
 
 /**
- * empty-category: the whole subtree holds no public product.
- * all-left-out: with a car, the subtree holds some, the listed set is empty and
- *   at least one public product of it was left out for not fitting the car.
- * no-match: it holds some, and the listed set (after the brand filter and, on
- *   aceite-de-motor, the attribute selection) is empty.
+ * The subtree always holds a public product: one that holds none is not found
+ * (the loader returns null, S18.1 R6).
+ * all-left-out: with a car, the listed set is empty and at least one public
+ *   product of the subtree was left out for not fitting the car.
+ * no-match: the listed set (after the brand filter and, on aceite-de-motor,
+ *   the attribute selection) is empty.
  * results: otherwise.
  */
-export type CategoryListingState = 'results' | 'no-match' | 'empty-category' | 'all-left-out';
+export type CategoryListingState = 'results' | 'no-match' | 'all-left-out';
 
 export type CategoryFitCounts = {
   /** Listed set (after the brand filter and the attribute selection), each product once, across all pages. Integers >= 0. */
@@ -444,6 +445,10 @@ async function readCategoryPage(
     readCategoryTrail(category.id),
   ]);
   const categoryProductCount = counted?.productCount ?? 0;
+  // S18.1 R6: a category or group whose subtree holds no public product is not
+  // found, whatever the page, brand, sort, selection or car. The proxy's
+  // missing-page read calls this same loader, so both answer from here.
+  if (categoryProductCount === 0) return null;
   const indexable = (indexed?.indexedCount ?? 0) > 0;
   const { brands, values } = mergeBrands(brandGroups);
   const selectedBrand =
@@ -568,13 +573,11 @@ async function readCategoryPage(
   }
 
   const state: CategoryListingState =
-    categoryProductCount === 0
-      ? 'empty-category'
-      : productCount === 0
-        ? fit !== null && fit.leftOutCount > 0
-          ? 'all-left-out'
-          : 'no-match'
-        : 'results';
+    productCount === 0
+      ? fit !== null && fit.leftOutCount > 0
+        ? 'all-left-out'
+        : 'no-match'
+      : 'results';
 
   return {
     slug: category.slug,

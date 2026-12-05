@@ -15,9 +15,10 @@ export type SeedReport = {
 
 /**
  * Loads the demo network, the four demo shops with one demo feed each and each demo
- * feed's category mappings onto the fixed tree. Creates no category: the tree
- * comes from `ensureFixedCategoryTree` at the end of migrate, and a missing
- * fixed slug throws. Loads no products: the first import is manual (TD-22).
+ * feed's category mappings onto the tree. Creates no category: the tree comes
+ * from `ensureStartingCategoryTree` at the end of migrate, and a table with no
+ * category throws. A demo mapping whose category is gone is skipped (S18.1).
+ * Loads no products: the first import is manual (TD-22).
  *
  * Insert-only: every insert is `on conflict do nothing` on the natural key, so
  * running it again changes nothing and an admin's un-approve or hide survives a
@@ -39,6 +40,13 @@ export async function seedDemoData(db: Database): Promise<SeedReport> {
       .onConflictDoNothing({ target: networks.slug })
       .returning({ id: networks.id });
     report.networks = insertedNetworks.length;
+    // The tree comes from migrate, not from this seed: a table with no category
+    // means migrate has not run, so fail before writing anything.
+    const anyCategory = await tx.select({ id: categories.id }).from(categories).limit(1);
+    if (anyCategory.length === 0) {
+      throw new Error('seed: category tree missing; run migrate first');
+    }
+
     const [network] = await tx
       .select({ id: networks.id })
       .from(networks)
@@ -78,12 +86,9 @@ export async function seedDemoData(db: Database): Promise<SeedReport> {
         .select({ id: categories.id })
         .from(categories)
         .where(eq(categories.slug, mapping.categorySlug));
-      if (!feed) continue;
-      // The fixed tree comes from migrate, not from this seed: a missing slug
-      // means migrate has not run, so fail rather than seed a half state.
-      if (!category) {
-        throw new Error(`seed: fixed category missing: ${mapping.categorySlug}; run migrate first`);
-      }
+      // A category an admin removed is skipped and not counted (S18.1 D-9), so
+      // a demo container still starts after the tree was edited.
+      if (!feed || !category) continue;
       report.categoryMappings += (
         await tx
           .insert(feedCategoryMappings)

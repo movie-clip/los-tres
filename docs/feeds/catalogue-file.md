@@ -121,7 +121,7 @@ A CSV or XML file, plain or gzip, in the same layout `import-feeds` already read
 | `part_number` | no | The part number. Spaces, dots and hyphens are ignored and case does not matter (`OC 12.34` equals `oc-1234`). With `brand` it makes two files converge, see "When two files land on one product" below. |
 | `description` | no | Product description text. |
 | `currency` | no | Empty or `EUR`. Any other currency rejects the row. |
-| `category` | no | A category word of your own, for example `Filtros de aceite`. It is mapped to one of the five categories in step 6. A row with no category, or one you have not mapped, is stored but not public. |
+| `category` | no | A category word of your own, for example `Filtros de aceite`. It is mapped to a category of the tree in step 6. A row with no category, or one you have not mapped, is stored but not public. |
 | `fitment` | no | Vehicle slugs from the site's own vehicle list, separated by `|`. An unknown slug is reported by the import and never rejects the row. |
 | `viscosity` | no | Engine oil only: the SAE viscosity grade, for example `5W-30`, `10w40` or `SAE 15W 40`. Stored as `<winter>W-<hot>`. See "Engine-oil attributes" below. |
 | `volume_l` | no | Engine oil only: the container volume **in litres**. A bare number is litres (`4`, `1,5`); an explicit unit is also read (`500 ml`, `75 cl`, `4 L`). |
@@ -281,7 +281,7 @@ The importer's existing codes still apply to a catalogue file: `invalid_header` 
 
 ## 6. Map the categories
 
-After the first import, open `/admin/categorias`. Each distinct `category` string in the file appears under the file feed as **not reviewed**, with its product count. Map each to one of the five categories there. Saving applies at once to the products already imported; no second import is needed.
+After the first import, open `/admin/categorias`. Each distinct `category` string in the file appears under the file feed as **not reviewed**, with its product count. Map each to a category of the tree there (a category, never a group). Saving applies at once to the products already imported; no second import is needed.
 
 **Engine-oil attributes need no extra import either (S15.3).** The import reads and stores the attribute columns whatever a product's category, so the order is the one above: import (feed approved, shop not), map the categories, review, approve the shop. The attributes appear on the product page once the product is in "Aceite de motor" and public; mapping before or after the first import gives the same result. A product outside "Aceite de motor" never shows them, even when the file carries the columns.
 

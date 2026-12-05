@@ -168,8 +168,9 @@ const ABSENT_A = {
   rootCount: 1,
   rootCards: ['producto-b'],
   rootBrands: [{ slug: brandSlug('BETA'), count: 1 }],
-  catACount: 0,
-  catAState: 'empty-category',
+  // cat-a held only product A, so its page is not found (S18.1 R6).
+  catACount: null,
+  catAState: null,
   card: null,
   homeRoot: 1,
   homeChildren: ['cat-b'],
@@ -214,8 +215,8 @@ describe('a hidden product is on no public surface (AC 32 to 38)', () => {
       rootCount: ABSENT_A.rootCount,
       rootCards: ABSENT_A.rootCards,
       rootBrands: ABSENT_A.rootBrands,
-      catACount: 0,
-      catAState: 'empty-category',
+      catACount: null,
+      catAState: null,
     });
     const root = await getPublicCategoryPage('raiz', 1, null, 'price-asc');
     expect(root?.categoryProductCount).toBe(1);
@@ -275,9 +276,8 @@ describe('a hidden product is on no public surface (AC 32 to 38)', () => {
       carSearchCount: 0,
       carSearchState: 'no-results',
     });
-    const own = await getPublicCategoryPage('cat-a', 1, null, 'price-asc', w.vehicleId);
-    expect(own?.productCount).toBe(0);
-    expect(own?.fit).toMatchObject({ fitsCount: 0, unknownCount: 0 });
+    // cat-a held only the hidden product: no page under the car either (S18.1 R6).
+    expect(await getPublicCategoryPage('cat-a', 1, null, 'price-asc', w.vehicleId)).toBeNull();
   });
 
   it('holds on every surface at once, from the next read, with no import', async () => {

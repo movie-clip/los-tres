@@ -83,14 +83,14 @@ function categoryIn(
     page: o.page ?? 1,
     pageCount: o.page === undefined ? 1 : 3,
     productCount: listed ? 5 : 0,
-    categoryProductCount: state === 'empty-category' ? 0 : 5,
+    categoryProductCount: 5,
     state,
     fit:
       o.withCar === true
         ? { fitsCount: listed ? 1 : 0, unknownCount: 0, leftOutCount: listed ? 0 : 5 }
         : null,
     products: listed ? [card(o.withCar === true ? 'fits' : null)] : [],
-    brands: state === 'empty-category' ? [] : [mahle, other],
+    brands: [mahle, other],
     selectedBrand: o.brand === true ? mahle : null,
     sort: 'price-asc',
     demoOnly: false,
@@ -252,14 +252,6 @@ describe('the states that list (AC 7)', () => {
 });
 
 describe('no group (AC 8, 10)', () => {
-  it('on a root in the empty-category state, and the read is not made', async () => {
-    const html = await render(categoryIn('empty-category'), NO_CAR);
-
-    expect(html).toContain('data-testid="category-empty"');
-    expect(html).not.toContain('subcategory-link');
-    expect(subcategoriesRead).not.toHaveBeenCalled();
-  });
-
   it('on a subcategory page (it has ancestors), whatever the read would say, and the read is not made', async () => {
     const child = CHILDREN[0].slug;
     const html = await render(categoryIn('results', { slug: child, ancestors: true }), NO_CAR);

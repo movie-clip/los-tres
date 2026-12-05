@@ -244,13 +244,14 @@ test.describe('signing in and out', () => {
     await expect(page.getByRole('contentinfo')).toHaveCount(0);
 
     // Nothing in the menu leads nowhere: the live links are the shell's own home, the shops page, since
-    // S4.2 (AC 9) the category mapping screen and since S2.4 (AC 7) the products screen; the review
-    // entry has no page and is still a placeholder.
+    // S4.2 (AC 9) the category mapping screen, since S18.1 the category tree and since S2.4 (AC 7) the
+    // products screen; the review entry has no page and is still a placeholder.
     const nav = page.getByTestId('admin-nav');
     expect(await nav.locator('a').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual([
       '/admin',
       '/admin/tiendas',
       '/admin/categorias',
+      '/admin/arbol',
       '/admin/productos',
     ]);
     await expect(nav.getByRole('link', { name: admin.Nav.products })).toHaveAttribute('href', '/admin/productos');
