@@ -198,3 +198,29 @@ export async function withFailingProductUpdates<T>(run: () => Promise<T>): Promi
     await db.execute(sql.raw('drop function if exists fail_product_write()'));
   }
 }
+
+/**
+ * Runs `run` while every insert or update of a feed-category mapping record fails with SQLSTATE
+ * P0001 and a message that carries every feed address (S18.2 D-13). `before insert` fires for an
+ * upsert's insert attempt and `before update` for its conflict path. Dropped in `finally`.
+ */
+export async function withFailingMappingWrites<T>(run: () => Promise<T>): Promise<T> {
+  await assertTestDatabase();
+  const db = getDb();
+  await db.execute(
+    sql.raw(
+      "create function fail_mapping_write() returns trigger language plpgsql as $$ begin raise exception 'boom %', (select string_agg(url, ',') from feeds) using errcode = 'P0001'; end $$",
+    ),
+  );
+  await db.execute(
+    sql.raw(
+      'create trigger fail_mapping_write before insert or update on feed_category_mappings for each row execute function fail_mapping_write()',
+    ),
+  );
+  try {
+    return await run();
+  } finally {
+    await db.execute(sql.raw('drop trigger if exists fail_mapping_write on feed_category_mappings'));
+    await db.execute(sql.raw('drop function if exists fail_mapping_write()'));
+  }
+}

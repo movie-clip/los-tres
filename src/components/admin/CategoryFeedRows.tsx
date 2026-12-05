@@ -6,6 +6,7 @@ import { useActionState, useEffect, useRef } from 'react';
 import type { CategoryActionState } from '@/app/admin/(shell)/categorias/actions';
 import type { AdminCategoryRow, CategoryTarget } from '@/server/admin/category-mappings';
 
+import type { NewCategorySetup } from './CategoryNewPanel';
 import { CategoryResultLine } from './CategoryResultLine';
 import { CategoryRow } from './CategoryRow';
 import type { ShownResult } from './category-result';
@@ -14,11 +15,13 @@ import styles from './CategoryFeedRows.module.css';
 
 type CategoryAction = (previous: CategoryActionState, form: FormData) => Promise<CategoryActionState>;
 
-/** The three server actions, passed down by the page: this component imports nothing from src/server. */
+/** The four server actions, passed down by the page: this component imports nothing from src/server. */
 export type CategoryActions = {
   assign: CategoryAction;
   outside: CategoryAction;
   remove: CategoryAction;
+  /** Creates a category in a group and maps the row to it (S18.2). */
+  create: CategoryAction;
 };
 
 export type CategoryFeedRowsProps = {
@@ -28,6 +31,7 @@ export type CategoryFeedRowsProps = {
   /** The reader's rows, already ordered: not reviewed first. Split by state, never re-sorted. */
   rows: AdminCategoryRow[];
   targets: CategoryTarget[];
+  newCategory: NewCategorySetup;
   actions: CategoryActions;
 };
 
@@ -43,14 +47,15 @@ function isNextRedirect(error: unknown): boolean {
  * The category rows of one feed in their two groups, and the one action state
  * they share. A button names the action it wants in the form field `intent`;
  * the field is not part of the server contract, which ignores it, and decides
- * only which of the three server actions this call goes to. The page
+ * only which of the four server actions this call goes to (`create` comes from
+ * the new-category panel's hidden field). The page
  * revalidates after a save, so a row can change group and position: the feed
  * keeps the last result and the row it concerns draws it wherever it landed, or
  * the feed draws it when the row no longer exists. A transport failure becomes
  * a failed result instead of reaching the error boundary; Next's own redirect
  * (a session that has ended) is rethrown so it still navigates to sign-in.
  */
-export function CategoryFeedRows({ feedId, feedTitle, rows, targets, actions }: CategoryFeedRowsProps) {
+export function CategoryFeedRows({ feedId, feedTitle, rows, targets, newCategory, actions }: CategoryFeedRowsProps) {
   const t = useTranslations('Admin.Categories');
   const formatCount = useCountText();
 
@@ -62,7 +67,16 @@ export function CategoryFeedRows({ feedId, feedTitle, rows, targets, actions }: 
       feedId,
       feedCategory: typeof feedCategory === 'string' ? feedCategory : null,
     };
-    const action = intent === 'assign' ? actions.assign : intent === 'outside' ? actions.outside : intent === 'remove' ? actions.remove : null;
+    const action =
+      intent === 'assign'
+        ? actions.assign
+        : intent === 'outside'
+          ? actions.outside
+          : intent === 'remove'
+            ? actions.remove
+            : intent === 'create'
+              ? actions.create
+              : null;
     if (!action) return failed;
     try {
       const result = await action(previous, form);
@@ -105,6 +119,7 @@ export function CategoryFeedRows({ feedId, feedTitle, rows, targets, actions }: 
               feedId={feedId}
               row={row}
               targets={targets}
+              newCategory={newCategory}
               formAction={formAction}
               version={state}
               result={concerns(row)}

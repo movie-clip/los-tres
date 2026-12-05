@@ -23,7 +23,9 @@ import { parseId, textField } from './source-rules';
 // and never in an update. Every write is one transaction that first takes
 // `LOCK TABLE categories IN SHARE ROW EXCLUSIVE MODE`, so tree writes run one at
 // a time and each reads the tree as the one before it left it; readers and
-// foreign-key checks are not blocked. A writer reads only the form fields its
+// foreign-key checks are not blocked. The one exception to "first" is
+// `createCategoryInTransaction`, which runs inside the create-and-map save's
+// transaction after its feed row lock (S18.2); the insert is still made here. A writer reads only the form fields its
 // table row names, returns a state, and throws only on a database failure; no
 // error object or message leaves it (guardrail 5).
 
@@ -200,7 +202,7 @@ export async function readCategoryTreeForAdmin(): Promise<AdminCategoryTree> {
 
 const GONE: TreeWrite = { status: 'gone' };
 
-const NAME_REFUSALS: Record<CategoryNameError, TreeNameRefusal> = {
+const NAME_REFUSALS: Record<CategoryNameError, Exclude<TreeNameRefusal, 'name_taken'>> = {
   required: 'name_required',
   too_long: 'name_too_long',
   no_address: 'name_no_address',
@@ -210,14 +212,30 @@ function kindOf(node: TreeNode): TreeNodeKind {
   return node.parentId === null ? 'group' : 'category';
 }
 
-/** The name field, checked; a refusal when it breaks a rule. Reads no database. */
-function readName(form: FormData): { value: string; slug: string } | { refusal: TreeWrite } {
-  const typed = textField(form, 'name');
+const checkedBrand: unique symbol = Symbol('checked-category-name');
+
+/** A name that passed the S18.1 rule; only `checkNewCategoryName` makes one. */
+export type CheckedCategoryName = { readonly value: string; readonly slug: string; readonly [checkedBrand]: true };
+
+/** The name rule of #542 (required, too long, no address, in that order). Pure. */
+export function checkNewCategoryName(
+  typed: string,
+):
+  | { ok: true; name: CheckedCategoryName }
+  | { ok: false; reason: Exclude<TreeNameRefusal, 'name_taken'> } {
   const checked = checkCategoryName(typed);
-  if (checked.error !== null) {
-    return { refusal: { status: 'refused_name', reason: NAME_REFUSALS[checked.error], typed, slug: null, holder: null } };
+  if (checked.error !== null) return { ok: false, reason: NAME_REFUSALS[checked.error] };
+  return { ok: true, name: { value: checked.value, slug: checked.slug, [checkedBrand]: true } };
+}
+
+/** The name field, checked; a refusal when it breaks a rule. Reads no database. */
+function readName(form: FormData): CheckedCategoryName | { refusal: TreeWrite } {
+  const typed = textField(form, 'name');
+  const checked = checkNewCategoryName(typed);
+  if (!checked.ok) {
+    return { refusal: { status: 'refused_name', reason: checked.reason, typed, slug: null, holder: null } };
   }
-  return { value: checked.value, slug: checked.slug };
+  return checked.name;
 }
 
 function nameTaken(form: FormData, slug: string, holder: string | null): TreeWrite {
@@ -242,12 +260,15 @@ function lastPosition(siblings: TreeNode[]): number {
   return siblings.reduce((max, node) => Math.max(max, node.position), -1) + 1;
 }
 
+/** The tree's table lock, the one statement every tree write takes first, and every node read after it. */
+async function lockTree(tx: Executor): Promise<TreeNode[]> {
+  await tx.execute(sql`lock table ${categories} in share row exclusive mode`);
+  return readNodes(tx);
+}
+
 /** Runs `write` in one transaction under the tree's table lock, with every node read after the lock. */
 function underTreeLock(write: (tx: Executor, nodes: TreeNode[]) => Promise<TreeWrite>): Promise<TreeWrite> {
-  return getDb().transaction(async (tx) => {
-    await tx.execute(sql`lock table ${categories} in share row exclusive mode`);
-    return write(tx, await readNodes(tx));
-  });
+  return getDb().transaction(async (tx) => write(tx, await lockTree(tx)));
 }
 
 /** An insert under the lock cannot clash on the unique address; if one does, it is answered as a clash. */
@@ -291,6 +312,39 @@ export async function createGroup(form: FormData): Promise<TreeWrite> {
   );
 }
 
+export type CategoryCreation =
+  | { status: 'created'; id: number; name: string; slug: string; groupId: number; groupName: string }
+  | { status: 'group_gone' }
+  | { status: 'name_taken'; slug: string; holder: { name: string; kind: TreeNodeKind } };
+
+/**
+ * Creates a category last in group `groupId`, inside the caller's transaction: takes the tree's
+ * table lock on `tx`, reads every node, checks the group and the address clash, inserts. Throws
+ * only on a database failure (a 23505 included). The second caller is the create-and-map save of
+ * `category-mappings.ts` (S18.2), which takes its feed row lock before this one (D-3).
+ */
+export async function createCategoryInTransaction(
+  tx: Executor,
+  groupId: number,
+  name: CheckedCategoryName,
+): Promise<CategoryCreation> {
+  const nodes = await lockTree(tx);
+  const group = nodes.find((node) => node.id === groupId && node.parentId === null);
+  if (!group) return { status: 'group_gone' };
+  const holder = holderOf(nodes, name.slug, null);
+  if (holder !== null) return { status: 'name_taken', slug: name.slug, holder: { name: holder.name, kind: kindOf(holder) } };
+  const [row] = await tx
+    .insert(categories)
+    .values({
+      slug: name.slug,
+      name: name.value,
+      parentId: group.id,
+      position: lastPosition(nodes.filter((node) => node.parentId === group.id)),
+    })
+    .returning({ id: categories.id });
+  return { status: 'created', id: row.id, name: name.value, slug: name.slug, groupId: group.id, groupName: group.name };
+}
+
 /** Creates a category, last in the group it names. Fields `groupId`, `name`. */
 export async function createCategory(form: FormData): Promise<TreeWrite> {
   const groupId = parseId(form.get('groupId'));
@@ -298,32 +352,20 @@ export async function createCategory(form: FormData): Promise<TreeWrite> {
   const name = readName(form);
   if ('refusal' in name) return name.refusal;
 
-  return asClashOn23505(form, name.slug, () =>
-    underTreeLock(async (tx, nodes) => {
-      const group = nodes.find((node) => node.id === groupId && node.parentId === null);
-      if (!group) return GONE;
-      const holder = holderOf(nodes, name.slug, null);
-      if (holder !== null) return nameTaken(form, name.slug, holder.name);
-      const [row] = await tx
-        .insert(categories)
-        .values({
-          slug: name.slug,
-          name: name.value,
-          parentId: group.id,
-          position: lastPosition(nodes.filter((node) => node.parentId === group.id)),
-        })
-        .returning({ id: categories.id });
-      return {
-        status: 'created',
-        kind: 'category',
-        id: row.id,
-        name: name.value,
-        slug: name.slug,
-        groupId: group.id,
-        groupName: group.name,
-      };
-    }),
-  );
+  return asClashOn23505(form, name.slug, async () => {
+    const creation = await getDb().transaction((tx) => createCategoryInTransaction(tx, groupId, name));
+    if (creation.status === 'group_gone') return GONE;
+    if (creation.status === 'name_taken') return nameTaken(form, creation.slug, creation.holder.name);
+    return {
+      status: 'created',
+      kind: 'category',
+      id: creation.id,
+      name: creation.name,
+      slug: creation.slug,
+      groupId: creation.groupId,
+      groupName: creation.groupName,
+    };
+  });
 }
 
 /** Renames a group or a category; its address never changes. Fields `id`, `name`. */

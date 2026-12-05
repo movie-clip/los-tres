@@ -9,6 +9,7 @@ import { redirect } from 'next/navigation';
 import { getSiteUrl } from '@/config/auth';
 import {
   assignCategory,
+  createCategoryAndAssign,
   markOutsideScope,
   readFeedCategory,
   removeCategoryMapping,
@@ -30,6 +31,8 @@ export type {
   CategoryActionState,
   CategoryRefusal,
   CategoryRowState,
+  CreatedCategory,
+  NewCategoryRefusal,
 } from '@/server/admin/category-mappings';
 
 /** Whether this request came from the site's own origin. Reads no body. */
@@ -67,7 +70,9 @@ async function apply(
     return failedState(form);
   }
 
-  if (result.status === 'saved') revalidatePath('/admin/categorias');
+  if (result.status === 'saved' || result.status === 'created') revalidatePath('/admin/categorias');
+  // A new category is also on the category list (S18.2 D-9).
+  if (result.status === 'created') revalidatePath('/admin/arbol');
   return result;
 }
 
@@ -81,6 +86,19 @@ export async function assignCategoryAction(
     return { status: 'failed', feedId: null, feedCategory: null };
   }
   return apply(form, assignCategory);
+}
+
+/** Creates a category in an existing group and maps the feed category to it, in one write (S18.2). */
+export async function createCategoryAndAssignAction(
+  _previous: CategoryActionState,
+  form: FormData,
+): Promise<CategoryActionState> {
+  const who = await requireAdminAction();
+  if (isAdminRefusal(who)) {
+    if (who.reason === 'unauthenticated') redirect('/admin/acceso?aviso=sesion');
+    return { status: 'failed', feedId: null, feedCategory: null };
+  }
+  return apply(form, createCategoryAndAssign);
 }
 
 export async function markOutsideScopeAction(

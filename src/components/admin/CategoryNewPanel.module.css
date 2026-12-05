@@ -1,0 +1,40 @@
+/* The new-category panel (S18.2): the Confirm panel look, composed from its module so the two never drift apart. */
+.panel {
+  composes: panel from './ConfirmPanel.module.css';
+}
+
+.title {
+  composes: title from './ConfirmPanel.module.css';
+  overflow-wrap: anywhere;
+}
+
+.body {
+  composes: body from './ConfirmPanel.module.css';
+}
+
+/* The name field, then the group select, stacked. */
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  max-width: 24rem;
+  min-width: 0;
+}
+
+.buttons {
+  composes: buttons from './ConfirmPanel.module.css';
+}
+
+/* Cancelar holds while the save is pending: the outlined button look, greyed. */
+.cancel {
+  composes: button outlined from './PendingButton.module.css';
+}
+
+.cancelHeld {
+  composes: pending from './PendingButton.module.css';
+}
