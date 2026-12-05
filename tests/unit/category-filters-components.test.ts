@@ -922,6 +922,8 @@ function oilPage(
     brands: [BRAND_CASTROL, BRAND_MOBIL],
     selectedBrand: null,
     sort: 'price-asc',
+    // S18.4: the sorts of the engine-oil filter set.
+    sorts: ['price-asc', 'price-per-litre', 'price-desc', 'name'],
     demoOnly: false,
     indexable: true,
     attributeFilter: buildFilterGroups(facets, selection),

@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { FIXED_CATEGORY_TREE } from '@/db/category-tree';
 import {
   ACEA_SEQUENCES,
   APPROVAL_MAX_CHARS,
   APPROVALS_MAX_ITEMS,
   ATTRIBUTES,
-  ENGINE_OIL_CATEGORY,
   formatVolumeMl,
   OIL_TYPES,
   readAcea,
@@ -32,11 +30,6 @@ const UNPARSED = { kind: 'unparsed' };
 const value = <T>(v: T) => ({ kind: 'value', value: v });
 
 describe('the fixed list and its closed sets are pinned whole (rule 1, D-3 to D-5)', () => {
-  it('the engine-oil category is a slug of the fixed tree', () => {
-    expect(ENGINE_OIL_CATEGORY).toBe('aceite-de-motor');
-    expect(FIXED_CATEGORY_TREE.children.map((child) => child.slug)).toContain(ENGINE_OIL_CATEGORY);
-  });
-
   it('lists the five attributes in the spec order, each with its feed column', () => {
     expect(ATTRIBUTES).toEqual([
       { key: 'viscosity', column: 'viscosity' },

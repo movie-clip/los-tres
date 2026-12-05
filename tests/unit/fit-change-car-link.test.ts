@@ -72,6 +72,7 @@ function allLeftOutCategory(brand: string | null): PublicCategoryPage {
     brands: [mahle],
     selectedBrand: brand === null ? null : mahle,
     sort: 'price-asc',
+    sorts: ['price-asc', 'price-desc', 'name'],
     demoOnly: false,
     indexable: true,
     attributeFilter: null,
