@@ -258,7 +258,7 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 - `explainPlan(query)` and `perRowLimitSubplans(plan)` in tests/support/scale-fixtures.ts: a plan-cost test asserts no Limit under a SubPlan (a correlated per-row pick) beside the `jit_above_cost` check.
 - `explainAnalyzePlan(query)` and `subqueryScanLoops(plan, alias)` in scale-fixtures.ts assert a subquery set is scanned once (Actual Loops), see `search-plan-cost.test.ts`.
 - `search-plan-cost.test.ts` counts SubPlan/InitPlan nodes scanning `fitments` per with-car search statement (local `fitmentSubplans`); a cost below `jit_above_cost` cannot catch a pulled-up fit scope (6,563 / 12,462 on the unfenced shape).
-- S18.3 several groups: tests/integration/several-groups.test.ts builds a second group and new categories with insertCategory and insertListedProduct beside the empty fixed tree (never a group of the world); the world builder is the local twoGroups(), the sweep it.each over seven non-public causes builds the cause product by insertShop, insertFeed, insertProduct, insertOffer so one flag differs from the control.
+- S18.3 several groups: tests/integration/several-groups.test.ts builds a second group and new categories with insertCategory and insertListedProduct beside the six starting rows that resetDatabase restores, with no product (never a group of the world); the world builder is the local twoGroups(), the sweep it.each over seven non-public causes builds the cause product by insertShop, insertFeed, insertProduct, insertOffer so one flag differs from the control.
 
 ## Browser specs and the e2e stack
 
