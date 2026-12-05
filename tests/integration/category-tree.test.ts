@@ -225,11 +225,11 @@ describe('invariant I-1: the home count is the category page count', () => {
       expect(page?.productCount, node.slug).toBeGreaterThanOrEqual(1);
       expect(page?.productCount, node.slug).toBe(node.productCount);
     }
-    // And no category left off the tree has a page with products at depth <= 2.
+    // And a node left off the tree (no public product) has no page at all (S18.1 R6).
     const listed = new Set(nodes.map((node) => node.slug));
     for (const slug of ['aceites', 'vacia']) {
       expect(listed.has(slug)).toBe(false);
-      expect((await getPublicCategoryPage(slug, 1, null, 'price-asc'))?.productCount).toBe(0);
+      expect(await getPublicCategoryPage(slug, 1, null, 'price-asc'), slug).toBeNull();
     }
   });
 });

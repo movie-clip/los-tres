@@ -106,9 +106,9 @@ describe('getPublicCategoryPage indexable (S6.2, OD-C)', () => {
     expect(page?.indexable).toBe(false);
   });
 
-  it('is false for an empty category', async () => {
+  it('gives a category with no public product no page at all, so nothing to index (S18.1 R6)', async () => {
     await insertCategory({ slug: 'vacia' });
-    expect((await getPublicCategoryPage('vacia', 1, null, 'price-asc'))?.indexable).toBe(false);
+    expect(await getPublicCategoryPage('vacia', 1, null, 'price-asc')).toBeNull();
   });
 
   it('is false when the only real product is hidden', async () => {

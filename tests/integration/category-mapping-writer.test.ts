@@ -676,7 +676,7 @@ describe('guardrail 1: a save changes a category and nothing else (AC 38 to 40)'
   });
 });
 
-describe('the target is one of the five, checked in the writer (AC 4)', () => {
+describe('the target is a category of the tree, never a group, checked in the writer (AC 4, S18.1 D-2)', () => {
   it('refuses the root and a category outside the five, and writes nothing', async () => {
     const root = await rootCategory();
     const { feedId } = await aFeed();
@@ -689,14 +689,19 @@ describe('the target is one of the five, checked in the writer (AC 4)', () => {
     expect({ records: await allRecords(), categories: await categoryBySlug() }).toEqual(before);
   });
 
-  it('refuses a category added outside the fixed tree even if it sits under the root', async () => {
+  it('accepts a category added under a group after the start, and refuses a group added after it (S18.1 D-2, AC 47)', async () => {
     const root = await rootCategory();
     const extra = await insertCategory({ slug: 'otra-hija', parentId: root.id });
+    const group = await insertCategory({ slug: 'otro-grupo' });
     const { feedId } = await aFeed();
-    await productIn(feedId, CAT);
+    const inCat = await productIn(feedId, CAT);
 
-    expect(await assign(feedId, CAT, extra.id)).toMatchObject({ status: 'refused', reason: 'target_invalid' });
+    expect(await assign(feedId, CAT, group.id)).toMatchObject({ status: 'refused', reason: 'target_invalid' });
     expect(await allRecords()).toEqual([]);
+
+    saved(await assign(feedId, CAT, extra.id));
+    expect(await recordOf(feedId, CAT)).toMatchObject({ categoryId: extra.id });
+    expect((await categoryBySlug())[inCat.slug]).toBe(extra.id);
   });
 
   it('a mapped record on a legacy target outside the five can still be changed to one of the five', async () => {

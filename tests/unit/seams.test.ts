@@ -490,6 +490,56 @@ describe('seams (guardrail 1, S5.1 mapped products)', () => {
     expect(mappingWrite('insert into feed_category_mappings (a) values (1)')).toBe(true);
     expect(mappingWrite('const rows = await tx.select().from(feedCategoryMappings)')).toBe(false);
   });
+
+  // Deliberate (S18.1, AC 43, 45, 50): the categories table has two writers, a closed
+  // named list. The admin tree writer inserts, updates and deletes; the start-up step
+  // only inserts, on an empty table. The seed, the importer and the mapping writer
+  // are not on it, so no import or seed creates a category (R10).
+  const TREE_WRITER = 'src/server/admin/category-tree.ts';
+  const START_STEP = 'src/db/category-tree.ts';
+  const categoryWrite = (code: string): boolean =>
+    /\.(insert|update|delete)\(\s*categories\s*\)/.test(code) ||
+    /\b(insert\s+into|update|delete\s+from)\s+"?categories\b/i.test(code);
+
+  it('writes categories only in the admin tree writer and the start-up step (S18.1, AC 45, 50)', () => {
+    const found = sources()
+      .filter(({ code }) => categoryWrite(code))
+      .map(({ file }) => file)
+      .sort();
+    expect(found).toEqual([START_STEP, TREE_WRITER].sort());
+  });
+
+  it('lets the start-up step insert categories and never update or delete one (S18.1, AC 43)', () => {
+    const code = codeOf(START_STEP);
+    expect(code).toMatch(/\.insert\(\s*categories\s*\)/);
+    expect(code).not.toMatch(/\.(update|delete)\(\s*categories\s*\)/);
+    expect(code).not.toMatch(/\b(update|delete\s+from)\s+"?categories\b/i);
+    expect(code).not.toMatch(/onConflictDoUpdate/);
+  });
+
+  it('keeps the categories writer rule able to fail (S18.1, AC 50)', () => {
+    expect(categoryWrite('await tx.insert(categories).values(row)')).toBe(true);
+    expect(categoryWrite('await tx.update( categories ).set({ name })')).toBe(true);
+    expect(categoryWrite('await tx.delete(categories).where(x)')).toBe(true);
+    expect(categoryWrite('insert into categories (slug) values ($1)')).toBe(true);
+    expect(categoryWrite('UPDATE "categories" set name = $1')).toBe(true);
+    expect(categoryWrite('delete from categories where id = $1')).toBe(true);
+    expect(categoryWrite('const rows = await tx.select().from(categories)')).toBe(false);
+    expect(categoryWrite('await tx.select().from(categories).for(\'update\')')).toBe(false);
+    // A file outside the two writers is reported, the two writers are not.
+    const found = [
+      { file: 'src/server/importer/index.ts', code: 'await tx.insert(categories).values(row)' },
+      { file: 'src/server/seed/index.ts', code: 'insert into "categories" (slug) values ($1)' },
+      { file: TREE_WRITER, code: 'await tx.delete(categories).where(x)' },
+      { file: START_STEP, code: 'await tx.insert(categories).values(row)' },
+    ]
+      .filter(({ code }) => categoryWrite(code))
+      .map(({ file }) => file)
+      .filter((file) => ![TREE_WRITER, START_STEP].includes(file));
+    expect(found).toEqual(['src/server/importer/index.ts', 'src/server/seed/index.ts']);
+    // The start step rule reports an update or a delete.
+    expect(/\.(update|delete)\(\s*categories\s*\)/.test('tx.update(categories).set({ name })')).toBe(true);
+  });
 });
 
 describe('seams (guardrail 5, S1.1 click log)', () => {

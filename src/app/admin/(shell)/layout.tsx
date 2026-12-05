@@ -43,6 +43,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
           { key: 'home', label: nav('home'), href: '/admin' },
           { key: 'feeds', label: nav('feeds'), href: '/admin/tiendas' },
           { key: 'categories', label: nav('categories'), href: '/admin/categorias' },
+          { key: 'categoryTree', label: nav('categoryTree'), href: '/admin/arbol' },
           { key: 'products', label: nav('products'), href: '/admin/productos' },
           { key: 'review', label: nav('review') },
         ]}

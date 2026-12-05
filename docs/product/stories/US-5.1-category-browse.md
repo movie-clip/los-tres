@@ -1,6 +1,7 @@
 # S5.1 Visitor browses products in a category
 
 Status: approved (shipped on branch 34-category-browse, PR #215)
+Amended by S18.1 (decision 0019, owner-approved 2026-12-04): the tree is no longer fixed (OD-D), and a category with no public product answers not found and not the empty state (the empty-category sentences below). A category's address still never changes.
 Epic: E5 Browse and search · Slice: 2 · Priority: P0 · Size: L
 Issue: #34 · Tickets: #113-#118
 Depends on: none

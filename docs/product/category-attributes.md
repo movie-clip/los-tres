@@ -40,8 +40,9 @@ four categories keep the brand filter and sort and gain nothing.
 ## Rules that hold for every attribute
 
 1. **The list is code.** Each category's attributes, with every closed set and
-   unit, are fixed in code like the category tree (S4.0, decision 0015) and the
-   vehicle list (decision 0016). Changing one is a code change and a story,
+   unit, are fixed in code like the vehicle list (decision 0016). The category tree is
+   not: the admin manages it (S18.1, decision 0019), and the engine-oil
+   attributes belong to the category with the address `aceite-de-motor`. Changing one is a code change and a story,
    never an admin edit. The admin has no screen for it.
 2. **Feeds only.** Attributes come from feed entries. A title or a description
    is never mined, and nothing is read from a shop page (guardrail 2).

@@ -1,9 +1,9 @@
 import 'server-only';
 
 import { and, asc, eq, inArray, isNotNull, isNull, not, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 // Relative on purpose: files in src/server import each other relatively.
-import { FIXED_CATEGORY_TREE } from '../../db/category-tree';
 import { getDb, type Executor } from '../../db/client';
 import { categories, feedCategoryMappings, feeds, offers, products } from '../../db/schema';
 import { markedFeedSql, markedProductSql } from '../visibility';
@@ -26,7 +26,7 @@ export type CategoryRowState =
   | { kind: 'mapped'; targetId: number; targetName: string }
   | { kind: 'outside' };
 
-/** One of the five choosable categories, in tree order. */
+/** A choosable category: a category of the tree, never a group (S18.1), in tree order. */
 export type CategoryTarget = { id: number; name: string };
 
 export type AdminCategoryRow = {
@@ -86,7 +86,8 @@ export type CategoryWrite = Exclude<CategoryActionState, { status: 'idle' } | { 
 
 // ---------------------------------------------------------------- reader
 
-const TARGET_SLUGS: string[] = FIXED_CATEGORY_TREE.children.map((child) => child.slug);
+/** A category's group: the targets are the rows whose parent is a row with no parent (S18.1, R1). */
+const targetGroup = alias(categories, 'target_group');
 
 const NOT_REVIEWED: CategoryRowState = { kind: 'not_reviewed' };
 const OUTSIDE: CategoryRowState = { kind: 'outside' };
@@ -126,11 +127,20 @@ export async function listCategoryMappingsForAdmin(): Promise<AdminCategoryPage>
 
   const sources = await listSourcesForAdmin();
 
+  // Every category of the tree, by its group's order and then its own: position, name, id.
   const targets = await db
     .select({ id: categories.id, name: categories.name })
     .from(categories)
-    .where(inArray(categories.slug, TARGET_SLUGS))
-    .orderBy(asc(categories.position), asc(categories.id));
+    .innerJoin(targetGroup, eq(targetGroup.id, categories.parentId))
+    .where(isNull(targetGroup.parentId))
+    .orderBy(
+      asc(targetGroup.position),
+      asc(targetGroup.name),
+      asc(targetGroup.id),
+      asc(categories.position),
+      asc(categories.name),
+      asc(categories.id),
+    );
 
   const carried = await db
     .select({
@@ -313,10 +323,14 @@ async function writeMapping(form: FormData, intent: Intent): Promise<CategoryWri
 
     let chosen: CategoryTarget | null = null;
     if (targetId !== null) {
+      // A category of the tree, never a group. FOR KEY SHARE holds the row against a
+      // tree removal until this save commits; a removed one reads as no row.
       const found = await tx
         .select({ id: categories.id, name: categories.name })
         .from(categories)
-        .where(and(eq(categories.id, targetId), inArray(categories.slug, TARGET_SLUGS)));
+        .innerJoin(targetGroup, eq(targetGroup.id, categories.parentId))
+        .where(and(eq(categories.id, targetId), isNull(targetGroup.parentId)))
+        .for('key share', { of: categories });
       if (found.length === 0) return refused('target_invalid');
       chosen = found[0];
     }
@@ -381,7 +395,7 @@ async function writeMapping(form: FormData, intent: Intent): Promise<CategoryWri
   });
 }
 
-/** Maps a feed category to one of the five categories, or moves it to another. Field `target`. */
+/** Maps a feed category to a category of the tree, or moves it to another. Field `target`. */
 export function assignCategory(form: FormData): Promise<CategoryWrite> {
   return writeMapping(form, 'assign');
 }

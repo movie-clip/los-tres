@@ -8,8 +8,9 @@ Amends `docs/product/mvp.md` § Catalogue scope ("No vehicle fitment") and
 
 - **Vehicle = make + model generation + engine.** Not make/model/year (too
   coarse for filters) and not a plate lookup (a paid API and personal data).
-- **Our own vehicle list, in code**, upserted on every migrate like the
-  category tree (0015), with stable slugs. No TecDoc or other licensed
+- **Our own vehicle list, in code**, upserted on every migrate (the
+  category tree it was compared to, 0015, is now data the admin manages, 0019;
+  the vehicle list stays code), with stable slugs. No TecDoc or other licensed
   catalogue in the MVP; that stays an owner call for later.
 - **Fitment links enter through feeds only**, as a field of a feed row (demo
   feeds now, a network's mapped field later). No scraping (guardrail 2). A

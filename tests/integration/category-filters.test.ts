@@ -907,12 +907,10 @@ describe('a category without attribute filters draws no attribute group and igno
   });
 
   it('shows no engine-oil value of a foreign category on the engine-oil page itself (AC 39)', async () => {
-    // The engine-oil category holds nothing here: no group, no option, no listing from the others' stored values.
-    const page = await load(OIL, NO_ATTRIBUTE_SELECTION);
-    expect(page?.state).toBe('empty-category');
-    expect(page?.attributeFilter?.groups).toEqual([]);
-    const selected = await load(OIL, select({ viscosity: '5W-30' }));
-    expect(selected?.productCount).toBe(0);
+    // The engine-oil category holds nothing here, so it has no page at all (S18.1 R6): no group, no option,
+    // no listing from the others' stored values, with or without a selection.
+    expect(await load(OIL, NO_ATTRIBUTE_SELECTION)).toBeNull();
+    expect(await load(OIL, select({ viscosity: '5W-30' }))).toBeNull();
     expect(await engineOilTarget()).toMatchObject({ slug: OIL });
   });
 });
