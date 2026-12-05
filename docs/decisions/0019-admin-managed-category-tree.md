@@ -48,6 +48,14 @@ ten rulings of 2026-12-04 on issue #542 (story S18.1, epic #546). The story is
   category with the address `aceite-de-motor` can be renamed, moved and
   reordered, and cannot be removed, until the engine-oil setting (#545) frees
   the filters from the slug.
+  *Amended 2026-12-05 (S18.4, #545, owner ruling D-5 of run
+  `2026-12-05-545-filter-set`): the protection is gone. Each category now
+  carries a filter set, "none" or "engine oil", chosen by the admin on
+  `/admin/arbol` from a list held in code; the engine-oil filters, tags,
+  per-litre sort, product card and similar-products order follow that setting,
+  and no code compares a category's address with `aceite-de-motor`. The
+  category that has "engine oil" is removed by the one rule above, like any
+  other. The text above is kept as the record of 2026-12-04.*
 - **Writers of a category are bounded.** Which source files may insert, update
   or delete a category is a closed, named list that a test enforces, changed
   in the same story as the writer it names (S18.1). The list is the tree's
@@ -90,7 +98,8 @@ ten rulings of 2026-12-04 on issue #542 (story S18.1, epic #546). The story is
   same on the server, so a category an admin creates can receive products
   (S18.1, owner ruling 2026-12-04). Creating a category from the mapping
   screen is #543, and the engine-oil setting is #545; neither is decided
-  here.
+  here. (#545 is S18.4, built 2026-12-05: see the amendment under the
+  engine-oil protection above.)
 - After S18.1 a second group can exist. The home page reads the first group
   only, until #544 changes it; the home page is correct for several groups only
   after #544.

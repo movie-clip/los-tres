@@ -6,6 +6,20 @@ the stories that store, show and filter by category attributes (#402, #403 and
 file disagrees with it, this file wins until the owner amends it. The scope
 line is in `docs/product/mvp.md`, *Category attributes*.
 
+**Amended 2026-12-05 (S18.4, #545, owner rulings D-2 to D-5 of run
+`2026-12-05-545-filter-set`).** Where this file says an attribute, a filter, a
+tag, the per-litre sort or the card belongs to the category with the address
+`aceite-de-motor`, read: to any category whose *filter set* is "engine oil".
+Each category carries a filter set, "none" or "engine oil", chosen by the admin
+on `/admin/arbol` from a list held in code (`src/db/filter-sets.ts`); the
+starting category with that address has "engine oil" by default; any number of
+categories may have it; and no code compares the address. The attribute rules,
+sets and columns below are unchanged and stay in code. Turning the set off
+leaves every stored value and changes no product's visibility; the category page
+becomes an ordinary one and a filter or sort parameter in an old link is
+ignored. Sentences below that name `aceite-de-motor` are kept as the record of
+the story that wrote them.
+
 **Status.** S15.3 (#402) built the storage half for `aceite-de-motor`: the five
 attributes fixed in code with their closed sets, the five feed columns, the
 strict readers, the stored values on the product, the first-value-stays fill, the
@@ -42,7 +56,8 @@ four categories keep the brand filter and sort and gain nothing.
 1. **The list is code.** Each category's attributes, with every closed set and
    unit, are fixed in code like the vehicle list (decision 0016). The category tree is
    not: the admin manages it (S18.1, decision 0019), and the engine-oil
-   attributes belong to the category with the address `aceite-de-motor`. Changing one is a code change and a story,
+   attributes belong to the categories whose filter set is "engine oil" (S18.4;
+   the starting category `aceite-de-motor` has it by default). Changing one is a code change and a story,
    never an admin edit. The admin has no screen for it.
 2. **Feeds only.** Attributes come from feed entries. A title or a description
    is never mined, and nothing is read from a shop page (guardrail 2).
@@ -87,7 +102,10 @@ the product page only; since S17.2 the three filter attributes also show as
 tags on the engine-oil result rows, with the price per litre (D-14). Attribute names are the Spanish labels of the owner's
 local report (see *About the report counts*).
 
-### aceite-de-motor
+### aceite-de-motor (the engine-oil filter set)
+
+The attributes below follow the "engine oil" filter set (S18.4); the category
+`aceite-de-motor` is the one that has it by default.
 
 Five attributes. Viscosity grade, volume and ACEA norm are filters and are
 also shown on the product page (owner ruling, 2026-11-27). Oil type and
@@ -259,8 +277,9 @@ of the sets (`src/server/category-attributes.ts`).
 - **Store by the entry, show by the category (D-26).** The import stores what a
   row reads whatever the product's category, so no second import is needed
   after the owner maps categories. The product page draws the attributes only
-  for a product in `aceite-de-motor`; the filters of #404 are to gate on the
-  category too.
+  for a product whose category has the "engine oil" filter set (S18.4; first
+  written for `aceite-de-motor`); the filters of #404 gate on the category's
+  filter set too.
 - **Write and fill.** The row that creates a product writes the attributes it
   reads, as it writes the title and the EAN, whatever its shop's or feed's
   approval (D-16). A later row fills an attribute the product does not hold,
@@ -277,8 +296,8 @@ of the sets (`src/server/category-attributes.ts`).
 - **The page.** A "Características" card under the offers shows each held
   attribute as a labelled line: Viscosidad SAE, Volumen, Norma ACEA, Tipo de
   aceite and Homologaciones, in that order, with the oil type in its Spanish
-  word. A product that holds none, or is outside `aceite-de-motor`, draws no
-  card.
+  word. A product that holds none, or whose category does not have the "engine
+  oil" filter set (S18.4), draws no card.
 
 ## Under an active filter
 
@@ -364,8 +383,9 @@ hand-written feeds, never from collected data (guardrail 2).
 **URL parameter value forms, as built in S15.5.** Each parameter takes one
 lower-case value; a value of the wrong shape is ignored, as if absent, and a
 well-formed value that no listed product holds lists nothing. The shape is
-checked, not the closed set. The three are read on `aceite-de-motor` only and
-ignored on every other category and on `/buscar`.
+checked, not the closed set. The three are read on a category whose filter set is
+"engine oil" only (S18.4; first built for `aceite-de-motor`) and ignored on
+every other category and on `/buscar`.
 
 | Parameter | Form | Example |
 |---|---|---|
