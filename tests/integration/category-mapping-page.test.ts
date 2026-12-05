@@ -6,8 +6,8 @@ import { assignCategory } from '@/server/admin/category-mappings';
 
 import messages from '../../messages/es-ES.json';
 import { SITE_ORIGIN, createAdmin, forge, signInForCookie } from '../support/admin';
-import { aFeed, categoryForm, fiveTargets, offerOf, productIn } from '../support/categories';
-import { insertCategoryMapping } from '../support/catalogue';
+import { aFeed, categoryForm, fiveTargets, offerOf, productIn, rootCategory } from '../support/categories';
+import { insertCategory, insertCategoryMapping } from '../support/catalogue';
 import { resetDatabase } from '../support/db';
 import { nextRequest, redirectOf, startAdminRequest } from '../support/next-request';
 
@@ -192,7 +192,7 @@ describe('the screen offers no way to approve, disable or hide (AC 41)', () => {
 
     const { html } = await render();
 
-    const allowed = new Set(['category-assign', 'category-change', 'category-mark-outside', 'category-remove', 'category-unmark']);
+    const allowed = new Set(['category-assign', 'category-change', 'category-new', 'category-mark-outside', 'category-remove', 'category-unmark']);
     const buttons = [...html.matchAll(/<button\b[^>]*>/g)].map((match) => match[0]);
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) expect(allowed.has(/data-testid="([^"]+)"/.exec(button)?.[1] ?? ''), button).toBe(true);
@@ -224,8 +224,67 @@ describe('the screen offers no way to approve, disable or hide (AC 41)', () => {
       return html.slice(start, end === -1 ? undefined : end);
     };
     const testIds = (row: string) => [...row.matchAll(/<button\b[^>]*data-testid="([^"]+)"/g)].map((match) => match[1]);
-    expect(testIds(rowOf('Pendiente'))).toEqual(['category-assign', 'category-mark-outside']);
-    expect(testIds(rowOf('Asignada'))).toEqual(['category-change', 'category-mark-outside', 'category-remove']);
-    expect(testIds(rowOf('Fuera'))).toEqual(['category-assign', 'category-unmark']);
+    // S18.2 AC 7: "Categoría nueva" second on every state, after the filled primary button (03-ux checks 1 to 3).
+    expect(testIds(rowOf('Pendiente'))).toEqual(['category-assign', 'category-new', 'category-mark-outside']);
+    expect(testIds(rowOf('Asignada'))).toEqual(['category-change', 'category-new', 'category-mark-outside', 'category-remove']);
+    expect(testIds(rowOf('Fuera'))).toEqual(['category-assign', 'category-new', 'category-unmark']);
+  });
+});
+
+describe('creating a category while mapping, the screen side (S18.2 AC 7, 31, 41)', () => {
+  it('the opener only opens: a plain button named for its row, and the closed row draws no panel', async () => {
+    await signIn();
+    await fiveTargets();
+    const { feedId } = await aFeed();
+    await productIn(feedId, 'Aceites motor 5W-30');
+
+    const { html } = await render();
+
+    const opener = /<button\b[^>]*data-testid="category-new"[^>]*>([^<]*)<\/button>/.exec(html);
+    expect(opener?.[1]).toBe(copy.newOpen);
+    expect(opener?.[0]).toContain('type="button"');
+    expect(opener?.[0]).toContain(`aria-label="Categoría nueva para «Aceites motor 5W-30»"`);
+    expect(opener?.[0]).not.toContain('name="intent"');
+    expect(html).not.toContain('data-testid="category-new-panel"');
+  });
+
+  it('the target select shows each category under its group, an empty group draws no heading, a group is never an option', async () => {
+    await signIn();
+    const targets = await fiveTargets();
+    await insertCategory({ slug: 'grupo-vacio-e2', name: 'Grupo vacío de prueba', parentId: null, position: 9 });
+    const { feedId } = await aFeed();
+    await productIn(feedId, 'Pendiente');
+
+    const { html } = await render();
+
+    const select = html.slice(html.indexOf('<select'), html.indexOf('</select>'));
+    const headings = [...select.matchAll(/<optgroup label="([^"]*)">/g)].map((match) => match[1]);
+    expect(headings).toEqual([(await rootCategory()).name]);
+    const labels = [...select.matchAll(/<option value="(\d+)"[^>]*>([^<]*)</g)].map((match) => match[2]);
+    expect(labels).toEqual(targets.map((target) => target.name));
+    expect(select).not.toContain('Grupo vacío de prueba');
+  });
+
+  it('hands the client the reused tree and form strings the panel and the result line read', async () => {
+    await signIn();
+    await fiveTargets();
+    const { feedId } = await aFeed();
+    await productIn(feedId, 'Pendiente');
+
+    const { payload } = await render();
+
+    for (const text of [
+      messages.Admin.CategoryTree.addHint,
+      messages.Admin.CategoryTree.errorNameNoAddress,
+      messages.Admin.CategoryTree.errorNameTakenNoHolder,
+      messages.Admin.CategoryTree.errorTargetRequired,
+      messages.Admin.CategoryTree.movePrompt,
+      messages.Admin.CategoryTree.addressValue,
+      messages.Admin.Form.Errors.nameRequired,
+      messages.Admin.Form.Errors.nameTooLong,
+      copy.newSubmit,
+    ]) {
+      expect(payload).toContain(JSON.stringify(text).slice(1, -1));
+    }
   });
 });

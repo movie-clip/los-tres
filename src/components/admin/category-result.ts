@@ -24,12 +24,14 @@ export function isTargetRefusal(result: ShownResult | null): result is Extract<S
 
 /**
  * The sentences of one result, in order: what was done, then how many products it changed when the server
- * returned a count. A failed save has none: the Error block says it.
+ * returned a count, then, for a created category, its address. A failed save has none: the Error block says it.
  */
 export function resultSentences(
   result: ShownResult,
   t: CategoryTranslate,
   formatCount: (count: number) => string,
+  /** A slug as the screen writes an address (`Admin.CategoryTree.addressValue`). */
+  formatAddress: (slug: string) => string,
 ): string[] {
   switch (result.status) {
     case 'saved': {
@@ -55,6 +57,18 @@ export function resultSentences(
     case 'refused':
       return [t(REFUSAL_KEYS[result.reason])];
     case 'failed':
+      return [];
+    // S18.2: what was created and where, how many products followed, then the new address (03-ux § Copy).
+    case 'created': {
+      const { category, productsChanged } = result;
+      return [
+        t('doneCreated', { target: category.name, group: category.groupName, category: result.feedCategory }),
+        t('productsMoved', { count: productsChanged, countText: formatCount(productsChanged), target: category.name }),
+        t('doneCreatedAddress', { address: formatAddress(category.slug) }),
+      ];
+    }
+    // A refusal of the name or the group is drawn at its field in the new-category panel, never as a line.
+    case 'refused_new':
       return [];
   }
 }

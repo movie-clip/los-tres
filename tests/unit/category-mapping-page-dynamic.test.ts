@@ -8,6 +8,7 @@ vi.mock('@/server/admin/category-mappings', () => ({ listCategoryMappingsForAdmi
 vi.mock('@/server/auth/guard', () => ({ requireAdminPage: async () => ({}) }));
 vi.mock('@/app/admin/(shell)/categorias/actions', () => ({
   assignCategoryAction: vi.fn(),
+  createCategoryAndAssignAction: vi.fn(),
   markOutsideScopeAction: vi.fn(),
   removeCategoryMappingAction: vi.fn(),
 }));

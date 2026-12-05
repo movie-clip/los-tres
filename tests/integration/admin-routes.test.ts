@@ -191,13 +191,18 @@ describe('every admin server action starts with the role check (AC 18, AC 22)', 
     expect(unguardedActions(entry?.file ?? '', entry?.code ?? '')).toEqual([]);
   });
 
-  it('scans the category mapping actions (S4.2, AC 44) and finds them, guarded and only these three exports', () => {
+  it('scans the category mapping actions (S4.2, AC 44; S18.2 AC 38) and finds them, guarded and only these four exports', () => {
     const entry = filesWithServerActions(root, 'src').find(
       ({ file }) => file === 'src/app/admin/(shell)/categorias/actions.ts',
     );
     expect(entry).toBeDefined();
     const exported = [...(entry?.code ?? '').matchAll(/export\s+async\s+function\s+(\w+)/g)].map((m) => m[1]);
-    expect(exported).toEqual(['assignCategoryAction', 'markOutsideScopeAction', 'removeCategoryMappingAction']);
+    expect(exported).toEqual([
+      'assignCategoryAction',
+      'createCategoryAndAssignAction',
+      'markOutsideScopeAction',
+      'removeCategoryMappingAction',
+    ]);
     expect(unguardedActions(entry?.file ?? '', entry?.code ?? '')).toEqual([]);
   });
 

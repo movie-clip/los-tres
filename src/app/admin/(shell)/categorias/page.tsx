@@ -5,6 +5,7 @@ import { getMessages, getTranslations } from 'next-intl/server';
 import { CategoriesPage } from '@/components/admin/CategoriesPage';
 import { CategoryFeedRows } from '@/components/admin/CategoryFeedRows';
 import { CategoryFeedSection } from '@/components/admin/CategoryFeedSection';
+import type { NewCategorySetup } from '@/components/admin/CategoryNewPanel';
 import { getSiteName } from '@/config/site';
 import { LOCALE } from '@/i18n/locale';
 import {
@@ -12,9 +13,15 @@ import {
   type AdminCategoryFeed,
   type CategoryTarget,
 } from '@/server/admin/category-mappings';
+import { CATEGORY_NAME_MAX } from '@/server/admin/category-tree-rules';
 import { requireAdminPage } from '@/server/auth/guard';
 
-import { assignCategoryAction, markOutsideScopeAction, removeCategoryMappingAction } from './actions';
+import {
+  assignCategoryAction,
+  createCategoryAndAssignAction,
+  markOutsideScopeAction,
+  removeCategoryMappingAction,
+} from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +37,8 @@ type Translate = Awaited<ReturnType<typeof getTranslations<'Admin.Categories'>>>
 type SourcesTranslate = Awaited<ReturnType<typeof getTranslations<'Admin.Sources'>>>;
 
 const SOURCES_PATH = '/admin/tiendas';
+/** The category list, where a group is made (S18.2, 03-ux W7). */
+const TREE_PATH = '/admin/arbol';
 
 // CLDR drops the separator on four digits; the design wants 1.234 categorías.
 const countFormat = new Intl.NumberFormat(LOCALE, { useGrouping: 'always' });
@@ -38,21 +47,46 @@ const ACTIONS = {
   assign: assignCategoryAction,
   outside: markOutsideScopeAction,
   remove: removeCategoryMappingAction,
+  create: createCategoryAndAssignAction,
 };
 
-/** The messages the client rows read: `Admin.Categories`, plus the three reused feed strings (one string, one home). */
+/**
+ * The messages the client rows read: `Admin.Categories`, plus the reused feed, form and tree strings of the
+ * result line and the new-category panel (one string, one home).
+ */
 async function clientMessages() {
   const admin = (await getMessages()).Admin as unknown as Record<string, Record<string, string>>;
+  const tree = admin.CategoryTree;
+  const errors = (admin.Form as unknown as { Errors: Record<string, string> }).Errors;
   return {
     Admin: {
       Categories: admin.Categories,
       Sources: { errorTitle: admin.Sources.errorTitle },
-      Form: { failedBody: admin.Form.failedBody, saving: admin.Form.saving, cancel: admin.Form.cancel },
+      Form: {
+        failedBody: admin.Form.failedBody,
+        saving: admin.Form.saving,
+        cancel: admin.Form.cancel,
+        Errors: { nameRequired: errors.nameRequired, nameTooLong: errors.nameTooLong },
+      },
+      CategoryTree: {
+        errorNameNoAddress: tree.errorNameNoAddress,
+        errorNameTakenNoHolder: tree.errorNameTakenNoHolder,
+        errorTargetRequired: tree.errorTargetRequired,
+        movePrompt: tree.movePrompt,
+        addHint: tree.addHint,
+        addressValue: tree.addressValue,
+      },
     },
   };
 }
 
-function feedSection(feed: AdminCategoryFeed, targets: CategoryTarget[], t: Translate, sources: SourcesTranslate) {
+function feedSection(
+  feed: AdminCategoryFeed,
+  targets: CategoryTarget[],
+  newCategory: NewCategorySetup,
+  t: Translate,
+  sources: SourcesTranslate,
+) {
   const paused = feed.approved && !feed.shopApproved;
   const title = t('feedHeading', { id: feed.id, shop: feed.shopName });
   // The file name or a fixed phrase for either file kind; the host or a fixed phrase otherwise. The stored
@@ -122,7 +156,14 @@ function feedSection(feed: AdminCategoryFeed, targets: CategoryTarget[], t: Tran
       }
     >
       {/* Always drawn, even with no rows, so a result for a row that vanished keeps its place at the feed level. */}
-      <CategoryFeedRows feedId={feed.id} feedTitle={title} rows={feed.rows} targets={targets} actions={ACTIONS} />
+      <CategoryFeedRows
+        feedId={feed.id}
+        feedTitle={title}
+        rows={feed.rows}
+        targets={targets}
+        newCategory={newCategory}
+        actions={ACTIONS}
+      />
     </CategoryFeedSection>
   );
 }
@@ -142,6 +183,7 @@ export default async function AdminCategoriesPage() {
     0,
   );
   const hasFeeds = page.feeds.length > 0;
+  const newCategory: NewCategorySetup = { groups: page.groups, nameMax: CATEGORY_NAME_MAX, treeHref: TREE_PATH };
   return (
     <CategoriesPage
       heading={t('heading')}
@@ -155,7 +197,7 @@ export default async function AdminCategoriesPage() {
       empty={hasFeeds ? null : { text: t('feedsEmpty'), link: { href: SOURCES_PATH, label: t('feedsEmptyLink') } }}
     >
       <NextIntlClientProvider messages={messages}>
-        {page.feeds.map((feed) => feedSection(feed, page.targets, t, sources))}
+        {page.feeds.map((feed) => feedSection(feed, page.targets, newCategory, t, sources))}
       </NextIntlClientProvider>
     </CategoriesPage>
   );

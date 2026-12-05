@@ -7,6 +7,7 @@ import { listSourcesForAdmin } from '@/server/admin/sources';
 import { importFeeds } from '@/server/importer';
 
 import {
+  insertCategory,
   insertCategoryMapping,
   insertFeed,
   insertFixtureFeed,
@@ -96,10 +97,31 @@ describe('every feed is listed, with its identity and no address (AC 10)', () =>
     const page = await listCategoryMappingsForAdmin();
     expect(page.feeds).toEqual([]);
     const targets = await fiveTargets();
-    expect(page.targets).toEqual(targets.map(({ id, name }) => ({ id, name })));
     const root = await rootCategory();
+    // Each target carries its group (S18.2 AC 31, D-2).
+    expect(page.targets).toEqual(targets.map(({ id, name }) => ({ id, name, groupId: root.id, groupName: root.name })));
     expect(page.targets.map((target) => target.id)).not.toContain(root.id);
     expect(page.targets).toHaveLength(5);
+    expect(page.groups).toEqual([{ id: root.id, name: root.name }]);
+  });
+
+  it('lists every group in the admin\'s order, an empty one included, and never as a target (S18.2 AC 31)', async () => {
+    const root = await rootCategory();
+    // Same position as the root: the name puts it first, as the tree orders siblings (position, name, id).
+    const empty = await insertCategory({ slug: 'accesorios', name: 'Accesorios', parentId: null, position: 0 });
+    const last = await insertCategory({ slug: 'grupo-final', name: 'Grupo final', parentId: null, position: 50 });
+    const inLast = await insertCategory({ slug: 'en-el-final', name: 'En el final', parentId: last.id, position: 0 });
+
+    const page = await listCategoryMappingsForAdmin();
+
+    expect(page.groups).toEqual([
+      { id: empty.id, name: 'Accesorios' },
+      { id: root.id, name: root.name },
+      { id: last.id, name: 'Grupo final' },
+    ]);
+    expect(page.targets.at(-1)).toEqual({ id: inLast.id, name: 'En el final', groupId: last.id, groupName: 'Grupo final' });
+    const groupIds = page.groups.map((group) => group.id);
+    expect(page.targets.filter((target) => groupIds.includes(target.id))).toEqual([]);
   });
 });
 
