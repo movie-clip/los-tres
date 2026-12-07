@@ -615,7 +615,7 @@ describe('seams (guardrail 5, S1.1 click log)', () => {
     expect(target).toMatch(/\boffers\.url\b/);
   });
 
-  it.each(['src/components/GoLink.tsx', 'src/components/ShopLine.tsx'])(
+  it.each(['src/components/GoLink.tsx', 'src/components/ShopLine.tsx', 'src/components/BestPriceBar.tsx'])(
     'does not import next/link in the shop line anchor, %s (it prefetches in production)',
     (target) => {
       const code = sources().find(({ file }) => file === target)?.code;
@@ -2032,8 +2032,10 @@ describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread 
   const PRODUCT_PAGE = 'src/app/(public)/producto/[slug]/page.tsx';
   const BLOCK = 'src/components/SimilarProducts.tsx';
   // S19.13: the shops view turns the read's saving into the spread line; pure, no database, no log, no click.
+  // Since T19.13.2 retired the hero summary (AC 46) the page reaches the saving only through that view, so the
+  // page is no longer a home: it may not name the figure either.
   const SHOP_LINES = 'src/server/catalogue/shop-lines.ts';
-  const SAVING_HOMES = [SHOP_COUNT, PRODUCT_READER, PRODUCT_PAGE, SHOP_LINES];
+  const SAVING_HOMES = [SHOP_COUNT, PRODUCT_READER, SHOP_LINES];
 
   // Every word of a flag the visibility scope owns (as the S17.4 block above lists them) and the mapped condition.
   const flagWord =
@@ -2100,7 +2102,7 @@ describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread 
     expect(body).toMatch(/Math\.min\(/);
   });
 
-  it('names the saving figure in the shop-count module, the product reader and the product page only: never stored, logged or sent as a price (AC 52)', () => {
+  it('names the saving figure in the shop-count module, the product reader and the shops view only: never stored, logged or sent as a price (AC 52)', () => {
     expect(offenders(savingFigure, (file) => SAVING_HOMES.includes(file))).toEqual([]);
     for (const file of SAVING_HOMES) expect(codeOf(file), file).toMatch(savingFigure);
     // Not the schema, not the click log, not the importer, not a feed of the sitemap or the JSON-LD.

@@ -109,8 +109,8 @@ describe('home links as plain anchors (S5.7, AC 43, 46)', () => {
   });
 
   // M2 (#339): next/link prefetches its target on view, hover and focus, so a /go link drawn with it
-  // would load the redirect before any click. GoLink draws the /go links as plain anchors, and ShopLine uses it (S19.13).
-  it.each(['GoLink', 'ShopLine'])('%s imports no next/link, so no /go link can be prefetched', async (file) => {
+  // would load the redirect before any click. GoLink draws the /go links as plain anchors; ShopLine and the bar use it (S19.13).
+  it.each(['GoLink', 'ShopLine', 'BestPriceBar'])('%s imports no next/link, so no /go link can be prefetched', async (file) => {
     const { readFileSync } = await import('node:fs');
     const source = readFileSync(`src/components/${file}.tsx`, 'utf8');
     expect(source).not.toMatch(/from ['"]next\/link['"]/);

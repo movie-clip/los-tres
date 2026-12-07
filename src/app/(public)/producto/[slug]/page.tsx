@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
+import { BestPriceBar } from '@/components/BestPriceBar';
 import { Breadcrumb } from '@/components/Breadcrumb';
 import { illustrationLabelKey, toIllustrationKey } from '@/components/CategoryIllustration';
 import { CarNotice } from '@/components/CarNotice';
@@ -16,6 +17,7 @@ import { FactPrice, ProductHero, type ProductTag } from '@/components/ProductHer
 import { ProductShops, SpreadAmount, type ProductShopsProps } from '@/components/ProductShops';
 import { SimilarProducts } from '@/components/SimilarProducts';
 import { VehicleList } from '@/components/VehicleList';
+import { BEST_LINE_ID } from '@/components/best-price-bar';
 import { oilRowTags, perLitreCopy, type OilRowFormat } from '@/components/oil-row-copy';
 import { VEHICLE_LIST_VISIBLE, type VehicleListRow } from '@/components/vehicle-list-groups';
 import { getPublicOrigin, getSiteName } from '@/config/site';
@@ -271,8 +273,12 @@ export default async function ProductPage({ params }: ProductPageProps) {
             },
       tagLabel: t('cheapestTag'),
       link: { href: goPath(line.offerId), accessibleName: goToShop, label: goToShop },
+      // The phone's bar watches the first best line by this id (T19.13.3); no other line carries it.
+      ...(line.offerId === view.firstBest?.offerId ? { id: BEST_LINE_ID } : {}),
     };
   });
+  // The bar names the first best line and reuses that line's link as built above (D-5); no best line, no bar (AC 38).
+  const firstBestLine = shopLines.find((line) => line.id === BEST_LINE_ID) ?? null;
 
   // Null when no offer is visible: then no script tag is rendered at all.
   const jsonLd = buildProductJsonLd(product);
@@ -343,6 +349,14 @@ export default async function ProductPage({ params }: ProductPageProps) {
             <SimilarProducts heading={t('similarHeading')} cards={similarCards} />
           )}
         </div>
+        {/* The phone's best-price bar: a client island that draws nothing on the server (AC 40). */}
+        {view.firstBest !== null && firstBestLine !== null && (
+          <BestPriceBar
+            caption={t('barCaption', { shopName: view.firstBest.shopName })}
+            price={firstBestLine.price}
+            link={firstBestLine.link}
+          />
+        )}
       </main>
     </>
   );

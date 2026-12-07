@@ -318,6 +318,12 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
     expect(lookup('Product.factsHide')).toBe('Mostrar menos');
   });
 
+  // S19.13 T19.13.3 (AC 36, 03-ux § Copy): the bar's caption, the owner's string, and nothing of shipping or stock.
+  it('words the best-price bar caption exactly as the spec fixes it', () => {
+    expect(lookup('Product.barCaption')).toBe('Mejor precio · {shopName}');
+    expect(lookup('Product.barCaption') as string).not.toMatch(/env[ií]o|stock|existencias|llega|entrega|valoraci|opini|reseña|estrella/i);
+  });
+
   it('renders the "Desde" value through a rich tag with the price inside it', () => {
     const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Product' });
     expect(t.markup('factFromValue', { amount: '11,49 €', shopName: 'Tienda Uno', price: (chunks) => `[${chunks}]` })).toBe('[11,49 €] en Tienda Uno');

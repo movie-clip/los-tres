@@ -118,11 +118,20 @@ interface Hit {
   text: string;
 }
 
-function scan(files: CssFile[], rule: string, pattern: RegExp, applies: (file: string) => boolean): Hit[] {
+function scan(
+  files: CssFile[],
+  rule: string,
+  pattern: RegExp,
+  applies: (file: string) => boolean,
+  exempt: (entry: CssFile) => Set<number> = () => new Set(),
+): Hit[] {
   const hits: Hit[] = [];
-  for (const { file, text } of files) {
+  for (const entry of files) {
+    const { file, text } = entry;
     if (!applies(file)) continue;
+    const skipped = exempt(entry);
     text.split(/\r?\n/).forEach((lineText, index) => {
+      if (skipped.has(index + 1)) return;
       if (pattern.test(lineText)) hits.push({ file, line: index + 1, rule, text: lineText.trim() });
     });
   }
@@ -138,9 +147,39 @@ const FORBIDDEN_PROPERTIES: [string, RegExp][] = [
 ];
 const RAW_COLOUR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/i;
 
+// S19.13 (D-3, AC 44, 03-ux A-6 and A-13): the one motion exception under src. Only the best-price bar's module,
+// only inside its single top-level `@media (prefers-reduced-motion: no-preference)` block, may write a transition
+// or a transform. The same block in any other file, a second such block in the bar's file, or a motion word
+// outside the block are all still flagged; box-shadow, animation and 100vw stay banned inside the block too.
+const MOTION_EXCEPTION = {
+  file: 'src/components/BestPriceBar.module.css',
+  query: '(prefers-reduced-motion: no-preference)',
+};
+const MOTION_RULES = new Set(['transition', 'transform']);
+
+/** The line numbers of the exception's one block (its `@media` line to its closing brace), or none. */
+function motionExceptionLines({ file, text }: CssFile): Set<number> {
+  if (file !== MOTION_EXCEPTION.file) return new Set();
+  const found = blocks(text).filter(
+    (block) => block.parents.length === 0 && block.selector === `@media ${MOTION_EXCEPTION.query}`,
+  );
+  if (found.length !== 1) return new Set();
+  const lineAt = (offset: number) => text.slice(0, offset).split('\n').length;
+  const lines = new Set<number>();
+  for (let line = lineAt(found[0].start); line <= lineAt(found[0].end); line++) lines.add(line);
+  return lines;
+}
+
+/** Rule 1: no motion, shadow or viewport-width anywhere, but for the one motion exception. */
+function forbiddenHits(files: CssFile[]): Hit[] {
+  return FORBIDDEN_PROPERTIES.flatMap(([rule, pattern]) =>
+    scan(files, rule, pattern, () => true, MOTION_RULES.has(rule) ? motionExceptionLines : undefined),
+  );
+}
+
 /** Rules 1 and 2: no motion, shadow or viewport-width, anywhere; no raw colour outside the token blocks of globals. */
 function styleViolations(files: CssFile[]): Hit[] {
-  const hits = FORBIDDEN_PROPERTIES.flatMap(([rule, pattern]) => scan(files, rule, pattern, () => true));
+  const hits = forbiddenHits(files);
   const outside = files.map(({ file, text }) => ({ file, text: file === GLOBALS ? outsideTokenBlocks(text) : text }));
   return hits.concat(scan(outside, 'raw colour', RAW_COLOUR, () => true));
 }
@@ -195,9 +234,21 @@ describe('S11.1 styling rules on the real stylesheets', () => {
     expect(definedTokens(globals?.text ?? '').size).toBeGreaterThan(10);
   });
 
-  it('has no box-shadow, transition, transform, animation or 100vw in any css under src', () => {
-    const hits = FORBIDDEN_PROPERTIES.flatMap(([rule, pattern]) => scan(files, rule, pattern, () => true));
-    expect(describeHits(hits)).toEqual([]);
+  it('has no box-shadow, transition, transform, animation or 100vw in any css under src, but for the one motion exception', () => {
+    expect(describeHits(forbiddenHits(files))).toEqual([]);
+  });
+
+  it('names exactly one motion exception, and the bar module uses it (S19.13, AC 44)', () => {
+    const bar = files.find((f) => f.file === MOTION_EXCEPTION.file);
+    expect(bar).toBeDefined();
+    const exempt = motionExceptionLines(bar ?? { file: '', text: '' });
+    expect(exempt.size).toBeGreaterThan(0);
+    // Without the exception the bar's module would be flagged: the block is what the scan lets through.
+    const unexempted = FORBIDDEN_PROPERTIES.flatMap(([rule, pattern]) => scan([bar ?? { file: '', text: '' }], rule, pattern, () => true));
+    expect(unexempted.map((h) => h.rule).sort()).toEqual(['transform', 'transform', 'transition']);
+    expect(unexempted.every((h) => exempt.has(h.line))).toBe(true);
+    // No other file has any exempt line.
+    expect(files.filter((f) => motionExceptionLines(f).size > 0).map((f) => f.file)).toEqual([MOTION_EXCEPTION.file]);
   });
 
   it('has no hex, rgb() or hsl() colour in any module, and none outside the three token blocks in globals', () => {
@@ -234,6 +285,49 @@ describe('S11.1 style rules fail on a broken stylesheet (in-memory cases)', () =
   it('flags a forbidden word inside a comment', () => {
     const hits = styleViolations(modCss('/* no box-shadow here */\n.a { color: var(--color-ink); }\n'));
     expect(hits.map((h) => h.rule)).toEqual(['box-shadow']);
+  });
+
+  // S19.13 (D-3, AC 44): the one motion exception, on in-memory stylesheets.
+  const MOTION_BLOCK =
+    '@media (prefers-reduced-motion: no-preference) {\n  .bar {\n    transition: transform 160ms;\n  }\n  .bar[data-shown=\'false\'] {\n    transform: translateY(100%);\n  }\n}\n';
+  const barCss = (text: string): CssFile[] => [{ file: MOTION_EXCEPTION.file, text }];
+
+  it('lets the bar module write motion inside its one reduced-motion block', () => {
+    expect(styleViolations(barCss(`.bar {\n  display: none;\n}\n${MOTION_BLOCK}`))).toEqual([]);
+  });
+
+  it('flags the same block in any other file', () => {
+    const hits = styleViolations(modCss(MOTION_BLOCK));
+    expect(hits.map((h) => [h.line, h.rule])).toEqual([
+      [3, 'transition'],
+      [3, 'transform'],
+      [6, 'transform'],
+    ]);
+  });
+
+  it('flags motion in the bar module outside the block', () => {
+    const hits = styleViolations(barCss(`.bar {\n  transition: visibility 160ms;\n}\n${MOTION_BLOCK}`));
+    expect(hits.map((h) => [h.line, h.rule])).toEqual([[2, 'transition']]);
+  });
+
+  it('flags every motion line when the bar module has a second such block', () => {
+    const hits = styleViolations(barCss(`${MOTION_BLOCK}${MOTION_BLOCK}`));
+    expect(hits.filter((h) => h.rule === 'transition')).toHaveLength(2);
+    expect(hits.filter((h) => h.rule === 'transform')).toHaveLength(4);
+  });
+
+  it('flags the block nested in another rule, and another query of reduced motion', () => {
+    expect(styleViolations(barCss(`@media (max-width: 40rem) {\n${MOTION_BLOCK}}\n`)).length).toBeGreaterThan(0);
+    expect(styleViolations(barCss(MOTION_BLOCK.replace('no-preference', 'reduce'))).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['box-shadow', 'box-shadow: 0 0 2px black;'],
+    ['animation', 'animation: spin 1s;'],
+    ['100vw', 'width: 100vw;'],
+  ])('still flags %s inside the block', (rule, declaration) => {
+    const hits = styleViolations(barCss(MOTION_BLOCK.replace('transition: transform 160ms;', declaration)));
+    expect(hits.map((h) => h.rule)).toEqual([rule]);
   });
 
   it.each([

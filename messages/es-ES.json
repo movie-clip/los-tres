@@ -157,6 +157,7 @@
     "spread": "Entre la más barata y la más cara hay <amount>{saving}</amount>.",
     "samePrice": "Todas las tiendas tienen el mismo precio.",
     "cheapestTag": "Más barata",
+    "barCaption": "Mejor precio · {shopName}",
     "difference": "+{amount}",
     "differenceSpoken": "{amount} más que la más barata",
     "note": "{count, plural, one {Precio con IVA, actualizado {age}.} other {Precios con IVA, actualizados {age}.}} Si compras tras pulsar un enlace, la tienda puede pagarnos una comisión. A ti no te cuesta nada más.",
