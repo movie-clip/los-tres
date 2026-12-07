@@ -65,9 +65,9 @@ A config that must reuse `vitest.config.mts` imports it as `./vitest.config.mjs`
 
 The timing config's global setup drops every integration database and clones only `_w1_test`; the next integration run drops and rebuilds all of them, so no manual step is needed, but it must not run beside another Vitest run.
 
-`tests/timing` holds three files: `category-fit-cost`, `sitemap` and `search-cost` (the `/buscar` timing, on `seedFitCostCategory`; with a car it now runs in under a minute). Vitest orders the slowest file first, so `timing-results/` files can appear out of the usual order.
+`tests/timing` holds four files: `category-fit-cost`, `sitemap`, `search-cost` and `search-panel-cost` (S19.4, the /api/buscar route). `search-cost` is the `/buscar` timing, on `seedFitCostCategory`; with a car it now runs in under a minute. Vitest orders the slowest file first, so `timing-results/` files can appear out of the usual order.
 
-Cost-test calls in `search-cost` and `category-fit-cost` go through `measureUntilCeiling` (`tests/support/timing-run.ts`): the first call at or over `CEILING_MS` ends the test; the table keeps every row (`cut short`, `not measured`), then the test fails.
+Cost-test calls in `search-cost`, `search-panel-cost` and `category-fit-cost` go through `measureUntilCeiling` (`tests/support/timing-run.ts`): the first call at or over `CEILING_MS` ends the test; the table keeps every row (`cut short`, `not measured`), then the test fails.
 
 Integration run time no longer depends on the previous run: `resetDatabase` deletes rows instead of truncating, so it leaves no new relation files and the next run's first `drop database` forces a checkpoint of about 3 s (measured 2.8 s after a full run, 87 s with the TRUNCATE reset). `pg_stat_checkpointer.sync_time` shows it. A run right after another takes the same time as one after idle. Medians of three on 2026-12-04 (16 CPUs, 8 workers, `INTEGRATION_WORKERS` unset): `npm run test:integration` 53.8 s and `npm run check` 80.8 s, inside the 60 s and 90 s budgets (before #507 they were 57.1 s and 81.8 s).
 
@@ -124,6 +124,7 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 
 ## Unit patterns
 
+- The `messages.test.ts` 'writes none of the home strings inline' guard exempts `Home.liveShortcut` ("/") by key; a new Home string that page.tsx code contains by chance needs its own named exemption.
 - No new test mocks React (0006 amendment 2026-12-04). The React-mocking bullets below (hooks, `cache()`) describe existing tests only.
 - `tests/unit/category-mapping-page-dynamic.test.ts` mocks `categorias/actions` with an explicit export list; a new action the page reads at module load must be added to that mock, so name the file in the order's fence.
 - To move a test that reads one exported constant of an admin page to unit, mock the server modules the page imports (`@/server/auth/guard`, the writer module, the page's `./actions`), as `sources-page-counts.test.ts` does: unmocked, the import of the page graph cost 2.0 s of file time, mocked 0.3 s.
@@ -192,6 +193,8 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 - `resetDatabase` needs a superuser (it sets `session_replication_role = replica` so rows can be deleted in any order); the Compose `db` user is one. A new public table is emptied with no change, but `dirtyEveryTable` in `reset-database.test.ts` must also write a row into it, or the non-vacuity check there fails by naming the table.
 - `tests/support/catalogue.ts`: insert helpers whose defaults are the fully
   VISIBLE state, so a test sets only the one flag it is about. `insertProduct` defaults `categoryId` to a shared test category (`defaultCategoryId`, found by slug so it survives `resetDatabase`); pass `categoryId: null` for the unmapped state. `insertCategory({slug,name,parentId,position})`, `insertCategoryMapping` and `insertListedProduct` (a product with one visible offer per price) live in the same file.
+- A failing search read whose Drizzle message holds the term: rename `public.search_text_query(text)` in try/finally (search-panel.test.ts T6).
+- A route handler that calls next-intl's getTranslations is tested with a `next-intl/server` mock accepting a namespace string or `{ locale, namespace }` (search-panel.test.ts).
 - `insertCategory({ filterSet })` sets the S18.4 setting; `engine_oil` needs a `parentId`, the store refuses it on a group (check 23514).
 - A migration test that drops `category_filter_set` must first `alter table test_fixture.categories alter column filter_set type text`: the reset's fixture copy depends on the type (filter-set-migration.test.ts); information_schema reads need `table_schema = 'public'`.
 - `tests/support/catalogue.ts` also has `vehicleIdBySlug(slug)`, `insertVehicle(partial)` (an extra active vehicle, position from 10000, retired by the next `runMigrations`, deleted by the next `resetDatabase`) and `insertFitment(productId, vehicleId, feedId)`. The `resetDatabase` snapshot holds the 50 vehicles with ids 1 to 50, so never assume an empty `vehicles` table.

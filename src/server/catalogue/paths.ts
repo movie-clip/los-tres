@@ -72,6 +72,9 @@ export function categoryListingPath(slug: string, state: CategoryListingState): 
 /** The search results page; also the `action` of every search form. */
 export const SEARCH_PATH = '/buscar';
 
+/** The JSON route that answers the home search panel (S19.4); `?q=<term>` and nothing else. */
+export const SEARCH_PANEL_PATH = '/api/buscar';
+
 export type SearchLinkState = { term: string; page?: number };
 
 /**

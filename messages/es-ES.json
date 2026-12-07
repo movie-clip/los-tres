@@ -26,7 +26,16 @@
     "sublineOne": "{products, plural, one {{productsText} producto} other {{productsText} productos}}. Te decimos dónde sale más barato.",
     "searchPlaceholder": "aceite 5W-30, filtro…",
     "exploreHeading": "Explora el catálogo",
-    "departmentCategories": "Categorías de {name}"
+    "departmentCategories": "Categorías de {name}",
+    "liveShops": "{count, plural, one {# tienda · {shop}} other {# tiendas · mejor en {shop}}}",
+    "liveNoMatch": "Nada para “{term}”. Prueba con una marca o una viscosidad.",
+    "liveCount": "{count, plural, one {# resultado} other {# resultados}}",
+    "liveResultsLabel": "Resultados de la búsqueda",
+    "liveGroupCategories": "Categorías",
+    "liveGroupProducts": "Productos",
+    "liveFrom": "desde",
+    "liveFailed": "No hemos podido cargar los resultados. Pulsa Buscar para verlos.",
+    "liveShortcut": "/"
   },
   "NotFound": {
     "heading": "Página no encontrada",

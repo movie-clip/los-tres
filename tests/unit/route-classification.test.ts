@@ -31,6 +31,11 @@ describe('route classification (C-5, TD-6)', () => {
     expect(classifyRoute('(public)/go/[offer]/route.ts')).toBe('public');
   });
 
+  it('keeps the home search panel route below (public) (S19.4)', () => {
+    expect(routes).toContain('(public)/api/buscar/route.ts');
+    expect(classifyRoute('(public)/api/buscar/route.ts')).toBe('public');
+  });
+
   it('keeps the category page below (public)', () => {
     expect(routes).toContain('(public)/categoria/[slug]/page.tsx');
     expect(classifyRoute('(public)/categoria/[slug]/page.tsx')).toBe('public');

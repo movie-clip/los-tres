@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import robots from '@/app/robots';
+import { SEARCH_PANEL_PATH } from '@/server/catalogue/paths';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -21,6 +22,17 @@ describe('robots.txt rules', () => {
     expect(all.flatMap((rule) => asList(rule.allow))).toContain('/');
     const disallowed = all.flatMap((rule) => asList(rule.disallow));
     expect(disallowed).toEqual(expect.arrayContaining(['/go/', '/api/', '/buscar']));
+  });
+
+  it('disallows the home panel route by a prefix of its address (S19.4 AC 55)', () => {
+    vi.stubEnv('SITE_URL', 'https://example.test');
+    const disallowed = rules().flatMap((rule) => asList(rule.disallow));
+    const covers = (address: string) => disallowed.some((prefix) => address.startsWith(prefix));
+    expect(SEARCH_PANEL_PATH).toBe('/api/buscar');
+    expect(covers(SEARCH_PANEL_PATH)).toBe(true);
+    expect(covers(`${SEARCH_PANEL_PATH}?q=aceite`)).toBe(true);
+    // Not vacuous: a public page is not covered.
+    expect(covers('/producto/filtro')).toBe(false);
   });
 
   it('disallows the car picker, whose volver can hold a search term', () => {

@@ -142,6 +142,19 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | search, past last | `/buscar?q=demo&pagina=9` (404) |
 | search, markup term | `/buscar?q=%3Cb%3Ex%3C%2Fb%3E` |
 | header box | any public page except `/` and `/buscar`, including `/categoria/no-existe` (404) |
+| home live panel (S19.4), states | demo database, by typing into `#search-hero-q` in a Playwright script (the CLI cannot press keys); the panel asks from two characters after 200 ms and matches whole words only |
+| panel, both groups | type `aceite`: "Aceite de motor", "Filtros de aceite", then up to 5 oil products |
+| panel, categories only | type `mantenimiento`: the group "Mantenimiento del coche", no "Productos" heading |
+| panel, products only | type `castrol` (3 rows); `5w-30` gives 5 products; `OC1234` gives one product; `castrol 5w` is a no match (whole-word rule: "5w" is not a viscosity code until the digits follow) |
+| panel, no match | type `xyz` |
+| panel, failed | `page.route` fulfils the panel's route (`/api/buscar`) with a 500 or aborts it |
+| panel, one shop and several shops | `bosch aire` (Bosch AF-2287, "1 tienda · {shop}"); `mahle habitáculo` (four shops) |
+| panel, longest title | `triple capa` (the 100-character "DEMO Filtro de habitáculo de carbón activo con triple capa..." product) |
+| panel, four-digit counts and prices | not producible on the demo: a scratch database as the S18.3 row, or a mocked answer labelled synthetic |
+| panel, reflow and no script | viewport 195 and 225 wide; `javaScriptEnabled: false` (no key cap, no panel markup) |
+| panel, empty catalogue | `update feeds set is_approved=false` on a scratch database: no hero box, no key cap, "/" does nothing |
+| panel, highlight, Escape, Tab, "/" | a node script with `page.keyboard.press`, screenshotting after each; dark by `--color-scheme=dark` or the `tema=oscuro` init script |
+| panel, heights | measured on the demo (px, 390 / 1280): both groups 623 / 490, eight rows (`filtro`) 684 / 551, one category row 93 / 93, `castrol` 299 / 215, no match or failed 70.5 / 50.3, taken before the CR-3 minimum height (a short panel is now at least that minimum); 684 at 360, 989 at 225, 979 at 195 |
 | home, no category has products | producible on a scratch database: `update feeds set is_approved=false` (S19.3 home: neutral h1, the tagline as subline, the empty card; the header search box shows because the hero form is absent) |
 | category, three pages | `/categoria/mantenimiento-del-coche` (the root, 50 products on 3 pages: 24, 24, 2) |
 | category, last page | `/categoria/mantenimiento-del-coche?pagina=3` (2 cards) |

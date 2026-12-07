@@ -60,7 +60,8 @@ test.describe('search smoke and journey (#339)', () => {
 
     // Search from the home form by the shared EAN, and open the one result.
     await page.goto('/');
-    await page.getByRole('searchbox', { name: messages.Home.searchLabel }).fill(DEMO_SHARED.ean);
+    // S19.4: with script the home field is the live panel's combobox; asserting it waits for hydration.
+    await page.getByRole('combobox', { name: messages.Home.searchLabel }).fill(DEMO_SHARED.ean);
     await page.getByRole('button', { name: messages.Home.searchButton }).click();
     await expect(page).toHaveURL(new RegExp(`/buscar\\?q=${DEMO_SHARED.ean}$`));
     await page.getByRole('link', { name: DEMO_SHARED.title, exact: true }).click();

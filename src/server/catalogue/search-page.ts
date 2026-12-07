@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm';
-import { QueryBuilder } from 'drizzle-orm/pg-core';
+import { QueryBuilder, type PgSelect } from 'drizzle-orm/pg-core';
 
 import { getDb } from '../../db/client';
 import type { FilterSet } from '../../db/filter-sets';
@@ -16,7 +16,7 @@ import type { FitState } from './fit-state';
 import { toOilRow, type HeldOilAttributes } from './oil-row';
 import { joinTextOfferSet, textColumns, textMatchIdsSql, textOffer } from './product-text';
 import { eanCandidate } from './search-query';
-import { distinctShopCountSql } from './shop-count';
+import { distinctShopCountSql, lowestPriceShopNameSql } from './shop-count';
 
 // The backend/frontend contract for the search page (S5.4, S5.8). Same shape as
 // getPublicCategoryPage: a count, then a grouped card query, both through the
@@ -144,27 +144,7 @@ export async function getPublicSearchPage(
 ): Promise<PublicSearchPage | null> {
   if (term === '') return { state: 'empty-query', term: '' };
 
-  // The shown title and the stored brand (S7.7, R-8): built on read, never the stored vector.
-  const ean = eanCandidate(term);
-  const partNumber = normalizePartNumber(term);
-  const codeMatch: SQL | undefined = or(
-    ean === null ? undefined : eq(products.eanNormalised, ean),
-    partNumber === null ? undefined : eq(products.partNumberNormalised, partNumber),
-  );
-  // One set of matching ids, the text ones and the exact-code ones, so the match
-  // is a semi-join the planner can estimate (CR-1); an OR of the two would be a
-  // filter it prices as half of the visible products.
-  const codeIds =
-    codeMatch === undefined
-      ? sql``
-      : sql` union all ${new QueryBuilder().select({ id: products.id }).from(products).where(codeMatch)}`;
-  const match = sql`${products.id} in (${textMatchIdsSql(term)}${codeIds})`;
-  const tier = codeMatch === undefined ? sql`1` : sql`case when ${codeMatch} then 0 else 1 end`;
-  // eanNormalised and partNumberNormalised are nullable: a null code match inside
-  // `not exact` would drop rows from a count filter, so every use is coalesced.
-  const exact = (
-    codeMatch === undefined ? sql`false` : sql`coalesce(${codeMatch}, false)`
-  ) as SQL<boolean>;
+  const { match, tier, exact } = termMatch(term);
 
   try {
     const db = getDb();
@@ -203,7 +183,7 @@ export async function getPublicSearchPage(
     const pageCount = Math.max(1, Math.ceil(productCount / SEARCH_PAGE_SIZE));
     if (page > pageCount) return null;
 
-    const lowestPrice = sql<number>`min(${offers.priceCents})::int`;
+    const lowestPrice = lowestPriceSql();
     const cardColumns = {
       slug: products.slug,
       title: textColumns.title,
@@ -222,18 +202,7 @@ export async function getPublicSearchPage(
     let cards: SearchResultCard[];
     let demoOnly: boolean;
     if (vehicleId === null) {
-      const rows = await db
-        .select(cardColumns)
-        .from(offers)
-        .innerJoin(products, eq(offers.productId, products.id))
-        .innerJoin(feeds, eq(offers.feedId, feeds.id))
-        .innerJoin(shops, eq(feeds.shopId, shops.id))
-        .innerJoin(categories, eq(products.categoryId, categories.id))
-        .innerJoin(textOffer, joinTextOfferSet())
-        .where(and(visibleProductWhere(), visibleOfferWhere(), match))
-        .groupBy(products.id, categories.id, textOffer.id)
-        // Every order ends on products.id, so pages never repeat or skip a product.
-        .orderBy(asc(tier), asc(lowestPrice), asc(products.id))
+      const rows = await noCarCards(db.select(cardColumns).from(offers).$dynamic(), { match, tier }, lowestPrice)
         .limit(SEARCH_PAGE_SIZE)
         .offset((page - 1) * SEARCH_PAGE_SIZE);
       // Only if the data changed between the two reads.
@@ -280,11 +249,128 @@ export async function getPublicSearchPage(
 
     return { state: 'results', term, page, pageCount, productCount, products: cards, demoOnly, fit };
   } catch (error) {
-    // The Postgres code lives on the cause of Drizzle's wrapper. Never the
-    // message: it embeds the term and the vehicle id.
-    console.error(
-      `search: failed (${errorCode(error instanceof Error && error.cause !== undefined ? error.cause : error)})`,
-    );
-    throw new Error('search: failed');
+    searchFailed(error);
   }
+}
+
+/** The most products the home panel lists (S19.4 Q-8). */
+export const SEARCH_PANEL_PRODUCTS = 5;
+
+/** One product row of the home panel (S19.4 § Contract). Every field non-null by construction. */
+export type SearchPanelProduct = {
+  /** products.slug. */
+  slug: string;
+  /** The shown title (the text offer's), as stored. */
+  title: string;
+  /** categories.slug of the product's own category. */
+  categorySlug: string;
+  /** count(distinct shops.id) over the product's visible offers. >= 1. */
+  shopCount: number;
+  /** shops.name of the lowest visible offer; tie: price, shops.name, offers.id. */
+  bestShopName: string;
+  /** min(offers.price_cents) over the product's visible offers. Integer cents, > 0. */
+  lowestPriceCents: number;
+};
+
+/**
+ * The first SEARCH_PANEL_PRODUCTS products of `/buscar`'s first page for `term`
+ * with no car, in its order: the same match and the same card statement as
+ * getPublicSearchPage, limit 5, and no count statement (S19.4 § Reader). `term`
+ * is parseSearchTerm output; '' answers [] with no read. A failure logs
+ * `search: failed (<code>)` and throws a fixed error, as the page does.
+ */
+export async function getSearchPanelProducts(term: string): Promise<SearchPanelProduct[]> {
+  if (term === '') return [];
+  const { match, tier } = termMatch(term);
+  try {
+    const lowestPrice = lowestPriceSql();
+    const columns = {
+      slug: products.slug,
+      title: textColumns.title,
+      categorySlug: categories.slug,
+      shopCount: distinctShopCountSql(),
+      bestShopName: lowestPriceShopNameSql(),
+      lowestPriceCents: lowestPrice,
+    };
+    return await noCarCards(
+      getDb().select(columns).from(offers).$dynamic(),
+      { match, tier },
+      lowestPrice,
+    ).limit(SEARCH_PANEL_PRODUCTS);
+  } catch (error) {
+    searchFailed(error);
+  }
+}
+
+type TermMatch = { match: SQL; tier: SQL; exact: SQL<boolean> };
+
+/**
+ * Three routes, one set of ids: text (see textMatchIdsSql), exact EAN and exact
+ * normalised part number. `tier` puts an exact-code match first; `exact` is the
+ * coalesced code match the with-car listing groups by.
+ */
+function termMatch(term: string): TermMatch {
+  // The shown title and the stored brand (S7.7, R-8): built on read, never the stored vector.
+  const ean = eanCandidate(term);
+  const partNumber = normalizePartNumber(term);
+  const codeMatch: SQL | undefined = or(
+    ean === null ? undefined : eq(products.eanNormalised, ean),
+    partNumber === null ? undefined : eq(products.partNumberNormalised, partNumber),
+  );
+  // One set of matching ids, the text ones and the exact-code ones, so the match
+  // is a semi-join the planner can estimate (CR-1); an OR of the two would be a
+  // filter it prices as half of the visible products.
+  const codeIds =
+    codeMatch === undefined
+      ? sql``
+      : sql` union all ${new QueryBuilder().select({ id: products.id }).from(products).where(codeMatch)}`;
+  const match = sql`${products.id} in (${textMatchIdsSql(term)}${codeIds})`;
+  const tier = codeMatch === undefined ? sql`1` : sql`case when ${codeMatch} then 0 else 1 end`;
+  // eanNormalised and partNumberNormalised are nullable: a null code match inside
+  // `not exact` would drop rows from a count filter, so every use is coalesced.
+  const exact = (
+    codeMatch === undefined ? sql`false` : sql`coalesce(${codeMatch}, false)`
+  ) as SQL<boolean>;
+  return { match, tier, exact };
+}
+
+/** The lowest visible price of a card group, the card's price and its order key. */
+function lowestPriceSql(): SQL<number> {
+  return sql<number>`min(${offers.priceCents})::int`;
+}
+
+/**
+ * The no-car card statement of a search, without its limit: the one FROM, joins,
+ * WHERE, GROUP BY and ORDER BY of `/buscar` and of the home panel, so the two
+ * list the same products in the same order (S19.4 AC 2).
+ */
+function noCarCards<T extends PgSelect>(
+  fromOffers: T,
+  { match, tier }: Pick<TermMatch, 'match' | 'tier'>,
+  lowestPrice: SQL<number>,
+): T {
+  // `fromOffers` is a partial select from offers: inner joins add no nullable
+  // field to its rows, so the result keeps the caller's own row type.
+  return fromOffers
+    .innerJoin(products, eq(offers.productId, products.id))
+    .innerJoin(feeds, eq(offers.feedId, feeds.id))
+    .innerJoin(shops, eq(feeds.shopId, shops.id))
+    .innerJoin(categories, eq(products.categoryId, categories.id))
+    .innerJoin(textOffer, joinTextOfferSet())
+    .where(and(visibleProductWhere(), visibleOfferWhere(), match))
+    .groupBy(products.id, categories.id, textOffer.id)
+    // Every order ends on products.id, so pages never repeat or skip a product.
+    .orderBy(asc(tier), asc(lowestPrice), asc(products.id)) as unknown as T;
+}
+
+/**
+ * The one failure path of both search reads. The Postgres code lives on the
+ * cause of Drizzle's wrapper. Never the message: it embeds the term and the
+ * vehicle id.
+ */
+function searchFailed(error: unknown): never {
+  console.error(
+    `search: failed (${errorCode(error instanceof Error && error.cause !== undefined ? error.cause : error)})`,
+  );
+  throw new Error('search: failed');
 }
