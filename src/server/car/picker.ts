@@ -124,6 +124,20 @@ export function buildPickerOptions(
   }));
 }
 
+/**
+ * The selected car's model label from the picker tree, "{model} {generation}" as the vehicle
+ * list holds them ("Golf VII", "C3 Aircross I"); null for no car, or when the make or the model
+ * is not in `options`. Pure (S19.3 C2: the home headline).
+ */
+export function selectedModelLabel(
+  options: readonly PickerMake[],
+  car: { makeSlug: string; modelSlug: string } | null,
+): string | null {
+  if (car === null) return null;
+  const make = options.find((m) => m.slug === car.makeSlug);
+  return make?.models.find((m) => m.slug === car.modelSlug)?.label ?? null;
+}
+
 type QueryValue = string | string[] | undefined;
 
 export type PickerQuery = {

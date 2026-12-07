@@ -28,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function HomePage() {
   // The car action reads the header's own props: one React-cached build per request (S17.4).
-  const [t, tSearch, tCar, tFooter, { tree, figures }, car, carProps] = await Promise.all([
+  const [t, tSearch, tCar, tFooter, { tree }, car, carProps] = await Promise.all([
     getTranslations('Home'),
     getTranslations('Search'),
     getTranslations('Car'),
@@ -51,14 +51,6 @@ export default async function HomePage() {
       count: t('productCount', { count: child.productCount }),
       illustration: toIllustrationKey(child.slug),
     }));
-  // The figures sentence, numbers in bold; the shops part only when the read gave a figure.
-  const bold = (chunks: React.ReactNode) => <strong className={styles.figure}>{chunks}</strong>;
-  const figuresText =
-    figures === null
-      ? null
-      : figures.shops === null
-        ? t.rich('figuresProducts', { products: figures.products, b: bold })
-        : t.rich('figuresBoth', { products: figures.products, shops: figures.shops, b: bold });
 
   return (
     <main>
@@ -102,11 +94,6 @@ export default async function HomePage() {
                 />
               </div>
             </div>
-          )}
-          {figuresText === null ? null : (
-            <p className={styles.figures} data-testid="home-figures">
-              {figuresText}
-            </p>
           )}
         </div>
       </section>

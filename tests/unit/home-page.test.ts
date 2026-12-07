@@ -89,7 +89,7 @@ const catalogue = (figures: HomeCatalogue['figures']): HomeCatalogue => ({
   figures,
 });
 
-const DEMO = catalogue({ products: 50, shops: 4 });
+const DEMO = catalogue({ products: 50, groups: 1 });
 
 beforeEach(() => {
   hoisted.read.mockReset();
@@ -113,10 +113,6 @@ async function renderHome(car: Car = null, figures?: HomeCatalogue): Promise<str
 }
 
 const textOf = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-const figuresOf = (html: string): string | null => {
-  const found = /<p [^>]*data-testid="home-figures"[^>]*>([\s\S]*?)<\/p>/.exec(html);
-  return found === null ? null : found[1].replace(/<[^>]+>/g, '');
-};
 const anchors = (html: string): { tag: string; href: string; testId: string | null }[] =>
   [...html.matchAll(/<a\b[^>]*>/g)].map(([tag]) => ({
     tag,
@@ -130,14 +126,13 @@ const at = (html: string, needle: string): number => {
 };
 
 describe('the home page with no car (ACs 1 to 5, 8)', () => {
-  it('holds, in order: the headline, the tagline, the hero search, the car action, the figures sentence (AC 1)', async () => {
+  it('holds, in order: the headline, the tagline, the hero search, the car action (AC 1)', async () => {
     const html = await renderHome();
     const order = [
       at(html, '<h1'),
       at(html, messages.Home.tagline),
       at(html, 'data-testid="home-search"'),
       at(html, 'data-testid="home-car-action"'),
-      at(html, 'data-testid="home-figures"'),
     ];
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(html.match(/<h1\b/g)).toHaveLength(1);
@@ -147,7 +142,7 @@ describe('the home page with no car (ACs 1 to 5, 8)', () => {
   it('draws the categories, then the steps, in that order after the masthead (AC 2)', async () => {
     const html = await renderHome();
     const order = [
-      at(html, 'data-testid="home-figures"'),
+      at(html, 'data-testid="home-car-action"'),
       at(html, messages.Home.categoriesHeading),
       at(html, 'data-testid="home-all-link"'),
       at(html, 'data-testid="category-tiles"'),
@@ -220,7 +215,7 @@ describe('the home page with no car (ACs 1 to 5, 8)', () => {
 describe('the home page with a recognised car (ACs 13, 16, 20)', () => {
   it('shows the car name, "Ver productos para tu coche" and "Cambiar", and no hint (AC 13)', async () => {
     const html = await renderHome(CAR);
-    const action = html.slice(at(html, 'data-testid="home-car-action"'), at(html, 'data-testid="home-figures"'));
+    const action = html.slice(at(html, 'data-testid="home-car-action"'), at(html, messages.Home.categoriesHeading));
     const name = messages.Car.name
       .replace('{make}', CAR.make)
       .replace('{model}', CAR.model)
@@ -293,10 +288,6 @@ describe('the home page with an unrecognised car (AC 17)', () => {
     const html = await renderHome('unknown');
     for (const { href } of anchors(html)) expect(new URL(href, 'http://h.invalid').searchParams.has('coche'), href).toBe(false);
   });
-
-  it('keeps the figures as they are', async () => {
-    expect(figuresOf(await renderHome('unknown'))).toBe('50 productos de 4 tiendas');
-  });
 });
 
 // D-28 (fix round): from 52rem the search panel and the car panel are one block in the masthead's right column,
@@ -352,45 +343,27 @@ describe('the masthead right column is one wrapper (D-28)', () => {
   });
 });
 
-describe('the figures sentence on the page (ACs 21, 26, 27, 29)', () => {
-  it('reads "N productos de M tiendas" in one paragraph in the masthead, numbers in bold', async () => {
-    const html = await renderHome();
-    expect(figuresOf(html)).toBe('50 productos de 4 tiendas');
-    expect(html).toMatch(/data-testid="home-figures"[^>]*><strong[^>]*>50<\/strong> productos de <strong[^>]*>4<\/strong> tiendas<\/p>/);
-    expect(at(html, 'data-testid="home-figures"')).toBeLessThan(at(html, messages.Home.categoriesHeading));
+describe('the figures sentence is gone (S19.3 AC 41, Q-7)', () => {
+  it.each([
+    ['no car', null],
+    ['a recognised car', CAR],
+    ['an unrecognised car', 'unknown' as const],
+  ] as const)('draws no figures sentence and no shops figure with %s', async (_state, car) => {
+    const html = await renderHome(car);
+    expect(html).not.toContain('data-testid="home-figures"');
+    expect(textOf(html)).not.toMatch(/(^|\D)\d+ tiendas?\b/);
   });
 
-  it('reads "N productos" with no shop when the read gives no shops figure (AC 26)', async () => {
-    const html = await renderHome(null, catalogue({ products: 7, shops: null }));
-    expect(figuresOf(html)).toBe('7 productos');
-    expect(figuresOf(html)).not.toMatch(/tienda/i);
-  });
-
-  it('reads "1 producto" with the singular noun, with and without the shops figure (AC 27)', async () => {
-    expect(figuresOf(await renderHome(null, catalogue({ products: 1, shops: null })))).toBe('1 producto');
-    expect(figuresOf(await renderHome(null, catalogue({ products: 1, shops: 2 })))).toBe('1 producto de 2 tiendas');
-  });
-
-  it('never draws "1 tienda" or "0 tiendas" whatever the read gives (AC 27)', async () => {
-    for (const shops of [null, 2, 9]) {
-      const text = textOf(await renderHome(null, catalogue({ products: 3, shops })));
-      expect(text).not.toMatch(/(^|\D)[01] tienda/);
-    }
-  });
-
-  it('formats a large figure as the tile and the all-catalogue link format theirs (AC 31)', async () => {
-    const html = await renderHome(null, catalogue({ products: 12345, shops: 1234 }));
-    expect(figuresOf(html)).toBe('12.345 productos de 1234 tiendas');
+  it('formats a large count as the all-catalogue link formats it (AC 31)', async () => {
+    const html = await renderHome(null, catalogue({ products: 12345, groups: 1 }));
     expect(html).toMatch(/data-testid="home-all-count">12\.345 productos</);
   });
 
-  it('draws the same figures and tile counts for no car, a recognised car and an unrecognised car (AC 29)', async () => {
+  it('draws the same tile counts for no car, a recognised car and an unrecognised car (AC 29)', async () => {
     const counts = (html: string) => [...html.matchAll(/data-testid="(?:home-all-count|category-tile-count)"[^>]*>([^<]*)</g)].map(([, text]) => text);
     const none = await renderHome();
     const recognised = await renderHome(CAR);
     const unrecognised = await renderHome('unknown');
-    expect(figuresOf(recognised)).toBe(figuresOf(none));
-    expect(figuresOf(unrecognised)).toBe(figuresOf(none));
     expect(counts(none).length).toBeGreaterThan(3);
     expect(counts(recognised)).toEqual(counts(none));
     expect(counts(unrecognised)).toEqual(counts(none));
@@ -485,7 +458,7 @@ describe('the home page with one or several groups (S18.3 TT-6)', () => {
   const THIRD: Group = { slug: 'grupo-sin-categorias', name: 'Grupo sin categorías', productCount: 1, children: [] };
   const world = (...tree: Group[]): HomeCatalogue => ({
     tree,
-    figures: { products: tree.reduce((sum, group) => sum + group.productCount, 0), shops: 4 },
+    figures: { products: tree.reduce((sum, group) => sum + group.productCount, 0), groups: tree.length },
   });
   const count = (n: number) => (n === 1 ? '1 producto' : `${n} productos`);
   const headings = (html: string) =>
@@ -603,10 +576,5 @@ describe('the home page with one or several groups (S18.3 TT-6)', () => {
       // The count is the link's last element, so the chevron after it closes the link.
       expect(block).toMatch(/data-testid="home-group-count"[^>]*>[^<]*<\/span><\/a>/);
     }
-  });
-
-  it('reads the figure from the read, never from a group count (06-backend contract note)', async () => {
-    const html = await renderHome(null, world(FIRST, SECOND));
-    expect(figuresOf(html)).toBe('57 productos de 4 tiendas');
   });
 });

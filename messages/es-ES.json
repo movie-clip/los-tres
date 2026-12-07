@@ -17,8 +17,6 @@
     "emptyBody": "Todavía no hay productos que comparar. Vuelve pronto.",
     "carHint": "Los productos compatibles aparecen primero.",
     "carBrowse": "Ver productos para tu coche",
-    "figuresBoth": "<b>{products, number}</b> {products, plural, one {producto} other {productos}} de <b>{shops, number}</b> tiendas",
-    "figuresProducts": "<b>{products, number}</b> {products, plural, one {producto} other {productos}}",
     "stepsHeading": "Cómo funciona",
     "step1Title": "Busca tu producto",
     "step1Body": "Escribe su nombre, su referencia o su EAN, o elige una categoría.",

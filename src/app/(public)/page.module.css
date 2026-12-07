@@ -51,14 +51,6 @@
     min-width: 0;
   }
 
-  /* Three classes: the sentence's own rule (two classes) sits later in the sheet. */
-  .panel .panelInner > .figures {
-    grid-area: figures;
-    align-self: start;
-    max-width: 36rem;
-    padding-bottom: 0;
-  }
-
   .panelInner > .notice {
     grid-area: notice;
   }
@@ -104,25 +96,6 @@
 /* The car action's slot in the masthead: the action draws its own hairline or panel. */
 .car {
   min-width: 0;
-}
-
-/* The figures sentence on the frame: one phrase, muted, the two numbers light and bold, under
-   a hairline. It wraps inside the column and never overflows. */
-.panel .figures {
-  max-width: 40rem;
-  margin: var(--space-3) 0 0;
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--color-on-frame-line);
-  color: var(--color-on-frame-muted);
-  font-size: var(--text-md);
-  line-height: var(--leading-snug);
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-
-.figure {
-  color: var(--color-on-frame);
-  font-weight: var(--weight-bold);
 }
 
 /* Two classes: `.page p` (0,1,1) would otherwise grey the tagline. */
