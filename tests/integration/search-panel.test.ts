@@ -36,21 +36,26 @@ vi.setConfig({ testTimeout: 30_000 });
 
 // The route builds its strings with next-intl; outside a Next request it is a real translator over
 // the real message file. Both call forms (namespace, or { locale, namespace }) are accepted.
+// `intl.failWith` makes the next calls throw that error, for the route's own failure path (CR-1).
+const intl = vi.hoisted(() => ({ failWith: null as Error | null }));
 vi.mock('next-intl/server', async () => {
   const { createTranslator } = await import('use-intl/core');
   const all = (await import('../../messages/es-ES.json')).default;
   return {
-    getTranslations: async (options: string | { namespace: string }) =>
-      createTranslator({
+    getTranslations: async (options: string | { namespace: string }) => {
+      if (intl.failWith !== null) throw intl.failWith;
+      return createTranslator({
         locale: 'es-ES',
         messages: all,
         namespace: typeof options === 'string' ? options : options.namespace,
-      } as never) as unknown,
+      } as never) as unknown;
+    },
   };
 });
 
 beforeEach(resetDatabase);
 afterEach(async () => {
+  intl.failWith = null;
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   await closeDb();
@@ -399,6 +404,21 @@ describe('no reuse and the response headers (T5, ACs 14, 55)', () => {
     expect(failed.status).toBe(503);
     expectHeaders(failed);
     expect(await failed.text()).toBe('');
+  });
+
+  it('answers its own failure, with both headers and no log of the term, when loading the messages throws (CR-1)', async () => {
+    await insertListedProduct({ slug: 'filtro-marcador', title: 'Filtro Zorrozaurre', prices: [1000] });
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((name) =>
+      vi.spyOn(console, name).mockImplementation(() => undefined),
+    );
+    intl.failWith = new Error('messages failed for Zorrozaurre');
+    const response = await call('?q=Zorrozaurre');
+    expect(response.status).toBe(503);
+    expectHeaders(response);
+    expect(await response.text()).toBe('');
+    for (const spy of spies) {
+      for (const args of spy.mock.calls) expect(JSON.stringify(args).toLowerCase()).not.toContain('zorrozaurre');
+    }
   });
 });
 

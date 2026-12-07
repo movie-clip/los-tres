@@ -24,12 +24,14 @@ function respond(answer: SearchPanelAnswer | null): Response {
 export async function GET(request: Request): Promise<Response> {
   const values = new URL(request.url).searchParams.getAll('q');
   const term = parseSearchTerm(values.length === 0 ? undefined : values);
-  let data;
+  let answer: SearchPanelAnswer;
   try {
-    data = await getSearchPanel(term);
+    const data = await getSearchPanel(term);
+    const t = await getTranslations({ locale: LOCALE, namespace: 'Home' });
+    answer = buildSearchPanelAnswer(t, term, data);
   } catch {
+    // Any failure, the messages included, is this route's own 503 with its headers (CR-1).
     return respond(null);
   }
-  const t = await getTranslations({ locale: LOCALE, namespace: 'Home' });
-  return respond(buildSearchPanelAnswer(t, term, data));
+  return respond(answer);
 }
