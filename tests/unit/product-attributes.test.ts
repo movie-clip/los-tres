@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { createElement } from 'react';
+import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createTranslator } from 'use-intl/core';
 import { describe, expect, it } from 'vitest';
@@ -22,7 +22,10 @@ import messages from '../../messages/es-ES.json';
 // copy is read from messages/es-ES.json, never retyped. No database, no browser. Values are invented.
 
 const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Product' });
-const label = (key: 'viscosity' | 'volume' | 'acea' | 'oilType' | 'approvals') => t(`attributeLabel.${key}`);
+// Since S19.13 the page reads only the approvals label; the other rows are any finished label the page gives.
+const LABELS = { viscosity: 'Viscosidad SAE', volume: 'Volumen', acea: 'Norma ACEA', oilType: 'Tipo de aceite' } as const;
+const label = (key: 'viscosity' | 'volume' | 'acea' | 'oilType' | 'approvals') =>
+  key === 'approvals' ? t('attributeLabel.approvals') : LABELS[key];
 
 const items = (n: number, prefix = 'Homologación demo') => Array.from({ length: n }, (_, index) => `${prefix} ${index + 1}`);
 
@@ -44,7 +47,7 @@ const ACEA: ProductAttributeRow = { key: 'acea', kind: 'tokens', label: label('a
 const OIL_TYPE: ProductAttributeRow = { key: 'oilType', kind: 'value', label: label('oilType'), value: t('oilType.semi-synthetic') };
 
 function card(rows: ProductAttributeRow[], props: Partial<ProductAttributesProps> = {}): string {
-  return renderToStaticMarkup(createElement(ProductAttributes, { heading: t('attributesHeading'), rows, ...props }));
+  return renderToStaticMarkup(createElement(ProductAttributes, { rows, ...props }));
 }
 
 /** The text of every element the card draws as a row term, in order. */
@@ -56,9 +59,10 @@ const countOf = (html: string, pattern: RegExp) => html.match(pattern)?.length ?
 describe('ProductAttributes: all five present (AC 36, 38)', () => {
   const html = card([VISCOSITY, VOLUME, ACEA, OIL_TYPE, approvals(['VW 504 00', 'VW 507 00', 'MB-Freigabe 229.51'])]);
 
-  it('draws one section with its heading, and a description list of five rows in the spec order', () => {
+  it('draws one headless description list of five rows in the order given: no section, no heading (S19.13)', () => {
     expect(countOf(html, /data-testid="product-attributes"/g)).toBe(1);
-    expect(html).toMatch(/<h2\b[^>]*>Características<\/h2>/);
+    expect(html).toMatch(/^<dl\b[^>]*data-testid="product-attributes"/);
+    expect(html).not.toMatch(/<section\b|<h[1-6]\b/);
     expect(countOf(html, /<dl\b/g)).toBe(1);
     expect(countOf(html, /data-testid="product-attribute"/g)).toBe(5);
     expect(terms(html)).toEqual(['Viscosidad SAE', 'Volumen', 'Norma ACEA', 'Tipo de aceite', 'Homologaciones']);
@@ -73,15 +77,8 @@ describe('ProductAttributes: all five present (AC 36, 38)', () => {
     for (const item of ['VW 504 00', 'VW 507 00', 'MB-Freigabe 229.51']) expect(text).toContain(item);
   });
 
-  it('takes every label from the message file: the copy is the file\'s, in this order', () => {
-    expect(terms(html)).toEqual([
-      messages.Product.attributeLabel.viscosity,
-      messages.Product.attributeLabel.volume,
-      messages.Product.attributeLabel.acea,
-      messages.Product.attributeLabel.oilType,
-      messages.Product.attributeLabel.approvals,
-    ]);
-    expect(html).toContain(`>${messages.Product.attributesHeading}</h2>`);
+  it('draws the labels it is given, the approvals one the message file\'s', () => {
+    expect(terms(html).at(-1)).toBe(messages.Product.attributeLabel.approvals);
   });
 
   it('draws the approvals as a list of plain items inside the row, with no control for three items', () => {
@@ -222,21 +219,24 @@ describe('ProductAttributes: values are text, never markup (AC 38)', () => {
     expect(html).toContain('&lt;script&gt;x()&lt;/script&gt;');
   });
 
-  it('does the same for a label, a heading and a single value', () => {
-    const html = card([{ key: 'viscosity', kind: 'value', label: '<i>L</i>', value: '<u>V</u>' }], { heading: '<h1>H</h1>' });
-    expect(html).not.toMatch(/<i>|<u>|<h1>/);
+  it('does the same for a label, a single value and an identifier', () => {
+    const html = card([
+      { key: 'viscosity', kind: 'value', label: '<i>L</i>', value: '<u>V</u>' },
+      { key: 'ean', kind: 'mono', label: 'EAN', value: '<s>1</s>' },
+    ]);
+    expect(html).not.toMatch(/<i>|<u>|<s>/);
     expect(html).toContain('&lt;i&gt;L&lt;/i&gt;');
     expect(html).toContain('&lt;u&gt;V&lt;/u&gt;');
-    expect(html).toContain('&lt;h1&gt;H&lt;/h1&gt;');
+    expect(html).toContain('&lt;s&gt;1&lt;/s&gt;');
   });
 });
 
 describe('the card\'s copy comes from the message file (AC 36)', () => {
-  it('holds a label for each of the five, a heading, the control labels and a word for every stored oil family', () => {
-    for (const key of ['viscosity', 'volume', 'acea', 'oilType', 'approvals'] as const) {
-      expect(messages.Product.attributeLabel[key]).toBeTruthy();
-    }
-    expect(messages.Product.attributesHeading).toBe('Características');
+  it('holds the approvals label, no card heading, the control labels and a word for every stored oil family (S19.13)', () => {
+    expect(messages.Product.attributeLabel.approvals).toBe('Homologaciones');
+    // The Características card and its four row labels are retired: the four are tags now (S19.13 AC 14).
+    expect(Object.keys(messages.Product.attributeLabel)).toEqual(['approvals']);
+    expect('attributesHeading' in messages.Product).toBe(false);
     expect(messages.Product.approvalsMore).toBe('Mostrar {count} más');
     expect(messages.Product.approvalsFewer).toBe('Mostrar menos');
     // Keyed by the stored family value: the page asks for `oilType.<stored value>`.
@@ -332,5 +332,40 @@ describe('ProductAttributes: the approvals control comes after the list (S17.3 A
     // The vehicle list's own open and closed swap is still the stylesheet's, so its markup needs nothing new.
     expect(vehicle).toMatch(/\.more\[open\] \.moreLabel/);
     expect(vehicle).toMatch(/\.more:not\(\[open\]\) \.fewerLabel/);
+  });
+
+  // CR-1 (12-ux-review S-1, D-15): a wrapped line never starts with the separator. The dot ends the item before it,
+  // glued to its last word by a no-break space, and is drawn but not read; the last item shown carries none, also
+  // while the control is closed and the extras are not drawn.
+  it('ends every item but the last with the dot, glued to it, so no line starts with a dot (CR-1)', () => {
+    const rules = css('ProductAttributes.module.css');
+    expect(rules).not.toMatch(/\.item\s*\+\s*\.item::before/);
+    expect(rules).not.toMatch(/::before\s*\{[^}]*·/);
+    expect(rules).toMatch(/\.item:not\(:last-child\)::after \{[^}]*content: '\\00a0·' \/ '';/);
+  });
+
+  it('drops the dot after the last item shown while the control is closed, by the hook and never by position (CR-1)', () => {
+    const rules = css('ProductAttributes.module.css');
+    expect(rules).toMatch(/\.listValue:has\(> \.more:not\(\[open\]\)\) \.item:has\(\+ \[data-extra\]\)::after \{\s*content: none;\s*\}/);
+  });
+});
+
+// S19.13 (AC 12): the card's two new kinds of fact, an identifier and "Desde".
+describe('ProductAttributes: the identifier and the "Desde" facts (S19.13)', () => {
+  it('draws an identifier in a value of its own kind, apart from a plain value', () => {
+    const html = card([
+      { key: 'viscosity', kind: 'value', label: 'V', value: '5W-30' },
+      { key: 'partNumber', kind: 'mono', label: 'Referencia', value: 'REF-1' },
+    ]);
+    const [plain, mono] = [...html.matchAll(/<dd\b([^>]*)>([^<]*)<\/dd>/g)];
+    expect(mono[2]).toBe('REF-1');
+    expect(mono[1]).not.toBe(plain[1]);
+  });
+
+  it('draws the "Desde" value as the element the page gives, with its price mark inside', () => {
+    const value = createElement('strong', null, '11,49 €');
+    const html = card([{ key: 'from', kind: 'from', label: 'Desde', value: createElement(Fragment, null, value, ' en Tienda 1') }]);
+    expect(terms(html)).toEqual(['Desde']);
+    expect(html).toMatch(/<dd\b[^>]*><strong>11,49 €<\/strong> en Tienda 1<\/dd>/);
   });
 });

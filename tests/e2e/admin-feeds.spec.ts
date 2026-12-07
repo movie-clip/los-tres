@@ -4,7 +4,7 @@ import { createTranslator } from 'use-intl/core';
 import messages from '../../messages/es-ES.json';
 import { adminTest } from '../support/admin-e2e';
 import { psql } from '../support/e2e-stack';
-import { expectNoSetCookie, stripScripts } from '../support/page-checks';
+import { expectNoSetCookie, stripScripts, withoutShopsNoteText } from '../support/page-checks';
 
 // US-3.1 against the e2e stack, J9 of 0006 rule 12: the admin registers a network, a shop and a feed through the
 // forms, approves them, disables them again and deletes the feed (US-3.1 ACs 37 to 43, US-3.9). The pages, the
@@ -39,6 +39,12 @@ test.afterAll(() => {
 
 const SOURCES = '/admin/tiendas';
 
+/**
+ * The product page as the journey compares it: the server HTML without its scripts and without the text of the
+ * shops note, whose age ("hace N min") follows the wall clock. Nothing else is left out (CR-5).
+ */
+const productPage = (html: string): string => withoutShopsNoteText(stripScripts(html));
+
 // #339 (0006 rule 12): journey J9, an admin registers a network, a shop and an https feed through the forms and
 // approves them, and nothing of it reaches the public site. It signs in once per worker (`adminTest`), uses rows
 // of its own (a fresh e2e database has none, and `releaseRows()` above matches their slug and host patterns), and
@@ -57,7 +63,7 @@ adminTest.describe('registering and approving a feed journey (#339)', () => {
     publicRequest: request,
   }) => {
     const sitemapBefore = await (await request.get('/sitemap.xml')).text();
-    const productBefore = stripScripts(await (await request.get('/producto/demo-filtro-de-aceite-oc-1234')).text());
+    const productBefore = productPage(await (await request.get('/producto/demo-filtro-de-aceite-oc-1234')).text());
 
     // The network, from the toolbar.
     await page.goto(SOURCES);
@@ -112,7 +118,7 @@ adminTest.describe('registering and approving a feed journey (#339)', () => {
     const sitemap = await request.get('/sitemap.xml');
     expectNoSetCookie(sitemap);
     expect(await sitemap.text()).toBe(sitemapBefore);
-    expect(stripScripts(await (await request.get('/producto/demo-filtro-de-aceite-oc-1234')).text())).toBe(productBefore);
+    expect(productPage(await (await request.get('/producto/demo-filtro-de-aceite-oc-1234')).text())).toBe(productBefore);
     expect(await (await request.get(`/buscar?q=${JOURNEY.shop.slug}`)).text()).not.toContain(JOURNEY.shop.name);
 
     // Disable the shop, then the feed, each behind its confirmation: nothing stays approved. The shop goes first on
@@ -182,6 +188,6 @@ adminTest.describe('registering and approving a feed journey (#339)', () => {
     const sitemapAfter = await request.get('/sitemap.xml');
     expectNoSetCookie(sitemapAfter);
     expect(await sitemapAfter.text()).toBe(sitemapBefore);
-    expect(stripScripts(await (await request.get('/producto/demo-filtro-de-aceite-oc-1234')).text())).toBe(productBefore);
+    expect(productPage(await (await request.get('/producto/demo-filtro-de-aceite-oc-1234')).text())).toBe(productBefore);
   });
 });

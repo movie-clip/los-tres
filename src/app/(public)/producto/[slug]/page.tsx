@@ -3,23 +3,21 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
+import { BestPriceBar } from '@/components/BestPriceBar';
 import { Breadcrumb } from '@/components/Breadcrumb';
 import { illustrationLabelKey, toIllustrationKey } from '@/components/CategoryIllustration';
 import { CarNotice } from '@/components/CarNotice';
 import { DemoNotice } from '@/components/DemoNotice';
 import { FitBanner } from '@/components/FitBanner';
 import { JsonLd } from '@/components/JsonLd';
-import { OfferList } from '@/components/OfferList';
-import {
-  APPROVALS_VISIBLE,
-  ProductAttributes,
-  type ProductAttributeRow,
-} from '@/components/ProductAttributes';
+import { APPROVALS_VISIBLE, type ProductAttributeRow } from '@/components/ProductAttributes';
 import { ProductDescription } from '@/components/ProductDescription';
 import type { ProductGridItem } from '@/components/ProductGrid';
-import { ProductHero, type ProductDetail, type ProductHeroProps } from '@/components/ProductHero';
+import { FactPrice, ProductHero, type ProductTag } from '@/components/ProductHero';
+import { ProductShops, SpreadAmount, type ProductShopsProps } from '@/components/ProductShops';
 import { SimilarProducts } from '@/components/SimilarProducts';
 import { VehicleList } from '@/components/VehicleList';
+import { BEST_LINE_ID } from '@/components/best-price-bar';
 import { oilRowTags, perLitreCopy, type OilRowFormat } from '@/components/oil-row-copy';
 import { VEHICLE_LIST_VISIBLE, type VehicleListRow } from '@/components/vehicle-list-groups';
 import { getPublicOrigin, getSiteName } from '@/config/site';
@@ -27,7 +25,9 @@ import { getCarContext, openedWithCoche, selectedSlug } from '@/server/car/conte
 import { categoryPath, productPath, withCar } from '@/server/catalogue/paths';
 import { getProductFit, type ProductFitBanner } from '@/server/catalogue/product-fit';
 import { buildProductJsonLd } from '@/server/catalogue/product-jsonld';
+import { priceAge } from '@/server/catalogue/price-age';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
+import { buildShopsView } from '@/server/catalogue/shop-lines';
 import { getSimilarProducts } from '@/server/catalogue/similar-products';
 import { pageSeo } from '@/server/catalogue/seo';
 import { formatVolumeMl } from '@/server/category-attributes';
@@ -66,6 +66,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const { slug } = await params;
   const product = await load(slug);
   if (product === null) notFound();
+  // Read once per request, for the note's price age (S19.13); the age rule itself reads no clock.
+  const now = new Date();
 
   const [t, tCategory, tDemo, tCar, tFit, tProductFit, tPicker, car] = await Promise.all([
     getTranslations('Product'),
@@ -124,83 +126,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
   }));
   const hiddenVehicles = vehicleRows.length - VEHICLE_LIST_VISIBLE;
 
-  // A null detail is left out entirely, never shown as empty.
-  const details: ProductDetail[] = [];
-  if (product.partNumber !== null) {
-    details.push({ label: t('partNumber'), value: product.partNumber });
-  }
-  if (product.ean !== null) details.push({ label: t('ean'), value: product.ean });
-
-  // The attribute rows, finished here, in the spec's order; an absent attribute draws
-  // no row. The reader returns null unless the category has the engine-oil filter set, and when none is held,
-  // and then the page draws no card.
-  const attributes = product.attributes;
-  const attributeRows: ProductAttributeRow[] = [];
-  if (attributes !== null) {
-    if (attributes.viscosity !== null) {
-      attributeRows.push({
-        key: 'viscosity',
-        kind: 'value',
-        label: t('attributeLabel.viscosity'),
-        value: attributes.viscosity,
-      });
-    }
-    if (attributes.volume !== null) {
-      attributeRows.push({
-        key: 'volume',
-        kind: 'value',
-        label: t('attributeLabel.volume'),
-        value: attributes.volume,
-      });
-    }
-    if (attributes.acea !== null) {
-      attributeRows.push({
-        key: 'acea',
-        kind: 'tokens',
-        label: t('attributeLabel.acea'),
-        tokens: attributes.acea,
-      });
-    }
-    if (attributes.oilType !== null) {
-      attributeRows.push({
-        key: 'oilType',
-        kind: 'value',
-        label: t('attributeLabel.oilType'),
-        value: t(`oilType.${attributes.oilType}`),
-      });
-    }
-    if (attributes.approvals !== null) {
-      const hiddenApprovals = attributes.approvals.length - APPROVALS_VISIBLE;
-      attributeRows.push({
-        key: 'approvals',
-        kind: 'list',
-        label: t('attributeLabel.approvals'),
-        items: attributes.approvals,
-        moreLabel: hiddenApprovals > 0 ? t('approvalsMore', { count: hiddenApprovals }) : null,
-        fewerLabel: t('approvalsFewer'),
-      });
-    }
-  }
-
   // The product's category drawing: its own, or the generic one with its own label (S18.3, AC 47).
   const illustration = toIllustrationKey(product.categorySlug);
   const imageLabel = t(illustrationLabelKey(illustration));
-
-  // The shops in the hero (S17.3, D-16): one shop keeps the chip; two or more get the
-  // summary line instead, with the saving when the shop prices differ. Zero is never
-  // formatted: equal prices read "todas al mismo precio".
-  const shops: ProductHeroProps['shops'] =
-    product.savingCents === null
-      ? { kind: 'chip', text: t('shopCount', { count: product.shopCount }) }
-      : product.savingCents > 0
-        ? {
-            kind: 'line',
-            text: t('savingLine', {
-              count: product.shopCount,
-              saving: formatEuroCents(product.savingCents),
-            }),
-          }
-        : { kind: 'line', text: t('samePriceLine', { count: product.shopCount }) };
 
   // The similar rows (S17.3), finished here like the category page's cards: h3 titles
   // under the block's h2, no fit mark, and the selected car in each link only.
@@ -223,9 +151,134 @@ export default async function ProductPage({ params }: ProductPageProps) {
     perLitre: perLitreCopy(tCategory, row.oil?.pricePerLitreCents ?? null, OIL_FORMAT),
   }));
 
-  // The engine-oil card: only on a category with the engine-oil filter set and an attribute held. With it, from
-  // 64rem it is a column beside the hero, banner and offers (S17.3, D-20, D-26, D-30).
-  const withCard = attributeRows.length > 0;
+  // Where to buy (S19.13): the view is derived from the public rows only; the best flag is the server's.
+  // Every amount is formatted here; the components draw strings and never compare prices.
+  const view = buildShopsView(product);
+
+  // The card's tags (S19.13, AC 10, 11), in the spec's order, each only when held: the compatible tag only
+  // with a selected car and a real fit; the engine-oil values only where the reader returned attributes (an
+  // engine-oil filter set); the per-litre figure of the lowest price only with a held volume (S17.2).
+  const attributes = product.attributes;
+  const tagItems: ProductTag[] = [];
+  if (fit.banner === 'fits' && car.state === 'selected') {
+    tagItems.push({ key: 'fits', text: t('cardFitsTag', { car: carName }), spoken: null, tone: 'fits' });
+  }
+  if (attributes !== null) {
+    if (attributes.viscosity !== null) {
+      tagItems.push({ key: 'viscosity', text: attributes.viscosity, spoken: null, tone: 'plain' });
+    }
+    if (attributes.volume !== null) {
+      tagItems.push({ key: 'volume', text: attributes.volume, spoken: null, tone: 'plain' });
+    }
+    if (attributes.acea !== null && attributes.acea.length > 0) {
+      // Every held token: the category row's cap of three is not applied here.
+      const text = tCategory('tagAcea', { tokens: attributes.acea.join(', ') });
+      tagItems.push({ key: 'acea', text, spoken: null, tone: 'plain' });
+    }
+    if (attributes.oilType !== null) {
+      tagItems.push({ key: 'oilType', text: t(`oilType.${attributes.oilType}`), spoken: null, tone: 'plain' });
+    }
+  }
+  const perLitre = perLitreCopy(tCategory, product.pricePerLitreCents, OIL_FORMAT);
+  if (perLitre !== null) {
+    tagItems.push({ key: 'perLitre', text: perLitre.text, spoken: perLitre.spoken, tone: 'price' });
+  }
+
+  // The card's facts (S19.13, AC 12), in the spec's order, each only when held: Homologaciones, "Desde" (two
+  // or more lines; the first line's price and shop), Referencia, EAN. A null one is left out, never shown empty.
+  const facts: ProductAttributeRow[] = [];
+  if (attributes !== null && attributes.approvals !== null) {
+    const hiddenApprovals = attributes.approvals.length - APPROVALS_VISIBLE;
+    facts.push({
+      key: 'approvals',
+      kind: 'list',
+      label: t('attributeLabel.approvals'),
+      items: attributes.approvals,
+      moreLabel: hiddenApprovals > 0 ? t('approvalsMore', { count: hiddenApprovals }) : null,
+      fewerLabel: t('approvalsFewer'),
+    });
+  }
+  if (view.from !== null) {
+    facts.push({
+      key: 'from',
+      kind: 'from',
+      label: t('factFrom'),
+      // The argument is `amount` inside the tag `price`: a rich tag and its argument cannot share a name.
+      value: t.rich('factFromValue', {
+        amount: formatEuroCents(view.from.priceCents),
+        shopName: view.from.shopName,
+        price: (chunks) => <FactPrice>{chunks}</FactPrice>,
+      }),
+    });
+  }
+  if (product.partNumber !== null) {
+    facts.push({ key: 'partNumber', kind: 'mono', label: t('partNumber'), value: product.partNumber });
+  }
+  if (product.ean !== null) facts.push({ key: 'ean', kind: 'mono', label: t('ean'), value: product.ean });
+
+  const fitBanner =
+    fit.banner === null ? null : (
+      <FitBanner
+        kind={fit.banner}
+        text={bannerText[fit.banner]}
+        help={fit.banner === 'unknown' ? tFit('unknownHelp') : null}
+        link={
+          fit.banner === 'no-fit' && car.state === 'selected'
+            ? {
+                href: withCar(categoryPath(product.categorySlug), car.vehicle.slug),
+                label: tProductFit('bannerNoFitLink'),
+              }
+            : null
+        }
+      />
+    );
+  const spread: ProductShopsProps['spread'] =
+    view.spread.kind === 'amount'
+      ? {
+          kind: 'amount',
+          text: t.rich('spread', {
+            saving: formatEuroCents(view.spread.cents),
+            amount: (chunks) => <SpreadAmount>{chunks}</SpreadAmount>,
+          }),
+        }
+      : view.spread.kind === 'same'
+        ? { kind: 'same', text: t('samePrice') }
+        : null;
+  const age = priceAge(view.oldestUpdatedAt, now);
+  const ageText =
+    age.kind === 'now'
+      ? t('ageNow')
+      : age.kind === 'minutes'
+        ? t('ageMinutes', { count: age.count })
+        : age.kind === 'hours'
+          ? t('ageHours', { count: age.count })
+          : t('ageDate', { date: age.date });
+  const shopLines: ProductShopsProps['lines'] = view.lines.map((line) => {
+    const goToShop = t('goToShop', { shopName: line.shopName });
+    const difference =
+      line.differenceCents === null ? null : formatEuroCents(line.differenceCents);
+    return {
+      size: 'large',
+      emphasis: line.emphasis,
+      shopName: line.shopName,
+      initials: line.initials,
+      price: formatEuroCents(line.priceCents),
+      priceCents: line.priceCents,
+      difference:
+        difference === null
+          ? null
+          : {
+              text: t('difference', { amount: difference }),
+              spoken: t('differenceSpoken', { amount: difference }),
+            },
+      tagLabel: t('cheapestTag'),
+      link: { href: goPath(line.offerId), accessibleName: goToShop, label: goToShop },
+      // The phone's bar watches the first best line by this id (T19.13.3); no other line carries it.
+      ...(line.offerId === view.firstBest?.offerId ? { id: BEST_LINE_ID } : {}),
+    };
+  });
+  // The bar names the first best line and reuses that line's link as built above (D-5); no best line, no bar (AC 38).
+  const firstBestLine = shopLines.find((line) => line.id === BEST_LINE_ID) ?? null;
 
   // Null when no offer is visible: then no script tag is rendered at all.
   const jsonLd = buildProductJsonLd(product);
@@ -238,62 +291,42 @@ export default async function ProductPage({ params }: ProductPageProps) {
         {product.demoOnly && <DemoNotice text={tDemo('body')} />}
         <Breadcrumb
           label={t('breadcrumbLabel')}
-          items={product.categoryTrail.map((crumb) => ({
-            name: crumb.name,
-            href: withCar(categoryPath(crumb.slug), selectedSlug(car)),
-          }))}
+          items={[
+            { name: t('breadcrumbHome'), href: withCar('/', selected) },
+            ...product.categoryTrail.map((crumb) => ({
+              name: crumb.name,
+              href: withCar(categoryPath(crumb.slug), selected),
+            })),
+          ]}
+          current={product.title}
         />
-        <div className={withCard ? `${styles.layout} ${styles.withCard}` : styles.layout}>
-          <div className={styles.lead}>
-            <ProductHero
-              title={product.title}
-              brand={product.brand}
-              imageLabel={imageLabel}
-              illustration={illustration}
-              details={details}
-              priceLabel={product.offers.length >= 2 ? tCategory('priceFrom') : null}
-              price={formatEuroCents(product.offers[0].priceCents)}
-              shops={shops}
-              vatNote={t('vatIncluded')}
-              // The per-litre of the lowest price: engine oil with a volume only, else no line (S17.2).
-              perLitre={perLitreCopy(tCategory, product.pricePerLitreCents, OIL_FORMAT)}
-              stackOnWide={withCard}
-            />
-            {fit.banner !== null && (
-              <FitBanner
-                kind={fit.banner}
-                text={bannerText[fit.banner]}
-                help={fit.banner === 'unknown' ? tFit('unknownHelp') : null}
-                link={
-                  fit.banner === 'no-fit' && car.state === 'selected'
-                    ? {
-                        href: withCar(categoryPath(product.categorySlug), car.vehicle.slug),
-                        label: tProductFit('bannerNoFitLink'),
-                      }
-                    : null
-                }
+        <div className={styles.stack}>
+          {/* "Does not fit" stops the visitor before the shops: above the columns (D-4); the
+              other kinds are below them. Sibling conditionals at fixed places. */}
+          {fit.banner === 'no-fit' && fitBanner}
+          <div className={styles.columns}>
+            <div className={styles.card}>
+              <ProductHero
+                title={product.title}
+                brand={product.brand}
+                imageLabel={imageLabel}
+                illustration={illustration}
+                tags={tagItems.length === 0 ? null : { label: t('tagsLabel'), items: tagItems }}
+                facts={facts}
+                factsToggle={{ show: t('factsShow'), hide: t('factsHide') }}
               />
-            )}
-            <OfferList
-              heading={t('offersHeading')}
-              bestPriceLabel={t('bestPrice')}
-              offers={product.offers.map((offer) => ({
-                key: String(offer.offerId),
-                shopName: offer.shopName,
-                price: formatEuroCents(offer.priceCents),
-                updated: t('priceUpdatedOn', { date: offer.priceUpdatedAt }),
-                goHref: goPath(offer.offerId),
-                goLabel: t('goToShopShort'),
-                goAccessibleName: t('goToShop', { shopName: offer.shopName }),
-                isBestPrice: offer.isBestPrice,
-              }))}
-            />
-          </div>
-          {withCard && (
-            <div className={styles.side}>
-              <ProductAttributes heading={t('attributesHeading')} rows={attributeRows} />
             </div>
-          )}
+            <div className={styles.shops}>
+              <ProductShops
+                heading={t('offersHeading')}
+                count={t('shopCount', { count: product.shopCount })}
+                spread={spread}
+                lines={shopLines}
+                note={t('note', { count: shopLines.length, age: ageText })}
+              />
+            </div>
+          </div>
+          {fit.banner !== null && fit.banner !== 'no-fit' && fitBanner}
           {vehicleRows.length > 0 && (
             <VehicleList
               heading={tProductFit('listHeading')}
@@ -316,6 +349,14 @@ export default async function ProductPage({ params }: ProductPageProps) {
             <SimilarProducts heading={t('similarHeading')} cards={similarCards} />
           )}
         </div>
+        {/* The phone's best-price bar: a client island that draws nothing on the server (AC 40). */}
+        {view.firstBest !== null && firstBestLine !== null && (
+          <BestPriceBar
+            caption={t('barCaption', { shopName: view.firstBest.shopName })}
+            price={firstBestLine.price}
+            link={firstBestLine.link}
+          />
+        )}
       </main>
     </>
   );

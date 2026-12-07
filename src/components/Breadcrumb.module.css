@@ -55,3 +55,17 @@
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
+
+/* The current page (S19.13, product page only): plain muted text, not a link; it
+   wraps anywhere and stops at two lines with an ellipsis. */
+.current {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-muted);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}

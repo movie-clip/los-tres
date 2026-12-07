@@ -111,6 +111,10 @@ To see the configured legal pages export fake `OWNER_NAME`, `OWNER_NIF`, `OWNER_
 Phone (390 wide) and desktop (1280 wide) are the two main viewports; also check 360x740 and 195x422 (a phone at 200% zoom) for reflow. Open every
 image with `Read` before you judge it. A finding names its screenshot file.
 
+A full-page screenshot with script on a phone-width best-line product is about 100 px longer than the no-script one: the bar spacer (6.25rem) sits below the footer as bare canvas; it is covered by the bar whenever the bar is shown at the page end.
+
+To open the nested approvals control click its summary (`[data-testid=product-attributes-more] > summary`), not the details element: the details box is wider than its summary and a centre click misses it.
+
 The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A short node script using the repo's `playwright` package can: run it with `createRequire` from the repo `package.json`, press Tab and screenshot; then focus is a screenshot check, not a consistency check. Without that script, check both halves as consistency checks, labelled so:
 
 - **Visibility:** the `:focus-visible` styles in the CSS.
@@ -148,9 +152,9 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | product with four offers | `/producto/demo-filtro-de-habitaculo-mahle-ca-1118-antipolen` |
 | product with one offer | `/producto/demo-filtro-de-aire-bosch-af-2287` |
 | product with a long title | `/producto/demo-filtro-de-habitaculo-de-carbon-activo-con-triple-capa-para-varios-modelos-d` (Referencia FH-4000, no EAN) |
-| product with EAN only, two offers | `/producto/demo-aceite-shell-10w-40-mineral-5-l` (tag on row 1) |
-| product, five attributes (S15.3) | `/producto/demo-aceite-shell-10w-40-mineral-5-l` (EAN only in the hero, 10 approvals: 8 shown, "Mostrar 2 más"); also `demo-aceite-castrol-5w-30-sintetico-4-l` (card plus Vehículos compatibles) and `demo-aceite-repsol-5w-30-sintetico-5-l` (Volumen "4,5 L"; a volume is written "4 L", "5 L", with U+00A0 before the capital L) |
-| product, four attributes, no approvals row; no card (S15.3) | four attributes, no approvals row: `/producto/demo-aceite-mobil-5w-30-sintetico-4-l`; no card: `demo-aceite-castrol-0w-40-sintetico-4-l` (oil) and `demo-filtro-de-aceite-oc-1234` (filter); only 4 of 16 demo oil products hold attributes: 12 of 16 hold none and none holds a partial set, so a partial row and a long-ACEA row exist only in a scratch database. A long-ACEA row (S17.2): on a scratch database `UPDATE products SET attr_acea` to all twelve closed-set tokens (tag 208 px wide, "+9"); after CR-1 the tag wraps inside its column at 225 to 320 px (225: 4 lines, 61 to 80 px tall; 256 to 310: 2 lines, 42 px; row 247 px at 256, 229 px at 290 to 310, 312 to 331 px at 225). A held ACEA list is stored in closed-set order, so a scratch list A3/B4, A5/B5, C3, C2, C4 is stored and shown as A3/B4, A5/B5, C2 (+2), not the order typed |
+| product with EAN only, two offers | `/producto/demo-aceite-shell-10w-40-mineral-5-l` (the "Más barata" tag on the first shop line, S19.13) |
+| product, five attributes (S15.3) | `/producto/demo-aceite-shell-10w-40-mineral-5-l` (EAN as a fact of the product card, 10 approvals: 8 shown, "Mostrar 2 más"); also `demo-aceite-castrol-5w-30-sintetico-4-l` (card plus Vehículos compatibles) and `demo-aceite-repsol-5w-30-sintetico-5-l` (Volumen "4,5 L"; a volume is written "4 L", "5 L", with U+00A0 before the capital L) |
+| product, four attributes, no approvals fact; no attribute tags (S15.3; the "Características" card is gone since S19.13, the card holds tags and facts) | four attributes, no Homologaciones fact: `/producto/demo-aceite-mobil-5w-30-sintetico-4-l`; no attribute tags or facts: `demo-aceite-castrol-0w-40-sintetico-4-l` (oil) and `demo-filtro-de-aceite-oc-1234` (filter); only 4 of 16 demo oil products hold attributes: 12 of 16 hold none and none holds a partial set, so a partial row and a long-ACEA row exist only in a scratch database. A long-ACEA row (S17.2): on a scratch database `UPDATE products SET attr_acea` to all twelve closed-set tokens (tag 208 px wide, "+9"); after CR-1 the tag wraps inside its column at 225 to 320 px (225: 4 lines, 61 to 80 px tall; 256 to 310: 2 lines, 42 px; row 247 px at 256, 229 px at 290 to 310, 312 to 331 px at 225). A held ACEA list is stored in closed-set order, so a scratch list A3/B4, A5/B5, C3, C2, C4 is stored and shown as A3/B4, A5/B5, C2 (+2), not the order typed |
 | root category and tagged oil rows (S17.2) | root category page 1 at the default sort holds no tagged oil row (the oils sit on `?pagina=2`); use `/categoria/mantenimiento-del-coche?pagina=2` for the mixed list with tags |
 | a tag, hovered or pressed (S17.2) | a tag cannot be hovered in Playwright, because the row's stretched link intercepts the pointer (that is the design); read the tag's computed style and `elementFromPoint` instead |
 | product, approvals above 8, decimal-comma volume (S15.3) | producible on the demo: approvals above 8 on `/producto/demo-aceite-shell-10w-40-mineral-5-l` (10, "Mostrar 2 más"); decimal-comma volume on `/producto/demo-aceite-repsol-5w-30-sintetico-5-l` ("4,5 L"). A dev database imported before 2dfaf31 keeps the old values (2 approvals, "5 L"), because a held attribute is never rewritten: use a fresh database |
@@ -259,6 +263,11 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | category, unknown marca (D-18) | `/categoria/filtros-de-aire?marca=no-existe` (S17.1): lists the 12 products as the plain page (S17.5); nothing is selected in the panel, no strip, no brand card; the card is unreachable from a request |
 | filters, long group overflow, real render | a scratch database with 14 distinct grades in `attr_viscosity` gives 8 then "Más viscosidades (6)" in the bar and 6 then "(8)" in the column; no DOM injection needed |
 | demo notice | shown on the demo product, `/categoria/mantenimiento-del-coche`, `?pagina=2`, `/categoria/aceite-de-motor`; absent on home, 404 (an empty category is a 404) and the legal pages |
+| product page, S19.13: a long list for the sticky card | scratch database, insert 8 offers for `demo-filtro-de-aire-bosch-af-2287`: the card sticks at y 16 only when the shops column is taller than the card (about 5 or more lines); with the demo's 2 to 4 shops the card scrolls with the page |
+| product page, S19.13: equal prices, a tie, a second offer in one shop | scratch SQL, the demo has none of these: equal = `update offers set price_cents` on all offers of `demo-filtro-de-habitaculo-bosch-ca-1873-carbon`; tie = set offer 100 to 1049 (`demo-filtro-de-habitaculo-mahle-ca-1118-antipolen`); a second offer in one shop = `insert into offers` from feed 4 |
+| product page, S19.13: the phone bar | `[data-testid=best-price-bar]` with `data-shown`; it appears once the first best line (`#mejor-precio`) is fully above the window (390x844: scrollY 750 and beyond on the Mobil demo product; 700 still shows an 11 px sliver and the bar stays hidden); it is portaled to body, so a no-script page has no such node |
+| product page, S19.13: approvals (CR-1) | scratch database, set `attr_approvals` of `demo-aceite-repsol-5w-30-sintetico-5-l` to 12 short entries (8 shown, "Mostrar 4 más"); shell 10W-40 gives ten long demo entries |
+| product page, S19.13: the sticky card capped while stuck (CR-2) | the card is capped only while stuck: test it with 8 extra offers on a product whose card is taller than the window, since a list no taller than the card never sticks |
 
 Filter test ids (S15.5, S17.1): `filter-bar`, `filter-bar-summary`, `filter-column`, `filter-group` (`data-group` brand, viscosity, volume or acea), `filter-option`, `filter-more`, `filter-active`, `filter-active-remove`, `filter-remove-all`, `filter-note`. `filter-active` is the strip, outside the bar; `filter-option-all` no longer exists. Bar and column are two renders of the groups and one is display none, so scope every query to one container.
 
@@ -290,7 +299,7 @@ to reach a state.
 ## Spanish market conventions
 
 - All copy is Spanish (`es-ES`): sentence case, *tú* form, plain verbs. A shop
-  button says where it goes: "Ir a la tienda".
+  button says where it goes and names the shop: "Ir a {shop}" (S19.13).
 - Prices: `1.234,50 €`, with the euro sign after the number and a non-breaking
   space before it.
 - Dates: "18 oct 2026", in the `Europe/Madrid` time zone.

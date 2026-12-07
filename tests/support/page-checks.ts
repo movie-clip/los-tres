@@ -33,7 +33,17 @@ export function expectNoForeignOrigin(requested: string[], origin: string): void
 /** The server HTML without its `<script>` blocks: Next puts the whole flight payload in them, so a text check on the raw body can pass on data no visitor sees. */
 export const stripScripts = (html: string): string => html.replace(/<script\b[\s\S]*?<\/script>/gi, '');
 
-const countOf = (html: string, pattern: RegExp): number => (html.match(pattern) ?? []).length;
+/**
+ * The product page's shops note with its text emptied (S19.13): the note ends in the age of the oldest price
+ * ("hace un momento", "hace 7 min", "hace 2 h"), which follows the wall clock, so a byte comparison across a
+ * minute boundary would be decided by the clock. Only the text inside the element with
+ * `data-testid="shops-note"` goes; the element itself stays, so its presence is still compared, and every
+ * other byte of the page is untouched.
+ */
+export const withoutShopsNoteText = (html: string): string =>
+  html.replace(/(<p\b[^>]*\bdata-testid="shops-note"[^>]*>)[\s\S]*?<\/p>/, '$1</p>');
+
+const countOf =(html: string, pattern: RegExp): number => (html.match(pattern) ?? []).length;
 
 /**
  * S11.7: the nested 404 (a missing product, a missing category, a page or brand past the last) is a

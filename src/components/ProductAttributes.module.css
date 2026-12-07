@@ -1,32 +1,15 @@
-/* The Product attributes card (S15.3): the Product description look, a white card
-   under the offers. The list is capped at the description's 42rem reading column;
-   the term column is the hero's 8rem. Both are this component's own sizes, not
-   global tokens. Rows are divided by a hairline above every row but the first. */
-.card {
-  min-width: 0;
-  padding: var(--card-padding);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg);
-}
-
-.heading {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-snug);
-}
-
+/* The facts of the product card (S19.13): a headless description list, each term
+   muted above its value, rows divided by a hairline above every row but the first.
+   The card draws the frame; this list draws none. */
 .list {
-  max-width: 42rem;
   min-width: 0;
   margin: 0;
 }
 
 .row {
   display: flex;
-  gap: var(--space-1);
-  align-items: flex-start;
+  flex-direction: column;
+  gap: var(--space-0);
   min-width: 0;
   padding-block: var(--space-1);
   border-top: 1px solid var(--color-border);
@@ -37,17 +20,19 @@
   border-top: 0;
 }
 
+.row:last-child {
+  padding-bottom: 0;
+}
+
 .term {
-  flex: 0 0 8rem;
   min-width: 0;
   color: var(--color-muted);
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   line-height: var(--leading-snug);
   overflow-wrap: anywhere;
 }
 
 .value {
-  flex: 1 1 auto;
   min-width: 0;
   margin: 0;
   color: var(--color-text);
@@ -62,16 +47,24 @@
   white-space: nowrap;
 }
 
-/* The approvals are a reference list: regular weight, items a step apart so a
-   wrapped item is told from the next one. An unbroken item breaks by character. */
+/* Referencia and EAN: identifiers in the monospace face, broken by character. */
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* The approvals are a reference list in regular weight, run on in one wrapping
+   line, a middle dot between two. The dot ends the item before it, glued to its
+   last word by a no-break space, so a wrapped line never starts with it (CR-1). It
+   is a mark with empty alternative text, so it is drawn and not read; an unbroken
+   item breaks by character. */
 .listValue {
   font-weight: var(--weight-regular);
 }
 
 .items {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -81,6 +74,12 @@
 .item {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.item:not(:last-child)::after {
+  content: '\00a0·';
+  content: '\00a0·' / '';
+  color: var(--color-muted);
 }
 
 /* The Vehicle list control, composed: the Secondary button look, the two labels
@@ -113,38 +112,7 @@
   display: none;
 }
 
-/* Below 40rem the approvals row stacks: the term sits above the list, takes only
-   its own height, and the list gets the full width. */
-@media (max-width: 39.99rem) {
-  .stacks {
-    flex-direction: column;
-    gap: var(--space-0);
-  }
-
-  .stacks .term {
-    flex: none;
-  }
-}
-
-/* From 64rem the card is the product page's 20rem column (S17.3 D-20), so the list
-   beside the 8rem term is about 150 px wide: with the Vehicle list control's inline
-   padding the labels need 150 to 158 px and "Mostrar menos" broke in two. The inline
-   padding steps down to --space-1 there, open and closed, so every label is one line.
-   Three classes outrank the composed two-class padding whatever the sheet order. */
-@media (min-width: 64rem) {
-  .listValue .more .summary {
-    padding-inline: var(--space-1);
-  }
-}
-
-/* At 14rem and below (a 390 phone at 200% zoom) every row stacks. */
-@media (max-width: 14rem) {
-  .row {
-    flex-direction: column;
-    gap: var(--space-0);
-  }
-
-  .term {
-    flex: none;
-  }
+/* Closed, the item before the first extra is the last one drawn: no dot after it. */
+.listValue:has(> .more:not([open])) .item:has(+ [data-extra])::after {
+  content: none;
 }

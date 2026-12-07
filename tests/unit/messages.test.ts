@@ -195,17 +195,19 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
     'Product.partNumber',
     'Product.ean',
     'Product.shopCount',
-    'Product.savingLine',
-    'Product.samePriceLine',
     'Product.similarHeading',
     'Product.offersHeading',
     'Product.vatIncluded',
-    'Product.bestPrice',
     'Product.descriptionHeading',
-    'Product.priceUpdatedOn',
-    'Product.goToShopShort',
     'Product.goToShop',
     'Product.imageGeneric',
+    'Product.breadcrumbHome',
+    'Product.cardFitsTag',
+    'Product.tagsLabel',
+    'Product.factFrom',
+    'Product.factFromValue',
+    'Product.factsShow',
+    'Product.factsHide',
   ])('has a non-empty string at %s', (key) => {
     const value = lookup(key);
     expect(typeof value).toBe('string');
@@ -214,10 +216,8 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
 
   it('words the S11.5 product copy and no longer has a brand label', () => {
     expect(lookup('Product.breadcrumbLabel')).toBe('Ruta de navegación');
-    expect(lookup('Product.bestPrice')).toBe('Mejor precio');
-    expect(lookup('Product.goToShopShort')).toBe('Ir a la tienda');
+    expect(lookup('Product.goToShopShort')).toBeUndefined();
     expect(lookup('Product.descriptionHeading')).toBe('Descripción');
-    expect(lookup('Product.priceUpdatedOn')).toBe('Actualizado el {date, date, medium}');
     expect(lookup('Product.brand')).toBeUndefined();
   });
 
@@ -225,7 +225,6 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
     expect(lookup('Product.metaTitle')).toContain('{title}');
     expect(lookup('Product.metaTitle')).toContain('{siteName}');
     expect(lookup('Product.metaDescription')).toContain('{title}');
-    expect(lookup('Product.priceUpdatedOn')).toContain('{date, date, medium}');
     expect(lookup('Product.goToShop')).toContain('{shopName}');
   });
 
@@ -238,29 +237,17 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
 
   // S17.3 (AC 54, D-8): the three new strings are in the message file, with the placeholders the page fills and
   // no promise. The page reads them by these keys; nothing is written inline.
-  it('words the S17.3 copy exactly as the story fixes it', () => {
-    expect(lookup('Product.savingLine')).toBe('{count, plural, one {# tienda} other {# tiendas}}, hasta {saving} de diferencia');
-    expect(lookup('Product.samePriceLine')).toBe('{count, plural, one {# tienda} other {# tiendas}}, todas al mismo precio');
+  // S19.13 retired the hero summary (AC 46): samePriceLine and savingLine are gone with it, and so are the
+  // per-line keys the old shops list read (bestPrice, priceUpdatedOn); the shops block has its own copy below.
+  it('words the S17.3 copy that is left exactly as the story fixes it', () => {
     expect(lookup('Product.similarHeading')).toBe('Productos similares');
-  });
-
-  it('writes the two line messages as an ICU plural on the count, and only the saving one takes an amount', () => {
-    for (const key of ['Product.savingLine', 'Product.samePriceLine']) {
-      const message = lookup(key) as string;
-      expect(message, key).toMatch(/^\{count, plural,/);
-      expect(message, key).toMatch(/one\s*\{[^}]*#[^}]*\}/);
-      expect(message, key).toMatch(/other\s*\{[^}]*#[^}]*\}/);
+    for (const key of ['samePriceLine', 'savingLine', 'bestPrice', 'priceUpdatedOn']) {
+      expect(lookup(`Product.${key}`), key).toBeUndefined();
     }
-    expect(lookup('Product.savingLine')).toContain('{saving}');
-    expect(lookup('Product.samePriceLine')).not.toContain('{saving}');
-    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Product' });
-    expect(t('savingLine', { count: 3, saving: '6,50 €' })).toBe('3 tiendas, hasta 6,50 € de diferencia');
-    expect(t('savingLine', { count: 1, saving: '1,00 €' })).toBe('1 tienda, hasta 1,00 € de diferencia');
-    expect(t('samePriceLine', { count: 2 })).toBe('2 tiendas, todas al mismo precio');
   });
 
-  it('promises nothing in the three new strings: no "ahorras", "descuento", "oferta" and no percent sign (D-8)', () => {
-    for (const key of ['Product.savingLine', 'Product.samePriceLine', 'Product.similarHeading']) {
+  it('promises nothing in the similar heading: no "ahorras", "descuento", "oferta" and no percent sign (D-8)', () => {
+    for (const key of ['Product.similarHeading']) {
       expect(lookup(key) as string, key).not.toMatch(/ahorr|descuento|oferta|%/i);
     }
     // The heading is the same for every category: it names no brand, and the unbuilt variants are not keys (AC 54).
@@ -269,17 +256,82 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
     expect(lookup('Product.savingOnly')).toBeUndefined();
   });
 
-  it('reads each of the three new strings by its key in the product page, and writes none of them inline (AC 46, 54)', () => {
+  it('reads the similar heading by its key in the product page, no longer the summary lines, and writes none of them inline (AC 46, 54)', () => {
     const read = (file: string) =>
       readFileSync(path.resolve(import.meta.dirname, '../..', file), 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '');
     const page = read('src/app/(public)/producto/[slug]/page.tsx');
-    for (const key of ['savingLine', 'samePriceLine', 'similarHeading']) expect(page, key).toMatch(new RegExp(String.raw`\bt\(\s*'${key}'`));
+    expect(page).toMatch(/\bt\(\s*'similarHeading'/);
+    // S19.13 (AC 46): the hero summary is retired, so the page reads neither line.
+    for (const key of ['savingLine', 'samePriceLine', 'vatIncluded', 'attributesHeading']) expect(page, key).not.toContain(`'${key}'`);
     for (const file of ['src/app/(public)/producto/[slug]/page.tsx', 'src/components/ProductHero.tsx', 'src/components/SimilarProducts.tsx']) {
       const code = read(file);
       expect(code, file).not.toMatch(/Productos similares|todas al mismo precio|de diferencia|tiendas?\b/);
     }
+  });
+
+  // S19.13 (AC 54, 03-ux § Copy, D-10): the shops block's copy, exactly as the spec words it. The spread's
+  // amount is the argument `saving` inside the tag `amount`: a rich tag and an argument cannot share a name.
+  it('words the S19.13 shops copy exactly as the spec fixes it', () => {
+    expect(lookup('Product.goToShop')).toBe('Ir a {shopName}');
+    expect(lookup('Product.spread')).toBe('Entre la más barata y la más cara hay <amount>{saving}</amount>.');
+    expect(lookup('Product.samePrice')).toBe('Todas las tiendas tienen el mismo precio.');
+    expect(lookup('Product.cheapestTag')).toBe('Más barata');
+    expect(lookup('Product.difference')).toBe('+{amount}');
+    expect(lookup('Product.differenceSpoken')).toBe('{amount} más que la más barata');
+    expect(lookup('Product.ageNow')).toBe('hace un momento');
+    expect(lookup('Product.ageMinutes')).toBe('hace {count} min');
+    expect(lookup('Product.ageHours')).toBe('hace {count} h');
+    expect(lookup('Product.ageDate')).toBe('el {date, date, medium}');
+    expect(lookup('Product.note')).toMatch(/^\{count, plural, one \{Precio con IVA, actualizado \{age\}\.\} other \{Precios con IVA, actualizados \{age\}\.\}\} /);
+  });
+
+  it('says nothing of shipping, stock, arrival, a rating or a review in the S19.13 copy (AC 54)', () => {
+    const keys = ['goToShop', 'spread', 'samePrice', 'cheapestTag', 'difference', 'differenceSpoken', 'note', 'ageNow', 'ageMinutes', 'ageHours', 'ageDate'];
+    for (const key of keys) {
+      expect(lookup(`Product.${key}`) as string, key).not.toMatch(/env[ií]o|stock|existencias|llega|entrega|valoraci|opini|reseña|estrella/i);
+    }
+  });
+
+  // S19.13 T19.13.2 (AC 6, 10, 12, 15, 03-ux § Copy): the card and breadcrumb copy. The "Desde" price is the
+  // argument `amount` inside the tag `price`: a rich tag and an argument cannot share a name (07-frontend).
+  it('words the S19.13 card copy exactly as the spec fixes it', () => {
+    expect(lookup('Product.breadcrumbHome')).toBe('Inicio');
+    expect(lookup('Product.cardFitsTag')).toBe('Compatible con tu {car}');
+    expect(lookup('Product.tagsLabel')).toBe('Datos principales');
+    expect(lookup('Product.factFrom')).toBe('Desde');
+    expect(lookup('Product.factFromValue')).toBe('<price>{amount}</price> en {shopName}');
+    expect(lookup('Product.factsShow')).toBe('Mostrar más datos');
+    expect(lookup('Product.factsHide')).toBe('Mostrar menos');
+  });
+
+  // S19.13 T19.13.3 (AC 36, 03-ux § Copy): the bar's caption, the owner's string, and nothing of shipping or stock.
+  it('words the best-price bar caption exactly as the spec fixes it', () => {
+    expect(lookup('Product.barCaption')).toBe('Mejor precio · {shopName}');
+    expect(lookup('Product.barCaption') as string).not.toMatch(/env[ií]o|stock|existencias|llega|entrega|valoraci|opini|reseña|estrella/i);
+  });
+
+  it('renders the "Desde" value through a rich tag with the price inside it', () => {
+    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Product' });
+    expect(t.markup('factFromValue', { amount: '11,49 €', shopName: 'Tienda Uno', price: (chunks) => `[${chunks}]` })).toBe('[11,49 €] en Tienda Uno');
+  });
+
+  it('has retired the Características heading and its four row labels, and keeps the approvals label (AC 14)', () => {
+    expect(lookup('Product.attributesHeading')).toBeUndefined();
+    for (const key of ['viscosity', 'volume', 'acea', 'oilType']) expect(lookup(`Product.attributeLabel.${key}`), key).toBeUndefined();
+    expect(lookup('Product.attributeLabel.approvals')).toBe('Homologaciones');
+  });
+
+  it('says nothing of shipping, stock, arrival, a rating or a review in the S19.13 card copy (AC 13, 54)', () => {
+    for (const key of ['breadcrumbHome', 'cardFitsTag', 'tagsLabel', 'factFrom', 'factFromValue', 'factsShow', 'factsHide']) {
+      expect(lookup(`Product.${key}`) as string, key).not.toMatch(/env[ií]o|stock|existencias|llega|entrega|valoraci|opini|reseña|estrella|nuevo/i);
+    }
+  });
+
+  it('renders the spread through a rich tag with its amount inside it', () => {
+    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Product' });
+    expect(t.markup('spread', { saving: '5,45 €', amount: (chunks) => `[${chunks}]` })).toBe('Entre la más barata y la más cara hay [5,45 €].');
   });
 
   it.each(['Category.brandChipLabel', 'Category.brandChipSelectedLabel'])(
