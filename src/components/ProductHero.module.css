@@ -1,8 +1,9 @@
-/* A white card. On a phone: the head (image beside brand and title, then the
-   details list across), a hairline, then the price group. From 52rem the
-   price group becomes a 15rem column set off by a left edge. 15rem is this
-   component's own size, not a global token. */
-.hero {
+/* The product card (S19.13): a white card in the page's 20rem column. Wide: the
+   image well across the card, brand, title, tags, a hairline, the facts. Compact
+   (56.25rem and narrower): a 5rem image beside brand, title and tags, then one
+   disclosure row holding the facts. 5rem and 0.875 by 0.5rem (the chevron) are
+   this component's own sizes. */
+.card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
@@ -15,22 +16,24 @@
 
 .head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   align-items: start;
   min-width: 0;
 }
 
-.image {
-  grid-column: 1;
-  grid-row: 1;
+/* The image well: the placeholder's own fill and edge, square at the card's inner
+   width, the drawing centred with the well showing all round. The placeholder is
+   placed by element: its class belongs to its own module. */
+.image > div {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-3);
 }
 
 .titleBlock {
   display: flex;
   flex-direction: column;
-  grid-column: 2;
-  grid-row: 1;
   gap: var(--space-0);
   min-width: 0;
 }
@@ -53,75 +56,44 @@
   overflow-wrap: anywhere;
 }
 
-.details {
-  grid-column: 1 / -1;
-  min-width: 0;
-  margin: 0;
-}
-
-.row {
+/* The tags: the Chip look, static, in a wrapping row. */
+.tags {
   display: flex;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  gap: var(--space-0);
+  min-width: 0;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.term {
-  min-width: 8rem;
-  color: var(--color-muted);
-}
-
-/* Referencia and EAN values are mono and wrap by character. */
-.value {
-  margin: 0;
-  font-family: var(--font-mono);
+.tag {
+  max-width: 100%;
+  padding: 0.125rem 0.625rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-chip-bg);
+  color: var(--color-chip-text);
   font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
   overflow-wrap: anywhere;
 }
 
-/* The hairline closes the head; the same gap sits below it. */
-.summary {
-  min-width: 0;
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-border);
+/* Green only for "compatible". */
+.fits {
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
-.priceRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  align-items: flex-end;
-  justify-content: space-between;
+.check {
+  margin-right: var(--space-0);
 }
 
-.priceGroup {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.from {
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-}
-
-.price {
+/* The per-litre figure is a price: ink and bold, on the chip fill. */
+.priceTag {
   color: var(--color-price);
-  font-size: var(--text-price);
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-tight);
-  line-height: var(--leading-tight);
-  white-space: nowrap;
-}
-
-/* The per-litre of the lowest price (S17.2): smaller than the headline price, in the
-   price colour, one line. */
-.perLitre {
-  color: var(--color-price);
-  font-size: var(--text-md);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-snug);
-  white-space: nowrap;
 }
 
 /* Visually hidden, not removed: the spoken twin of the per-litre figure. */
@@ -136,147 +108,107 @@
   white-space: nowrap;
 }
 
-/* The shop count is a static chip: a tag carrying one fact. */
-.shops {
-  padding: 0.125rem 0.625rem;
-  border-radius: var(--radius-pill);
-  background: var(--color-chip-bg);
-  color: var(--color-chip-text);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+/* The facts, wide form: a hairline above them. */
+.facts {
+  min-width: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
 }
 
-/* Phone, with a per-litre line: the chip stays level with the price line, not with the
-   per-litre line under it: it is lifted by exactly that line's height. */
-.priceRow:has(.perLitre) .shops {
-  margin-bottom: calc(var(--text-md) * var(--leading-snug));
+.factPrice {
+  color: var(--color-price);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
 }
 
-/* The summary line (S17.3, D-16, D-24): two or more shops, under the price group and
-   above the VAT note. Body text colour, no fill; the two-class selector outranks the
-   muted paragraph rule of globals.css. It wraps at word boundaries; the formatter
-   already keeps the amount with its euro sign. Wrapped, its lines are balanced, so
-   the 15rem column never leaves one word alone on the last line; one line is as is. */
-.summary .shopLine {
-  margin: var(--space-0) 0 0;
-  text-wrap: balance;
+/* The facts, compact form: one native disclosure under a hairline, the Filter
+   bar's summary look. Not drawn on a wide window. */
+.disclosure {
+  display: none;
+  min-width: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.summary {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  min-height: var(--tap-target);
+  margin-top: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-md);
   color: var(--color-text);
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
+  cursor: pointer;
+  list-style: none;
 }
 
-.summary .vat {
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-sm);
+.summary::-webkit-details-marker {
+  display: none;
 }
 
-/* Below 14rem (a 390 phone at 200% zoom): the image stacks above the title,
-   and the price group wraps one item per line. */
+.summary:hover,
+.summary:active {
+  background: var(--color-canvas);
+}
+
+.summary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* Both labels are in the HTML; the one that does not match the state is not drawn. */
+.disclosure[open] .showLabel,
+.disclosure:not([open]) .hideLabel {
+  display: none;
+}
+
+/* Two shapes, down when closed and up when open; nothing turns. */
+.chevron {
+  flex: none;
+  width: 0.875rem;
+  height: 0.5rem;
+  background: var(--color-ink);
+  clip-path: polygon(0 0, 0 35%, 50% 100%, 100% 35%, 100% 0, 50% 65%);
+}
+
+.disclosure[open] .chevron {
+  clip-path: polygon(0 100%, 0 65%, 50% 0, 100% 65%, 100% 100%, 50% 35%);
+}
+
+.disclosureBody {
+  min-width: 0;
+  padding-top: var(--space-2);
+}
+
+/* Compact, 56.25rem and narrower: the small image beside the text, and the facts
+   behind the disclosure only. */
+@media (max-width: 56.25rem) {
+  .head {
+    grid-template-columns: 5rem minmax(0, 1fr);
+  }
+
+  .image > div {
+    width: 5rem;
+    padding: var(--space-1);
+  }
+
+  .facts {
+    display: none;
+  }
+
+  .disclosure {
+    display: block;
+  }
+}
+
+/* At 14rem and below (a 390 phone at 200% zoom): the image stacks above the text. */
 @media (max-width: 14rem) {
   .head {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-  }
-
-  .titleBlock {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .priceRow {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  /* The chip is under the price group here, so nothing lifts it. */
-  .priceRow:has(.perLitre) .shops {
-    margin-bottom: 0;
-  }
-
-  /* The term sits above its value, so the value gets the whole line. */
-  .row {
-    flex-direction: column;
-    gap: 0;
-  }
-
-  .term {
-    min-width: 0;
-  }
-}
-
-/* From 52rem: three columns. The image spans the title and the details list;
-   the price group is the third column, top-aligned with the brand line. */
-@media (min-width: 52rem) {
-  .hero {
-    grid-template-columns: minmax(0, 1fr) 15rem;
-  }
-
-  .head {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .image {
-    grid-row: 1 / span 2;
-  }
-
-  .details {
-    grid-column: 2;
-    grid-row: 2;
-  }
-
-  .summary {
-    padding-top: 0;
-    padding-left: var(--space-3);
-    border-top: none;
-    border-left: 1px solid var(--color-border);
-  }
-
-  .priceRow {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  /* The chip is under the price group in the column, so nothing lifts it. */
-  .priceRow:has(.perLitre) .shops {
-    margin-bottom: 0;
-  }
-}
-
-/* Beside the engine-oil card (S17.3 D-20, D-26): from 64rem the hero keeps the stacked
-   form it has below 52rem. Below 64rem it is as shipped. The two-class selectors
-   outrank the single-class 52rem rules whatever the order. */
-@media (min-width: 64rem) {
-  .stackOnWide {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .stackOnWide .head {
-    grid-template-rows: none;
-  }
-
-  .stackOnWide .image {
-    grid-row: 1;
-  }
-
-  .stackOnWide .details {
-    grid-column: 1 / -1;
-    grid-row: auto;
-  }
-
-  .stackOnWide .summary {
-    padding-top: var(--space-2);
-    padding-left: 0;
-    border-top: 1px solid var(--color-border);
-    border-left: none;
-  }
-
-  .stackOnWide .priceRow {
-    flex-direction: row;
-    align-items: flex-end;
-  }
-
-  .stackOnWide .priceRow:has(.perLitre) .shops {
-    margin-bottom: calc(var(--text-md) * var(--leading-snug));
   }
 }

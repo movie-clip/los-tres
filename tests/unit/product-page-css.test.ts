@@ -3,11 +3,11 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-// S17.3 (US-17.3) ACs 37 to 40, 46: the stylesheet facts a markup test cannot see, read as text (the way
-// category-filters-components.test.ts and product-card-tag-css.test.ts pin theirs): the oil layout exists only from
-// 64rem and only with the card class, the line and the block heading use tokens, and the three files add no
-// breakpoint the codebase did not already use. What the screens look like at 1024 and 1280 is the ux-review's.
-// No colour literal, shadow, transition or token of their own is styles.test.ts's global scan.
+// S19.13 T19.13.2 (ACs 1 to 5, 15, 55): the stylesheet facts a markup test cannot see, read as text (the way
+// category-filters-components.test.ts and product-card-tag-css.test.ts pin theirs): two columns above 56.25rem and
+// one at and below it, the card sticky only in two columns and never taller than the window, the facts in their
+// wide form or behind the disclosure by range, and no breakpoint but the one the owner approved (D-3, U1). What the
+// screens look like is the ux-review's. No colour literal, shadow, transition or unknown token: styles.test.ts.
 
 const SRC = path.resolve(import.meta.dirname, '../../src');
 // Comments out: a rule is found by its selector, and a size named in a comment is no size.
@@ -19,6 +19,7 @@ const read = (file: string) =>
 const PAGE = 'app/(public)/producto/[slug]/page.module.css';
 const HERO = 'components/ProductHero.module.css';
 const BLOCK = 'components/SimilarProducts.module.css';
+const NARROW = '(max-width: 56.25rem)';
 
 /** The body of the rule whose selector is exactly `selector`, among the rules at the top level of `css`; null when none. */
 function ruleBody(css: string, selector: string): string | null {
@@ -53,6 +54,13 @@ const outsideMedia = (css: string) => {
   return rest;
 };
 
+/** The inner text of the one block of `condition`; fails when there is not exactly one. */
+function onlyBlock(css: string, condition: string): string {
+  const blocks = mediaBlocks(css).filter(([found]) => found === condition);
+  expect(blocks, condition).toHaveLength(1);
+  return blocks[0][1];
+}
+
 function cssFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
@@ -60,77 +68,80 @@ function cssFiles(dir: string): string[] {
   });
 }
 
-describe('the product page layout (AC 37, 39, 40)', () => {
+describe('the product page columns (AC 1 to 5)', () => {
   const css = read(PAGE);
 
-  it('keeps one column at every width for the layout and the lead, exactly as the page was (AC 39, 40)', () => {
-    for (const selector of ['.layout', '.lead']) {
-      const body = ruleBody(css, selector);
-      expect(body, selector).not.toBeNull();
-      expect(body).toMatch(/display:\s*grid/);
-      expect(body).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)\s*;/);
-      expect(body).toMatch(/gap:\s*var\(--space-2\)/);
-    }
+  it('is two columns by default: the 20rem card beside the shops, --space-3 apart, top aligned (AC 1)', () => {
+    const body = ruleBody(outsideMedia(css), '.columns') ?? '';
+    expect(body).toMatch(/display:\s*grid/);
+    expect(body).toMatch(/grid-template-columns:\s*20rem\s+minmax\(0,\s*1fr\)\s*;/);
+    expect(body).toMatch(/gap:\s*var\(--space-3\)/);
+    expect(body).toMatch(/align-items:\s*start/);
   });
 
-  it('adds the card column only inside min-width 64rem, so below it nothing changes (AC 37, 39)', () => {
-    expect(outsideMedia(css)).not.toMatch(/withCard|\.side\s*\{[^}]*grid-column/);
-    const wide = mediaBlocks(css).filter(([condition]) => /min-width:\s*64rem/.test(condition));
-    expect(wide).toHaveLength(1);
-    const [, inner] = wide[0];
-    expect(ruleBody(inner, '.withCard')).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+20rem\s*;/);
-    expect(ruleBody(inner, '.withCard')).toMatch(/align-items:\s*start/);
+  it('is one column at 56.25rem and narrower, the card first by DOM order (AC 3, 4)', () => {
+    const inner = onlyBlock(css, NARROW);
+    expect(ruleBody(inner, '.columns')).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)\s*;/);
+    // No `order` or placement: the visual order is the DOM order, card then shops, so the tab order is the reading order.
+    expect(css).not.toMatch(/\border\s*:|grid-row|grid-area|grid-column|flex-direction:\s*\w+-reverse/);
   });
 
-  it('spans every child over both columns but the lead (column 1) and the card column (column 2), in DOM order (AC 37, 42)', () => {
-    const [, inner] = mediaBlocks(css).filter(([condition]) => /min-width:\s*64rem/.test(condition))[0];
-    expect(ruleBody(inner, '.withCard > *')).toMatch(/grid-column:\s*1\s*\/\s*-1/);
-    expect(ruleBody(inner, '.withCard > .lead')).toMatch(/grid-column:\s*1\s*;/);
-    expect(ruleBody(inner, '.withCard > .side')).toMatch(/grid-column:\s*2\s*;/);
-    // No `order`: the visual order is the DOM order, so the tab order is the reading order (AC 42).
-    expect(css).not.toMatch(/\border\s*:|grid-row|grid-area|flex-direction:\s*\w+-reverse/);
+  it('keeps the card in view in two columns, never taller than the window, scrolling inside itself (AC 2)', () => {
+    const body = ruleBody(outsideMedia(css), '.card') ?? '';
+    expect(body).toMatch(/position:\s*sticky/);
+    expect(body).toMatch(/top:\s*1rem/);
+    expect(body).toMatch(/max-height:\s*calc\(100dvh - 2rem\)/);
+    expect(body).toMatch(/overflow-y:\s*auto/);
   });
 
-  it('writes the 20rem card column once, as this page\'s own constant, and no other size literal (AC 46)', () => {
+  it('lets the card scroll with the page in one column (AC 5)', () => {
+    const body = ruleBody(onlyBlock(css, NARROW), '.card') ?? '';
+    expect(body).toMatch(/position:\s*static/);
+    expect(body).toMatch(/max-height:\s*none/);
+  });
+
+  it('keeps the blocks under the breadcrumb a step apart in one full-width stack', () => {
+    const body = ruleBody(css, '.stack') ?? '';
+    expect(body).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)\s*;/);
+    expect(body).toMatch(/gap:\s*var\(--space-2\)/);
+  });
+
+  it('writes the 20rem column once and no size literal but the column, the sticky offsets and the breakpoint', () => {
     expect(css.match(/\b20rem\b/g)).toHaveLength(1);
-    const body = css.replace(/\/\*[\s\S]*?\*\//g, '');
-    const literals = body.match(/-?\d*\.?\d+(?:rem|px|em|vw|vh)\b/g) ?? [];
-    expect([...new Set(literals)].sort()).toEqual(['20rem', '64rem']);
+    const literals = css.match(/-?\d*\.?\d+(?:rem|px|em|vw|vh|dvh)\b/g) ?? [];
+    expect([...new Set(literals)].sort()).toEqual(['100dvh', '1rem', '20rem', '2rem', '56.25rem']);
   });
 });
 
-describe('the hero stacks beside the card only from 64rem and only with the hook (AC 38, 39)', () => {
+describe('the card\'s two forms of the facts (AC 15, D-8)', () => {
   const css = read(HERO);
 
-  it('has every .stackOnWide rule inside one min-width 64rem block, so below it the hero is as shipped', () => {
-    expect(outsideMedia(css)).not.toContain('stackOnWide');
-    const wide = mediaBlocks(css).filter(([, inner]) => inner.includes('stackOnWide'));
-    expect(wide).toHaveLength(1);
-    expect(wide[0][0]).toMatch(/^\(min-width:\s*64rem\)$/);
+  it('shows the wide list and hides the disclosure by default', () => {
+    const wide = outsideMedia(css);
+    expect(ruleBody(wide, '.facts')).not.toMatch(/display:\s*none/);
+    expect(ruleBody(wide, '.disclosure')).toMatch(/display:\s*none/);
   });
 
-  it('puts the hero back to one column with the summary under the head and a hairline, in tokens (AC 38)', () => {
-    const [, inner] = mediaBlocks(css).filter(([, text]) => text.includes('stackOnWide'))[0];
-    expect(ruleBody(inner, '.stackOnWide')).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)\s*;/);
-    const summary = ruleBody(inner, '.stackOnWide .summary') ?? '';
-    expect(summary).toMatch(/border-top:\s*1px solid var\(--color-border\)/);
-    expect(summary).toMatch(/border-left:\s*none/);
-    expect(summary).not.toMatch(/#|rgb|hsl/);
+  it('hides the wide list and shows the disclosure at 56.25rem and narrower, with the small image beside the text', () => {
+    const inner = onlyBlock(css, NARROW);
+    expect(ruleBody(inner, '.facts')).toMatch(/display:\s*none/);
+    expect(ruleBody(inner, '.disclosure')).toMatch(/display:\s*block/);
+    expect(ruleBody(inner, '.head')).toMatch(/grid-template-columns:\s*5rem\s+minmax\(0,\s*1fr\)/);
+  });
+
+  it('swaps the two disclosure labels by its open state, with no script', () => {
+    expect(css).toMatch(/\.disclosure\[open\] \.showLabel,\s*\.disclosure:not\(\[open\]\) \.hideLabel \{\s*display: none;\s*\}/);
+  });
+
+  it('draws the compatible tag in green on its own tint and the per-litre tag in the price colour (AC 55)', () => {
+    const fits = ruleBody(css, '.fits') ?? '';
+    expect(fits).toMatch(/background:\s*var\(--color-success-bg\)/);
+    expect(fits).toMatch(/color:\s*var\(--color-success\)/);
+    expect(ruleBody(css, '.priceTag')).toMatch(/color:\s*var\(--color-price\)/);
   });
 });
 
-describe('the summary line and the block heading use the existing tokens only (AC 10, 46)', () => {
-  it('draws the line at --text-sm, weight --weight-medium, in the body text colour, with no fill and no border', () => {
-    const body = ruleBody(read(HERO), '.summary .shopLine');
-    expect(body).not.toBeNull();
-    expect(body).toMatch(/color:\s*var\(--color-text\)/);
-    expect(body).toMatch(/font-size:\s*var\(--text-sm\)/);
-    expect(body).toMatch(/font-weight:\s*var\(--weight-medium\)/);
-    expect(body).not.toMatch(/background|border|box-shadow|text-decoration/);
-    // The one colour declaration is the body text colour: no colour of its own.
-    expect(body?.match(/(?:^|[\s;])color:\s*([^;]+);/g)?.map((declaration) => declaration.replace(/^[\s;]*color:\s*/, ''))).toEqual(['var(--color-text);']);
-  });
-
+describe('the similar block heading uses the existing tokens only (S17.3 AC 46)', () => {
   it('draws the block heading in the body text colour at --text-lg, bold, outside any bordered container', () => {
     const css = read(BLOCK);
     const body = ruleBody(css, '.heading');
@@ -141,8 +152,8 @@ describe('the summary line and the block heading use the existing tokens only (A
   });
 });
 
-describe('no new breakpoint (AC 46, D-24)', () => {
-  it('uses only media conditions that other stylesheets of the codebase already use', () => {
+describe('one new breakpoint, 56.25rem (D-3, U1)', () => {
+  it('uses only media conditions that other stylesheets already use, plus the approved max-width 56.25rem', () => {
     const own = new Set([PAGE, HERO, BLOCK].map((file) => path.join(SRC, file)));
     const used = new Set(
       cssFiles(SRC)
@@ -151,10 +162,11 @@ describe('no new breakpoint (AC 46, D-24)', () => {
     );
     expect(used.size).toBeGreaterThan(3);
     for (const file of [PAGE, HERO, BLOCK]) {
-      for (const [condition] of mediaBlocks(read(file))) expect(used.has(condition), `${file}: ${condition}`).toBe(true);
+      for (const [condition] of mediaBlocks(read(file))) {
+        expect(used.has(condition) || condition === NARROW, `${file}: ${condition}`).toBe(true);
+      }
     }
-    // The two the story names are among them: the 64rem of the category page and the hero's own 52rem.
-    expect(used.has('(min-width: 64rem)')).toBe(true);
-    expect(used.has('(min-width: 52rem)')).toBe(true);
+    // Desktop first: no min-width partner of the new value.
+    for (const file of [PAGE, HERO]) expect(read(file)).not.toMatch(/min-width:\s*56\.\d+rem/);
   });
 });

@@ -1,11 +1,20 @@
+import type { ReactNode } from 'react';
+
 import type { IllustrationKey } from './CategoryIllustration';
 import { ImagePlaceholder } from './ImagePlaceholder';
+import { ProductAttributes, type ProductAttributeRow } from './ProductAttributes';
 import styles from './ProductHero.module.css';
 
-export type ProductDetail = {
-  /** Already-translated label, for example "Referencia". */
-  label: string;
-  value: string;
+/**
+ * One tag of the card (S19.13), finished by the page. `fits` is the green compatible
+ * tag (the component draws its check mark), `plain` an engine-oil value, `price` the
+ * per-litre figure. `spoken`, when set, is read in place of the visible text.
+ */
+export type ProductTag = {
+  key: string;
+  text: string;
+  spoken: string | null;
+  tone: 'fits' | 'plain' | 'price';
 };
 
 export type ProductHeroProps = {
@@ -15,55 +24,55 @@ export type ProductHeroProps = {
   imageLabel: string;
   /** The product's category drawing: its own, or the generic one. */
   illustration: IllustrationKey;
-  /** Only the details that exist: a missing one is left out by the caller. Empty renders no list. */
-  details: ProductDetail[];
-  /** "Desde", or null when fewer than two shops sell the product. */
-  priceLabel: string | null;
-  /** Formatted lowest price, IVA included, for example "10,49 €". */
-  price: string;
-  /**
-   * How the shops are written (S17.3, D-16): `chip` is the one-shop chip in the price
-   * row ("1 tienda"); `line` is the summary line under the price group, for two or more
-   * shops ("2 tiendas, hasta 1,50 € de diferencia" or "…, todas al mismo precio"),
-   * and then no chip is drawn. Never both, never neither.
-   */
-  shops: { kind: 'chip'; text: string } | { kind: 'line'; text: string };
-  /** "Precios con IVA incluido." The only place the page says it. */
-  vatNote: string;
-  /**
-   * The per-litre of the lowest price (S17.2), under the price and above the VAT note:
-   * `text` '7,37 €/L' is shown and hidden from assistive technology, `spoken` '7,37 € por
-   * litro' is visually hidden. Null or omitted: no line and no gap.
-   */
-  perLitre?: { text: string; spoken: string } | null;
-  /**
-   * Beside the engine-oil card (S17.3, D-20, D-26): from 64rem the hero keeps its
-   * stacked form instead of three columns. Below 64rem it changes nothing. Default false.
-   */
-  stackOnWide?: boolean;
+  /** The tag list and its accessible name; null draws no list. */
+  tags: { label: string; items: ProductTag[] } | null;
+  /** The facts, in display order; empty draws no facts and no disclosure. */
+  facts: ProductAttributeRow[];
+  /** Product.factsShow and Product.factsHide: the compact disclosure's two labels. */
+  factsToggle: { show: string; hide: string };
 };
 
-/**
- * What identifies the product and its headline price: image, brand line,
- * title, identifying details, lowest price, its per-litre figure when there is
- * one, the one-shop chip or the shops summary line, and the VAT note.
- * Display strings only; the page formats the price and picks the label.
- */
-export function ProductHero({
-  title,
-  brand,
-  imageLabel,
-  illustration,
-  details,
-  priceLabel,
-  price,
-  shops,
-  vatNote,
-  perLitre = null,
-  stackOnWide = false,
-}: ProductHeroProps) {
+/** The price inside the "Desde" fact: ink and bold, like every price. */
+export function FactPrice({ children }: { children: ReactNode }) {
+  return <strong className={styles.factPrice}>{children}</strong>;
+}
+
+const TONE_CLASS: Record<ProductTag['tone'], string> = {
+  fits: styles.fits,
+  plain: '',
+  price: styles.priceTag,
+};
+
+function Tag({ tag }: { tag: ProductTag }) {
+  const tone = TONE_CLASS[tag.tone];
   return (
-    <section className={stackOnWide ? `${styles.hero} ${styles.stackOnWide}` : styles.hero}>
+    <li className={tone === '' ? styles.tag : `${styles.tag} ${tone}`} data-testid="product-tag" data-tag={tag.key}>
+      {tag.tone === 'fits' ? (
+        <span className={styles.check} aria-hidden="true">
+          ✓
+        </span>
+      ) : null}
+      {tag.spoken === null ? (
+        tag.text
+      ) : (
+        <>
+          <span aria-hidden="true">{tag.text}</span>
+          <span className={styles.hidden}>{tag.spoken}</span>
+        </>
+      )}
+    </li>
+  );
+}
+
+/**
+ * The product card (S19.13): image, brand, title, tags, then the facts. The wide form
+ * lists the facts; the compact form (56.25rem and narrower) puts the same list behind
+ * one native disclosure. Each form is not drawn in the other's range, so only one is
+ * read. Display strings only: the page builds every tag and fact.
+ */
+export function ProductHero({ title, brand, imageLabel, illustration, tags, facts, factsToggle }: ProductHeroProps) {
+  return (
+    <section className={styles.card} data-testid="product-card">
       <div className={styles.head}>
         <div className={styles.image}>
           <ImagePlaceholder label={imageLabel} illustration={illustration} />
@@ -75,45 +84,32 @@ export function ProductHero({
             </span>
           ) : null}
           <h1 className={styles.title}>{title}</h1>
-        </div>
-        {details.length > 0 ? (
-          <dl className={styles.details}>
-            {details.map((detail) => (
-              <div key={detail.label} className={styles.row}>
-                <dt className={styles.term}>{detail.label}</dt>
-                <dd className={styles.value}>{detail.value}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : null}
-      </div>
-      <div className={styles.summary}>
-        <div className={styles.priceRow}>
-          <div className={styles.priceGroup}>
-            {priceLabel !== null ? <span className={styles.from}>{priceLabel}</span> : null}
-            <span className={styles.price} data-testid="product-price">
-              {price}
-            </span>
-            {perLitre === null ? null : (
-              <span className={styles.perLitre} data-testid="product-price-per-litre">
-                <span aria-hidden="true">{perLitre.text}</span>
-                <span className={styles.hidden}>{perLitre.spoken}</span>
-              </span>
-            )}
-          </div>
-          {shops.kind === 'chip' ? (
-            <span className={styles.shops} data-testid="shop-count">
-              {shops.text}
-            </span>
+          {tags !== null ? (
+            <ul className={styles.tags} aria-label={tags.label} data-testid="product-tags">
+              {tags.items.map((tag) => (
+                <Tag key={tag.key} tag={tag} />
+              ))}
+            </ul>
           ) : null}
         </div>
-        {shops.kind === 'line' ? (
-          <p className={styles.shopLine} data-testid="shop-line">
-            {shops.text}
-          </p>
-        ) : null}
-        <p className={styles.vat}>{vatNote}</p>
       </div>
+      {facts.length > 0 ? (
+        <div className={styles.facts}>
+          <ProductAttributes rows={facts} />
+        </div>
+      ) : null}
+      {facts.length > 0 ? (
+        <details className={styles.disclosure}>
+          <summary className={styles.summary} data-testid="product-facts-toggle">
+            <span className={styles.showLabel}>{factsToggle.show}</span>
+            <span className={styles.hideLabel}>{factsToggle.hide}</span>
+            <span className={styles.chevron} aria-hidden="true" />
+          </summary>
+          <div className={styles.disclosureBody}>
+            <ProductAttributes rows={facts} />
+          </div>
+        </details>
+      ) : null}
     </section>
   );
 }

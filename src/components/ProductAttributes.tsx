@@ -1,12 +1,15 @@
+import type { ReactNode } from 'react';
+
 import styles from './ProductAttributes.module.css';
 
 /** At most this many approvals are drawn while the control after the list is closed (06-ux § States, S17.3 D-21). */
 export const APPROVALS_VISIBLE = 8;
 
 /**
- * One line of the card, finished by the page. `value` is a single short value
- * (viscosity, volume, oil type) that never breaks; `tokens` is the ACEA line, one
- * unbreakable span per token, joined by ", "; `list` is the approvals.
+ * One fact of the product card, finished by the page (S19.13). `value` is a single
+ * short value that never breaks; `tokens` is one unbreakable span per token, joined by
+ * ", "; `list` is the approvals; `mono` is an identifier (Referencia, EAN) in the
+ * monospace face; `from` is "Desde", its price drawn by the card's FactPrice.
  */
 export type ProductAttributeRow =
   | { key: string; kind: 'value'; label: string; value: string }
@@ -20,12 +23,12 @@ export type ProductAttributeRow =
       moreLabel: string | null;
       /** Product.approvalsFewer, the open control label. */
       fewerLabel: string;
-    };
+    }
+  | { key: string; kind: 'mono'; label: string; value: string }
+  | { key: string; kind: 'from'; label: string; value: ReactNode };
 
 export type ProductAttributesProps = {
-  /** Product.attributesHeading. */
-  heading: string;
-  /** Only the attributes the product holds, in display order, never empty: the page draws no card for none. */
+  /** Only the facts the product holds, in display order, never empty: the card draws no list for none. */
   rows: readonly ProductAttributeRow[];
 };
 
@@ -44,6 +47,12 @@ function Items({ items }: { items: readonly string[] }) {
 function Value({ row }: { row: ProductAttributeRow }) {
   if (row.kind === 'value') {
     return <dd className={`${styles.value} ${styles.nowrap}`}>{row.value}</dd>;
+  }
+  if (row.kind === 'mono') {
+    return <dd className={`${styles.value} ${styles.mono}`}>{row.value}</dd>;
+  }
+  if (row.kind === 'from') {
+    return <dd className={styles.value}>{row.value}</dd>;
   }
   if (row.kind === 'tokens') {
     const last = row.tokens.length - 1;
@@ -97,28 +106,21 @@ function Value({ row }: { row: ProductAttributeRow }) {
 }
 
 /**
- * The engine-oil attributes in their own card under the offers (S15.3, 06-ux
- * § Screens). Display strings only: the page decides which rows exist and builds
- * every label. Every value is a React text node, never markup. The approvals
- * control composes the Vehicle list look: a summary-only native `details` after the
- * list, which works without script and is in the first HTML (S17.3, D-21).
+ * The facts of the product card (S19.13): a headless description list, the term
+ * above its value. Display strings only: the page decides which rows exist and builds
+ * every label. Every value is a React text node, never markup. The approvals control
+ * composes the Vehicle list look: a summary-only native `details` after the list,
+ * which works without script and is in the first HTML (S17.3, D-21).
  */
-export function ProductAttributes({ heading, rows }: ProductAttributesProps) {
+export function ProductAttributes({ rows }: ProductAttributesProps) {
   return (
-    <section className={styles.card} data-testid="product-attributes">
-      <h2 className={styles.heading}>{heading}</h2>
-      <dl className={styles.list}>
-        {rows.map((row) => (
-          <div
-            key={row.key}
-            className={row.kind === 'list' ? `${styles.row} ${styles.stacks}` : styles.row}
-            data-testid="product-attribute"
-          >
-            <dt className={styles.term}>{row.label}</dt>
-            <Value row={row} />
-          </div>
-        ))}
-      </dl>
-    </section>
+    <dl className={styles.list} data-testid="product-attributes">
+      {rows.map((row) => (
+        <div key={row.key} className={styles.row} data-testid="product-attribute">
+          <dt className={styles.term}>{row.label}</dt>
+          <Value row={row} />
+        </div>
+      ))}
+    </dl>
   );
 }

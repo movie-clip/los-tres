@@ -63,7 +63,6 @@ const offer = (offerId: number, priceCents: number) => ({
   isBestPrice: offerId === 1,
 });
 
-const NO_ATTRIBUTES: ProductAttributes = { viscosity: null, volume: null, acea: null, oilType: null, approvals: null };
 const HELD: ProductAttributes = {
   viscosity: '10W-40',
   volume: '1,5 L',
@@ -128,8 +127,6 @@ async function render(page: PublicProductPage): Promise<string> {
 
 const NBSP = ' ';
 const textOf = (html: string) => html.replace(/<[^>]+>/g, '');
-const lineOf = (html: string) => /<p\b[^>]*data-testid="shop-line"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? null;
-const chipOf = (html: string) => /<span\b[^>]*data-testid="shop-count"[^>]*>([\s\S]*?)<\/span>/.exec(html)?.[1] ?? null;
 /** The block, from its section to the end of it: the section holds no other section. */
 const blockOf = (html: string) => /<section\b[^>]*data-testid="similar-products"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
 /** Every JSON-LD script of the page, in order: a second script is a finding, so a test never reads only the first. */
@@ -155,71 +152,93 @@ beforeEach(() => {
   similarCalls.slugs = [];
 });
 
-describe('the shops in the hero: the chip for one shop, the line for two or more (AC 1, 4 to 9, 16)', () => {
-  it('writes the saving line from the shop count and the saving the reader gives: three shops, 6,50 euros (AC 1, 4)', async () => {
-    const html = await render(product({ offers: [offer(1, 2949), offer(2, 3300), offer(3, 3599)], shopCount: 3, savingCents: 650 }));
-    expect(lineOf(html)).toBe(`3 tiendas, hasta 6,50${NBSP}€ de diferencia`);
-    expect(lineOf(html)).toBe(t('savingLine', { count: 3, saving: `6,50${NBSP}€` }));
-    expect(chipOf(html)).toBeNull();
+// S19.13 T19.13.2 (AC 6, D-7): the product page's breadcrumb, "Inicio", the trail, then the title as the current page.
+describe('the product-page breadcrumb (AC 6, 48, D-7)', () => {
+  const navOf = (html: string) => /<nav\b[^>]*data-testid="breadcrumb"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? '';
+
+  it('starts with "Inicio" linking home, then the trail root first, then the title as plain text marked current', async () => {
+    const nav = navOf(await render(product()));
+    const lis = nav.match(/<li\b[\s\S]*?<\/li>/g) ?? [];
+    expect(lis).toHaveLength(4);
+    expect(t('breadcrumbHome')).toBe('Inicio');
+    expect(lis[0]).toMatch(/<a\b[^>]*href="\/"[^>]*>Inicio<\/a>/);
+    expect(lis[1]).toMatch(/<a\b[^>]*href="\/categoria\/mantenimiento-del-coche"[^>]*>Mantenimiento del coche<\/a>/);
+    expect(lis[2]).toMatch(/<a\b[^>]*href="\/categoria\/filtros-de-aceite"[^>]*>Filtros de aceite<\/a>/);
+    expect(lis[3]).not.toMatch(/<a\b/);
+    expect(lis[3]).toMatch(/<span\b[^>]*aria-current="page"[^>]*>Filtro de prueba<\/span>/);
+    expect(nav.match(/aria-current/g)).toHaveLength(1);
   });
 
-  it('writes a four-figure saving with the grouping dot and the non-breaking space before the euro sign (AC 5)', async () => {
-    const html = await render(product({ offers: [offer(1, 100), offer(2, 123_550)], shopCount: 2, savingCents: 123_450 }));
-    expect(lineOf(html)).toBe(`2 tiendas, hasta 1.234,50${NBSP}€ de diferencia`);
+  it('carries the selected car in every crumb link, home included, as the page\'s other links do', async () => {
+    carHolder.current = SELECTED;
+    const slug = VEHICLE_CATALOGUE[0].slug;
+    const hrefs = [...navOf(await render(product())).matchAll(/href="([^"]*)"/g)].map((match) => match[1].replace(/&amp;/g, '&'));
+    expect(hrefs).toEqual([`/?coche=${slug}`, `/categoria/mantenimiento-del-coche?coche=${slug}`, `/categoria/filtros-de-aceite?coche=${slug}`]);
   });
 
-  it('writes "todas al mismo precio" for a saving of zero: no amount, no "0,00", and the label "Desde" still shown (AC 6, 9)', async () => {
-    const html = await render(product({ offers: [offer(1, 1500), offer(2, 1500)], shopCount: 2, savingCents: 0 }));
-    expect(lineOf(html)).toBe('2 tiendas, todas al mismo precio');
-    expect(lineOf(html)).not.toMatch(/€|\d,\d\d/);
-    expect(chipOf(html)).toBeNull();
-    // "Desde" keeps its rule: two or more visible offers (AC 9).
-    expect(html).toContain(`>${messages.Category.priceFrom}</span>`);
+  it('sits under the demo notice and above the card (AC 48)', async () => {
+    const html = await render(product({ demoOnly: true }));
+    const notice = html.indexOf('role="note"');
+    const nav = html.indexOf('data-testid="breadcrumb"');
+    expect(notice).toBeGreaterThan(-1);
+    expect(nav).toBeGreaterThan(notice);
+    expect(html.indexOf('data-testid="product-card"')).toBeGreaterThan(nav);
+  });
+});
+
+// S19.13 T19.13.2 (AC 45, 48, D-4): FitBanner is placed, not changed: "no encaja" above the two columns, the other
+// three kinds below them; one banner in any state, only with a selected car.
+describe('where the fit banner goes (AC 45, 48, D-4)', () => {
+  const FIT = { ...VEHICLE_CATALOGUE[0] };
+  const at = (html: string, needle: string) => html.indexOf(needle);
+  const bannerOf = (html: string) => /<div\b[^>]*data-testid="fit-banner"[\s\S]*?<\/div><\/div>/.exec(html)?.[0] ?? '';
+
+  it('puts "no encaja" between the breadcrumb and the card, with its text and its link as today', async () => {
+    carHolder.current = SELECTED;
+    fitHolder.current = { banner: 'no-fit', vehicles: [FIT] };
+    const html = await render(product());
+    const banner = at(html, 'data-testid="fit-banner"');
+    expect(html.match(/data-testid="fit-banner"/g)).toHaveLength(1);
+    expect(banner).toBeGreaterThan(at(html, 'data-testid="breadcrumb"'));
+    expect(banner).toBeLessThan(at(html, 'data-testid="product-card"'));
+    expect(banner).toBeLessThan(at(html, 'data-testid="shops"'));
+    expect(bannerOf(html)).toContain('data-fit="no-fit"');
+    expect(bannerOf(html)).toContain('Seat León III 1.6 TDI');
+    expect(html).toContain('data-testid="fit-banner-link"');
   });
 
-  it('keeps the chip and draws no line for one shop with two offers, counting shops and not offers, with "Desde" kept (AC 8, 9, 16)', async () => {
-    const html = await render(product({ offers: [offer(1, 2000), offer(2, 3500)], shopCount: 1, savingCents: null }));
-    expect(chipOf(html)).toBe('1 tienda');
-    expect(html).not.toContain('shop-line');
-    expect(html).toContain(`>${messages.Category.priceFrom}</span>`);
+  it.each(['fits', 'unknown', 'unchecked'] as const)('puts the %s banner below the two columns: after the shops note, before the vehicle list', async (kind) => {
+    carHolder.current = SELECTED;
+    fitHolder.current = { banner: kind, vehicles: [FIT] };
+    const html = await render(product());
+    const banner = at(html, 'data-testid="fit-banner"');
+    expect(html.match(/data-testid="fit-banner"/g)).toHaveLength(1);
+    expect(bannerOf(html)).toContain(`data-fit="${kind}"`);
+    expect(banner).toBeGreaterThan(at(html, 'data-testid="shops-note"'));
+    expect(banner).toBeLessThan(at(html, 'data-testid="vehicle-list"'));
   });
 
-  it('keeps the chip for one shop with one offer, and draws no "Desde" and no line (AC 8, 9)', async () => {
-    const html = await render(product({ offers: [offer(1, 2949)], shopCount: 1, savingCents: null }));
-    expect(chipOf(html)).toBe('1 tienda');
-    expect(html).not.toContain('shop-line');
-    expect(html).not.toContain(`>${messages.Category.priceFrom}</span>`);
+  it('draws no banner without a selected car', async () => {
+    expect(await render(product())).not.toContain('fit-banner');
   });
+});
 
-  it.each([
-    ['one shop', { shopCount: 1, savingCents: null }],
-    ['two shops apart', { shopCount: 2, savingCents: 650 }],
-    ['two shops at one price', { shopCount: 2, savingCents: 0 }],
-  ] as const)('draws exactly one of the chip and the line for %s: never both, never neither (AC 7, 8)', async (_name, figures) => {
-    const html = await render(product(figures));
-    expect(Number(chipOf(html) !== null) + Number(lineOf(html) !== null)).toBe(1);
-    expect(html.match(/data-testid="shop-(count|line)"/g)).toHaveLength(1);
-  });
-
-  it('puts the line after the lowest price and the per-litre figure and before the VAT note, which appears once (AC 2)', async () => {
-    const html = await render(oilProduct({ pricePerLitreCents: 737, shopCount: 2, savingCents: 650 }));
-    const at = (needle: string) => html.indexOf(needle);
-    expect(at('data-testid="product-price"')).toBeGreaterThan(-1);
-    expect(at('data-testid="product-price-per-litre"')).toBeGreaterThan(at('data-testid="product-price"'));
-    expect(at('data-testid="shop-line"')).toBeGreaterThan(at('data-testid="product-price-per-litre"'));
-    expect(at(messages.Product.vatIncluded)).toBeGreaterThan(at('data-testid="shop-line"'));
-    expect(html.match(new RegExp(messages.Product.vatIncluded.replace('.', '\\.'), 'g'))).toHaveLength(1);
-    expect(at(messages.Product.offersHeading)).toBeGreaterThan(at(messages.Product.vatIncluded));
-  });
-
-  it('puts no figure of the line in the structured data, and the same structured data whatever the shops (AC 35, 52)', async () => {
+// AC 47: the structured data is the same whichever blocks are drawn.
+describe('the structured data (AC 47)', () => {
+  it('is one script, the same whatever the shops, and holds no spread or same-price figure', async () => {
     const apart = ldsOf(await render(product({ shopCount: 2, savingCents: 650 })));
     const equal = ldsOf(await render(product({ shopCount: 2, savingCents: 0 })));
-    // Exactly one script in each render, so the comparison below covers every script the page draws.
     expect(apart).toHaveLength(1);
     expect(equal).toHaveLength(1);
     expect(equal).toEqual(apart);
-    expect(apart.join('')).not.toMatch(/diferencia|650|6[.,]50|todas al mismo precio/);
+    expect(apart.join('')).not.toMatch(/diferencia|650|6[.,]50|mismo precio/);
+  });
+
+  it('is the same with and without a car, a banner and the compatible tag', async () => {
+    const without = ldsOf(await render(oilProduct()));
+    carHolder.current = SELECTED;
+    fitHolder.current = { banner: 'fits', vehicles: [] };
+    expect(ldsOf(await render(oilProduct()))).toEqual(without);
   });
 });
 
@@ -319,8 +338,8 @@ describe('the "Productos similares" block: absence, place and anatomy (AC 18, 19
     const levels = [...html.matchAll(/<h([1-6])\b/g)].map((match) => Number(match[1]));
     expect(levels.filter((level) => level === 1)).toHaveLength(1);
     expect(levels.filter((level) => level === 3)).toHaveLength(2);
-    // Offers, attributes card, description and block: four h2.
-    expect(levels.filter((level) => level === 2)).toHaveLength(4);
+    // Shops, description and block: three h2 (the card's facts carry no heading since S19.13).
+    expect(levels.filter((level) => level === 2)).toHaveLength(3);
     // No level is skipped: an h3 only after an h2, and the first heading is the h1.
     expect(levels[0]).toBe(1);
     levels.forEach((level, index) => {
@@ -437,13 +456,13 @@ describe('the car in the links of the block (AC 34, 36)', () => {
   });
 });
 
-describe('the page order and the layout hooks (AC 37 to 42, 47)', () => {
+describe('the page order and the two columns (AC 1, 45, 48)', () => {
   const FIT = { ...VEHICLE_CATALOGUE[0] };
   const ORDER = [
-    ['the hero', '<h1'],
+    ['the breadcrumb', 'data-testid="breadcrumb"'],
+    ['the card', 'data-testid="product-card"'],
+    ['the shops', 'data-testid="shops"'],
     ['the fit banner', 'data-testid="fit-banner"'],
-    ['the offers', `>${messages.Product.offersHeading}</h2>`],
-    ['the attributes card', 'data-testid="product-attributes"'],
     ['the vehicle list', 'data-testid="vehicle-list"'],
     ['the description', 'data-testid="product-description"'],
     ['the similar block', 'data-testid="similar-products"'],
@@ -456,56 +475,41 @@ describe('the page order and the layout hooks (AC 37 to 42, 47)', () => {
       .sort((a, b) => a[1] - b[1])
       .map(([name]) => name);
 
-  async function fullPage(page: PublicProductPage): Promise<string> {
+  async function fullPage(page: PublicProductPage, banner: 'fits' | 'no-fit' = 'fits'): Promise<string> {
     carHolder.current = SELECTED;
-    fitHolder.current = { banner: 'fits', vehicles: [FIT] };
+    fitHolder.current = { banner, vehicles: [FIT] };
     similarHolder.current = [row('uno')];
     return render(page);
   }
 
-  it('is hero, fit banner, offers, card, vehicle list, description, block for an oil with its card (AC 42)', async () => {
-    expect(landmarks(await fullPage(oilProduct()))).toEqual(ORDER.map(([name]) => name));
-  });
-
-  it('is the same order without the card, for any other category and for an oil that holds no attribute (AC 40, 42)', async () => {
-    const expected = ORDER.map(([name]) => name).filter((name) => name !== 'the attributes card');
-    expect(landmarks(await fullPage(product()))).toEqual(expected);
-    expect(landmarks(await fullPage(oilProduct({ attributes: null })))).toEqual(expected);
-    expect(landmarks(await fullPage(oilProduct({ attributes: NO_ATTRIBUTES })))).toEqual(expected);
-  });
-
-  it('wraps the hero, the banner and the offers in one lead on every product page, so the stack is the same one column (AC 39, 40)', async () => {
-    for (const page of [product(), oilProduct(), oilProduct({ attributes: null })]) {
-      const html = await fullPage(page);
-      // The lead opens before the hero (the fit banner has a `lead` class of its own, so this is the first one).
-      const lead = html.indexOf('<div class="_lead_');
-      expect(lead, page.slug).toBeGreaterThan(-1);
-      expect(html.indexOf('<h1')).toBeGreaterThan(lead);
-      expect(html.indexOf(`>${messages.Product.offersHeading}</h2>`)).toBeGreaterThan(html.indexOf('<h1'));
-      expect(html.indexOf('data-testid="vehicle-list"')).toBeGreaterThan(html.indexOf(`>${messages.Product.offersHeading}</h2>`));
+  it('is breadcrumb, card, shops, then banner, vehicle list, description, block, for an oil and for a filter (AC 1, 45)', async () => {
+    for (const page of [oilProduct(), product()]) {
+      expect(landmarks(await fullPage(page)), page.slug).toEqual(ORDER.map(([name]) => name));
     }
   });
 
-  it('draws the two-column layout and the stacked hero only with the card, and the card in its own side column (AC 37, 38, 40)', async () => {
-    const oil = await fullPage(oilProduct());
-    expect(oil).toMatch(/class="_layout_\w+ _withCard_\w+"/);
-    expect(oil).toMatch(/<section class="_hero_\w+ _stackOnWide_\w+"/);
-    const side = /<div class="_side_\w+">([\s\S]*?)<\/section><\/div>/.exec(oil);
-    expect(side?.[1]).toContain('data-testid="product-attributes"');
-    // The side column holds the card and nothing else: the vehicle list, description and block span both columns.
-    expect(side?.[1]).not.toMatch(/vehicle-list|product-description|similar-products/);
-    expect(oil.indexOf('_side_')).toBeGreaterThan(oil.indexOf(`>${messages.Product.offersHeading}</h2>`));
-
-    for (const page of [product(), oilProduct({ attributes: null }), oilProduct({ attributes: NO_ATTRIBUTES })]) {
-      const html = await fullPage(page);
-      expect(html, page.slug).not.toMatch(/_withCard_|_side_|_stackOnWide_/);
-      expect(html, page.slug).toMatch(/class="_layout_\w+"/);
-    }
+  it('moves only the "no encaja" banner, to above the card (AC 45)', async () => {
+    const names: string[] = ORDER.map(([name]) => name).filter((name) => name !== 'the fit banner');
+    names.splice(1, 0, 'the fit banner');
+    expect(landmarks(await fullPage(oilProduct(), 'no-fit'))).toEqual(names);
   });
 
-  it('draws the block full width below the card column: it is a child of the layout, not of the side column (AC 37)', async () => {
-    const oil = await fullPage(oilProduct());
-    const afterSide = oil.slice(oil.indexOf('_side_'));
-    expect(afterSide.indexOf('data-testid="similar-products"')).toBeGreaterThan(afterSide.indexOf('</section></div>'));
+  it('closes the two columns right after the shops: the banner, the vehicle list, the description and the block are outside them', async () => {
+    const html = await fullPage(oilProduct());
+    const shops = html.indexOf('data-testid="shops"');
+    const shopsEnd = html.indexOf('</section>', shops) + '</section>'.length;
+    // The shops wrapper, then the columns wrapper.
+    expect(html.slice(shopsEnd)).toMatch(/^<\/div><\/div><div\b[^>]*data-testid="fit-banner"/);
+    // The card wrapper closes before the shops wrapper opens: the two are siblings in the columns.
+    const cardEnd = html.indexOf('</section>', html.indexOf('data-testid="product-card"')) + '</section>'.length;
+    expect(html.slice(cardEnd, shops)).toMatch(/^<\/div><div\b[^>]*><section\b[^>]*$/);
+  });
+
+  it('draws no Características card, no side column and no saving summary on any product (AC 14, 46)', async () => {
+    for (const page of [oilProduct(), product()]) {
+      const html = await fullPage(page);
+      expect(html).not.toMatch(/Características|data-testid="shop-(count|line)"|de diferencia|todas al mismo precio/);
+      expect(html.match(/data-testid="product-card"/g)).toHaveLength(1);
+    }
   });
 });

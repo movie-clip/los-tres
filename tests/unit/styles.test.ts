@@ -527,6 +527,8 @@ const PAIRS: [string, string, number][] = [
   ['--color-muted', '--color-chip-bg', TEXT],
   ['--color-chip-text', '--color-chip-bg', TEXT],
   ['--color-price', '--color-bg', TEXT],
+  // S19.13: the card's per-litre tag, the price colour on the chip fill.
+  ['--color-price', '--color-chip-bg', TEXT],
   ['--color-link', '--color-bg', TEXT],
   ['--color-link', '--color-canvas', TEXT],
   ['--color-link', '--color-chip-bg', TEXT],
