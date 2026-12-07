@@ -18,6 +18,14 @@
   font-size: var(--text-sm);
 }
 
+/* The "Filtros" button alone (no result): nothing to draw from 64rem, where the
+   column carries the filters and the button is hidden. */
+@media (min-width: 64rem) {
+  .filtersOnly {
+    display: none;
+  }
+}
+
 /* Below 40rem: one row that scrolls sideways inside itself. The padding and the
    equal negative margin keep the focus ring of the first and last control
    inside the scroller while the content edge stays on the page column. The

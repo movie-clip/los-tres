@@ -39,10 +39,10 @@
   overflow-wrap: anywhere;
 }
 
-/* With a panel drawn (S15.5, S17.1): from 64rem the filters column beside the
-   results column (strip, results card, note, list, pagination); below it one
-   column, the filters column hidden. Without a panel the page has no wrapper at
-   all. */
+/* With a panel drawn (S15.5, S17.1, S19.5): from 64rem the 16rem filters column
+   beside the results column (strip, toolbar, sheet, lines, list, pagination);
+   below it one column, the filters column hidden and the sheet in its place.
+   Without a panel the page has no wrapper at all. */
 .results {
   min-width: 0;
 }
@@ -50,7 +50,7 @@
 @media (min-width: 64rem) {
   .withFilters {
     display: grid;
-    grid-template-columns: 15rem minmax(0, 1fr);
+    grid-template-columns: 16rem minmax(0, 1fr);
     gap: var(--space-3);
     align-items: start;
   }

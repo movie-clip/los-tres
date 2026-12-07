@@ -63,7 +63,7 @@
     "tagAceaMore": "+{count}",
     "tagAceaMoreSpoken": "y {count, plural, one {# norma más} other {# normas más}}",
     "specRef": "Ref. {partNumber}",
-    "noMatchAction": "Quitar el filtro",
+    "noMatchAction": "Borrar filtros",
     "allOutHeading": "Ningún producto es compatible con tu {car}",
     "titleCar": "{category} para tu {model} {generation}",
     "fitLineFits": "Compatible con {car} {power} CV",
@@ -72,7 +72,9 @@
     "fitChoose": "Elegir",
     "fitChooseLabel": "Elegir mi coche",
     "filtersLabel": "Filtros",
-    "filtersSelected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
+    "filtersButtonCount": "Filtros · {count}",
+    "filtersButtonLabel": "Filtros, {count, plural, one {# seleccionado} other {# seleccionados}}",
+    "sheetClose": "Cerrar",
     "filterGroup": {
       "viscosity": "Viscosidad SAE",
       "volume": "Volumen",
@@ -98,12 +100,11 @@
     "filterOptionSelectedLabel": "{value}, {group}: {count, plural, one {# producto} other {{countText} productos}}. Seleccionado, pulsa para quitar el filtro",
     "filterActiveLabel": "Quitar:",
     "filterRemoveLabel": "Quitar filtro: {group} {value}",
-    "filterRemoveAll": "Quitar todos",
-    "filterRemoveAllLabel": "Quitar todos los filtros",
+    "filterRemoveAll": "Borrar filtros",
     "filterLeftOutNote": "{count, plural, one {# producto no aparece porque no indica {what}.} other {{countText} productos no aparecen porque no indican {what}.}}",
-    "filterNoMatchHeading": "No hay productos con estos filtros",
-    "filterNoMatchBody": "Prueba con otra combinación o quita los filtros para ver todos los productos.",
-    "filterNoMatchAction": "Quitar los filtros"
+    "filterNoMatchHeading": "Nada coincide con esos filtros",
+    "filterNoMatchBody": "Prueba con otra combinación o borra los filtros para ver todos los productos.",
+    "filterNoMatchAction": "Borrar filtros"
   },
   "Fit": {
     "fitsHeading": "Compatibles con tu {car}",

@@ -484,14 +484,14 @@ describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {
   const PER_GROUP = ['filterDataName', 'filterGroup', 'filterGroupName', 'filterMore'];
   const SCALARS = [
     'filtersLabel',
-    'filtersSelected',
+    'filtersButtonCount',
+    'filtersButtonLabel',
     'filterNoOptions',
     'filterOptionLabel',
     'filterOptionSelectedLabel',
     'filterActiveLabel',
     'filterRemoveLabel',
     'filterRemoveAll',
-    'filterRemoveAllLabel',
     'filterLeftOutNote',
     'filterNoMatchHeading',
     'filterNoMatchBody',
@@ -527,14 +527,15 @@ describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {
     for (const key of ['Category.filterOptionLabel', 'Category.filterOptionSelectedLabel']) {
       for (const name of ['{value}', '{group}', '{count']) expect(lookup(key), key).toContain(name);
     }
-    expect(lookup('Category.filtersSelected')).toContain('{count');
+    expect(lookup('Category.filtersButtonCount')).toContain('{count}');
+    expect(lookup('Category.filtersButtonLabel')).toContain('{count');
     expect(lookup('Category.filterRemoveLabel')).toContain('{group}');
     expect(lookup('Category.filterRemoveLabel')).toContain('{value}');
     expect(lookup('Category.filterLeftOutNote')).toContain('{count');
     expect(lookup('Category.filterLeftOutNote')).toContain('{what}');
   });
 
-  it.each(['Category.filtersSelected', 'Category.filterLeftOutNote'])(
+  it.each(['Category.filterLeftOutNote'])(
     'writes %s as an ICU plural with one and other branches',
     (key) => {
       const message = lookup(key) as string;
@@ -554,12 +555,30 @@ describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {
     expect(category).not.toHaveProperty('filterAll');
   });
 
-  it('words the strip as "Quitar:" and "Quitar todos", the accessible name of the second being "Quitar todos los filtros" (AC 24, 46)', () => {
-    expect(lookup('Category.filterActiveLabel')).toBe('Quitar:');
-    expect(lookup('Category.filterRemoveAll')).toBe('Quitar todos');
-    expect(lookup('Category.filterRemoveAllLabel')).toBe('Quitar todos los filtros');
-    // The accessible name begins with the visible text, so a voice command that says the visible text reaches it.
-    expect((lookup('Category.filterRemoveAllLabel') as string).startsWith(lookup('Category.filterRemoveAll') as string)).toBe(true);
+  // S19.5 (03-ux § Copy, D-3 A3): one wording for every remove-all control, the new empty copy, the sheet's button.
+  it.each([
+    ['Category.filterActiveLabel', 'Quitar:'],
+    ['Category.filterRemoveAll', 'Borrar filtros'],
+    ['Category.filterNoMatchHeading', 'Nada coincide con esos filtros'],
+    ['Category.filterNoMatchBody', 'Prueba con otra combinación o borra los filtros para ver todos los productos.'],
+    ['Category.filterNoMatchAction', 'Borrar filtros'],
+    ['Category.noMatchAction', 'Borrar filtros'],
+    ['Category.filtersButtonCount', 'Filtros · {count}'],
+    ['Category.filtersButtonLabel', 'Filtros, {count, plural, one {# seleccionado} other {# seleccionados}}'],
+    ['Category.sheetClose', 'Cerrar'],
+  ])('writes %s as 03-ux § Copy gives it (S19.5)', (key, text) => {
+    expect(lookup(key)).toBe(text);
+  });
+
+  it('names the "Filtros" button by its visible word first (S19.5 AC 37)', () => {
+    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
+    expect(t('filtersButtonLabel', { count: 1 })).toBe('Filtros, 1 seleccionado');
+    expect(t('filtersButtonLabel', { count: 2 })).toBe('Filtros, 2 seleccionados');
+    expect(t('filtersButtonLabel', { count: 2 }).startsWith(lookup('Category.filtersLabel') as string)).toBe(true);
+  });
+
+  it.each(['filterRemoveAllLabel', 'filtersSelected'])('retires Category.%s with the bar and its count chip (S19.5)', (key) => {
+    expect(category).not.toHaveProperty(key);
   });
 
   it('writes the remove-chip name over a group and a value, the group being the brand\'s "marca" too (AC 23)', () => {

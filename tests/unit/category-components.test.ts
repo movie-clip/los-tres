@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 import {
   splitOverflow,
   VISIBLE_BRAND_OPTIONS,
-  VISIBLE_FILTER_OPTIONS_BAR,
   VISIBLE_FILTER_OPTIONS_COLUMN,
+  VISIBLE_FILTER_OPTIONS_SHEET,
 } from '@/components/CategoryFilters';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
 import { Pagination } from '@/components/Pagination';
@@ -383,7 +383,7 @@ describe('CategoryEmpty action (S11.4)', () => {
 
 // D-2, D-6, D-7 (2026-11-29): one split for every chip list with an overflow control. An overflow that would hide
 // exactly one item draws it in the row; two or more is the plain split. S17.1 (A-2) leaves three row sizes: the
-// brand group's six in both renders, and the attribute groups' 8 in the bar and 6 in the column. The brand chips and
+// brand group's six in both renders, and the attribute groups' 8 in the sheet (S19.5) and 6 in the column. The brand chips and
 // their 2 and 8 of S11.6 are gone with the component; the brand group is read as a group in
 // category-filters-components.test.ts.
 describe('splitOverflow', () => {
@@ -391,7 +391,7 @@ describe('splitOverflow', () => {
 
   describe.each([
     ['brand', VISIBLE_BRAND_OPTIONS, 6],
-    ['bar', VISIBLE_FILTER_OPTIONS_BAR, 8],
+    ['sheet', VISIBLE_FILTER_OPTIONS_SHEET, 8],
     ['column', VISIBLE_FILTER_OPTIONS_COLUMN, 6],
   ] as const)('for the %s row (%i)', (_name, visible, expected) => {
     it('is the row size the caller pins', () => {

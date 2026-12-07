@@ -1,9 +1,10 @@
-/* The filter panel (S15.5, S17.1): the bar below 64rem, the column from 64rem,
-   and the strip above the results card. The bar and the column draw the same
-   groups, brand first; the stylesheet hides the other with display none, so it
-   is not read and not tabbed. 3.25rem is the bar height, 15rem the column width
-   (set by the page grid), 1rem the sticky offset, 0.75rem the cross, 0.875rem
-   the check and 0.875 by 0.5rem the chevron: sizes of this component. */
+/* The filter panel (S15.5, S17.1, S19.5): the popover sheet below 64rem, the
+   column from 64rem, and the strip above the toolbar. The sheet and the column
+   draw the same groups, brand first; the stylesheet hides the other with display
+   none, so it is not read and not tabbed. 16rem is the column width (set by the
+   page grid), 1rem the sticky offset, 4rem the scrim left above the open sheet,
+   0.75rem the cross, 0.875rem the check and 0.875 by 0.5rem the chevron: sizes
+   of this component. */
 
 /* A group: a visible label above a wrapping list of pill links. */
 .group {
@@ -190,21 +191,7 @@
   border-top: 1px solid var(--color-border);
 }
 
-/* The count chip: words on the grey chip fill, static, never a link. */
-.countChip {
-  flex: none;
-  max-width: 100%;
-  padding: var(--space-0) var(--space-1);
-  border-radius: var(--radius-pill);
-  background: var(--color-chip-bg);
-  color: var(--color-chip-text);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-snug);
-  overflow-wrap: anywhere;
-}
-
-/* "Quitar todos": a text link, a tap target tall. */
+/* "Borrar filtros": a text link, a tap target tall. */
 .removeAll {
   display: inline-flex;
   align-items: center;
@@ -222,86 +209,106 @@
   outline-offset: var(--focus-offset);
 }
 
-/* The bar: a white card, the summary its whole width. */
-.bar {
-  margin-bottom: var(--space-2);
+/* The strip's "Borrar filtros": the same link, drawn below 64rem only (the
+   column's own carries it from 64rem, so the page never holds two). */
+.stripClear {
+  composes: removeAll;
+}
+
+/* The "Filtros" button and "Cerrar": the Secondary button look, composed (the
+   Fit banner's precedent), in the page's type. */
+.sheetButton {
+  composes: home from './CategoryEmpty.module.css';
+  flex: none;
+  box-sizing: border-box;
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sheetClose {
+  composes: sheetButton;
+}
+
+/* The phone sheet (row A-6), a native popover. The closed popover is hidden by
+   the browser's own rule, so the plain class sets no display and every layout
+   rule waits for the open state: fixed to the bottom edge, full width, rounded
+   at the top, scrolling inside, over the scrim. Nothing moves: it appears and
+   goes at once. */
+.sheet:popover-open {
+  position: fixed;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  max-height: calc(100dvh - 4rem);
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--card-padding) calc(var(--card-padding) + env(safe-area-inset-bottom, 0px));
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-bottom: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: var(--color-bg);
+  color: var(--color-text);
 }
 
-.barDetails {
-  min-width: 0;
+.sheet::backdrop {
+  background: var(--color-scrim);
 }
 
-.barSummary {
+/* The sticky head: the h2 at the start, "Cerrar" at the end, a hairline under. */
+.sheet:popover-open .sheetHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   align-items: center;
-  box-sizing: border-box;
-  min-height: 3.25rem;
-  padding: var(--space-1) var(--card-padding);
-  border-radius: var(--radius-lg);
-  color: var(--color-text);
-  cursor: pointer;
-  list-style: none;
-}
-
-.barSummary::-webkit-details-marker {
-  display: none;
-}
-
-/* Open, the summary is square at the bottom, a hairline above the groups. */
-.barDetails[open] > .barSummary {
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+  padding: var(--card-padding) 0 var(--space-2);
   border-bottom: 1px solid var(--color-border);
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
+  background: var(--color-bg);
 }
 
-.barSummary:hover,
-.barSummary:active {
-  background: var(--color-canvas);
+/* "Borrar filtros" under the head, a half step above the groups. */
+.sheetClear {
+  composes: removeAll;
+  margin-bottom: var(--space-1);
 }
 
-.barSummary:hover .barLabel,
-.barSummary:active .barLabel {
-  text-decoration: underline;
-}
+/* Without popover support the sheet is the panel card inline under the toolbar,
+   always open: no button opens it and no "Cerrar" closes it. */
+@supports not selector(:popover-open) {
+  .sheetButton[popovertarget],
+  .sheetClose[popovertarget] {
+    display: none;
+  }
 
-.barSummary:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
+  .sheet {
+    margin-bottom: var(--space-2);
+    padding: var(--card-padding);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg);
+  }
 
-.barLabel {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-snug);
-}
-
-/* Two shapes, down closed and up open; nothing rotates. */
-.barChevron {
-  flex: none;
-  width: 0.875rem;
-  height: 0.5rem;
-  background: var(--color-ink);
-  clip-path: polygon(0 0, 0 35%, 50% 100%, 100% 35%, 100% 0, 50% 65%);
-}
-
-.barDetails[open] .barChevron {
-  clip-path: polygon(0 100%, 0 65%, 50% 0, 100% 65%, 100% 100%, 50% 35%);
-}
-
-.barBody {
-  padding: var(--space-2) var(--card-padding) var(--card-padding);
+  .sheetHead {
+    margin-bottom: var(--space-2);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+  }
 }
 
 /* The strip: no fill, the first row of the results column at every width, a
-   half step to the results card under it (the bar's own margin sets the step
-   above it below 64rem). Label, chips and "Quitar todos" wrap as one row. */
+   half step to the toolbar under it. Label, chips and "Borrar filtros" wrap as
+   one row. */
 .strip {
   display: flex;
   flex-wrap: wrap;
@@ -341,12 +348,14 @@
   display: none;
 }
 
-/* The heading row: "Filtros" and the count chip, a hairline under it. */
+/* The heading row: "Filtros" and, with a selection, "Borrar filtros" at the end;
+   a hairline under it. */
 .columnHead {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   align-items: center;
+  justify-content: space-between;
   margin-bottom: var(--space-2);
   padding-bottom: var(--space-2);
   border-bottom: 1px solid var(--color-border);
@@ -360,7 +369,13 @@
 }
 
 @media (min-width: 64rem) {
-  .bar {
+  .sheet,
+  .sheet:popover-open,
+  .sheetButton[popovertarget] {
+    display: none;
+  }
+
+  .stripClear {
     display: none;
   }
 

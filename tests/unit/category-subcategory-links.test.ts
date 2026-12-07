@@ -177,7 +177,7 @@ describe('the root page with results (AC 1, 2, 6)', () => {
     const group = html.indexOf('data-testid="subcategory-links"');
     expect(group).toBeGreaterThan(-1);
     expect(group).toBeGreaterThan(html.indexOf('</h1>'));
-    expect(group).toBeLessThan(html.indexOf('data-testid="category-panel"'));
+    expect(group).toBeLessThan(html.indexOf('data-testid="category-toolbar"'));
   });
 
   it('is not rendered inside the results panel or the listing', async () => {
@@ -186,7 +186,7 @@ describe('the root page with results (AC 1, 2, 6)', () => {
     const group = html.indexOf('data-testid="subcategory-links"');
     const afterGroup = html.slice(html.indexOf('</nav>', group));
     expect(afterGroup).not.toContain('data-testid="subcategory-links"');
-    expect(html.slice(html.indexOf('data-testid="category-panel"'))).not.toContain('subcategory-link');
+    expect(html.slice(html.indexOf('data-testid="category-toolbar"'))).not.toContain('subcategory-link');
   });
 });
 
@@ -274,7 +274,7 @@ describe('no group (AC 8, 10)', () => {
     expect(subcategoriesRead).toHaveBeenCalledWith(ROOT);
     expect(html).not.toContain('subcategory-link');
     expect(html).not.toContain('subcategoriesLabel');
-    expect(html).toContain('data-testid="category-panel"');
+    expect(html).toContain('data-testid="category-toolbar"');
     expect(html).toContain('data-testid="category-card"');
   });
 });

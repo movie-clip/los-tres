@@ -23,30 +23,36 @@ const PER_LITRE_LEADERS = [
   { brand: 'Shell', viscosity: '10W-40', euros: '9,90' },
 ];
 
-// #339 (0006 rule 11), S15.5 and S17.1, journey J14: it replaces the S2 smoke of the category family, so it keeps
-// that smoke's three duties (the status, the ARIA snapshot of the main region, a clean console) on a page that has
-// the filter panel, then follows two choices through the URL, the products listed, the left-out note and the strip,
-// and clears both with "Quitar todos". The viewport is the project's Desktop Chrome, 1280 wide:
-// the panel's column is the visible render and the phone bar is `display: none`, so every panel query is scoped to
-// the column; the strip is outside it, in the results, at every width. The listing is matched as a subset: the
-// groups' shape and the first card's shape, not every option or every card. The brand to choose is the fixture's
-// DEMO_OIL_BRAND, found in the panel by name after 5W-30 is chosen: the group offers only a brand that still holds a
-// product, so the option is there because one of its products holds 5W-30, and its count is read from the option and
-// is the number of cards the choice must leave. The browser
-// cannot see the phone bar, the 1023 and 1024 boundary, the one-brand state or the page with script off; those are
-// unit and integration (tests/unit/category-filters-components.test.ts, tests/integration/category-filters.test.ts).
-test.describe('category journey (#339, S15.5, S17.1)', () => {
-  test('J14: engine oil, the one panel narrows by a value and a brand, the strip clears them, and Quitar todos returns to the list', async ({ page }) => {
+// #339 (0006 rule 11), S15.5, S17.1 and S19.5, journey J14: it replaces the S2 smoke of the category family, so it
+// keeps that smoke's three duties (the status, the ARIA snapshot of the main region, a clean console) on a page that
+// has the filter panel: the breadcrumb from "Inicio" to the category as the current page, the h1, the 16rem column
+// and its groups, the sort switch and the count. It then follows two choices through the URL, the products listed,
+// the left-out note and the strip, and clears both with the column's "Borrar filtros". The viewport is the project's
+// Desktop Chrome, 1280 wide: the column is the visible render, and the phone sheet and its "Filtros" button are
+// `display: none`, so every panel query is scoped to the column; the strip is outside it, in the results, and its own
+// "Borrar filtros" is drawn below 64rem only. The listing is matched as a subset: the groups' shape and the first
+// card's shape, not every option or every card. The brand to choose is the fixture's DEMO_OIL_BRAND, found in the
+// panel by name after 5W-30 is chosen: the group offers only a brand that still holds a product, so the option is
+// there because one of its products holds 5W-30, and its count is read from the option and is the number of cards the
+// choice must leave. The browser does not open the phone sheet, the 1023 and 1024 boundary, the one-brand state or
+// the page with script off; those are unit and integration (tests/unit/category-filters-components.test.ts,
+// tests/integration/category-filters.test.ts) and the ux-review screens.
+test.describe('category journey (#339, S15.5, S17.1, S19.5)', () => {
+  test('J14: engine oil, the column narrows by a value and a brand, the strip shows them, and Borrar filtros returns to the list', async ({ page }) => {
     const column = page.getByTestId('filter-column');
     const viscosity = column.locator('[data-testid="filter-group"][data-group="viscosity"]');
     const brandGroup = column.locator('[data-testid="filter-group"][data-group="brand"]');
+    const clearAll = column.getByTestId('filter-clear-all');
     const strip = page.getByTestId('filter-active');
     const chips = page.getByTestId('filter-active-remove');
     const removeAll = page.getByTestId('filter-remove-all');
+    const sheet = page.getByTestId('filter-sheet');
+    const sheetButton = page.getByTestId('filter-sheet-button');
     const cards = page.getByTestId('category-card');
 
-    // The smoke duties on the unfiltered page: 200, the main region and a clean console. The brand list leads the
-    // column, no group has an "all" link, and the strip has not drawn.
+    // The smoke duties on the unfiltered page: 200, the main region and a clean console. The breadcrumb runs from
+    // "Inicio" to the category as the current page; the brand list leads the column, no group has an "all" link, and
+    // the strip has not drawn.
     await expectSmoke(
       page,
       `/categoria/${SLUG}`,
@@ -55,9 +61,14 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
         - navigation "${messages.Product.breadcrumbLabel}":
           - list:
             - listitem:
+              - link "${messages.Product.breadcrumbHome}":
+                - /url: /
+            - listitem:
               - link "${DEMO_CATEGORY_NAMES['mantenimiento-del-coche']}":
                 - /url: /categoria/mantenimiento-del-coche
+            - listitem: ${JSON.stringify(DEMO_CATEGORY_NAMES[SLUG])}
         - heading "${DEMO_CATEGORY_NAMES[SLUG]}" [level=1]
+        - paragraph: ${JSON.stringify(messages.Product.vatIncluded)}
         - complementary "${messages.Category.filtersLabel}":
           - heading "${messages.Category.filtersLabel}" [level=2]
           - list "${messages.Category.brandGroupLabel}":
@@ -91,8 +102,12 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
       `,
     );
 
-    // The snapshot is a subset, so the order and the absence are read here: Marca leads the four groups, no link
-    // anywhere offers "all", and the column shows no strip and no "Quitar todos" (the strip is the results').
+    // The snapshot is a subset, so the order and the absence are read here: the breadcrumb's last item is the current
+    // page and no link, Marca leads the four groups, no link anywhere offers "all", the column shows no strip and no
+    // "Borrar filtros", and at this width the phone sheet and its button are not displayed (S19.5 AC 37, 41).
+    const breadcrumb = page.getByTestId('breadcrumb');
+    await expect(breadcrumb.getByRole('link')).toHaveText([messages.Product.breadcrumbHome, DEMO_CATEGORY_NAMES['mantenimiento-del-coche']]);
+    await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText(DEMO_CATEGORY_NAMES[SLUG]);
     await expect(column.getByTestId('filter-group')).toHaveCount(4);
     expect(await column.getByTestId('filter-group').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-group')))).toEqual([
       'brand',
@@ -102,13 +117,19 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     ]);
     await expect(page.getByRole('link', { name: /Todas las marcas|Cualquier/u })).toHaveCount(0);
     await expect(column.getByTestId('filter-remove-all')).toHaveCount(0);
+    await expect(column).toBeVisible();
+    await expect(sheet).toHaveCount(1);
+    await expect(sheet).toBeHidden();
+    await expect(sheetButton).toHaveCount(1);
+    await expect(sheetButton).toBeHidden();
 
-    // Unfiltered: the whole category, no count chip, no note, no strip, and no option is the current choice.
+    // Unfiltered: the whole category, no "Borrar filtros", no note, no strip, and no option is the current choice.
     await expect(cards).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);
     await expect(page.getByTestId('filter-note')).toHaveCount(0);
     await expect(strip).toHaveCount(0);
     await expect(column.locator('[aria-current="true"]')).toHaveCount(0);
-    await expect(column.getByText(t('filtersSelected', { count: 1 }), { exact: true })).toHaveCount(0);
+    await expect(clearAll).toHaveCount(0);
+    await expect(sheetButton).toHaveText(messages.Category.filtersLabel);
 
     // Choose 5W-30: the URL carries that one choice, three products are listed, and the note counts what was left out.
     await viscosity.getByRole('link', { name: /^5W-30, /u }).click();
@@ -123,12 +144,14 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
         what: messages.Category.filterDataName.viscosity,
       }),
     );
-    // The chosen option is current and named as selected; the column says one choice is active; the strip holds
-    // that one chip and no "Quitar todos".
+    // The chosen option is current and named as selected; the column's head offers "Borrar filtros"; the strip holds
+    // that one chip and no "Borrar filtros" of its own (S19.5 AC 20, 21).
     const chosen = viscosity.getByTestId('filter-option').and(page.locator('[aria-current="true"]'));
     await expect(chosen).toHaveCount(1);
     await expect(chosen).toHaveAccessibleName(/Seleccionado/u);
-    await expect(column.getByText(t('filtersSelected', { count: 1 }), { exact: true })).toBeVisible();
+    await expect(clearAll).toBeVisible();
+    await expect(clearAll).toHaveText(messages.Category.filterRemoveAll);
+    await expect(sheetButton).toHaveText(t('filtersButtonCount', { count: 1 }));
     await expect(strip).toHaveCount(1);
     await expect(chips).toHaveCount(1);
     await expect(chips).toHaveAccessibleName(t('filterRemoveLabel', { group: messages.Category.filterGroupName.viscosity, value: '5W-30' }));
@@ -149,13 +172,15 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await expect(cards).toHaveCount(brandCount);
     await expect(page.getByTestId('category-summary')).toHaveText(t('toolbarCount', countArgs(brandCount)));
 
-    // Two choices: the count chip says so, brand counted; the brand is current in its group and named as selected.
-    await expect(column.getByText(t('filtersSelected', { count: 2 }), { exact: true })).toBeVisible();
+    // Two choices: the sheet's button counts them, brand counted; the brand is current in its group and named as selected.
+    await expect(sheetButton).toHaveText(t('filtersButtonCount', { count: 2 }));
+    await expect(sheetButton).toHaveAttribute('aria-label', t('filtersButtonLabel', { count: 2 }));
     const chosenBrand = brandGroup.getByTestId('filter-option').and(page.locator('[aria-current="true"]'));
     await expect(chosenBrand).toHaveCount(1);
     await expect(chosenBrand).toHaveAccessibleName(t('brandChipSelectedLabel', { brand: DEMO_OIL_BRAND.name, ...countArgs(brandCount) }));
 
-    // The strip is outside the column, with two remove chips, brand first, then "Quitar todos".
+    // The strip is outside the column, with two remove chips, brand first. Its own "Borrar filtros" is in the markup
+    // with two choices and not displayed from 64rem, where the column's carries it: one visible remove-all (AC 21).
     await expect(column.getByTestId('filter-active')).toHaveCount(0);
     await expect(strip).toBeVisible();
     await expect(chips).toHaveCount(2);
@@ -163,18 +188,20 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await expect(chips.first()).toHaveAccessibleName(t('filterRemoveLabel', { group: t('brandGroupName'), value: DEMO_OIL_BRAND.name }));
     await expect(chips.last()).toHaveAccessibleName(t('filterRemoveLabel', { group: messages.Category.filterGroupName.viscosity, value: '5W-30' }));
     await expect(removeAll).toHaveCount(1);
-    await expect(removeAll).toHaveText(messages.Category.filterRemoveAll);
-    await expect(removeAll).toHaveAccessibleName(messages.Category.filterRemoveAllLabel);
+    await expect(removeAll).toBeHidden();
     await expect(column.getByTestId('filter-remove-all')).toHaveCount(0);
+    await expect(clearAll).toBeVisible();
+    await expect(page.getByRole('link', { name: messages.Category.filterRemoveAll, exact: true })).toHaveCount(1);
 
-    // Quitar todos: the bare URL, the whole category, no strip, no note, no count chip, nothing current.
-    await removeAll.click();
+    // Borrar filtros: the bare URL, the whole category, no strip, no note, no "Borrar filtros", nothing current.
+    await clearAll.click();
     await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}$`));
     await expect(cards).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);
     await expect(page.getByTestId('filter-note')).toHaveCount(0);
     await expect(strip).toHaveCount(0);
     await expect(column.locator('[aria-current="true"]')).toHaveCount(0);
-    await expect(column.getByText(t('filtersSelected', { count: 2 }), { exact: true })).toHaveCount(0);
+    await expect(clearAll).toHaveCount(0);
+    await expect(sheetButton).toHaveText(messages.Category.filtersLabel);
 
     // S17.2: the per-litre sort, through the page's own sort links. The four demo oils that hold a volume lead, by the
     // exact ratio of their lowest price to their volume (Castrol 5W-30 4 L, Repsol 5W-30 4,5 L, Mobil 5W-30 4 L,

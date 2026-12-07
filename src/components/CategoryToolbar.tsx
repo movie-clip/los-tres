@@ -18,12 +18,19 @@ export type CategoryToolbarProps = {
  * The flat toolbar above the list (S19.5, row A-5): the filters button, the sort
  * switch and the count in one wrapping row on the canvas, the count at the end.
  * Below 40rem the row scrolls sideways and the count is not drawn. Nothing at
- * all when every slot is null. Slots are finished elements; it decides layout.
+ * all when every slot is null. With the filters button alone (no result) it is
+ * not drawn from 64rem, where the column carries the filters. Slots are finished
+ * elements; it decides layout.
  */
 export function CategoryToolbar({ filters, sort, count }: CategoryToolbarProps) {
   if (filters === null && sort === null && count === null) return null;
+  const filtersOnly = sort === null && count === null;
   return (
-    <div id={CATEGORY_TOOLBAR_ID} className={styles.toolbar} data-testid="category-toolbar">
+    <div
+      id={CATEGORY_TOOLBAR_ID}
+      className={filtersOnly ? `${styles.toolbar} ${styles.filtersOnly}` : styles.toolbar}
+      data-testid="category-toolbar"
+    >
       {filters}
       {sort}
       {count === null ? null : (

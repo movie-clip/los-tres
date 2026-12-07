@@ -8,7 +8,13 @@ import { CarNotice } from '@/components/CarNotice';
 import { CategoryCarAction } from '@/components/CategoryCarAction';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
 import { CategoryFitLine } from '@/components/CategoryFitLine';
-import { FilterBar, FilterColumn, FilterNote, FilterStrip } from '@/components/CategoryFilters';
+import {
+  FilterColumn,
+  FilterNote,
+  FilterSheet,
+  FilterSheetButton,
+  FilterStrip,
+} from '@/components/CategoryFilters';
 import { CategorySort } from '@/components/CategorySort';
 import { CategorySortScroll } from '@/components/CategorySortScroll';
 import { CATEGORY_TOOLBAR_ID, CategoryToolbar } from '@/components/CategoryToolbar';
@@ -262,15 +268,15 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     ) : null;
 
   // Listing with no brand and no attribute, keeping the sort and the car: the empty states' way out
-  // and the strip's "Quitar todos" (AC 24, 27).
+  // and every "Borrar filtros" (AC 24, 27; S19.5 AC 20 to 22).
   const clearedHref = withCar(categoryListingPath(category.slug, { sort }), carSlug);
   const removeFilter = {
     href: clearedHref,
     label: attributesActive ? t('filterNoMatchAction') : t('noMatchAction'),
   };
 
-  // The panel: one view, brand first, drawn as the bar below 64rem and the column from 64rem,
-  // and its strip above the results card. Null when no group draws: no panel, no strip (AC 3).
+  // The panel: one view, brand first, drawn as the popover sheet below 64rem and the column from 64rem,
+  // and its strip above the toolbar. Null when no group draws: no panel, no strip, no button (AC 3).
   // Every link keeps the selections it does not change, the sort and the car, and drops the page.
   const brandHref = (brandSlug: string | null) =>
     withCar(categoryListingPath(category.slug, { brand: brandSlug, sort, attributes }), carSlug);
@@ -374,12 +380,17 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     listing = <ProductGrid cards={category.products.map(toCard)} />;
   }
 
-  // Strip, toolbar, the car counts line, the sort note, the left-out note, the listing and the pagination (D8a):
-  // beside the panel's column when one is drawn, else full width.
+  // Strip, toolbar, the sheet (the toolbar's next sibling, D7b), the car counts line, the sort note, the left-out
+  // note, the listing and the pagination (D8a): beside the panel's column when one is drawn, else full width.
   const results = (
     <>
       {panel === null ? null : <FilterStrip view={panel} />}
-      <CategoryToolbar filters={null} sort={sortControl} count={toolbarCount} />
+      <CategoryToolbar
+        filters={panel === null ? null : <FilterSheetButton view={panel} />}
+        sort={sortControl}
+        count={toolbarCount}
+      />
+      {panel === null ? null : <FilterSheet view={panel} />}
       {sortControl === null ? null : <CategorySortScroll toolbarId={CATEGORY_TOOLBAR_ID} />}
       {carCountsLine}
       {sortNote}
@@ -418,13 +429,10 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       {panel === null ? (
         results
       ) : (
-        <>
-          <FilterBar view={panel} />
-          <div className={styles.withFilters}>
-            <FilterColumn view={panel} />
-            <div className={styles.results}>{results}</div>
-          </div>
-        </>
+        <div className={styles.withFilters}>
+          <FilterColumn view={panel} />
+          <div className={styles.results}>{results}</div>
+        </div>
       )}
     </main>
   );

@@ -8,8 +8,8 @@ import type { FilterAttributeKey } from '@/server/category-attributes';
 import {
   splitOverflow,
   VISIBLE_BRAND_OPTIONS,
-  VISIBLE_FILTER_OPTIONS_BAR,
   VISIBLE_FILTER_OPTIONS_COLUMN,
+  VISIBLE_FILTER_OPTIONS_SHEET,
   type CategoryFiltersView,
   type FilterGroupView,
   type FilterRemoveView,
@@ -19,7 +19,9 @@ import {
 export type FilterTranslator = (
   key:
     | 'filtersLabel'
-    | 'filtersSelected'
+    | 'filtersButtonCount'
+    | 'filtersButtonLabel'
+    | 'sheetClose'
     | 'brandGroupLabel'
     | 'brandGroupName'
     | 'brandChipLabel'
@@ -35,7 +37,6 @@ export type FilterTranslator = (
     | 'filterActiveLabel'
     | 'filterRemoveLabel'
     | 'filterRemoveAll'
-    | 'filterRemoveAllLabel'
     | 'filterLeftOutNote',
   values?: Record<string, string | number>,
 ) => string;
@@ -58,8 +59,8 @@ export function filterLeftOutText(
 }
 
 /**
- * The one view model of the panel (S17.1), which FilterBar, FilterColumn and
- * FilterStrip all render: the brand group first, then the attribute groups.
+ * The one view model of the panel (S17.1, S19.5), which FilterSheet, FilterColumn
+ * and FilterStrip all render: the brand group first, then the attribute groups.
  * Every string is finished here. Every href comes from the page, built with
  * categoryListingPath and withCar, so the other selections, the sort and the car
  * are kept and the page number is dropped. Every count, visible or in a name, is
@@ -81,7 +82,7 @@ export function filtersView(
     brandHref: (brandSlug: string | null) => string;
     /** Listing with this attribute selection; brand, sort and car kept, page dropped. */
     attributeHref: (selection: AttributeSelection) => string;
-    /** Listing with no brand and no attribute; sort and car kept, page dropped. */
+    /** Listing with no brand and no attribute; sort and car kept, page dropped: every "Borrar filtros". */
     removeAllHref: string;
   },
 ): CategoryFiltersView | null {
@@ -117,8 +118,8 @@ export function filtersView(
             label: t('brandGroupLabel'),
             options: brandOptions,
             noOptions: null,
-            visible: { bar: VISIBLE_BRAND_OPTIONS, column: VISIBLE_BRAND_OPTIONS },
-            moreLabels: { bar: brandMore, column: brandMore },
+            visible: { sheet: VISIBLE_BRAND_OPTIONS, column: VISIBLE_BRAND_OPTIONS },
+            moreLabels: { sheet: brandMore, column: brandMore },
           },
         ]
       : [];
@@ -147,9 +148,9 @@ export function filtersView(
       // D-1: nothing selected and nothing to choose.
       noOptions:
         group.options.length === 0 && group.selected === null ? t('filterNoOptions') : null,
-      visible: { bar: VISIBLE_FILTER_OPTIONS_BAR, column: VISIBLE_FILTER_OPTIONS_COLUMN },
+      visible: { sheet: VISIBLE_FILTER_OPTIONS_SHEET, column: VISIBLE_FILTER_OPTIONS_COLUMN },
       moreLabels: {
-        bar: moreLabel(VISIBLE_FILTER_OPTIONS_BAR),
+        sheet: moreLabel(VISIBLE_FILTER_OPTIONS_SHEET),
         column: moreLabel(VISIBLE_FILTER_OPTIONS_COLUMN),
       },
     };
@@ -191,19 +192,24 @@ export function filtersView(
   const removeChips = [...brandChip, ...attributeChips];
   const selectedCount = (selectedBrand === null ? 0 : 1) + (attributes?.activeKeys.length ?? 0);
 
+  // Every "Borrar filtros" is the same link and the same words (D-3 A3).
+  const clear = { href: removeAllHref, label: t('filterRemoveAll') };
+
   return {
     heading: t('filtersLabel'),
-    selectedText: selectedCount === 0 ? null : t('filtersSelected', { count: selectedCount }),
     groups,
     active:
       removeChips.length === 0 ? null : { label: t('filterActiveLabel'), chips: removeChips },
-    removeAll:
-      selectedCount >= 2
-        ? {
-            href: removeAllHref,
-            label: t('filterRemoveAll'),
-            ariaLabel: t('filterRemoveAllLabel'),
-          }
-        : null,
+    // The strip's from two selections; the column's and the sheet's from one (AC 20, 21).
+    removeAll: selectedCount >= 2 ? clear : null,
+    clearAll: selectedCount >= 1 ? clear : null,
+    button:
+      selectedCount === 0
+        ? { text: t('filtersLabel'), label: null }
+        : {
+            text: t('filtersButtonCount', { count: selectedCount }),
+            label: t('filtersButtonLabel', { count: selectedCount }),
+          },
+    close: t('sheetClose'),
   };
 }
