@@ -61,7 +61,7 @@ A note in the neutral notice tint composes `note` from `ListingNote.module.css` 
 
 A list row (`ProductCard`) is a grid of its two wrappers, `.head` and `.footer`; the 40rem four-column row is `.head` (box, text) beside `.footer` (a 6.5rem chip and 8rem price grid); never `display: contents` (issue 399).
 
-A row state that follows a child (the best-price band) is a `:has()` selector on the row, not a second class set in TSX, so the band and the tag cannot disagree (issue 399).
+A row state that follows a child (the per-litre chip lift, `:has(.perLitre)` in `ProductCard.module.css`) is a `:has()` selector on the row, not a second class set in TSX, so the state and the child cannot disagree (issue 399; the best-price band that first set this precedent went with `OfferList` in S19.13, where the page decides emphasis and passes `data-emphasis`).
 
 A page module places a child component's root by element (`> form`), and keys a layout on its presence with `:has(> form)`, since it cannot name the child module's class (issue 399); the home module no longer has an example of it (its right column is its own `div.aside`).
 
