@@ -1,25 +1,21 @@
 import 'server-only';
 
 import { getPublicCategoryTree, type CategoryTreeGroup } from './category-tree';
-import { countPublicShops } from './shop-count';
 
-// The backend/frontend contract for the home page's catalogue data (S17.4,
-// 06-design § Contract). The home's one catalogue call: the category tree,
-// unchanged, and the two figures. No SQL of its own.
-
-/** The fewest shops for which the home draws the shops figure (D-2). */
-export const SHOPS_FIGURE_MIN = 2;
+// The backend/frontend contract for the home page's catalogue data (S17.4, S19.3 04-design § Contract C1).
+// The home's one catalogue call: the category tree, unchanged, and the two figures of the subline, both
+// derived from it. No SQL of its own and no read beyond the tree (S19.3 AC 51).
 
 export type HomeFigures = {
   /**
    * Sum of productCount over every group of `tree`: the public products under every group the home
    * draws, each counted once (a product has one category; groups are disjoint subtrees). Equals the
-   * sum of the counts beside the group links (S18.3 ACs 19, 20). A group the tree reader drops (a
-   * malformed slug, a parent cycle) adds nothing (S18.3 D-18). Integer >= 1.
+   * sum of the counts on the department cards (S18.3 ACs 19, 20; S19.3 AC 10). A group the tree reader
+   * drops (a malformed slug, a parent cycle) adds nothing (S18.3 D-18). Integer >= 1.
    */
   products: number;
-  /** countPublicShops() when >= SHOPS_FIGURE_MIN, else null: the figure is not drawn (AC 26, 27). */
-  shops: number | null;
+  /** tree.length: the groups with a public product, one department card each (S19.3 AC 7). Integer >= 1. */
+  groups: number;
 };
 
 export type HomeCatalogue = {
@@ -30,27 +26,24 @@ export type HomeCatalogue = {
 };
 
 /**
- * Pure; exported for unit tests. `groups` are the tree's groups, `shopCount`
- * is countPublicShops(). null when there is no group; else products is the
- * sum of the groups' productCount; shops null below SHOPS_FIGURE_MIN.
+ * Pure; exported for unit tests. `groups` are the tree's groups. null when there is no group; else
+ * products is the sum of the groups' productCount and groups is their number.
  */
 export function toHomeFigures(
   groups: ReadonlyArray<Pick<CategoryTreeGroup, 'productCount'>>,
-  shopCount: number,
 ): HomeFigures | null {
   if (groups.length === 0) return null;
   return {
     products: groups.reduce((sum, group) => sum + group.productCount, 0),
-    shops: shopCount >= SHOPS_FIGURE_MIN ? shopCount : null,
+    groups: groups.length,
   };
 }
 
 /**
- * Runs getPublicCategoryTree() and countPublicShops() in parallel. Takes no
- * argument, so no figure can be car-filtered (AC 29). No cache (AC 30) and no
- * try/catch: a rejection reaches the page and its error boundary (AC 36).
+ * Runs getPublicCategoryTree() and nothing else. Takes no argument, so no figure can be car-filtered
+ * (AC 29). No cache (AC 30) and no try/catch: a rejection reaches the page and its error boundary (AC 36).
  */
 export async function getHomeCatalogue(): Promise<HomeCatalogue> {
-  const [tree, shopCount] = await Promise.all([getPublicCategoryTree(), countPublicShops()]);
-  return { tree, figures: toHomeFigures(tree, shopCount) };
+  const tree = await getPublicCategoryTree();
+  return { tree, figures: toHomeFigures(tree) };
 }

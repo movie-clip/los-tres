@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,13 +10,14 @@ import type { HomeCatalogue } from '@/server/catalogue/home-catalogue';
 import messages from '../../messages/es-ES.json';
 import { startRequest } from '../support/next-request';
 
-// S17.4, the home page rendered whole (ACs 1 to 6, 8, 13, 16, 17, 20, 21, 26, 27, 32, 36, 53): the real page
-// with its inputs mocked at module boundaries. The catalogue read is a holder, so each test chooses the
-// figures; the request headers carry the car the way the proxy sets it, and the real `getCarContext`,
-// `getCarControlProps`, `carLinks`, `withCar`, the hero form, the car action and the steps run unmocked,
-// over the real es-ES messages. A static render is the page without script. What this does not observe:
-// the swap of the car actions to buttons and the dialog (J6), the layout (ux-review), and what the reads
-// count (tests/integration/home-catalogue.test.ts).
+// S19.3 (F1 to F7; S17.4 and S18.3 pins rewritten for the new home): the home page rendered whole, the
+// real page with its inputs mocked at module boundaries. The catalogue read is a holder, so each test
+// chooses the groups and the figures; the request headers carry the car the way the proxy sets it, and the
+// real `getCarContext`, `getCarControlProps`, `selectedModelLabel`, `carLinks`, `withCar`, the hero form,
+// the car line, the department cards and the steps run unmocked, over the real es-ES messages. A static
+// render is the page without script. What this does not observe: the swap of the car actions to buttons and
+// the dialog (J6), the layout (ux-review), and what the reads count (tests/integration/home-catalogue.test.ts).
+// The new copy is asserted as literals of the approved UX spec (02-ux.md § Copy), not read from the file.
 
 const hoisted = vi.hoisted(() => ({ read: vi.fn(), cookies: vi.fn(), dbOpened: vi.fn() }));
 
@@ -70,26 +68,44 @@ vi.mock('@/db/client', () => ({
 }));
 
 const ROOT = FIXED_CATEGORY_TREE.slug;
+// Seat León III 1.6 TDI: the headline names "León III", never the make or the engine.
 const CAR = VEHICLE_CATALOGUE[0];
 const UNKNOWN = 'coche-que-no-existe';
 
-const catalogue = (figures: HomeCatalogue['figures']): HomeCatalogue => ({
-  tree: [
-    {
-      slug: ROOT,
-      name: FIXED_CATEGORY_TREE.name,
-      productCount: figures?.products ?? 1,
-      children: FIXED_CATEGORY_TREE.children.slice(0, 3).map((child, index) => ({
-        slug: child.slug,
-        name: child.name,
-        productCount: index + 1,
-      })),
-    },
-  ],
-  figures,
-});
+const NEUTRAL = '¿Qué necesita tu coche hoy?';
+const WITH_CAR = '¿Qué necesita tu León III hoy?';
+const PROMISE = 'Te decimos dónde sale más barato.';
 
-const DEMO = catalogue({ products: 50, shops: 4 });
+type Group = HomeCatalogue['tree'][number];
+
+const FIRST: Group = {
+  slug: ROOT,
+  name: FIXED_CATEGORY_TREE.name,
+  productCount: 50,
+  children: FIXED_CATEGORY_TREE.children.slice(0, 3).map((child, index) => ({
+    slug: child.slug,
+    name: child.name,
+    productCount: index + 1,
+  })),
+};
+const SECOND: Group = {
+  slug: 'grupo-de-prueba',
+  name: 'Grupo de prueba',
+  productCount: 7,
+  children: [
+    { slug: 'categoria-nueva', name: 'Categoría nueva', productCount: 4 },
+    { slug: 'categoria-nueva-dos', name: 'Categoría nueva dos', productCount: 3 },
+  ],
+};
+const THIRD: Group = { slug: 'grupo-sin-categorias', name: 'Grupo sin categorías', productCount: 1, children: [] };
+
+/** A read of these groups, with the figures the read gives for them (S18.3 sum, S19.3 groups). */
+const world = (...tree: Group[]): HomeCatalogue => ({
+  tree,
+  figures: tree.length === 0 ? null : { products: tree.reduce((sum, group) => sum + group.productCount, 0), groups: tree.length },
+});
+const DEMO = world(FIRST);
+const EMPTY: HomeCatalogue = { tree: [], figures: null };
 
 beforeEach(() => {
   hoisted.read.mockReset();
@@ -103,8 +119,8 @@ afterEach(() => {
 
 type Car = { slug: string } | 'unknown' | null;
 
-async function renderHome(car: Car = null, figures?: HomeCatalogue): Promise<string> {
-  if (figures !== undefined) hoisted.read.mockResolvedValue(figures);
+async function renderHome(car: Car = null, read?: HomeCatalogue): Promise<string> {
+  if (read !== undefined) hoisted.read.mockResolvedValue(read);
   startRequest(
     car === null ? {} : { [CAR_HEADER]: car === 'unknown' ? UNKNOWN : car.slug, [PATH_HEADER]: '/' },
   );
@@ -113,10 +129,6 @@ async function renderHome(car: Car = null, figures?: HomeCatalogue): Promise<str
 }
 
 const textOf = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-const figuresOf = (html: string): string | null => {
-  const found = /<p [^>]*data-testid="home-figures"[^>]*>([\s\S]*?)<\/p>/.exec(html);
-  return found === null ? null : found[1].replace(/<[^>]+>/g, '');
-};
 const anchors = (html: string): { tag: string; href: string; testId: string | null }[] =>
   [...html.matchAll(/<a\b[^>]*>/g)].map(([tag]) => ({
     tag,
@@ -128,289 +140,364 @@ const at = (html: string, needle: string): number => {
   expect(index, `"${needle}" is on the page`).toBeGreaterThanOrEqual(0);
   return index;
 };
+const headings = (html: string) =>
+  (html.match(/<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/g) ?? []).map((h) => [/^<h([1-6])/.exec(h)?.[1], h.replace(/<[^>]+>/g, '')]);
+const h1Of = (html: string) => textOf(/<h1\b[^>]*>[\s\S]*?<\/h1>/.exec(html)?.[0] ?? '');
+const sublineOf = (html: string) => /<p [^>]*data-testid="home-subline"[^>]*>([^<]*)<\/p>/.exec(html)?.[1] ?? null;
+const cardCounts = (html: string) =>
+  [...html.matchAll(/data-testid="home-department-count"[^>]*>([^<]*)</g)].map(([, text]) => text);
+const allLinkText = (html: string) => textOf(/<a [^>]*data-testid="home-all-link"[^>]*>[\s\S]*?<\/a>/.exec(html)?.[0] ?? '');
+/** Each card's markup, cut at the next card or at the end of the card list. */
+const cards = (html: string) => {
+  const list = html.slice(at(html, 'data-testid="home-catalogue"'));
+  return list.split(/(?=<li [^>]*data-testid="home-department")/).slice(1);
+};
 
-describe('the home page with no car (ACs 1 to 5, 8)', () => {
-  it('holds, in order: the headline, the tagline, the hero search, the car action, the figures sentence (AC 1)', async () => {
+describe('the headline over the car states (S19.3 F2: ACs 1 to 4, 12)', () => {
+  it('reads the neutral question with no car, once, first in the hero', async () => {
     const html = await renderHome();
-    const order = [
-      at(html, '<h1'),
-      at(html, messages.Home.tagline),
-      at(html, 'data-testid="home-search"'),
-      at(html, 'data-testid="home-car-action"'),
-      at(html, 'data-testid="home-figures"'),
-    ];
-    expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(html.match(/<h1\b/g)).toHaveLength(1);
-    expect(html).toContain(`>${messages.Home.heading}</h1>`);
+    expect(h1Of(html)).toBe(NEUTRAL);
+    expect(at(html, 'data-testid="home-panel"')).toBeLessThan(at(html, '<h1'));
   });
 
-  it('draws the categories, then the steps, in that order after the masthead (AC 2)', async () => {
+  it('names the model and generation of a recognised car, never its make or engine (ACs 2, 9)', async () => {
+    const html = await renderHome(CAR);
+    expect(h1Of(html)).toBe(WITH_CAR);
+    expect(h1Of(html)).not.toContain(CAR.make);
+    expect(h1Of(html)).not.toContain(CAR.engine);
+  });
+
+  it('stays neutral with an unrecognised car, the notice above it in the hero (AC 3)', async () => {
+    const html = await renderHome('unknown');
+    expect(h1Of(html)).toBe(NEUTRAL);
+    expect(at(html, 'data-testid="home-panel"')).toBeLessThan(at(html, messages.Car.unknownNotice));
+    expect(at(html, messages.Car.unknownNotice)).toBeLessThan(at(html, '<h1'));
+  });
+
+  it('stays neutral on an empty catalogue even with a recognised car, the tagline as its subline (AC 12)', async () => {
+    const html = await renderHome(CAR, EMPTY);
+    expect(h1Of(html)).toBe(NEUTRAL);
+    expect(sublineOf(html)).toBe(messages.Home.tagline);
+    expect(html).toContain('data-testid="category-empty"');
+    for (const absent of ['<form', 'home-car-action', 'home-catalogue', 'home-steps', 'home-all-link']) {
+      expect(html, absent).not.toContain(absent);
+    }
+    expect(textOf(html)).not.toMatch(/(^|\D)\d[\d.]* productos?\b/);
+    expect(headings(html).map(([level]) => level)).toEqual(['1', '2']);
+  });
+});
+
+describe('the subline and the number format (S19.3 F1: ACs 6 to 10)', () => {
+  it('sits under the h1 and above the search box', async () => {
+    const html = await renderHome();
+    const order = [at(html, '</h1>'), at(html, 'data-testid="home-subline"'), at(html, 'data-testid="home-search"')];
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('says nothing about departments with exactly one group (AC 8)', async () => {
+    expect(sublineOf(await renderHome())).toBe(`50 productos. ${PROMISE}`);
+    expect(sublineOf(await renderHome(null, world({ ...FIRST, productCount: 1 })))).toBe(`1 producto. ${PROMISE}`);
+  });
+
+  it('counts the products and the departments with two or more groups (AC 7)', async () => {
+    expect(sublineOf(await renderHome(null, world(FIRST, SECOND)))).toBe(`57 productos en 2 departamentos. ${PROMISE}`);
+    expect(sublineOf(await renderHome(null, world(FIRST, SECOND, THIRD)))).toBe(`58 productos en 3 departamentos. ${PROMISE}`);
+  });
+
+  it.each([
+    [999, '999'],
+    [1000, '1.000'],
+    [2166, '2.166'],
+    [12345, '12.345'],
+  ])('writes %i as "%s" in the subline, on the card and in "Ver todo" alike (AC 9)', async (n, text) => {
+    const html = await renderHome(null, world({ ...FIRST, productCount: n }));
+    expect(sublineOf(html)).toBe(`${text} productos. ${PROMISE}`);
+    expect(cardCounts(html)).toEqual([`${text} productos`]);
+    expect(allLinkText(html)).toBe(`Ver todo ${text} productos`);
+  });
+
+  it('groups a four-digit total over several groups too', async () => {
+    const html = await renderHome(null, world({ ...FIRST, productCount: 999 }, { ...SECOND, productCount: 1167 }));
+    expect(sublineOf(html)).toBe(`2.166 productos en 2 departamentos. ${PROMISE}`);
+    expect(cardCounts(html)).toEqual(['999 productos', '1.167 productos']);
+  });
+
+  it('never writes "1 departamento" or "1 departamentos", whatever the number of groups (AC 8)', async () => {
+    for (const read of [world(FIRST), world(THIRD), world(FIRST, SECOND), world(FIRST, SECOND, THIRD)]) {
+      expect(textOf(await renderHome(null, read))).not.toMatch(/(^|\D)1 departamentos?\b/);
+    }
+  });
+
+  it('makes N the sum of the cards and G the number of cards (AC 10)', async () => {
+    const html = await renderHome(null, world(FIRST, SECOND, THIRD));
+    const sum = cardCounts(html).reduce((total, text) => total + Number(/^([\d.]+)/.exec(text)?.[1].replace(/\./g, '')), 0);
+    const [, n, g] = /^([\d.]+) productos en (\d+) departamentos\./.exec(sublineOf(html) ?? '') ?? [];
+    expect(Number(n)).toBe(sum);
+    expect(Number(g)).toBe(cards(html).length);
+  });
+
+  it('draws the same counts for no car, a recognised car and an unrecognised car (AC 33)', async () => {
+    const counts = (html: string) => [sublineOf(html), allLinkText(html), ...cardCounts(html)];
+    const none = counts(await renderHome(null, world(FIRST, SECOND)));
+    expect(counts(await renderHome(CAR, world(FIRST, SECOND)))).toEqual(none);
+    expect(counts(await renderHome('unknown', world(FIRST, SECOND)))).toEqual(none);
+  });
+});
+
+describe('the department cards (S19.3 F4, F5: ACs 25 to 29, 32, 37)', () => {
+  it('holds, in order: the hero, the catalogue heading, the cards, then the steps, once', async () => {
     const html = await renderHome();
     const order = [
-      at(html, 'data-testid="home-figures"'),
-      at(html, messages.Home.categoriesHeading),
-      at(html, 'data-testid="home-all-link"'),
-      at(html, 'data-testid="category-tiles"'),
+      at(html, 'data-testid="home-car-action"'),
+      at(html, '>Explora el catálogo</h2>'),
+      at(html, 'data-testid="home-catalogue"'),
       at(html, 'data-testid="home-steps"'),
     ];
     expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html.match(/data-testid="home-steps"/g)).toHaveLength(1);
   });
 
-  it('has the two h2 headings and no other heading: the car label, hint and figures are text (AC 4)', async () => {
+  it('names the card list by the catalogue heading', async () => {
     const html = await renderHome();
-    const headings = (html.match(/<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/g) ?? []).map((h) => [
-      /^<h([1-6])/.exec(h)?.[1],
-      h.replace(/<[^>]+>/g, ''),
-    ]);
-    expect(headings).toEqual([
-      ['1', messages.Home.heading],
-      ['2', messages.Home.categoriesHeading],
+    const id = /<h2 [^>]*id="([^"]+)"[^>]*>Explora el catálogo<\/h2>/.exec(html)?.[1];
+    expect(id).toBeTruthy();
+    expect(html).toMatch(new RegExp(`<ul [^>]*aria-labelledby="${id}"[^>]*data-testid="home-catalogue"`));
+  });
+
+  it('has one h1, the catalogue h2, one h3 per department and the steps h2, and nothing else as a heading (AC 37)', async () => {
+    expect(headings(await renderHome(null, world(FIRST, SECOND)))).toEqual([
+      ['1', NEUTRAL],
+      ['2', 'Explora el catálogo'],
+      ['3', FIRST.name],
+      ['3', SECOND.name],
       ['2', messages.Home.stepsHeading],
     ]);
   });
 
-  it('draws no product card, no product link, no brand or viscosity link and no car-fitted count (AC 3)', async () => {
-    const html = await renderHome();
-    expect(anchors(html).filter(({ href }) => href.startsWith('/producto/'))).toEqual([]);
-    expect(html).not.toMatch(/data-testid="(product-card|listing-group|fit-mark|category-summary)"/);
-    expect(html).not.toMatch(/[?&](marca|viscosidad|volumen|acea|orden)=/);
-    expect(html).not.toContain(messages.Fit.markFits);
+  it('draws one card per group in the order read, each head to its group page with its own count (ACs 25, 26)', async () => {
+    const html = await renderHome(null, world(SECOND, FIRST));
+    const [second, first] = cards(html);
+    expect(cards(html)).toHaveLength(2);
+    expect(second).toContain(`>${SECOND.name}</h3>`);
+    expect(first).toContain(`>${FIRST.name}</h3>`);
+    expect(anchors(second).find(({ testId }) => testId === 'home-department-link')?.href).toBe(`/categoria/${SECOND.slug}`);
+    expect(anchors(first).find(({ testId }) => testId === 'home-department-link')?.href).toBe(`/categoria/${ROOT}`);
+    expect(cardCounts(html)).toEqual(['7 productos', '50 productos']);
   });
 
-  it('shows the car action in its no-car state: label, select action, hint (AC 8)', async () => {
+  it('lists as chips exactly the categories read, in their order, each to its page, named "Categorías de" its group (ACs 27, 28)', async () => {
+    const html = await renderHome(null, world(FIRST, SECOND));
+    const [first, second] = cards(html);
+    const chips = (card: string) => anchors(card).filter(({ testId }) => testId === 'home-department-chip').map(({ href }) => href);
+    expect(chips(first)).toEqual(FIRST.children.map(({ slug }) => `/categoria/${slug}`));
+    expect(chips(second)).toEqual(['/categoria/categoria-nueva', '/categoria/categoria-nueva-dos']);
+    expect(second).toContain(`aria-label="Categorías de ${SECOND.name}"`);
+    expect(textOf(first)).toContain(FIRST.children.map(({ name }) => name).join(' '));
+  });
+
+  it('draws a group with no category as its head alone among several (AC 27)', async () => {
+    const [, , third] = cards(await renderHome(null, world(FIRST, SECOND, THIRD)));
+    expect(third).toContain(`>${THIRD.name}</h3>`);
+    expect(third).toMatch(/data-testid="home-department-count"[^>]*>1 producto</);
+    expect(third).not.toContain('home-department-chip');
+    expect(third.match(/<ul\b/g) ?? []).toHaveLength(0);
+  });
+
+  it('draws the generic drawing on every card, also for a group addressed like an oil category (AC 29)', async () => {
+    const oilNamedGroup: Group = { ...SECOND, slug: 'aceite-de-motor', name: 'Aceite de motor' };
+    const html = await renderHome(null, world(FIRST, oilNamedGroup));
+    expect(html.match(/data-illustration="generic"/g)).toHaveLength(2);
+    expect(html.match(/data-illustration="/g)).toHaveLength(2);
+  });
+
+  it('draws "Ver todo" with exactly one group, to that group page with its count (F5, AC 32)', async () => {
     const html = await renderHome();
-    const action = html.slice(at(html, 'data-testid="home-car-action"'));
-    expect(action).toContain(`>${messages.Car.groupLabel}<`);
+    expect(anchors(html).find(({ testId }) => testId === 'home-all-link')?.href).toBe(`/categoria/${ROOT}`);
+    expect(allLinkText(html)).toBe('Ver todo 50 productos');
+    expect(at(html, '>Explora el catálogo</h2>')).toBeLessThan(at(html, 'data-testid="home-all-link"'));
+    expect(at(html, 'data-testid="home-all-link"')).toBeLessThan(at(html, 'data-testid="home-catalogue"'));
+    // One group with no category keeps its link and its card.
+    const bare = await renderHome(null, world({ ...FIRST, children: [] }));
+    expect(allLinkText(bare)).toBe('Ver todo 50 productos');
+    expect(cards(bare)).toHaveLength(1);
+  });
+
+  it('draws no "Ver todo" with two or three groups (F5, AC 32)', async () => {
+    for (const read of [world(FIRST, SECOND), world(FIRST, SECOND, THIRD)]) {
+      const html = await renderHome(null, read);
+      expect(html).not.toContain('home-all-link');
+      expect(textOf(html)).not.toContain('Ver todo');
+    }
+  });
+
+  it('draws no product card, no product link, no brand or viscosity link, no car-fitted count and no demo notice (ACs 30, 40)', async () => {
+    const html = await renderHome();
+    expect(anchors(html).filter(({ href }) => href.startsWith('/producto/'))).toEqual([]);
+    expect(html).not.toMatch(/data-testid="(product-card|listing-group|fit-mark|category-summary|demo-notice)"/);
+    expect(html).not.toMatch(/[?&](marca|viscosidad|volumen|acea|orden)=/);
+    expect(html).not.toContain(messages.Fit.markFits);
+    expect(html).not.toContain('role="note"');
+  });
+});
+
+describe('the hero search box on the page (S19.3 F6: ACs 14 to 16, 18)', () => {
+  it('is the native search form with the hidden label, the placeholder, the button and the hint', async () => {
+    const html = await renderHome();
+    const form = /<form [^>]*>/.exec(html)?.[0] ?? '';
+    expect(form).toMatch(/role="search"/);
+    expect(form).toMatch(/method="get"/);
+    expect(form).toMatch(/action="\/buscar"/);
+    expect(form).toMatch(/data-search-page=""/);
+    expect(form).toMatch(/data-testid="home-search"/);
+    const field = /<input [^>]*type="search"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(field).toContain('name="q"');
+    expect(field).toContain('placeholder="aceite 5W-30, filtro…"');
+    expect(html).toContain(`>${messages.Home.searchLabel}</label>`);
+    expect(html).toContain(`>${messages.Home.searchButton}<`);
+    expect(html).toContain(`>${messages.Home.searchHint}<`);
+    expect(html).not.toMatch(/<input [^>]*name="coche"/);
+    expect(html).not.toMatch(/<kbd/);
+  });
+
+  it('carries a recognised car as one hidden field (AC 14)', async () => {
+    const html = await renderHome(CAR);
+    expect(html.match(new RegExp(`<input type="hidden" name="coche" value="${CAR.slug}"/>`, 'g'))).toHaveLength(1);
+  });
+});
+
+describe('the car line on the page (S19.3 F7: ACs 21 to 24)', () => {
+  it('with no car: the select action and the hint, no "Tu coche" label and no browse link', async () => {
+    const html = await renderHome();
+    const action = html.slice(at(html, 'data-testid="home-car-action"'), at(html, '>Explora el catálogo</h2>'));
     expect(action).toMatch(new RegExp(`data-testid="home-car-select"[^>]*>(<span[^>]*></span>)?<span>${messages.Car.select}</span>`));
     expect(action).toContain(`>${messages.Home.carHint}<`);
+    expect(textOf(action)).not.toContain(messages.Car.groupLabel);
     expect(action).not.toContain('home-car-browse');
     expect(action).not.toContain('home-car-change');
   });
 
-  it('keeps the hero search as it was: the same label, button and hint, and no car carried (AC 5)', async () => {
-    const html = await renderHome();
-    expect(html).toContain(`>${messages.Home.searchLabel}<`);
-    expect(html).toContain(`>${messages.Home.searchButton}<`);
-    expect(html).toContain(`>${messages.Home.searchHint}<`);
-    expect(html).not.toMatch(/<input [^>]*name="coche"/);
+  it('with a car: its full name and "Cambiar", to the picker at the car without script, and no hint, label or browse link', async () => {
+    const html = await renderHome(CAR);
+    const action = html.slice(at(html, 'data-testid="home-car-action"'), at(html, '>Explora el catálogo</h2>'));
+    expect(action).toMatch(/data-testid="home-car-name"[^>]*>Seat León III 1\.6 TDI</);
+    expect(action).toContain(`aria-label="${messages.Car.changeLabel}"`);
+    expect(action).toMatch(new RegExp(`data-testid="home-car-change"[^>]*>${messages.Car.change}<`));
+    expect(action).not.toContain(messages.Home.carHint);
+    expect(textOf(action)).not.toContain(messages.Car.groupLabel);
+    expect(html).not.toContain('home-car-browse');
+    expect(html).not.toContain('home-car-select');
+    expect(html).not.toContain(messages.Car.remove);
+    const change = new URL(anchors(html).find(({ testId }) => testId === 'home-car-change')?.href ?? '', 'http://h.invalid');
+    expect(change.pathname).toBe('/mi-coche');
+    expect(change.searchParams.get('marca')).toBe(CAR.makeSlug);
+    expect(change.searchParams.get('modelo')).toBe(CAR.modelSlug);
+    expect(change.searchParams.has('coche')).toBe(false);
   });
 
-  it('puts the controls in the tab order of AC 6 with no positive tabindex', async () => {
+  it('with an unrecognised car: the no-car line', async () => {
+    const html = await renderHome('unknown');
+    const action = html.slice(at(html, 'data-testid="home-car-action"'));
+    expect(action).toContain('home-car-select');
+    expect(action).toContain(messages.Home.carHint);
+    expect(html).not.toContain('home-car-name');
+  });
+
+  it('puts the controls in reading order with no positive tabindex (AC 38)', async () => {
     const html = await renderHome();
     const order = [
       at(html, 'type="search"'),
       at(html, 'type="submit"'),
       at(html, 'data-testid="home-car-select"'),
       at(html, 'data-testid="home-all-link"'),
-      at(html, 'data-testid="category-tile-link"'),
+      at(html, 'data-testid="home-department-link"'),
+      at(html, 'data-testid="home-department-chip"'),
       at(html, 'data-testid="home-funding-link"'),
     ];
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(html).not.toMatch(/tabindex="[1-9]/i);
   });
+});
 
-  it('puts no coche in any link of the page when no car is selected (AC 20)', async () => {
-    const html = await renderHome();
+describe('the car stays off the server (S19.3 F3: ACs 5, 33)', () => {
+  it('puts no coche in any link or field when no car is selected', async () => {
+    const html = await renderHome(null, world(FIRST, SECOND));
     const links = anchors(html);
     expect(links.length).toBeGreaterThan(5);
     for (const { href } of links) expect(new URL(href, 'http://h.invalid').searchParams.has('coche'), href).toBe(false);
-  });
-});
-
-describe('the home page with a recognised car (ACs 13, 16, 20)', () => {
-  it('shows the car name, "Ver productos para tu coche" and "Cambiar", and no hint (AC 13)', async () => {
-    const html = await renderHome(CAR);
-    const action = html.slice(at(html, 'data-testid="home-car-action"'), at(html, 'data-testid="home-figures"'));
-    const name = messages.Car.name
-      .replace('{make}', CAR.make)
-      .replace('{model}', CAR.model)
-      .replace('{generation}', CAR.generation)
-      .replace('{engine}', CAR.engine);
-    expect(action).toMatch(new RegExp(`data-testid="home-car-name"[^>]*>${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}<`));
-    expect(action).toMatch(new RegExp(`data-testid="home-car-browse"[^>]*>${messages.Home.carBrowse}<`));
-    expect(action).toContain(`aria-label="${messages.Car.changeLabel}"`);
-    expect(action).toMatch(new RegExp(`data-testid="home-car-change"[^>]*>${messages.Car.change}<`));
-    expect(action).not.toContain(messages.Home.carHint);
+    expect(html).not.toMatch(/name="coche"/);
   });
 
-  it('draws no select button and no "Quitar" in the body (AC 16)', async () => {
-    const html = await renderHome(CAR);
-    expect(html).not.toContain('home-car-select');
-    expect(html).not.toContain(messages.Car.select);
-    expect(html).not.toContain(messages.Car.remove);
-    expect(html).not.toContain(messages.Car.removeLabel);
-  });
-
-  it('leads "Ver productos para tu coche" to the root listing with the car kept (AC 14)', async () => {
-    const html = await renderHome(CAR);
-    const browse = anchors(html).find(({ testId }) => testId === 'home-car-browse');
-    expect(browse?.href).toBe(`/categoria/${ROOT}?coche=${CAR.slug}`);
-  });
-
-  it('leads "Cambiar" to the picker page at the car without script, never to a page with a top-level coche (AC 15)', async () => {
-    const html = await renderHome(CAR);
-    const change = anchors(html).find(({ testId }) => testId === 'home-car-change');
-    const url = new URL(change?.href ?? '', 'http://h.invalid');
-    expect(url.pathname).toBe('/mi-coche');
-    expect(url.searchParams.get('marca')).toBe(CAR.makeSlug);
-    expect(url.searchParams.get('modelo')).toBe(CAR.modelSlug);
-    expect(url.searchParams.has('coche')).toBe(false);
-  });
-
-  it('carries the car once and last in every link of the page but the two picker actions (AC 20)', async () => {
-    const html = await renderHome(CAR);
-    const carried = anchors(html).filter(({ testId }) => testId !== 'home-car-change' && testId !== 'home-car-select');
-    expect(carried.length).toBeGreaterThan(5);
-    for (const { href } of carried) {
-      const url = new URL(href, 'http://h.invalid');
-      expect(url.searchParams.getAll('coche'), href).toEqual([CAR.slug]);
-      expect([...url.searchParams.keys()].at(-1), href).toBe('coche');
+  it('carries the car once and last in every link but the two picker actions, cards, chips and steps included', async () => {
+    for (const read of [world(FIRST), world(SECOND, FIRST)]) {
+      const html = await renderHome(CAR, read);
+      const carried = anchors(html).filter(({ testId }) => testId !== 'home-car-change' && testId !== 'home-car-select');
+      expect(carried.filter(({ testId }) => testId === 'home-department-chip').length).toBeGreaterThan(2);
+      for (const { href } of carried) {
+        const url = new URL(href, 'http://h.invalid');
+        expect(url.searchParams.getAll('coche'), href).toEqual([CAR.slug]);
+        expect([...url.searchParams.keys()].at(-1), href).toBe('coche');
+      }
+      expect(carried.find(({ testId }) => testId === 'home-funding-link')?.href).toBe(`/como-nos-financiamos?coche=${CAR.slug}`);
     }
-    const funding = carried.find(({ testId }) => testId === 'home-funding-link');
-    expect(funding?.href).toBe(`/como-nos-financiamos?coche=${CAR.slug}`);
   });
 
-  it('carries the car in the hero search as a hidden field, as before (AC 5)', async () => {
-    const html = await renderHome(CAR);
-    expect(html).toMatch(new RegExp(`<input [^>]*name="coche"[^>]*value="${CAR.slug}"|<input [^>]*value="${CAR.slug}"[^>]*name="coche"`));
-  });
-});
-
-describe('the home page with an unrecognised car (AC 17)', () => {
-  it('puts the notice first in the masthead and shows the car action in its no-car state', async () => {
-    const html = await renderHome('unknown');
-    expect(html).toContain(messages.Car.unknownNotice);
-    expect(at(html, messages.Car.unknownNotice)).toBeLessThan(at(html, '<h1'));
-    expect(at(html, 'data-testid="home-panel"')).toBeLessThan(at(html, messages.Car.unknownNotice));
-    const action = html.slice(at(html, 'data-testid="home-car-action"'));
-    expect(action).toContain('home-car-select');
-    expect(action).toContain(messages.Home.carHint);
-    expect(html).not.toContain('home-car-name');
-    expect(html).not.toContain('home-car-browse');
-  });
-
-  it('carries no car in any link, since none is selected', async () => {
+  it('carries no car in any link with an unrecognised car', async () => {
     const html = await renderHome('unknown');
     for (const { href } of anchors(html)) expect(new URL(href, 'http://h.invalid').searchParams.has('coche'), href).toBe(false);
   });
 
-  it('keeps the figures as they are', async () => {
-    expect(figuresOf(await renderHome('unknown'))).toBe('50 productos de 4 tiendas');
+  it('calls the catalogue read once and never opens the database itself (AC 51)', async () => {
+    await renderHome(CAR);
+    expect(hoisted.read).toHaveBeenCalledTimes(1);
+    expect(hoisted.dbOpened).not.toHaveBeenCalled();
+  });
+
+  it('reads no cookie and writes no log line, whatever the car', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    for (const car of [null, CAR, 'unknown'] as Car[]) await renderHome(car);
+    expect(hoisted.cookies).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('rejects when the catalogue read rejects, so the error page answers and not a page with a wrong count', async () => {
+    hoisted.read.mockRejectedValue(new Error('read failed'));
+    startRequest();
+    const { default: HomePage } = await import('@/app/(public)/page');
+    await expect(HomePage()).rejects.toThrow('read failed');
   });
 });
 
-// D-28 (fix round): from 52rem the search panel and the car panel are one block in the masthead's right column,
-// so the unknown-car notice, which sits in the left column, cannot push the search down. That works only while
-// the form and the car action share one wrapper and the notice, the headline and the figures stay outside it.
-// The wrapper is a generic div, so it is found by its module class (`_aside_<hash>`); where it sits on screen
-// is ux-review's, never a test's (15-ux checks 29 and 30).
-describe('the masthead right column is one wrapper (D-28)', () => {
-  /** The markup of the first `<div class="_aside_...">`, cut at its own closing tag by counting div depth. */
-  const asideOf = (html: string): string => {
-    const start = at(html, '<div class="_aside_');
-    let depth = 0;
-    for (const tag of html.slice(start).matchAll(/<(\/?)div\b[^>]*>/g)) {
-      depth += tag[1] === '' ? 1 : -1;
-      if (depth === 0) return html.slice(start, start + tag.index + tag[0].length);
-    }
-    throw new Error('the aside wrapper is never closed');
-  };
-
+describe('the figures sentence is gone (S19.3 AC 41, Q-7)', () => {
   it.each([
     ['no car', null],
     ['a recognised car', CAR],
     ['an unrecognised car', 'unknown' as const],
-  ] as const)('holds the hero form and the car action, and only them, with %s', async (_state, car) => {
+  ] as const)('draws no figures sentence and no shops figure with %s', async (_state, car) => {
     const html = await renderHome(car);
-    const aside = asideOf(html);
-
-    expect(aside).toContain('data-testid="home-search"');
-    expect(aside).toContain('data-testid="home-car-action"');
-    expect(aside.match(/data-testid="home-search"/g)).toHaveLength(1);
-    expect(aside).not.toContain('<h1');
-    expect(aside).not.toContain(messages.Home.tagline);
-    expect(aside).not.toContain('data-testid="home-figures"');
-    expect(aside).not.toContain(messages.Car.unknownNotice);
-    // The wrapper sits in the masthead, with the form first and the car action after it.
-    expect(at(html, 'data-testid="home-panel"')).toBeLessThan(at(html, '<div class="_aside_'));
-    expect(at(aside, 'data-testid="home-search"')).toBeLessThan(at(aside, 'data-testid="home-car-action"'));
-  });
-
-  it('keeps the unknown-car notice outside the wrapper, before the headline', async () => {
-    const html = await renderHome('unknown');
-    const aside = asideOf(html);
-
-    expect(html).toContain(messages.Car.unknownNotice);
-    expect(at(html, messages.Car.unknownNotice)).toBeLessThan(at(html, '<div class="_aside_'));
-    expect(aside).not.toContain(messages.Car.unknownNotice);
-  });
-
-  it('has no wrapper when the catalogue has no category, since it has neither form nor car action', async () => {
-    const html = await renderHome(null, { tree: [], figures: null });
-    expect(html).not.toContain('<div class="_aside_');
-    expect(html).not.toContain('data-testid="home-car-action"');
+    expect(html).not.toContain('data-testid="home-figures"');
+    expect(textOf(html)).not.toMatch(/(^|\D)\d+ tiendas?\b/);
   });
 });
 
-describe('the figures sentence on the page (ACs 21, 26, 27, 29)', () => {
-  it('reads "N productos de M tiendas" in one paragraph in the masthead, numbers in bold', async () => {
-    const html = await renderHome();
-    expect(figuresOf(html)).toBe('50 productos de 4 tiendas');
-    expect(html).toMatch(/data-testid="home-figures"[^>]*><strong[^>]*>50<\/strong> productos de <strong[^>]*>4<\/strong> tiendas<\/p>/);
-    expect(at(html, 'data-testid="home-figures"')).toBeLessThan(at(html, messages.Home.categoriesHeading));
-  });
-
-  it('reads "N productos" with no shop when the read gives no shops figure (AC 26)', async () => {
-    const html = await renderHome(null, catalogue({ products: 7, shops: null }));
-    expect(figuresOf(html)).toBe('7 productos');
-    expect(figuresOf(html)).not.toMatch(/tienda/i);
-  });
-
-  it('reads "1 producto" with the singular noun, with and without the shops figure (AC 27)', async () => {
-    expect(figuresOf(await renderHome(null, catalogue({ products: 1, shops: null })))).toBe('1 producto');
-    expect(figuresOf(await renderHome(null, catalogue({ products: 1, shops: 2 })))).toBe('1 producto de 2 tiendas');
-  });
-
-  it('never draws "1 tienda" or "0 tiendas" whatever the read gives (AC 27)', async () => {
-    for (const shops of [null, 2, 9]) {
-      const text = textOf(await renderHome(null, catalogue({ products: 3, shops })));
-      expect(text).not.toMatch(/(^|\D)[01] tienda/);
-    }
-  });
-
-  it('formats a large figure as the tile and the all-catalogue link format theirs (AC 31)', async () => {
-    const html = await renderHome(null, catalogue({ products: 12345, shops: 1234 }));
-    expect(figuresOf(html)).toBe('12.345 productos de 1234 tiendas');
-    expect(html).toMatch(/data-testid="home-all-count">12\.345 productos</);
-  });
-
-  it('draws the same figures and tile counts for no car, a recognised car and an unrecognised car (AC 29)', async () => {
-    const counts = (html: string) => [...html.matchAll(/data-testid="(?:home-all-count|category-tile-count)"[^>]*>([^<]*)</g)].map(([, text]) => text);
-    const none = await renderHome();
-    const recognised = await renderHome(CAR);
-    const unrecognised = await renderHome('unknown');
-    expect(figuresOf(recognised)).toBe(figuresOf(none));
-    expect(figuresOf(unrecognised)).toBe(figuresOf(none));
-    expect(counts(none).length).toBeGreaterThan(3);
-    expect(counts(recognised)).toEqual(counts(none));
-    expect(counts(unrecognised)).toEqual(counts(none));
-  });
-});
-
-describe('the steps on the page (ACs 37, 39)', () => {
-  it('draws the section after the tiles with the three titles and the financing link', async () => {
+describe('the steps on the page (S17.4 ACs 37, 39; S19.3 AC 39)', () => {
+  it('draws the section after the cards with the three titles and the financing link', async () => {
     const html = await renderHome();
     const steps = html.slice(at(html, 'data-testid="home-steps"'));
+    expect(at(html, 'data-testid="home-catalogue"')).toBeLessThan(at(html, 'data-testid="home-steps"'));
     for (const key of ['step1Title', 'step2Title', 'step3Title', 'step1Body', 'step2Body', 'step3Body'] as const) {
       expect(steps).toContain(messages.Home[key]);
     }
     expect(steps).toMatch(new RegExp(`data-testid="home-funding-link"[^>]*>${messages.Footer.funding}<`));
-    const link = anchors(html).find(({ testId }) => testId === 'home-funding-link');
-    expect(link?.href).toBe('/como-nos-financiamos');
+    expect(anchors(html).find(({ testId }) => testId === 'home-funding-link')?.href).toBe('/como-nos-financiamos');
   });
 });
 
-describe('what the page says (AC 32)', () => {
+describe('what the page says (S17.4 AC 32)', () => {
   const FORBIDDEN = /comparados|siempre actualizado|tiempo real|popular|más vendidos|los mejores|recomendados/i;
   const SHIPPING_COST = /gastos de envío|coste de envío|costes de envío|envío gratis|portes/i;
 
@@ -424,8 +511,7 @@ describe('what the page says (AC 32)', () => {
   });
 
   it('is free of the forbidden words and of any shipping cost in the Home strings', () => {
-    const strings = Object.values(messages.Home);
-    for (const text of strings) {
+    for (const text of Object.values(messages.Home)) {
       expect(text).not.toMatch(FORBIDDEN);
       expect(text).not.toMatch(SHIPPING_COST);
     }
@@ -439,174 +525,5 @@ describe('what the page says (AC 32)', () => {
     const text = textOf(await renderHome(car));
     expect(text).not.toMatch(FORBIDDEN);
     expect(text).not.toMatch(SHIPPING_COST);
-  });
-});
-
-describe('the page reads through the one catalogue call (ACs 36, 53, 54)', () => {
-  it('rejects when the catalogue read rejects, so the error page answers and not a page with a wrong figure (AC 36)', async () => {
-    hoisted.read.mockRejectedValue(new Error('read failed'));
-    startRequest();
-    const { default: HomePage } = await import('@/app/(public)/page');
-    await expect(HomePage()).rejects.toThrow('read failed');
-  });
-
-  it('calls the catalogue read once and never opens the database itself (AC 54)', async () => {
-    await renderHome();
-    expect(hoisted.read).toHaveBeenCalledTimes(1);
-    expect(hoisted.dbOpened).not.toHaveBeenCalled();
-  });
-
-  it('reads no cookie and writes no log line, whatever the car (AC 53)', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    for (const car of [null, CAR, 'unknown'] as Car[]) await renderHome(car);
-    expect(hoisted.cookies).not.toHaveBeenCalled();
-    expect(log).not.toHaveBeenCalled();
-    expect(error).not.toHaveBeenCalled();
-    expect(warn).not.toHaveBeenCalled();
-  });
-});
-
-// S18.3 TT-6 (ACs 1 to 8, 11, 16, 46, 48, 49, 51, 52): the part between the masthead and the steps follows
-// the number of groups the read gives. Invented groups and categories only.
-describe('the home page with one or several groups (S18.3 TT-6)', () => {
-  type Group = HomeCatalogue['tree'][number];
-  const FIRST: Group = DEMO.tree[0];
-  const SECOND: Group = {
-    slug: 'grupo-de-prueba',
-    name: 'Grupo de prueba',
-    productCount: 7,
-    children: [
-      { slug: 'categoria-nueva', name: 'Categoría nueva', productCount: 4 },
-      { slug: 'categoria-nueva-dos', name: 'Categoría nueva dos', productCount: 3 },
-    ],
-  };
-  const THIRD: Group = { slug: 'grupo-sin-categorias', name: 'Grupo sin categorías', productCount: 1, children: [] };
-  const world = (...tree: Group[]): HomeCatalogue => ({
-    tree,
-    figures: { products: tree.reduce((sum, group) => sum + group.productCount, 0), shops: 4 },
-  });
-  const count = (n: number) => (n === 1 ? '1 producto' : `${n} productos`);
-  const headings = (html: string) =>
-    (html.match(/<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/g) ?? []).map((h) => [/^<h([1-6])/.exec(h)?.[1], h.replace(/<[^>]+>/g, '')]);
-  const sections = (html: string) =>
-    [...html.matchAll(/<section [^>]*data-testid="home-group"[^>]*>([\s\S]*?)<\/section>/g)].map(([whole]) => whole);
-
-  it('with one group draws today\'s head, link and tiles, and no group heading, section or id', async () => {
-    const html = await renderHome(null, world(FIRST));
-    expect(headings(html)).toEqual([
-      ['1', messages.Home.heading],
-      ['2', messages.Home.categoriesHeading],
-      ['2', messages.Home.stepsHeading],
-    ]);
-    expect(html).toMatch(new RegExp(`data-testid="home-all-link"><span>${messages.Home.allLink}</span>`));
-    expect(html).toMatch(/data-testid="home-all-count">50 productos</);
-    expect(html).not.toMatch(/home-group|id="home-group/);
-    expect(html).not.toContain(FIRST.name);
-    expect(html.match(/data-testid="category-tile"/g)).toHaveLength(3);
-  });
-
-  it('with one group and no tile draws only the link row with its count: no "Elige una categoría" (D-8, AC 52)', async () => {
-    const html = await renderHome(null, world({ ...FIRST, children: [] }));
-    expect(headings(html)).toEqual([
-      ['1', messages.Home.heading],
-      ['2', messages.Home.stepsHeading],
-    ]);
-    expect(html).not.toContain(messages.Home.categoriesHeading);
-    expect(html).toMatch(/data-testid="home-all-count">50 productos</);
-    expect(anchors(html).find(({ testId }) => testId === 'home-all-link')?.href).toBe(`/categoria/${ROOT}`);
-    expect(html).not.toContain('category-tiles');
-    expect(at(html, 'data-testid="home-all-link"')).toBeLessThan(at(html, 'data-testid="home-steps"'));
-  });
-
-  it('with two groups draws one named section per group, in the order read, then the steps (ACs 1, 2, 48)', async () => {
-    const html = await renderHome(null, world(FIRST, SECOND));
-    expect(headings(html)).toEqual([
-      ['1', messages.Home.heading],
-      ['2', FIRST.name],
-      ['2', SECOND.name],
-      ['2', messages.Home.stepsHeading],
-    ]);
-    expect(html).not.toContain(messages.Home.categoriesHeading);
-    expect(html).not.toMatch(/home-all-(link|count)/);
-    const blocks = sections(html);
-    expect(blocks).toHaveLength(2);
-    for (const [index, group] of [FIRST, SECOND].entries()) {
-      expect(blocks[index]).toContain(`aria-labelledby="home-group-${group.slug}"`);
-      expect(blocks[index]).toMatch(new RegExp(`<h2 [^>]*id="home-group-${group.slug}"[^>]*>${group.name}</h2>`));
-      expect(blocks[index].match(/data-testid="category-tile"/g)).toHaveLength(group.children.length);
-    }
-    expect(at(html, `id="home-group-${SECOND.slug}"`)).toBeLessThan(at(html, 'data-testid="home-steps"'));
-  });
-
-  it('links each group as "Ver todo en {name}" with its own count, to its own page (ACs 4, 46)', async () => {
-    const html = await renderHome(null, world(FIRST, SECOND));
-    const blocks = sections(html);
-    for (const [index, group] of [FIRST, SECOND].entries()) {
-      const link = anchors(blocks[index]).find(({ testId }) => testId === 'home-group-link');
-      expect(link?.href).toBe(`/categoria/${group.slug}`);
-      expect(blocks[index]).toMatch(
-        new RegExp(`data-testid="home-group-link"[^>]*><span>Ver todo en ${group.name}</span><span [^>]*data-testid="home-group-count"[^>]*>${count(group.productCount)}<`),
-      );
-    }
-    const tiles = anchors(blocks[1]).filter(({ testId }) => testId === 'category-tile-link').map(({ href }) => href);
-    expect(tiles).toEqual(['/categoria/categoria-nueva', '/categoria/categoria-nueva-dos']);
-  });
-
-  it('draws a group with no tile among several as its head only (D-7, AC 51)', async () => {
-    const html = await renderHome(null, world(FIRST, SECOND, THIRD));
-    const blocks = sections(html);
-    expect(blocks).toHaveLength(3);
-    expect(blocks[2]).toContain(`>${THIRD.name}</h2>`);
-    expect(blocks[2]).toMatch(/data-testid="home-group-count"[^>]*>1 producto</);
-    expect(blocks[2]).not.toContain('category-tiles');
-    expect(blocks[2]).not.toContain('<ul');
-  });
-
-  it('leads the car browse link to the first group with the car kept, and every block link carries the car (ACs 11, 49)', async () => {
-    const html = await renderHome(CAR, world(SECOND, FIRST));
-    const browse = anchors(html).find(({ testId }) => testId === 'home-car-browse');
-    expect(browse?.href).toBe(`/categoria/${SECOND.slug}?coche=${CAR.slug}`);
-    const inBlocks = sections(html).flatMap((block) => anchors(block));
-    expect(inBlocks.length).toBe(2 + SECOND.children.length + FIRST.children.length);
-    for (const { href } of inBlocks) {
-      const url = new URL(href, 'http://h.invalid');
-      expect(url.searchParams.getAll('coche'), href).toEqual([CAR.slug]);
-      expect([...url.searchParams.keys()].at(-1), href).toBe('coche');
-    }
-  });
-
-  it('draws the generic drawing on a new category\'s tile and the own drawing on one of the five (AC 25, 26)', async () => {
-    const html = await renderHome(null, world(FIRST, SECOND));
-    const [first, second] = sections(html);
-    expect(second.match(/data-illustration="generic"/g)).toHaveLength(2);
-    expect(first).not.toContain('data-illustration="generic"');
-  });
-
-  it('keeps a group link\'s count and chevron in one unbreakable unit, and the one-group link as on main (CR-2, D-22)', async () => {
-    const css = readFileSync(path.join(process.cwd(), 'src/app/(public)/page.module.css'), 'utf8').replace(/\r\n/g, '\n');
-    const ruleBody = (selector: string): string | null => {
-      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return new RegExp(`(?:^|\\n|,\\s*)${escaped}(?:\\s*,[^{]*)?\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? null;
-    };
-    // The chevron is drawn by the count of a group link, never by the link itself.
-    expect(ruleBody('.groupCount::after')).toMatch(/clip-path:\s*polygon/);
-    expect(ruleBody('.group .allLink::after')).toMatch(/content:\s*none/);
-    expect(ruleBody('.groupCount')).toMatch(/white-space:\s*nowrap/);
-    expect(ruleBody('.groupCount')).toMatch(/display:\s*inline-flex/);
-    // One group keeps today's chevron on the link.
-    expect(ruleBody('.allLink::after')).toMatch(/clip-path:\s*polygon/);
-
-    const html = await renderHome(null, world(FIRST, SECOND));
-    for (const block of sections(html)) {
-      // The count is the link's last element, so the chevron after it closes the link.
-      expect(block).toMatch(/data-testid="home-group-count"[^>]*>[^<]*<\/span><\/a>/);
-    }
-  });
-
-  it('reads the figure from the read, never from a group count (06-backend contract note)', async () => {
-    const html = await renderHome(null, world(FIRST, SECOND));
-    expect(figuresOf(html)).toBe('57 productos de 4 tiendas');
   });
 });
