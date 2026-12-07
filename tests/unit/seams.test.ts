@@ -167,8 +167,12 @@ describe('seams (guardrails 1, 2, 4)', () => {
     expect(found).toEqual(['src/server/importer/index.ts']);
   });
 
-  it('calls fetch( only in src/server/importer/source.ts', () => {
-    const found = offenders(/(^|[^.\w$])fetch\s*\(|globalThis\.fetch|XMLHttpRequest/, (file) => file === 'src/server/importer/source.ts');
+  // Widened on purpose (S19.4 D-4, D-13): a closed list of two files, the importer's feed read and the home
+  // panel's one request to the app's own route. The second is the frontend's and may not exist yet.
+  const FETCH_FILES = ['src/server/importer/source.ts', 'src/components/live-search.ts'];
+
+  it('calls fetch( only in src/server/importer/source.ts and src/components/live-search.ts', () => {
+    const found = offenders(/(^|[^.\w$])fetch\s*\(|globalThis\.fetch|XMLHttpRequest/, (file) => FETCH_FILES.includes(file));
     expect(found).toEqual([]);
   });
 
@@ -281,6 +285,31 @@ describe('seams (guardrail 1, S5.1 mapped products)', () => {
     const loader =
       sources().find(({ file }) => file === 'src/server/catalogue/search-page.ts')?.code ?? '';
     expect(loader).toContain('search: failed');
+  });
+
+  // S19.4 (T9, guardrails 1 and 5): the home panel's category read joins the one scope and names no flag; it
+  // and the route keep the console to one fixed-code line and none.
+  const PANEL_READER = 'src/server/catalogue/search-panel.ts';
+  const PANEL_ROUTE = 'src/app/(public)/api/buscar/route.ts';
+
+  it('has the panel read go through the shared visibility scope and name no flag of its own (S19.4, ACs 10 to 13)', () => {
+    const code = sources().find(({ file }) => file === PANEL_READER)?.code ?? '';
+    expect(code).toContain('visibleProductWhere()');
+    expect(code).toContain('visibleOfferWhere()');
+    expect(code).toMatch(/from\s+['"]\.\.\/visibility['"]/);
+    expect(code).not.toMatch(/\b(is_approved|isApproved|is_hidden|isHidden|in_review|inReview|is_removed|isRemoved|isCollected|is_collected|collectedRowsShown|local-flag)\b/);
+    expect(code).not.toMatch(/isNotNull\(\s*products\.categoryId\s*\)/);
+  });
+
+  it('keeps console output of the panel to one fixed-code line in its reader and none in its route (S19.4, AC 52)', () => {
+    const callsIn = (file: string) => {
+      const code = sources().find((entry) => entry.file === file)?.code ?? '';
+      expect(code.length, file).toBeGreaterThan(0);
+      return code.match(/console\.\w+\s*\(/g) ?? [];
+    };
+    expect(callsIn(PANEL_READER)).toEqual(['console.error(']);
+    expect(sources().find(({ file }) => file === PANEL_READER)?.code).toContain('search panel: failed');
+    expect(callsIn(PANEL_ROUTE)).toEqual([]);
   });
 
   // Deliberate (issue #110, S4.2): the admin mapping writer joins the importer
@@ -2334,5 +2363,41 @@ describe('guard: no code compares a category address with the engine-oil address
     const withExtra = [...PLACES, CATALOGUE].sort();
     expect(withExtra).not.toEqual(PLACES);
     expect(PLACES.filter((file) => file !== DRAWING)).not.toEqual(PLACES);
+  });
+});
+
+// S19.4 (T9, guardrail 5, decision 0016): the home panel's route reads the `q` of its URL and nothing else of
+// the request. No header, no cookie, no car: what the visitor typed is the only input, and the selected car
+// never reaches the server through it.
+describe('seams (guardrail 5, S19.4 the panel route reads q only)', () => {
+  const PANEL_ROUTE = 'src/app/(public)/api/buscar/route.ts';
+  const readsRequest = /\bheaders\s*\(|\bcookies\s*\(|\.headers\b|\.cookies\b|\bcoche\b|from\s+['"]next\/headers['"]|from\s+['"][^'"]*server\/car(\/[^'"]*)?['"]|getCarContext|x-car-/;
+
+  it('finds the route it scans', () => {
+    const code = sources().find(({ file }) => file === PANEL_ROUTE)?.code ?? '';
+    expect(code).toMatch(/searchParams\.getAll\('q'\)/);
+  });
+
+  it('reads no header, cookie or car, and imports nothing from the car modules (ACs 40, 51)', () => {
+    const code = sources().find(({ file }) => file === PANEL_ROUTE)?.code ?? '';
+    expect(code).not.toMatch(readsRequest);
+    // Only `q` is read from the URL.
+    expect(code.match(/searchParams\.\w+\(\s*'[^']*'/g)).toEqual(["searchParams.getAll('q'"]);
+  });
+
+  it('keeps the pattern able to fail (non-vacuity)', () => {
+    for (const text of [
+      'const h = await headers();',
+      'const c = await cookies();',
+      'request.headers.get("x")',
+      "url.searchParams.get('coche')",
+      "import { headers } from 'next/headers';",
+      "import { getCarContext } from '@/server/car/context';",
+      "import { x } from '../../server/car';",
+      "'x-car-slug'",
+    ]) {
+      expect(readsRequest.test(text), text).toBe(true);
+    }
+    expect(readsRequest.test("new URL(request.url).searchParams.getAll('q')")).toBe(false);
   });
 });
