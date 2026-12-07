@@ -141,7 +141,8 @@ export function createLiveSearch(deps: LiveSearchDeps): LiveSearch {
         finish();
         const aborted = typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError';
         if (aborted && !timedOut) return;
-        if (focused) show({ kind: 'failed', busy: false });
+        // As an answer is: a failure is drawn only for the text still in the field (CR-2).
+        if (focused && term === asked) show({ kind: 'failed', busy: false });
       },
     );
   };

@@ -65,6 +65,26 @@ input:not(:placeholder-shown) ~ .keyCap {
   text-align: left;
 }
 
+/* CR-3: a short panel (one line, one row) is never shorter than what lies under the box, so it
+   covers the hint and the whole car line instead of cutting through them. The height is that
+   content's own, from the same tokens: the hint (--space-1 margin, one --text-sm line), the car
+   line's --space-2 margin, then the car line itself, which ends --space-1 above the panel's
+   bottom edge (the panel's own --space-1 offset). Below 40rem the car line is two rows: a
+   tap-target control, a --space-1 gap and up to two --text-md lines (the hint, or a long car
+   name that wraps); from 40rem it is one tap-target row. A taller panel is unchanged. */
+.panel {
+  min-height: calc(
+    var(--space-1) + var(--text-sm) * var(--leading-snug) + var(--space-2) + var(--tap-target) + var(--space-1) +
+      2 * var(--text-md) * var(--leading-snug)
+  );
+}
+
+@media (min-width: 40rem) {
+  .panel {
+    min-height: calc(var(--space-1) + var(--text-sm) * var(--leading-snug) + var(--space-2) + var(--tap-target));
+  }
+}
+
 .group + .group {
   border-top: 1px solid var(--color-border);
 }

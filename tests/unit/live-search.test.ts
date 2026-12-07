@@ -243,6 +243,22 @@ describe('createLiveSearch: focus (AC 26)', () => {
 });
 
 describe('createLiveSearch: no match and failure (ACs 17, 18)', () => {
+  it('draws no failure for a text that is no longer in the field, and then the newer answer (CR-2)', async () => {
+    const h = harness();
+    h.live.focus();
+    h.live.input('ac');
+    h.elapse(LIVE_SEARCH_WAIT_MS);
+    h.live.input('ace');
+    h.requests[0].reject(new Error('panel: status 503'));
+    await settle();
+    expect(h.views.some((v) => v.kind === 'failed')).toBe(false);
+    h.elapse(LIVE_SEARCH_WAIT_MS);
+    const newer = answerFor('ace');
+    h.requests[1].resolve(newer);
+    await settle();
+    expect(h.last()).toEqual({ kind: 'answer', answer: newer, busy: false });
+  });
+
   it('gives an answer view for an empty answer, which the field draws as the no-match line', async () => {
     const h = harness();
     h.live.focus();
