@@ -866,28 +866,28 @@ describe('a category without attribute filters draws no attribute group and igno
     const names = parameterNames(html);
     expect(names.length).toBeGreaterThan(0);
     for (const name of names) expect(['viscosidad', 'volumen', 'acea'], name).not.toContain(name);
-    // The bar and the column both, each with the brand group and no other.
-    expect(countOf(html, 'data-testid="filter-bar"')).toBe(1);
+    // The sheet and the column both, each with the brand group and no other.
+    expect(countOf(html, 'data-testid="filter-sheet"')).toBe(1);
     expect(countOf(html, 'data-testid="filter-column"')).toBe(1);
     expect(groupsIn(html)).toEqual(['brand', 'brand']);
     expect(countOf(html, 'data-testid="filter-note"')).toBe(0);
-    // The one selection is the brand: one remove chip named for it, and no "Quitar todos".
+    // The one selection is the brand: one remove chip named for it, and no strip "Borrar filtros".
     expect(countOf(html, 'data-testid="filter-active-remove"')).toBe(1);
     expect(html).toContain('aria-label="Quitar filtro: marca Bosch"');
     expect(countOf(html, 'data-testid="filter-remove-all"')).toBe(0);
-    expect(html).toContain('1 seleccionado');
+    expect(html).toContain('aria-label="Filtros, 1 seleccionado"');
   });
 
   // S17.1 AC 3 and 51, D-4, D-18: one brand and no attribute group is no panel, no strip and no empty box, and a marca
   // that names no brand is no selection, so it does not draw the panel either (the listing is the loader's no-match
   // state, unchanged). The real loader and the real page.
-  const PANEL_IDS = ['filter-bar', 'filter-column', 'filter-group', 'filter-option', 'filter-active', 'filter-remove-all', 'filter-note'];
+  const PANEL_IDS = ['filter-sheet', 'filter-sheet-button', 'filter-column', 'filter-group', 'filter-option', 'filter-active', 'filter-remove-all', 'filter-clear-all', 'filter-note'];
   it.each(OTHER_PAGES)('%s holds one brand, so with no brand selected it draws no panel, no strip and a full-width list (AC 3, 51)', async (slug) => {
     for (const query of [{}, { viscosidad: '5w-30', volumen: '4000', acea: 'c3', orden: 'nombre' }]) {
       const html = await renderCategory(slug, query);
       const label = `${slug} ${JSON.stringify(query)}`;
       expect(html, label).toContain('data-testid="category-card"');
-      expect(html, label).toContain('data-testid="category-panel"');
+      expect(html, label).toContain('data-testid="category-toolbar"');
       for (const testId of PANEL_IDS) expect(html, `${label} ${testId}`).not.toContain(`data-testid="${testId}"`);
       expect(html, label).not.toMatch(/class="_withFilters_/);
       expect(html, label).not.toMatch(/seleccionad/);
@@ -899,7 +899,7 @@ describe('a category without attribute filters draws no attribute group and igno
     for (const query of [{ marca: 'no-existe' }, { marca: 'no-existe', viscosidad: '5w-30' }]) {
       const html = await renderCategory(slug, query);
       const label = `${slug} ${JSON.stringify(query)}`;
-      expect(html, label).toContain('data-testid="category-panel"');
+      expect(html, label).toContain('data-testid="category-toolbar"');
       for (const testId of PANEL_IDS) expect(html, `${label} ${testId}`).not.toContain(`data-testid="${testId}"`);
       expect(html, label).not.toMatch(/seleccionad/);
       expect(html, label).not.toContain('no-existe');
@@ -940,7 +940,7 @@ describe('the page over the real loader (AC 5, 8, 15, 46, 47)', () => {
     expect(countOf(html, 'data-testid="category-card"')).toBe(3);
     expect(html).toContain('2 productos no aparecen porque no indican la viscosidad SAE.');
     expect(countOf(html, 'data-testid="filter-note"')).toBe(1);
-    expect(countOf(html, 'data-testid="filter-bar"')).toBe(1);
+    expect(countOf(html, 'data-testid="filter-sheet"')).toBe(1);
     expect(countOf(html, 'data-testid="filter-column"')).toBe(1);
   });
 
@@ -971,7 +971,7 @@ describe('the page over the real loader (AC 5, 8, 15, 46, 47)', () => {
     const html = await renderOil({ viscosidad: '15w-40' });
     expect(countOf(html, 'data-testid="category-card"')).toBe(0);
     expect(countOf(html, 'data-testid="category-empty"')).toBe(1);
-    expect(html).toContain('No hay productos con estos filtros');
+    expect(html).toContain('Nada coincide con esos filtros');
     expect(html).toContain('2 productos no aparecen porque no indican la viscosidad SAE.');
     await expect(renderOil({ viscosidad: '15w-40', pagina: '2' })).rejects.toBeDefined();
   });
@@ -986,7 +986,7 @@ describe('the page over the real loader (AC 5, 8, 15, 46, 47)', () => {
   };
   const removeChips = (html: string): string[] => [...html.matchAll(/aria-label="([^"]*)" data-testid="filter-active-remove"/g)].map((match) => match[1]);
 
-  it('draws the brand group first in the bar and in the column, with every brand and its count and no "all" option (AC 1, 14, 40)', async () => {
+  it('draws the brand group first in the sheet and in the column, with every brand and its count and no "all" option (AC 1, 14, 40)', async () => {
     const html = await renderOil({});
     expect(groupOrder(html)).toEqual(['brand', 'viscosity', 'volume', 'acea', 'brand', 'viscosity', 'volume', 'acea']);
     expect(brandLabels(html)).toEqual(['Castrol: 3 productos', 'Shell: 3 productos', 'Mobil: 2 productos']);
@@ -994,20 +994,20 @@ describe('the page over the real loader (AC 5, 8, 15, 46, 47)', () => {
     expect(countOf(html, 'data-testid="filter-active"')).toBe(0);
   });
 
-  it('counts the brand with the attribute selections, and strips them brand first with "Quitar todos" (AC 6, 20, 24, D-3)', async () => {
+  it('counts the brand with the attribute selections, and strips them brand first with "Borrar filtros" (AC 6, 20, 24, D-3)', async () => {
     const html = await renderOil({ marca: 'castrol', viscosidad: '5w-30' });
     expect(countOf(html, 'data-testid="category-card"')).toBe(2);
-    expect(countOf(html, '2 seleccionados')).toBe(2);
+    expect(countOf(html, 'aria-label="Filtros, 2 seleccionados"')).toBe(1);
     expect(removeChips(html)).toEqual(['Quitar filtro: marca Castrol', 'Quitar filtro: viscosidad SAE 5W-30']);
     expect(countOf(html, 'data-testid="filter-remove-all"')).toBe(1);
     expect(html).toMatch(/href="\/categoria\/aceite-de-motor"[^>]*data-testid="filter-remove-all"/);
   });
 
-  it('strips one brand with no "Quitar todos", and one attribute alike (AC 25, D-3)', async () => {
+  it('strips one brand with no strip "Borrar filtros", and one attribute alike (AC 25, D-3)', async () => {
     const brand = await renderOil({ marca: 'castrol' });
     expect(removeChips(brand)).toEqual(['Quitar filtro: marca Castrol']);
     expect(countOf(brand, 'data-testid="filter-remove-all"')).toBe(0);
-    expect(countOf(brand, '1 seleccionado')).toBe(2);
+    expect(countOf(brand, 'aria-label="Filtros, 1 seleccionado"')).toBe(1);
     const attribute = await renderOil({ viscosidad: '5w-30' });
     expect(removeChips(attribute)).toEqual(['Quitar filtro: viscosidad SAE 5W-30']);
     expect(countOf(attribute, 'data-testid="filter-remove-all"')).toBe(0);
@@ -1023,9 +1023,11 @@ describe('the page over the real loader (AC 5, 8, 15, 46, 47)', () => {
     expect(groupOrder(unknown)[0]).toBe('brand');
     expect(countOf(unknown, 'data-testid="filter-active"')).toBe(0);
     expect(countOf(unknown, 'seleccionad')).toBe(0);
-    expect(countOf(unknown, 'aria-current="true"')).toBe(0);
+    // No option of the panel is current: the one current link is the applied sort's (S19.5).
+    expect(countOf(unknown, 'aria-current="true"')).toBe(1);
+    expect(unknown).toMatch(/data-testid="category-sort-option" data-sort="precio-asc" aria-current="true"/);
     expect(unknown).not.toContain('no-existe');
-    // Beside a real selection it adds nothing: one chip, no "Quitar todos".
+    // Beside a real selection it adds nothing: one chip, no strip "Borrar filtros".
     const beside = await renderOil({ marca: 'no-existe', viscosidad: '5w-30' });
     expect(removeChips(beside)).toEqual(['Quitar filtro: viscosidad SAE 5W-30']);
     expect(countOf(beside, 'data-testid="filter-remove-all"')).toBe(0);

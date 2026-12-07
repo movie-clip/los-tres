@@ -84,7 +84,7 @@ test.describe('home smoke and journey (#339)', () => {
     await page.getByTestId('home-all-link').click();
     await expect(page).toHaveURL(new RegExp(`/categoria/${ROOT}$`));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(DEMO_CATEGORY_NAMES[ROOT]);
-    await expect(page.getByText(new RegExp(`^${icuPlural(messages.Category.summary, n)}(?: ·|$)`))).toBeVisible();
+    await expect(page.getByText(new RegExp(`^${icuPlural(messages.Category.toolbarCount, n)}(?: ·|$)`))).toBeVisible();
 
     // Back home, a category chip of the card opens that category.
     await page.goBack();

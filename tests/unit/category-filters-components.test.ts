@@ -9,12 +9,14 @@ import { createTranslator } from 'use-intl/core';
 import messages from '../../messages/es-ES.json';
 import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 import {
-  FilterBar,
+  FilterSheet,
+  FilterSheetButton,
+  FILTER_SHEET_ID,
   FilterColumn,
   FilterNote,
   FilterStrip,
   VISIBLE_BRAND_OPTIONS,
-  VISIBLE_FILTER_OPTIONS_BAR,
+  VISIBLE_FILTER_OPTIONS_SHEET,
   VISIBLE_FILTER_OPTIONS_COLUMN,
   type CategoryFiltersView,
 } from '@/components/CategoryFilters';
@@ -29,7 +31,6 @@ import {
 } from '@/server/catalogue/category-query';
 import { buildFilterGroups, type AttributeFacets } from '@/server/catalogue/filter-groups';
 import { categoryListingPath } from '@/server/catalogue/paths';
-import { propValues } from '../support/element-props';
 
 // S15.5 and S17.1: the filter components as markup (ACs 1 to 3, 6, 10 to 13, 17 to 22, 36, 38, 40 to 42, 46, 47,
 // 60) and the category page that composes them (ACs 3, 4, 5, 6, 8, 15 to 16, 20 to 30, 39, 44, 45, 47, 49, 50, 52,
@@ -69,6 +70,8 @@ vi.mock('@/server/catalogue/category-page', () => ({
   },
 }));
 vi.mock('@/server/catalogue/category-tree', () => ({ getPublicSubcategories: async () => [] }));
+// Since S19.5 the page reads the header's car props for the fit line's action, which read the vehicle list.
+vi.mock('@/server/car/vehicles', () => ({ readActiveVehicles: async () => [] }));
 vi.mock('@/server/catalogue/search-page', () => ({
   getPublicSearchPage: async (...args: unknown[]) => {
     searchCalls.push(args);
@@ -119,7 +122,6 @@ function viewOf(
       brandHref: (slug) => categoryListingPath(OIL, { brand: slug, attributes: selection }),
       attributeHref: (next) => categoryListingPath(OIL, { brand: selectedSlug, attributes: next }),
       removeAllHref: categoryListingPath(OIL, {}),
-      formatCount: (count) => String(count),
     },
   );
   if (built === null) throw new Error('the panel was not drawn');
@@ -134,8 +136,9 @@ const decode = (value: string) => value.replaceAll('&amp;', '&');
 const openingTags = (html: string): string[] => [...html.matchAll(/<[a-zA-Z][^>]*>/g)].map((match) => match[0]);
 const tagsOf = (html: string, testId: string): string[] =>
   openingTags(html).filter((tag) => tag.includes(`data-testid="${testId}"`));
+// HTML attribute names are case-insensitive, and React writes popoverTarget in its own case (S19.5).
 const attr = (tag: string, name: string): string | null => {
-  const found = new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(tag);
+  const found = new RegExp(`(?:^|\\s)${name}="([^"]*)"`, 'i').exec(tag);
   return found === null ? null : decode(found[1]);
 };
 const hrefsOf = (html: string, testId: string): string[] =>
@@ -148,7 +151,7 @@ const namesOf = (href: string): string[] => [...new URL(href, 'http://h.invalid'
 const param = (href: string, name: string): string | null => new URL(href, 'http://h.invalid').searchParams.get(name);
 
 /**
- * Each group of a render cut at its own closing div (a group holds no div), so the bar's body or the column's
+ * Each group of a render cut at its own closing div (a group holds no div), so the sheet's body or the column's
  * next sibling is not read as part of the last group. Keyed by the group's data-group.
  */
 const groupsOf = (html: string): Record<string, string> =>
@@ -164,9 +167,9 @@ const groupHtml = (html: string, key: string): string => {
   return found;
 };
 
-type Variant = 'bar' | 'column';
+type Variant = 'sheet' | 'column';
 const draw = (variant: Variant, view: CategoryFiltersView) =>
-  renderToStaticMarkup(createElement(variant === 'bar' ? FilterBar : FilterColumn, { view }));
+  renderToStaticMarkup(createElement(variant === 'sheet' ? FilterSheet : FilterColumn, { view }));
 const drawStrip = (view: CategoryFiltersView) => renderToStaticMarkup(createElement(FilterStrip, { view }));
 
 const read = (file: string) => readFileSync(path.join(process.cwd(), file), 'utf8').replaceAll('\r\n', '\n');
@@ -177,48 +180,84 @@ const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, ''
 // The components
 // ---------------------------------------------------------------------------
 
-describe('FilterBar (below 64rem)', () => {
-  it('is a closed native details holding the summary "Filtros", with no count chip without a selection (AC 6)', () => {
-    const html = draw('bar', viewOf(NO_ATTRIBUTE_SELECTION));
-    expect(tagsOf(html, 'filter-bar')).toHaveLength(1);
-    const summary = text(html.slice(html.indexOf('data-testid="filter-bar-summary"'), html.indexOf('</summary>')));
-    expect(summary).toContain(messages.Category.filtersLabel);
-    expect(summary).not.toMatch(/seleccionad/);
-    const details = openingTags(html).find((tag) => tag.startsWith('<details'));
-    expect(details).toBeDefined();
-    expect(details).not.toMatch(/\sopen[=\s>]/);
-    expect(html).not.toContain('<script');
-    expect(html).not.toContain('<button');
+// S19.5 TT-10 (AC 37, 38, 40, 54): the phone sheet is a native popover, opened and closed by attributes alone.
+describe('FilterSheet and FilterSheetButton (below 64rem)', () => {
+  const drawButton = (view: CategoryFiltersView) => renderToStaticMarkup(createElement(FilterSheetButton, { view }));
+
+  it('is a section with the popover attribute and the sheet id, named by its h2 "Filtros"', () => {
+    const html = draw('sheet', viewOf(NO_ATTRIBUTE_SELECTION));
+    const [section] = tagsOf(html, 'filter-sheet');
+    expect(section.startsWith('<section')).toBe(true);
+    expect(attr(section, 'popover')).toBe('auto');
+    expect(attr(section, 'id')).toBe(FILTER_SHEET_ID);
+    const h2 = openingTags(html).find((tag) => tag.startsWith('<h2'));
+    expect(attr(section, 'aria-labelledby')).toBe(attr(h2 ?? '', 'id'));
+    expect(text(html.slice(html.indexOf('<h2'), html.indexOf('</h2>')))).toBe(messages.Category.filtersLabel);
   });
 
-  it('shows the count chip with a selection, the brand counted, and the bar stays closed (AC 6)', () => {
-    const one = draw('bar', viewOf(select({ volumeMl: 4000 })));
-    expect(one).toContain('1 seleccionado');
-    const brandAlone = draw('bar', viewOf(NO_ATTRIBUTE_SELECTION, FACETS, { selectedBrand: BRAND_CASTROL }));
-    expect(brandAlone).toContain('1 seleccionado');
-    const html = draw('bar', viewOf(select({ viscosity: '5W-30', acea: 'C3' }), FACETS, { selectedBrand: BRAND_CASTROL }));
-    expect(html).toContain('3 seleccionados');
-    const details = openingTags(html).find((tag) => tag.startsWith('<details'));
-    expect(details).not.toMatch(/\sopen[=\s>]/);
+  it('opens from a plain button whose popovertarget is the sheet id, with no script and no handler', () => {
+    const html = drawButton(viewOf(NO_ATTRIBUTE_SELECTION));
+    const [button] = tagsOf(html, 'filter-sheet-button');
+    expect(button.startsWith('<button')).toBe(true);
+    expect(attr(button, 'type')).toBe('button');
+    expect(attr(button, 'popovertarget')).toBe(FILTER_SHEET_ID);
+    expect(attr(button, 'popovertargetaction')).toBeNull();
+    expect(html).not.toMatch(/<script\b|\son[a-z]+=/);
   });
 
-  it('holds the groups and nothing of the strip: no strip, no remove chip, no "Quitar todos", with or without a selection (AC 21)', () => {
+  it('closes by "Cerrar", a button aimed at the sheet with popovertargetaction hide, in its head', () => {
+    const html = draw('sheet', viewOf(NO_ATTRIBUTE_SELECTION));
+    const [close] = tagsOf(html, 'filter-sheet-close');
+    expect(close.startsWith('<button')).toBe(true);
+    expect(attr(close, 'type')).toBe('button');
+    expect(attr(close, 'popovertarget')).toBe(FILTER_SHEET_ID);
+    expect(attr(close, 'popovertargetaction')).toBe('hide');
+    const after = html.slice(html.indexOf('data-testid="filter-sheet-close"'));
+    expect(text(after.slice(after.indexOf('>') + 1, after.indexOf('</button>')))).toBe('Cerrar');
+    expect(html.indexOf('</h2>')).toBeLessThan(html.indexOf('data-testid="filter-sheet-close"'));
+    expect(html).not.toMatch(/<script\b|\son[a-z]+=/);
+  });
+
+  it('reads "Filtros" with no name of its own and no selection, "Filtros · n" named "Filtros, n seleccionados" with n (AC 37)', () => {
+    const none = tagsOf(drawButton(viewOf(NO_ATTRIBUTE_SELECTION)), 'filter-sheet-button')[0];
+    expect(attr(none, 'aria-label')).toBeNull();
+    expect(text(drawButton(viewOf(NO_ATTRIBUTE_SELECTION)))).toBe('Filtros');
+    const one = drawButton(viewOf(NO_ATTRIBUTE_SELECTION, FACETS, { selectedBrand: BRAND_CASTROL }));
+    expect(text(one)).toBe('Filtros · 1');
+    expect(attr(tagsOf(one, 'filter-sheet-button')[0], 'aria-label')).toBe('Filtros, 1 seleccionado');
+    const three = drawButton(viewOf(select({ viscosity: '5W-30', acea: 'C3' }), FACETS, { selectedBrand: BRAND_CASTROL }));
+    expect(text(three)).toBe('Filtros · 3');
+    expect(attr(tagsOf(three, 'filter-sheet-button')[0], 'aria-label')).toBe('Filtros, 3 seleccionados');
+  });
+
+  it('draws "Borrar filtros" under its head from one selection, and none without (AC 20)', () => {
+    expect(tagsOf(draw('sheet', viewOf(NO_ATTRIBUTE_SELECTION)), 'filter-clear-all')).toHaveLength(0);
+    const html = draw('sheet', viewOf(select({ volumeMl: 4000 })));
+    const [clear] = tagsOf(html, 'filter-clear-all');
+    expect(clear.startsWith('<a ')).toBe(true);
+    expect(attr(clear, 'href')).toBe('/categoria/aceite-de-motor');
+    expect(html.indexOf('data-testid="filter-sheet-close"')).toBeLessThan(html.indexOf('data-testid="filter-clear-all"'));
+    expect(html.indexOf('data-testid="filter-clear-all"')).toBeLessThan(html.indexOf('data-testid="filter-group"'));
+    const after = html.slice(html.indexOf('data-testid="filter-clear-all"'));
+    expect(text(after.slice(after.indexOf('>') + 1, after.indexOf('</a>')))).toBe('Borrar filtros');
+  });
+
+  it('holds the groups and nothing of the strip: no strip, no remove chip, no strip remove-all (AC 21)', () => {
     for (const view of [
       viewOf(NO_ATTRIBUTE_SELECTION),
       viewOf(select({ viscosity: '5W-30', volumeMl: 4000 }), FACETS, { selectedBrand: BRAND_CASTROL }),
     ]) {
-      const html = draw('bar', view);
+      const html = draw('sheet', view);
       expect(tagsOf(html, 'filter-active')).toHaveLength(0);
       expect(tagsOf(html, 'filter-active-remove')).toHaveLength(0);
       expect(tagsOf(html, 'filter-remove-all')).toHaveLength(0);
     }
   });
 
-  it('draws the brand group first, then the attribute groups, inside the details (AC 1, 8)', () => {
-    const html = draw('bar', viewOf(NO_ATTRIBUTE_SELECTION));
+  it('draws the brand group first, then the attribute groups, after the head (AC 1, 8)', () => {
+    const html = draw('sheet', viewOf(NO_ATTRIBUTE_SELECTION));
     expect(tagsOf(html, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['brand', 'viscosity', 'volume', 'acea']);
-    expect(html.indexOf('<details')).toBeLessThan(html.indexOf('data-testid="filter-group"'));
-    expect(html.indexOf('data-testid="filter-group"')).toBeGreaterThan(html.indexOf('</summary>'));
+    expect(html.indexOf('</h2>')).toBeLessThan(html.indexOf('data-testid="filter-group"'));
   });
 });
 
@@ -234,19 +273,37 @@ describe('FilterColumn (from 64rem)', () => {
     expect(text(html.slice(html.indexOf('<h2'), html.indexOf('</h2>')))).toBe(messages.Category.filtersLabel);
   });
 
-  it('has the count chip only as the selection asks, the brand counted (AC 10)', () => {
+  it('has no count chip, whatever the selection (S19.5 row A-2)', () => {
     expect(draw('column', viewOf(NO_ATTRIBUTE_SELECTION))).not.toMatch(/seleccionad/);
-    expect(draw('column', viewOf(select({ viscosity: '5W-30' })))).toContain('1 seleccionado');
-    expect(draw('column', viewOf(NO_ATTRIBUTE_SELECTION, FACETS, { selectedBrand: BRAND_MOBIL }))).toContain('1 seleccionado');
     expect(
       draw('column', viewOf(select({ viscosity: '5W-30', acea: 'C3' }), FACETS, { selectedBrand: BRAND_MOBIL })),
-    ).toContain('3 seleccionados');
+    ).not.toMatch(/seleccionad/);
   });
 
-  it('carries no "Quitar todos" and no strip, whatever the selection: clearing every filter is the strip\'s (AC 12)', () => {
+  it('ends its head with "Borrar filtros" from one selection, the brand counted, and has none without (S19.5 TT-9, AC 20)', () => {
+    expect(tagsOf(draw('column', viewOf(NO_ATTRIBUTE_SELECTION)), 'filter-clear-all')).toHaveLength(0);
+    expect(draw('column', viewOf(NO_ATTRIBUTE_SELECTION))).not.toContain(messages.Category.filterRemoveAll);
+    for (const view of [
+      viewOf(select({ viscosity: '5W-30' })),
+      viewOf(NO_ATTRIBUTE_SELECTION, FACETS, { selectedBrand: BRAND_MOBIL }),
+      viewOf(select({ viscosity: '5W-30', volumeMl: 4000, acea: 'C3' }), FACETS, { selectedBrand: BRAND_CASTROL }),
+    ]) {
+      const html = draw('column', view);
+      const [clear] = tagsOf(html, 'filter-clear-all');
+      expect(tagsOf(html, 'filter-clear-all')).toHaveLength(1);
+      expect(clear.startsWith('<a ')).toBe(true);
+      expect(attr(clear, 'href')).toBe('/categoria/aceite-de-motor');
+      // In the head, after the h2 and before the first group.
+      expect(html.indexOf('</h2>')).toBeLessThan(html.indexOf('data-testid="filter-clear-all"'));
+      expect(html.indexOf('data-testid="filter-clear-all"')).toBeLessThan(html.indexOf('data-testid="filter-group"'));
+      const after = html.slice(html.indexOf('data-testid="filter-clear-all"'));
+      expect(text(after.slice(after.indexOf('>') + 1, after.indexOf('</a>')))).toBe('Borrar filtros');
+    }
+  });
+
+  it('carries no strip and no strip remove-all, whatever the selection (AC 12, S19.5 AC 21)', () => {
     for (const view of [
       viewOf(NO_ATTRIBUTE_SELECTION),
-      viewOf(select({ viscosity: '5W-30' })),
       viewOf(select({ viscosity: '5W-30', acea: 'C3' })),
       viewOf(select({ viscosity: '5W-30', volumeMl: 4000, acea: 'C3' }), FACETS, { selectedBrand: BRAND_CASTROL }),
     ]) {
@@ -254,7 +311,6 @@ describe('FilterColumn (from 64rem)', () => {
       expect(tagsOf(html, 'filter-remove-all')).toHaveLength(0);
       expect(tagsOf(html, 'filter-active')).toHaveLength(0);
       expect(tagsOf(html, 'filter-active-remove')).toHaveLength(0);
-      expect(html).not.toContain(messages.Category.filterRemoveAll);
     }
   });
 
@@ -300,13 +356,13 @@ describe('FilterStrip (above the results card, at every width)', () => {
     for (const anchor of anchors) expect(anchor).toContain('aria-hidden="true"');
   });
 
-  it('has no "Quitar todos" for none and for one selection, brand or attribute (AC 25, D-3)', () => {
+  it('has no "Borrar filtros" for none and for one selection, brand or attribute (AC 25, D-3)', () => {
     expect(tagsOf(drawStrip(viewOf(NO_ATTRIBUTE_SELECTION, FACETS, { selectedBrand: BRAND_CASTROL })), 'filter-remove-all')).toHaveLength(0);
     expect(tagsOf(drawStrip(viewOf(select({ volumeMl: 4000 }))), 'filter-remove-all')).toHaveLength(0);
     expect(tagsOf(drawStrip(viewOf(select({ volumeMl: 4000 }))), 'filter-active-remove')).toHaveLength(1);
   });
 
-  it('ends with the text link "Quitar todos" from two selections, named "Quitar todos los filtros" (AC 24, D-3)', () => {
+  it('ends with the text link "Borrar filtros" from two selections, named by its words (AC 24, D-3; S19.5 TT-9, AC 21)', () => {
     for (const view of [
       viewOf(select({ viscosity: '5W-30' }), FACETS, { selectedBrand: BRAND_CASTROL }),
       viewOf(select({ viscosity: '5W-30', volumeMl: 4000 })),
@@ -315,7 +371,8 @@ describe('FilterStrip (above the results card, at every width)', () => {
       const [removeAll] = tagsOf(html, 'filter-remove-all');
       expect(tagsOf(html, 'filter-remove-all')).toHaveLength(1);
       expect(removeAll.startsWith('<a ')).toBe(true);
-      expect(attr(removeAll, 'aria-label')).toBe(messages.Category.filterRemoveAllLabel);
+      expect(attr(removeAll, 'aria-label')).toBeNull();
+      expect(messages.Category.filterRemoveAll).toBe('Borrar filtros');
       expect(attr(removeAll, 'href')).toBe('/categoria/aceite-de-motor');
       // After the list of chips, as the last thing in the strip.
       expect(html.indexOf('data-testid="filter-remove-all"')).toBeGreaterThan(html.lastIndexOf('</ul>'));
@@ -348,7 +405,7 @@ describe('a filter group (AC 1, 13, 14, 40, 60)', () => {
   });
 
   it('starts with an option and has no "all" option, in any group, at either width (AC 14, D-6)', () => {
-    for (const variant of ['bar', 'column'] as const) {
+    for (const variant of ['sheet', 'column'] as const) {
       const rendered = draw(variant, viewOf(select({ viscosity: '5W-30' })));
       expect(rendered, variant).not.toContain('filter-option-all');
       expect(text(rendered), variant).not.toMatch(/Todas las marcas|Cualquier/);
@@ -435,62 +492,62 @@ describe('the overflow of an attribute group (US-15.5 AC 42, AC 17)', () => {
     groupHtml(draw(variant, viewOf(selection, many(n))), 'viscosity');
   const beforeMore = (group: string) => group.slice(0, group.indexOf('data-testid="filter-more"'));
 
-  it('shows 8 options in the bar and 6 in the column, the rest behind one details', () => {
-    expect(VISIBLE_FILTER_OPTIONS_BAR).toBe(8);
+  it('shows 8 options in the sheet and 6 in the column, the rest behind one details', () => {
+    expect(VISIBLE_FILTER_OPTIONS_SHEET).toBe(8);
     expect(VISIBLE_FILTER_OPTIONS_COLUMN).toBe(6);
-    const bar = viscosityGroup('bar', NO_ATTRIBUTE_SELECTION, 12);
+    const sheet = viscosityGroup('sheet', NO_ATTRIBUTE_SELECTION, 12);
     const column = viscosityGroup('column', NO_ATTRIBUTE_SELECTION, 12);
-    expect(count(bar, 'data-testid="filter-more"')).toBe(1);
+    expect(count(sheet, 'data-testid="filter-more"')).toBe(1);
     expect(count(column, 'data-testid="filter-more"')).toBe(1);
-    expect(count(beforeMore(bar), 'data-testid="filter-option"')).toBe(8);
+    expect(count(beforeMore(sheet), 'data-testid="filter-option"')).toBe(8);
     expect(count(beforeMore(column), 'data-testid="filter-option"')).toBe(6);
     // Every option stays reachable: the shown ones and the ones behind the control add up to all of them.
-    expect(count(bar, 'data-testid="filter-option"')).toBe(12);
+    expect(count(sheet, 'data-testid="filter-option"')).toBe(12);
     expect(count(column, 'data-testid="filter-option"')).toBe(12);
-    expect(text(bar)).toContain('Más viscosidades (4)');
+    expect(text(sheet)).toContain('Más viscosidades (4)');
     expect(text(column)).toContain('Más viscosidades (6)');
   });
 
   it('draws no control with as many options as fit in each render', () => {
-    expect(count(viscosityGroup('bar', NO_ATTRIBUTE_SELECTION, 8), 'filter-more')).toBe(0);
+    expect(count(viscosityGroup('sheet', NO_ATTRIBUTE_SELECTION, 8), 'filter-more')).toBe(0);
     expect(count(viscosityGroup('column', NO_ATTRIBUTE_SELECTION, 6), 'filter-more')).toBe(0);
   });
 
   // D-6: an overflow that would hide exactly one option draws it in the row, so no control ever reads "(1)".
-  it('draws all options and no control for the one that would be hidden: 9 in the bar, 7 in the column (D-6)', () => {
-    const bar = viscosityGroup('bar', NO_ATTRIBUTE_SELECTION, VISIBLE_FILTER_OPTIONS_BAR + 1);
+  it('draws all options and no control for the one that would be hidden: 9 in the sheet, 7 in the column (D-6)', () => {
+    const sheet = viscosityGroup('sheet', NO_ATTRIBUTE_SELECTION, VISIBLE_FILTER_OPTIONS_SHEET + 1);
     const column = viscosityGroup('column', NO_ATTRIBUTE_SELECTION, VISIBLE_FILTER_OPTIONS_COLUMN + 1);
-    expect(count(bar, 'data-testid="filter-more"')).toBe(0);
+    expect(count(sheet, 'data-testid="filter-more"')).toBe(0);
     expect(count(column, 'data-testid="filter-more"')).toBe(0);
-    expect(count(bar, 'data-testid="filter-option"')).toBe(9);
+    expect(count(sheet, 'data-testid="filter-option"')).toBe(9);
     expect(count(column, 'data-testid="filter-option"')).toBe(7);
-    expect(text(bar)).not.toContain('Más viscosidades');
+    expect(text(sheet)).not.toContain('Más viscosidades');
     expect(text(column)).not.toContain('Más viscosidades');
   });
 
-  it('draws the control from two hidden options: 10 in the bar, 8 in the column, each with a count of 2 (D-6)', () => {
-    const bar = viscosityGroup('bar', NO_ATTRIBUTE_SELECTION, 10);
+  it('draws the control from two hidden options: 10 in the sheet, 8 in the column, each with a count of 2 (D-6)', () => {
+    const sheet = viscosityGroup('sheet', NO_ATTRIBUTE_SELECTION, 10);
     const column = viscosityGroup('column', NO_ATTRIBUTE_SELECTION, 8);
-    expect(count(bar, 'data-testid="filter-more"')).toBe(1);
+    expect(count(sheet, 'data-testid="filter-more"')).toBe(1);
     expect(count(column, 'data-testid="filter-more"')).toBe(1);
-    expect(count(beforeMore(bar), 'data-testid="filter-option"')).toBe(8);
+    expect(count(beforeMore(sheet), 'data-testid="filter-option"')).toBe(8);
     expect(count(beforeMore(column), 'data-testid="filter-option"')).toBe(6);
-    expect(count(bar, 'data-testid="filter-option"')).toBe(10);
+    expect(count(sheet, 'data-testid="filter-option"')).toBe(10);
     expect(count(column, 'data-testid="filter-option"')).toBe(8);
-    expect(text(bar)).toContain('Más viscosidades (2)');
+    expect(text(sheet)).toContain('Más viscosidades (2)');
     expect(text(column)).toContain('Más viscosidades (2)');
   });
 
-  it('applies the rule per render: 9 options draw all in the bar and 6 plus a control in the column, 7 draw all in both', () => {
-    const bar9 = viscosityGroup('bar', NO_ATTRIBUTE_SELECTION, 9);
+  it('applies the rule per render: 9 options draw all in the sheet and 6 plus a control in the column, 7 draw all in both', () => {
+    const sheet9 = viscosityGroup('sheet', NO_ATTRIBUTE_SELECTION, 9);
     const column9 = viscosityGroup('column', NO_ATTRIBUTE_SELECTION, 9);
-    expect(count(bar9, 'data-testid="filter-more"')).toBe(0);
+    expect(count(sheet9, 'data-testid="filter-more"')).toBe(0);
     expect(count(beforeMore(column9), 'data-testid="filter-option"')).toBe(6);
     expect(text(column9)).toContain('Más viscosidades (3)');
 
-    const bar7 = viscosityGroup('bar', NO_ATTRIBUTE_SELECTION, 7);
+    const sheet7 = viscosityGroup('sheet', NO_ATTRIBUTE_SELECTION, 7);
     const column7 = viscosityGroup('column', NO_ATTRIBUTE_SELECTION, 7);
-    expect(count(bar7, 'data-testid="filter-more"')).toBe(0);
+    expect(count(sheet7, 'data-testid="filter-more"')).toBe(0);
     expect(count(column7, 'data-testid="filter-more"')).toBe(0);
     expect(count(column7, 'data-testid="filter-option"')).toBe(7);
   });
@@ -535,14 +592,14 @@ describe('the overflow of the brand group: six options in both renders (AC 17, 1
     expect(VISIBLE_BRAND_OPTIONS).toBe(6);
   });
 
-  it.each(['bar', 'column'] as const)('draws 6 brands as 6 options and no control in the %s', (variant) => {
+  it.each(['sheet', 'column'] as const)('draws 6 brands as 6 options and no control in the %s', (variant) => {
     const group = brandGroup(variant, 6);
     expect(optionsIn(group)).toBe(6);
     expect(group).not.toContain('<details');
     expect(group).not.toContain('Más marcas');
   });
 
-  it.each(['bar', 'column'] as const)('draws 7 brands as 7 options in the row, no control: the one-item rule with six, in the %s', (variant) => {
+  it.each(['sheet', 'column'] as const)('draws 7 brands as 7 options in the row, no control: the one-item rule with six, in the %s', (variant) => {
     const group = brandGroup(variant, 7);
     expect(rowOf(group)).toBe(7);
     expect(optionsIn(group)).toBe(7);
@@ -550,7 +607,7 @@ describe('the overflow of the brand group: six options in both renders (AC 17, 1
     expect(group).not.toContain('Más marcas');
   });
 
-  it.each(['bar', 'column'] as const)('draws 8 brands as 6 in the row and "Más marcas (2)" behind a closed control in the %s', (variant) => {
+  it.each(['sheet', 'column'] as const)('draws 8 brands as 6 in the row and "Más marcas (2)" behind a closed control in the %s', (variant) => {
     const group = brandGroup(variant, 8);
     expect(rowOf(group)).toBe(6);
     expect(optionsIn(group)).toBe(8);
@@ -559,24 +616,24 @@ describe('the overflow of the brand group: six options in both renders (AC 17, 1
     expect(tagsOf(group, 'filter-more')[0]).not.toMatch(/\sopen[=\s>]/);
   });
 
-  it.each(['bar', 'column'] as const)('draws 15 brands, the root of the demo, as 6 and "Más marcas (9)" in the %s', (variant) => {
+  it.each(['sheet', 'column'] as const)('draws 15 brands, the root of the demo, as 6 and "Más marcas (9)" in the %s', (variant) => {
     const group = brandGroup(variant, 15);
     expect(rowOf(group)).toBe(6);
     expect(optionsIn(group)).toBe(15);
     expect(text(group)).toContain('Más marcas (9)');
   });
 
-  it('draws the same row and the same count in the bar and in the column, never "(1)" (A-2)', () => {
+  it('draws the same row and the same count in the sheet and in the column, never "(1)" (A-2)', () => {
     for (let n = 2; n <= 20; n += 1) {
-      const bar = brandGroup('bar', n);
+      const sheet = brandGroup('sheet', n);
       const column = brandGroup('column', n);
-      expect(rowOf(bar), `${n} brands`).toBe(rowOf(column));
-      expect(text(bar), `${n} brands`).toBe(text(column));
-      expect(text(bar), `${n} brands`).not.toContain('Más marcas (1)');
+      expect(rowOf(sheet), `${n} brands`).toBe(rowOf(column));
+      expect(text(sheet), `${n} brands`).toBe(text(column));
+      expect(text(sheet), `${n} brands`).not.toContain('Más marcas (1)');
     }
   });
 
-  it.each(['bar', 'column'] as const)('keeps the options behind the control as the same brand links, each once, in the %s', (variant) => {
+  it.each(['sheet', 'column'] as const)('keeps the options behind the control as the same brand links, each once, in the %s', (variant) => {
     const group = brandGroup(variant, 12);
     const hrefs = hrefsOf(group, 'filter-option');
     expect(hrefs).toHaveLength(12);
@@ -585,19 +642,19 @@ describe('the overflow of the brand group: six options in both renders (AC 17, 1
     expect(hrefsOf(group.slice(group.indexOf('data-testid="filter-more"')), 'filter-option')).toHaveLength(6);
   });
 
-  it.each(['bar', 'column'] as const)('opens the control when the selected brand is behind it, and marks it once, in the %s (AC 19)', (variant) => {
+  it.each(['sheet', 'column'] as const)('opens the control when the selected brand is behind it, and marks it once, in the %s (AC 19)', (variant) => {
     const group = brandGroup(variant, 15, 15);
     expect(tagsOf(group, 'filter-more')[0]).toMatch(/\sopen[=\s>]/);
     expect(count(group, 'aria-current="true"')).toBe(1);
   });
 
-  it.each(['bar', 'column'] as const)('leaves the control closed when the selected brand is in the row, in the %s', (variant) => {
+  it.each(['sheet', 'column'] as const)('leaves the control closed when the selected brand is in the row, in the %s', (variant) => {
     const group = brandGroup(variant, 15, 2);
     expect(tagsOf(group, 'filter-more')[0]).not.toMatch(/\sopen[=\s>]/);
     expect(count(group, 'aria-current="true"')).toBe(1);
   });
 
-  it.each(['bar', 'column'] as const)('shows the folded-in seventh brand as the selected option in the row, with nothing to open, in the %s', (variant) => {
+  it.each(['sheet', 'column'] as const)('shows the folded-in seventh brand as the selected option in the row, with nothing to open, in the %s', (variant) => {
     const group = brandGroup(variant, 7, 7);
     expect(group).not.toContain('<details');
     const selected = tagsOf(group, 'filter-option').filter((tag) => attr(tag, 'aria-current') === 'true');
@@ -644,7 +701,7 @@ describe('a group with no option and no selection (D-1, AC 35)', () => {
     leftOutCount: 0,
   };
 
-  describe.each(['bar', 'column'] as const)('in the %s', (variant) => {
+  describe.each(['sheet', 'column'] as const)('in the %s', (variant) => {
     const html = draw(variant, viewOf(select({ viscosity: '5W-30' }), EMPTY_ACEA));
     const { brand, viscosity, volume, acea } = groupsOf(html);
 
@@ -692,7 +749,7 @@ describe('a group with no option and no selection (D-1, AC 35)', () => {
   });
 
   it('keeps the options of a group that holds a selection, the selected option at 0 included (AC 34, A-4)', () => {
-    const acea = groupHtml(draw('bar', viewOf(select({ acea: 'C3' }), EMPTY_ACEA)), 'acea');
+    const acea = groupHtml(draw('sheet', viewOf(select({ acea: 'C3' }), EMPTY_ACEA)), 'acea');
     expect(tagsOf(acea, 'filter-group-empty')).toHaveLength(0);
     // The selected option is a real link that clears the selection, and it is the current choice.
     const options = tagsOf(acea, 'filter-option');
@@ -704,30 +761,30 @@ describe('a group with no option and no selection (D-1, AC 35)', () => {
 
   it('draws no line in a group that has options, with or without a selection', () => {
     for (const selection of [NO_ATTRIBUTE_SELECTION, select({ viscosity: '5W-30', volumeMl: 4000, acea: 'C3' })]) {
-      for (const variant of ['bar', 'column'] as const) {
+      for (const variant of ['sheet', 'column'] as const) {
         expect(tagsOf(draw(variant, viewOf(selection)), 'filter-group-empty'), variant).toHaveLength(0);
       }
     }
   });
 
-  it('draws the line in the bar and in the column of the page', async () => {
+  it('draws the line in the sheet and in the column of the page', async () => {
     const html = await renderPage(
       oilPage({ selection: select({ viscosity: '5W-30' }), facets: EMPTY_ACEA }),
       { viscosidad: '5w-30' },
     );
-    const { bar, column } = parts(html);
-    for (const part of [bar, column]) {
+    const { sheet, column } = parts(html);
+    for (const part of [sheet, column]) {
       expect(tagsOf(part, 'filter-group-empty')).toHaveLength(1);
       expect(text(part)).toContain(messages.Category.filterNoOptions);
     }
   });
 });
 
-describe('the bar, the column and the strip on one page', () => {
+describe('the sheet, the column and the strip on one page', () => {
   it('share no id, so the renders never collide', () => {
     const view = viewOf(select({ viscosity: '5W-30', volumeMl: 4000 }), FACETS, { selectedBrand: BRAND_CASTROL });
     const html = renderToStaticMarkup(
-      createElement('div', null, createElement(FilterBar, { view }), createElement(FilterColumn, { view }), createElement(FilterStrip, { view })),
+      createElement('div', null, createElement(FilterSheet, { view }), createElement(FilterColumn, { view }), createElement(FilterStrip, { view })),
     );
     const ids = [...html.matchAll(/\sid="([^"]*)"/g)].map((match) => match[1]);
     expect(ids.length).toBeGreaterThan(5);
@@ -736,10 +793,10 @@ describe('the bar, the column and the strip on one page', () => {
 
   it('draw the same groups and the same option links', () => {
     const view = viewOf(select({ acea: 'C3' }), FACETS, { selectedBrand: BRAND_MOBIL });
-    const bar = draw('bar', view);
+    const sheet = draw('sheet', view);
     const column = draw('column', view);
-    expect(hrefsOf(bar, 'filter-option')).toEqual(hrefsOf(column, 'filter-option'));
-    expect(tagsOf(bar, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(
+    expect(hrefsOf(sheet, 'filter-option')).toEqual(hrefsOf(column, 'filter-option'));
+    expect(tagsOf(sheet, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(
       tagsOf(column, 'filter-group').map((tag) => attr(tag, 'data-group')),
     );
   });
@@ -770,14 +827,26 @@ describe('the panel stylesheet (AC 10, 11, 31, 36)', () => {
     expect([...css.matchAll(/@media[^{]*\{/g)].map((match) => match[0])).toEqual(['@media (min-width: 64rem) {']);
   });
 
-  it('draws the column from 64rem only and the bar below it: the bar is hidden in the 64rem block, the column hidden outside it (AC 11)', () => {
+  it('draws the column from 64rem only and the sheet below it: the sheet and its button are hidden in the 64rem block, the column hidden outside it (AC 11; S19.5 AC 37)', () => {
     expect(media).not.toBe('');
-    expect(ruleBody(media, '.bar')).toMatch(/display:\s*none/);
+    expect(media).toMatch(/\n[ ]*\.sheet,\n[ ]*\.sheet:popover-open,\n[ ]*\.sheetButton\[popovertarget\] \{\s*display:\s*none;\s*\}/);
     expect(ruleBody(css.replace(media, ''), '.column')).toMatch(/display:\s*none/);
     expect(ruleBody(media, '.column')).toMatch(/display:\s*block/);
   });
 
-  it('gives every option, remove chip and bar summary the tap-target height (AC 32)', () => {
+  // S19.5 (D7a, 03-ux § Phone filter sheet): an author display on the closed sheet beats the browser's hiding of a
+  // closed popover and draws it on load; every layout rule of the sheet sits under :popover-open.
+  it('sets no display on the sheet outside :popover-open, the 64rem block and the no-popover fallback (S19.5 D7a)', () => {
+    const outside = css.replace(media, '').replace(/@supports not selector\(:popover-open\) \{[\s\S]*?\n\}/, '');
+    const rules = [...outside.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((match) => ({ selectors: match[1].split(','), body: match[2] }));
+    const sheetRules = rules.filter((rule) => rule.selectors.some((selector) => /\.sheet(?![\w-])(?!:popover-open)/.test(selector.trim())));
+    for (const rule of sheetRules) expect(rule.body, rule.selectors.join(',')).not.toMatch(/(^|[;\s])display:/);
+    expect(css).toMatch(/\.sheet:popover-open \{[^}]*position:\s*fixed/);
+    expect(css).toMatch(/\.sheet::backdrop \{[^}]*background:\s*var\(--color-scrim\)/);
+    expect(css).toMatch(/@supports not selector\(:popover-open\) \{/);
+  });
+
+  it('gives every option, remove chip and sheet summary the tap-target height (AC 32)', () => {
     expect(/(?:^|\n)\.chip,\n\.summary \{([^}]*)\}/.exec(css)?.[1]).toMatch(/min-height:\s*var\(--tap-target\)/);
   });
 
@@ -797,39 +866,34 @@ describe('the panel needs no script (AC 9, 38)', () => {
   it.each([
     'src/components/CategoryFilters.tsx',
     'src/components/category-filter-copy.ts',
-    'src/components/CategoryResultsPanel.tsx',
+    'src/components/CategorySort.tsx',
+    'src/components/CategoryToolbar.tsx',
     'src/app/(public)/categoria/[slug]/page.tsx',
   ])('%s is not a client module and holds no state or effect hook', (file) => {
     const source = read(file);
     expect(source).not.toMatch(/^\s*['"]use client['"]/m);
     expect(source).not.toMatch(/\buse(State|Effect|LayoutEffect|Reducer|Transition|Optimistic|ActionState)\b/);
-    expect(source).not.toMatch(/\bonChange\b|\bonClick\b/);
+    expect(source).not.toMatch(/\bonChange\b|\bonClick\b|\bonKeyDown\b/);
   });
 
-  // S17.1b (AC 18, 29): the sort control left the list above because it is the one script on the category controls.
-  // The pin keeps forbidding script everywhere else, and states what the one script may be and may not do.
-  it('keeps the sort control the one client module among the category controls (AC 18)', () => {
+  // S19.5 (AC 29, 55, D5, TT-8): the sort is plain links and no sort or filter control is a client module. The
+  // page's only scripts are the fit line's car action and the scroll of the chosen sort segment.
+  it('keeps the car action and the sort scroll the only client modules among the category controls (S19.5 AC 55)', () => {
     const controls = readdirSync(path.join(process.cwd(), 'src/components')).filter((name) => /^(Category|category-|sort-).+\.tsx?$/.test(name));
     expect(controls.length, 'the scan must not go vacuous').toBeGreaterThanOrEqual(6);
     const clientModules = controls.filter((name) => /^\s*['"]use client['"]/m.test(read(`src/components/${name}`)));
-    expect(clientModules).toEqual(['CategorySort.tsx']);
+    expect(clientModules).toEqual(['CategoryCarAction.tsx', 'CategorySortScroll.tsx']);
   });
 
-  it('keeps the sort control a client module that decides its own commits (AC 1, 13)', () => {
-    const source = read('src/components/CategorySort.tsx');
-    expect(source).toMatch(/^\s*['"]use client['"]/m);
-    expect(source).toMatch(/\bonChange\b/);
-    expect(source).toMatch(/\bonKeyDown\b/);
-  });
-
-  it('makes the one request through the form itself, so the browser builds the address (AC 1 to 5, 20)', () => {
+  it('retires the scripted sort: no sort-commit module, and the sort is no form (S19.5 AC 29)', () => {
+    const names = readdirSync(path.join(process.cwd(), 'src/components'));
+    expect(names).not.toContain('sort-commit.ts');
+    expect(names).not.toContain('CategoryResultsPanel.tsx');
     const source = stripComments(read('src/components/CategorySort.tsx'));
-    expect(source).toMatch(/\.form\?\.requestSubmit\(\)/);
-    // Not the form's other ways out: a hand-built address, a request of its own, or a soft navigation.
-    expect(source).not.toMatch(/\.submit\(|next\/(form|navigation)|\bnew URL\b|\bURLSearchParams\b|\.assign\(|\.replace\(/);
+    expect(source).not.toMatch(/<form\b|<select\b|<button\b|requestSubmit/);
   });
 
-  it.each(['src/components/CategorySort.tsx', 'src/components/sort-commit.ts'])(
+  it.each(['src/components/CategorySortScroll.tsx', 'src/components/CategorySort.tsx'])(
     '%s stores nothing, logs nothing and makes no request of its own (AC 19, 20)',
     (file) => {
       const source = stripComments(read(file));
@@ -839,33 +903,32 @@ describe('the panel needs no script (AC 9, 38)', () => {
     },
   );
 
-  it('keeps the commit rules in a plain module: not a client module, no import, no React (AC 1, 6, 13)', () => {
-    const source = stripComments(read('src/components/sort-commit.ts'));
-    expect(source).not.toMatch(/^\s*['"]use client['"]/m);
-    expect(source).not.toMatch(/^\s*import\b|\brequire\(|\bdocument\b|\bwindow\b/m);
-  });
-
   it.each([
     'src/components/CategoryFilters.tsx',
     'src/components/category-filter-copy.ts',
-    'src/components/CategoryResultsPanel.tsx',
-  ])('%s imports neither the sort control nor its rules: the panel stays server code (AC 18)', (file) => {
-    expect(read(file)).not.toMatch(/\bCategorySort\b|\bsort-commit\b/);
+  ])('%s imports neither the sort switch nor its scroll script: the panel stays server code (AC 18)', (file) => {
+    expect(read(file)).not.toMatch(/\bCategorySort\b|\bCategorySortScroll\b/);
   });
 
-  it('draws the bar, the column and the strip with links and native disclosures only: no button, field, form, radio or script', () => {
+  it('draws the sheet, the column and the strip with links and native disclosures only: no field, form, radio or script, and no button but the popover ones', () => {
     const view = viewOf(select({ viscosity: '5W-30', volumeMl: 4000 }), FACETS, { selectedBrand: BRAND_CASTROL });
-    for (const html of [draw('bar', view), draw('column', view), drawStrip(view)]) {
-      expect(html).not.toMatch(/<button\b|<input\b|<select\b|<form\b|<script\b|type="radio"|type="checkbox"/);
+    for (const html of [draw('sheet', view), draw('column', view), drawStrip(view)]) {
+      expect(html).not.toMatch(/<input\b|<select\b|<form\b|<script\b|type="radio"|type="checkbox"/);
       expect(html).not.toContain(' onchange=');
       expect(text(html)).not.toMatch(/Aplicar/);
+      // A button is a popover control of the sheet (S19.5 D7): it opens or closes the sheet and submits nothing.
+      for (const button of openingTags(html).filter((tag) => tag.startsWith('<button'))) {
+        expect(attr(button, 'type')).toBe('button');
+        expect(attr(button, 'popovertarget')).toBe(FILTER_SHEET_ID);
+      }
     }
+    expect(openingTags(draw('column', view) + drawStrip(view)).filter((tag) => tag.startsWith('<button'))).toEqual([]);
   });
 
-  it('reaches every control as a link: each option, remove chip and "Quitar todos" is an anchor with an href', () => {
+  it('reaches every control as a link: each option, remove chip and "Borrar filtros" is an anchor with an href', () => {
     const view = viewOf(select({ viscosity: '5W-30', volumeMl: 4000 }), FACETS, { selectedBrand: BRAND_CASTROL });
-    const html = draw('column', view) + drawStrip(view);
-    for (const testId of ['filter-option', 'filter-active-remove', 'filter-remove-all']) {
+    const html = draw('column', view) + draw('sheet', view) + drawStrip(view);
+    for (const testId of ['filter-option', 'filter-active-remove', 'filter-remove-all', 'filter-clear-all']) {
       const tags = tagsOf(html, testId);
       expect(tags.length, testId).toBeGreaterThan(0);
       for (const tag of tags) {
@@ -883,7 +946,16 @@ describe('the panel needs no script (AC 9, 38)', () => {
 function selectedCar(): CarContext {
   return {
     state: 'selected',
-    vehicle: { id: 1, slug: SLUG, makeSlug: ENTRY.makeSlug, modelSlug: ENTRY.modelSlug, name: `${ENTRY.make} ${ENTRY.model}` },
+    vehicle: {
+      id: 1,
+      slug: SLUG,
+      makeSlug: ENTRY.makeSlug,
+      modelSlug: ENTRY.modelSlug,
+      name: `${ENTRY.make} ${ENTRY.model}`,
+      model: ENTRY.model,
+      generation: ENTRY.generation,
+      powerCv: ENTRY.powerCv,
+    },
     path: null,
   };
 }
@@ -955,15 +1027,19 @@ async function renderPage(
 }
 
 /**
- * The page cut into its bar, its column and the results beside it. The strip is in the results, never in the bar
- * or the column (AC 21).
+ * The page cut into its sheet, its column and the results beside it, the sheet cut out of the results (S19.5 D7b:
+ * the sheet is the toolbar's next sibling, so it sits in the results column). The strip is in the results, never in
+ * the sheet or the column (AC 21).
  */
 function parts(html: string) {
-  const bar = html.slice(html.indexOf('data-testid="filter-bar"'), html.indexOf('<aside'));
+  const sheetAt = html.indexOf('data-testid="filter-sheet"');
+  const sheetEnd = html.indexOf('</section>', sheetAt) + '</section>'.length;
+  const sheet = html.slice(sheetAt, sheetEnd);
   const asideAt = html.indexOf('<aside');
   const column = html.slice(asideAt, html.indexOf('</aside>', asideAt));
-  const results = html.slice(html.indexOf('</aside>', asideAt));
-  return { bar, column, results };
+  const afterAside = html.slice(html.indexOf('</aside>', asideAt));
+  const results = afterAside.replace(sheet, '');
+  return { sheet, column, results };
 }
 
 /** Every internal link and every hidden form field of the page. */
@@ -979,9 +1055,9 @@ beforeEach(() => {
 });
 
 describe('the page with the panel drawn and no selection (AC 1, 4, 8, 22, 47)', () => {
-  it('draws the bar, the column and the groups twice, and no note, strip or remove-all', async () => {
+  it('draws the sheet, the column and the groups twice, and no note, strip or remove-all', async () => {
     const html = await renderPage(oilPage());
-    expect(tagsOf(html, 'filter-bar')).toHaveLength(1);
+    expect(tagsOf(html, 'filter-sheet')).toHaveLength(1);
     expect(tagsOf(html, 'filter-column')).toHaveLength(1);
     expect(tagsOf(html, 'filter-group')).toHaveLength(8);
     expect(tagsOf(html, 'filter-note')).toHaveLength(0);
@@ -989,36 +1065,45 @@ describe('the page with the panel drawn and no selection (AC 1, 4, 8, 22, 47)', 
     expect(tagsOf(html, 'filter-remove-all')).toHaveLength(0);
   });
 
-  it('draws the brand group first in the bar and in the column, then the three attribute groups (AC 1)', async () => {
-    const { bar, column } = parts(await renderPage(oilPage()));
-    for (const part of [bar, column]) {
+  it('draws the brand group first in the sheet and in the column, then the three attribute groups (AC 1)', async () => {
+    const { sheet, column } = parts(await renderPage(oilPage()));
+    for (const part of [sheet, column]) {
       expect(tagsOf(part, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['brand', 'viscosity', 'volume', 'acea']);
     }
   });
 
-  it('puts the column beside the results and the bar before them, the sort in the results (AC 4)', async () => {
+  it('puts the column beside the results and the sheet right after the toolbar, outside it, the sort in the results (AC 4, S19.5 D7b)', async () => {
     const html = await renderPage(oilPage());
-    const { bar, column, results } = parts(html);
-    expect(html.indexOf('data-testid="filter-bar"')).toBeLessThan(html.indexOf('<aside'));
-    for (const testId of ['category-panel', 'category-sort']) {
+    const { sheet, column, results } = parts(html);
+    expect(html.indexOf('<aside')).toBeLessThan(html.indexOf('data-testid="filter-sheet"'));
+    // The toolbar closes, then the sheet opens: its next sibling.
+    expect(html).toMatch(/data-testid="filter-sheet-button"[\s\S]*?<\/div><section [^>]*data-testid="filter-sheet"/);
+    for (const testId of ['category-toolbar', 'category-sort']) {
       expect(count(results, `data-testid="${testId}"`), testId).toBeGreaterThan(0);
       expect(count(column, `data-testid="${testId}"`), testId).toBe(0);
-      expect(count(bar, `data-testid="${testId}"`), testId).toBe(0);
+      expect(count(sheet, `data-testid="${testId}"`), testId).toBe(0);
     }
   });
 
-  it('keeps every brand option in the panel and none in the results card: the card holds the count and the sort only (AC 4)', async () => {
+  it('keeps every brand option in the panel and none in the toolbar: the toolbar holds the filters button, the sort and the count only (AC 4, S19.5)', async () => {
     const html = await renderPage(oilPage());
-    const panelAt = html.indexOf('data-testid="category-panel"');
-    const card = html.slice(panelAt, html.indexOf('</section>', panelAt));
-    expect(card).toContain('data-testid="category-summary"');
-    expect(card).toContain('data-testid="category-sort"');
-    expect(card).not.toMatch(/filter-option|filter-group|<hr\b|<a /);
+    const toolbarAt = html.indexOf('data-testid="category-toolbar"');
+    const toolbar = html.slice(toolbarAt, html.indexOf('data-testid="filter-sheet"', toolbarAt));
+    expect(toolbar).toContain('data-testid="filter-sheet-button"');
+    expect(toolbar).toContain('data-testid="category-summary"');
+    expect(toolbar).toContain('data-testid="category-sort"');
+    expect(toolbar).not.toMatch(/filter-option|filter-group|<hr\b/);
+    // The button comes first (S19.5 AC 43).
+    expect(toolbar.indexOf('data-testid="filter-sheet-button"')).toBeLessThan(toolbar.indexOf('data-testid="category-sort"'));
+    // Its only links are the sort's own.
+    const anchors = openingTags(toolbar).filter((tag) => tag.startsWith('<a '));
+    expect(anchors.length).toBe(4);
+    for (const tag of anchors) expect(tag).toContain('data-testid="category-sort-option"');
     for (const testId of ['brand-chips', 'brand-chips-wide', 'brand-chips-narrow', 'brand-chip', 'brand-chip-all', 'brand-more', 'filter-option-all']) {
       expect(count(html, `data-testid="${testId}"`), testId).toBe(0);
     }
     expect(text(html)).not.toMatch(/Todas las marcas|Cualquier/);
-    // The brand names are written in the bar and in the column, once each.
+    // The brand names are written in the sheet and in the column, once each.
     expect(hrefsOf(parts(html).column, 'filter-option').filter((href) => href.includes('marca='))).toHaveLength(2);
   });
 
@@ -1040,15 +1125,15 @@ describe('the page with the panel drawn and no selection (AC 1, 4, 8, 22, 47)', 
 
 describe('the one-brand page draws no panel; a selected brand draws it (AC 2, 3, 28, 51; A-1)', () => {
   const noGroup = { groups: [], selection: NO_ATTRIBUTE_SELECTION, activeKeys: [], leftOutCount: 0 };
-  const PANEL_IDS = ['filter-bar', 'filter-column', 'filter-group', 'filter-active', 'filter-remove-all', 'filter-note'];
+  const PANEL_IDS = ['filter-sheet', 'filter-sheet-button', 'filter-column', 'filter-group', 'filter-active', 'filter-remove-all', 'filter-clear-all', 'filter-note'];
 
-  it('draws no bar, no column, no strip and no wrapper for one brand and no attribute group (AC 3)', async () => {
+  it('draws no sheet, no column, no strip and no wrapper for one brand and no attribute group (AC 3)', async () => {
     const html = await renderPage(oilPage({ attributeFilter: noGroup, brands: [BRAND_CASTROL] }));
     for (const testId of PANEL_IDS) expect(count(html, `data-testid="${testId}"`), testId).toBe(0);
     expect(html).not.toMatch(/class="_withFilters_/);
     expect(html).not.toMatch(/class="_results_/);
-    // The count and the sort row is still there, full width.
-    expect(count(html, 'data-testid="category-panel"')).toBe(1);
+    // The toolbar of the count and the sort is still there, full width.
+    expect(count(html, 'data-testid="category-toolbar"')).toBe(1);
     expect(count(html, 'data-testid="category-sort"')).toBe(1);
   });
 
@@ -1071,18 +1156,19 @@ describe('the one-brand page draws no panel; a selected brand draws it (AC 2, 3,
       oilPage({ attributeFilter: null, brands: [BRAND_CASTROL], selectedBrand: BRAND_CASTROL }),
       { marca: 'castrol' },
     );
-    const { bar, column, results } = parts(html);
-    expect(tagsOf(html, 'filter-bar')).toHaveLength(1);
+    const { sheet, column, results } = parts(html);
+    expect(tagsOf(html, 'filter-sheet')).toHaveLength(1);
     expect(tagsOf(html, 'filter-column')).toHaveLength(1);
-    for (const part of [bar, column]) {
+    for (const part of [sheet, column]) {
       expect(tagsOf(part, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['brand']);
       const options = tagsOf(part, 'filter-option');
       expect(options).toHaveLength(1);
       expect(attr(options[0], 'aria-current')).toBe('true');
       // Pressing it removes the brand: the bare listing.
       expect(attr(options[0], 'href')).toBe('/categoria/aceite-de-motor');
-      expect(text(part)).toContain('1 seleccionado');
+      expect(hrefsOf(part, 'filter-clear-all')).toEqual(['/categoria/aceite-de-motor']);
     }
+    expect(attr(tagsOf(html, 'filter-sheet-button')[0], 'aria-label')).toBe('Filtros, 1 seleccionado');
     expect(hrefsOf(results, 'filter-active-remove')).toEqual(['/categoria/aceite-de-motor']);
     expect(tagsOf(html, 'filter-remove-all')).toHaveLength(0);
   });
@@ -1110,10 +1196,10 @@ describe('a category without attribute filters draws the brand group alone and i
 
   it('draws the panel with the brand group alone, and no attribute group, in both renders (AC 45)', async () => {
     const html = await renderPage({ ...OTHER, sort: 'name' }, QUERY, selectedCar());
-    const { bar, column } = parts(html);
-    expect(tagsOf(html, 'filter-bar')).toHaveLength(1);
+    const { sheet, column } = parts(html);
+    expect(tagsOf(html, 'filter-sheet')).toHaveLength(1);
     expect(tagsOf(html, 'filter-column')).toHaveLength(1);
-    for (const part of [bar, column]) {
+    for (const part of [sheet, column]) {
       expect(tagsOf(part, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['brand']);
     }
   });
@@ -1160,8 +1246,8 @@ describe('a selection keeps itself and the rest in every link of the page (AC 15
 
   it('writes every attribute option link without pagina, with the brand, the sort and the car kept, coche last once (AC 16, AC 39)', async () => {
     const html = await renderPage(PAGE, QUERY, selectedCar());
-    const { bar, column } = parts(html);
-    for (const scope of [bar, column]) {
+    const { sheet, column } = parts(html);
+    for (const scope of [sheet, column]) {
       const links = attributeLinks(scope);
       expect(links.length).toBe(6);
       for (const href of links) {
@@ -1178,8 +1264,8 @@ describe('a selection keeps itself and the rest in every link of the page (AC 15
 
   it('writes the brand options: the selected one removes the brand, the other replaces it, both keeping the selections, the sort and the car (AC 15, 16)', async () => {
     const html = await renderPage(PAGE, QUERY, selectedCar());
-    const { bar, column } = parts(html);
-    for (const scope of [bar, column]) {
+    const { sheet, column } = parts(html);
+    for (const scope of [sheet, column]) {
       expect(hrefsOf(groupHtml(scope, 'brand'), 'filter-option')).toEqual([
         // Castrol is selected: its link clears the brand and keeps the viscosity and the volume.
         `/categoria/aceite-de-motor?viscosidad=5w-30&volumen=4000&${CAR_END}`,
@@ -1229,20 +1315,17 @@ describe('a selection keeps itself and the rest in every link of the page (AC 15
     expect(hrefsOf(html, 'pagination-next')).toEqual([`${base}&pagina=3&coche=${SLUG}`]);
   });
 
-  it('keeps every selection and the brand in the sort form as hidden fields, then the car, and never the page (AC 23)', async () => {
+  it('keeps every selection and the brand on each sort link, then the car, and never the page (AC 23, S19.5 AC 25)', async () => {
     const html = await renderPage(PAGE, QUERY, selectedCar());
-    const form = html.slice(html.indexOf('data-testid="category-sort"'), html.indexOf('</form>', html.indexOf('data-testid="category-sort"')));
-    const hidden = openingTags(form)
-      .filter((tag) => tag.startsWith('<input') && attr(tag, 'type') === 'hidden')
-      .map((tag) => [attr(tag, 'name'), attr(tag, 'value')]);
-    expect(hidden).toEqual([
-      ['marca', 'castrol'],
-      ['viscosidad', '5w-30'],
-      ['volumen', '4000'],
-      ['coche', SLUG],
+    const base = `/categoria/aceite-de-motor?${FIXED}&viscosidad=5w-30&volumen=4000`;
+    expect(hrefsOf(html, 'category-sort-option')).toEqual([
+      `${base}&coche=${SLUG}`,
+      `${base}&orden=precio-litro&coche=${SLUG}`,
+      `${base}&orden=precio-desc&coche=${SLUG}`,
+      `${base}&orden=nombre&coche=${SLUG}`,
     ]);
-    // The form's action is the bare category path: the browser builds the query from the fields.
-    expect(attr(openingTags(html).find((tag) => tag.startsWith('<form') && tag.includes('category-sort')) ?? '', 'action')).toBe('/categoria/aceite-de-motor');
+    // No form and no field: the links are the whole control.
+    expect(html).not.toMatch(/<form\b[^>]*category-sort|<select\b/);
   });
 
   it('writes the remove chips of the strip as the link without that selection only, brand first (AC 20, 23)', async () => {
@@ -1255,24 +1338,30 @@ describe('a selection keeps itself and the rest in every link of the page (AC 15
     ]);
   });
 
-  it('writes "Quitar todos" as the listing with no brand and no attribute, keeping the sort and the car, dropping the page (AC 24, D-3)', async () => {
+  it('writes every "Borrar filtros" as the listing with no brand and no attribute, keeping the sort and the car, dropping the page (AC 24, D-3; S19.5 AC 20)', async () => {
     const html = await renderPage(PAGE, QUERY, selectedCar());
-    expect(hrefsOf(parts(html).results, 'filter-remove-all')).toEqual([`/categoria/aceite-de-motor?${CAR_END}`]);
+    const { sheet, column, results } = parts(html);
+    expect(hrefsOf(results, 'filter-remove-all')).toEqual([`/categoria/aceite-de-motor?${CAR_END}`]);
+    expect(hrefsOf(column, 'filter-clear-all')).toEqual([`/categoria/aceite-de-motor?${CAR_END}`]);
+    expect(hrefsOf(sheet, 'filter-clear-all')).toEqual([`/categoria/aceite-de-motor?${CAR_END}`]);
   });
 
-  it('writes "Quitar todos" as the bare listing with the default sort and no car, and with the sort alone (AC 24, 39)', async () => {
+  it('writes "Borrar filtros" as the bare listing with the default sort and no car, and with the sort alone (AC 24, 39)', async () => {
     const bare = await renderPage({ ...PAGE, sort: 'price-asc' }, { marca: 'castrol', viscosidad: '5w-30' });
     expect(hrefsOf(parts(bare).results, 'filter-remove-all')).toEqual(['/categoria/aceite-de-motor']);
+    expect(hrefsOf(bare, 'filter-clear-all')).toEqual(['/categoria/aceite-de-motor', '/categoria/aceite-de-motor']);
     const sorted = await renderPage(PAGE, QUERY);
     expect(hrefsOf(parts(sorted).results, 'filter-remove-all')).toEqual(['/categoria/aceite-de-motor?orden=nombre']);
   });
 
   it('puts coche on none of the links of the panel and the strip without a car (AC 39)', async () => {
     const html = await renderPage(PAGE, QUERY);
-    const { bar, column, results } = parts(html);
+    const { sheet, column, results } = parts(html);
     const panelLinks = [
-      ...hrefsOf(bar, 'filter-option'),
+      ...hrefsOf(sheet, 'filter-option'),
       ...hrefsOf(column, 'filter-option'),
+      ...hrefsOf(sheet, 'filter-clear-all'),
+      ...hrefsOf(column, 'filter-clear-all'),
       ...hrefsOf(results, 'filter-active-remove'),
       ...hrefsOf(results, 'filter-remove-all'),
     ];
@@ -1303,18 +1392,18 @@ describe('the strip and the panel on the page (AC 20 to 22, 26, 30, D-3, D-18)',
     expect(html).not.toMatch(/class="_strip_/);
   });
 
-  it('is the first child of the results column, outside the bar and the column, at every width (AC 20, 21)', async () => {
+  it('is the first child of the results column, outside the sheet and the column, at every width (AC 20, 21)', async () => {
     const html = await renderPage(oilPage({ selection: select({ viscosity: '5W-30' }) }), { viscosidad: '5w-30' });
-    const { bar, column, results } = parts(html);
-    expect(count(bar, 'filter-active')).toBe(0);
+    const { sheet, column, results } = parts(html);
+    expect(count(sheet, 'filter-active')).toBe(0);
     expect(count(column, 'filter-active')).toBe(0);
     expect(tagsOf(results, 'filter-active')).toHaveLength(1);
     expect(html).toMatch(/<div class="_results_[^"]*"><div class="_strip_[^"]*" data-testid="filter-active">/);
-    // Not inside the bar's details: opening it never hides the strip.
-    expect(bar).not.toContain('Quitar');
+    // Not inside the sheet: opening it never hides the strip.
+    expect(sheet).not.toContain('Quitar');
   });
 
-  it('draws one chip for one selection and no "Quitar todos"; the brand alone and an attribute alone both (AC 25, D-3)', async () => {
+  it('draws one chip for one selection and no strip "Borrar filtros"; the brand alone and an attribute alone both (AC 25, D-3)', async () => {
     const brandOnly = await renderPage(oilPage({ selectedBrand: BRAND_CASTROL }), { marca: 'castrol' });
     expect(stripChips(brandOnly)).toEqual(['Quitar filtro: marca Castrol']);
     expect(tagsOf(brandOnly, 'filter-remove-all')).toHaveLength(0);
@@ -1323,7 +1412,7 @@ describe('the strip and the panel on the page (AC 20 to 22, 26, 30, D-3, D-18)',
     expect(tagsOf(attributeOnly, 'filter-remove-all')).toHaveLength(0);
   });
 
-  it('draws "Quitar todos" from two selections, the brand and one attribute being two (AC 24, D-3)', async () => {
+  it('draws the strip "Borrar filtros" from two selections, the brand and one attribute being two (AC 24, D-3; S19.5 AC 21)', async () => {
     const html = await renderPage(
       oilPage({ selectedBrand: BRAND_CASTROL, selection: select({ acea: 'C3' }) }),
       { marca: 'castrol', acea: 'c3' },
@@ -1331,16 +1420,22 @@ describe('the strip and the panel on the page (AC 20 to 22, 26, 30, D-3, D-18)',
     expect(stripChips(html)).toEqual(['Quitar filtro: marca Castrol', 'Quitar filtro: norma ACEA C3']);
     expect(tagsOf(html, 'filter-remove-all')).toHaveLength(1);
     const [removeAll] = tagsOf(html, 'filter-remove-all');
-    expect(attr(removeAll, 'aria-label')).toBe('Quitar todos los filtros');
+    expect(attr(removeAll, 'aria-label')).toBeNull();
+    expect(text(html)).not.toContain('Quitar todos');
   });
 
-  it('counts a marca that names no brand as no selection: no chip, no count, nothing selected, no "Quitar todos" (D-18)', async () => {
+  it('counts a marca that names no brand as no selection: no chip, no count, nothing selected, no "Borrar filtros" (D-18)', async () => {
     // The loader answers selectedBrand null for a slug that matches no brand; the page counts what the loader says.
     const html = await renderPage(oilPage({ selectedBrand: null }), { marca: 'no-existe' });
     expect(tagsOf(html, 'filter-active')).toHaveLength(0);
     expect(tagsOf(html, 'filter-remove-all')).toHaveLength(0);
+    expect(tagsOf(html, 'filter-clear-all')).toHaveLength(0);
     expect(html).not.toMatch(/seleccionad/);
-    expect(html).not.toContain('aria-current="true"');
+    expect(attr(tagsOf(html, 'filter-sheet-button')[0], 'aria-label')).toBeNull();
+    // Nothing of the panel is current: the one current link is the applied sort's.
+    expect(openingTags(html).filter((tag) => tag.includes('aria-current="true"')).map((tag) => attr(tag, 'data-testid'))).toEqual([
+      'category-sort-option',
+    ]);
     // And no link of the panel carries the unknown slug.
     expect(html).not.toContain('no-existe');
   });
@@ -1352,13 +1447,12 @@ describe('the strip and the panel on the page (AC 20 to 22, 26, 30, D-3, D-18)',
     );
     expect(stripChips(html)).toEqual(['Quitar filtro: viscosidad SAE 5W-30']);
     expect(tagsOf(html, 'filter-remove-all')).toHaveLength(0);
-    const { bar, column } = parts(html);
-    expect(bar).toContain('1 seleccionado');
-    expect(column).toContain('1 seleccionado');
+    expect(attr(tagsOf(html, 'filter-sheet-button')[0], 'aria-label')).toBe('Filtros, 1 seleccionado');
+    expect(tagsOf(html, 'filter-clear-all')).toHaveLength(2);
     expect(html).not.toContain('no-existe');
   });
 
-  it('reads in this order: the panel, the strip, the sort, the left-out note, the list, the pagination, with no positive tabindex (AC 30)', async () => {
+  it('reads in this order: the column, the strip, the toolbar (button, sort), the sheet, the left-out note, the list, the pagination, with no positive tabindex (AC 30; S19.5)', async () => {
     const html = await renderPage(
       oilPage({ selectedBrand: BRAND_CASTROL, selection: select({ viscosity: '5W-30' }), pageCount: 3, productCount: 60 }),
       { marca: 'castrol', viscosidad: '5w-30' },
@@ -1369,11 +1463,12 @@ describe('the strip and the panel on the page (AC 20 to 22, 26, 30, D-3, D-18)',
       return found;
     };
     const order = [
-      at('data-testid="filter-bar"'),
       at('<aside'),
       at('data-testid="filter-active"'),
-      at('data-testid="category-panel"'),
+      at('data-testid="category-toolbar"'),
+      at('data-testid="filter-sheet-button"'),
       at('data-testid="category-sort"'),
+      at('data-testid="filter-sheet"'),
       at('data-testid="filter-note"'),
       at('data-testid="category-card"'),
       at('data-testid="pagination"'),
@@ -1389,13 +1484,14 @@ describe('the left-out note (AC 46, AC 47, AC 49, AC 52)', () => {
     return text(html.slice(html.indexOf('>', at) + 1, html.indexOf('</p>', at)));
   };
 
-  it('is drawn once with a selection and a left-out product, outside the bar and the column, under the panel', async () => {
+  it('is drawn once with a selection and a left-out product, outside the sheet and the column, under the panel', async () => {
     const html = await renderPage(oilPage({ selection: select({ viscosity: '5W-30' }) }), { viscosidad: '5w-30' });
     expect(tagsOf(html, 'filter-note')).toHaveLength(1);
-    const { bar, column, results } = parts(html);
-    expect(count(bar, 'filter-note')).toBe(0);
+    const { sheet, column, results } = parts(html);
+    expect(count(sheet, 'filter-note')).toBe(0);
     expect(count(column, 'filter-note')).toBe(0);
-    expect(results.indexOf('data-testid="category-panel"')).toBeLessThan(results.indexOf('data-testid="filter-note"'));
+    expect(results.indexOf('data-testid="category-toolbar"')).toBeGreaterThan(-1);
+    expect(results.indexOf('data-testid="category-toolbar"')).toBeLessThan(results.indexOf('data-testid="filter-note"'));
     expect(results.indexOf('data-testid="filter-note"')).toBeLessThan(results.indexOf('data-testid="category-card"'));
     expect(noteOf(html)).toBe('12 productos no aparecen porque no indican la viscosidad SAE.');
   });
@@ -1446,7 +1542,7 @@ describe('the left-out note (AC 46, AC 47, AC 49, AC 52)', () => {
     expect(hrefsOf(card, 'category-empty-action')).toEqual([`/categoria/aceite-de-motor?orden=precio-desc&coche=${SLUG}`]);
     expect(text(card)).toContain(messages.Category.filterNoMatchAction);
     // The panel and the strip stay, every selection still removable (AC 27).
-    expect(tagsOf(html, 'filter-bar')).toHaveLength(1);
+    expect(tagsOf(html, 'filter-sheet')).toHaveLength(1);
     expect(tagsOf(html, 'filter-column')).toHaveLength(1);
     expect(tagsOf(parts(html).results, 'filter-active-remove')).toHaveLength(2);
     expect(tagsOf(html, 'filter-remove-all')).toHaveLength(1);
@@ -1484,7 +1580,7 @@ describe('the brand group under a selection and under a car (AC 26, 28, 40, 44, 
     expect(optionLabels(html).join(' ')).not.toContain('Shell');
   });
 
-  it('keeps the selected brand at zero so it can be removed, in the bar and in the column, with its link removing it (A-1, D-19)', async () => {
+  it('keeps the selected brand at zero so it can be removed, in the sheet and in the column, with its link removing it (A-1, D-19)', async () => {
     const brands = [
       { slug: 'castrol', label: 'Castrol', productCount: 0 },
       { slug: 'mobil', label: 'Mobil', productCount: 1 },
@@ -1493,8 +1589,8 @@ describe('the brand group under a selection and under a car (AC 26, 28, 40, 44, 
       oilPage({ selection: select({ viscosity: '5W-30' }), brands, selectedBrand: brands[0], state: 'no-match', productCount: 0, products: [] }),
       { marca: 'castrol', viscosidad: '5w-30' },
     );
-    const { bar, column } = parts(html);
-    for (const part of [bar, column]) {
+    const { sheet, column } = parts(html);
+    for (const part of [sheet, column]) {
       const options = tagsOf(groupHtml(part, 'brand'), 'filter-option');
       expect(options.map((tag) => attr(tag, 'aria-label'))).toEqual([
         'Castrol: 0 productos. Seleccionada, pulsa para quitar el filtro',
@@ -1537,8 +1633,8 @@ describe('the brand group under a selection and under a car (AC 26, 28, 40, 44, 
   it('draws the brand group once per render, never a second list, and 6 plus "Más marcas (9)" for 15 brands (AC 17, 18)', async () => {
     const brands = Array.from({ length: 15 }, (_, index) => ({ slug: `marca-${index + 1}`, label: `Marca ${index + 1}`, productCount: 5 }));
     const html = await renderPage(oilPage({ brands }));
-    const { bar, column } = parts(html);
-    for (const part of [bar, column]) {
+    const { sheet, column } = parts(html);
+    for (const part of [sheet, column]) {
       expect(count(part, 'data-group="brand"')).toBe(1);
       const group = groupHtml(part, 'brand');
       expect(count(group.slice(0, group.indexOf('<details')), 'data-testid="filter-option"')).toBe(6);
@@ -1549,8 +1645,8 @@ describe('the brand group under a selection and under a car (AC 26, 28, 40, 44, 
   it('shows a brand folded into the row as the selected option, with nothing to open (D-6)', async () => {
     const brands = Array.from({ length: 7 }, (_, index) => ({ slug: `marca-${index + 1}`, label: `Marca ${index + 1}`, productCount: 5 }));
     const html = await renderPage(oilPage({ brands, selectedBrand: brands[6] }), { marca: 'marca-7' });
-    const { bar, column } = parts(html);
-    for (const part of [bar, column]) {
+    const { sheet, column } = parts(html);
+    for (const part of [sheet, column]) {
       const group = groupHtml(part, 'brand');
       expect(group).not.toContain('<details');
       expect(count(group, 'aria-current="true"')).toBe(1);
@@ -1559,7 +1655,7 @@ describe('the brand group under a selection and under a car (AC 26, 28, 40, 44, 
 });
 
 describe('the all-left-out state under a selection (D-11)', () => {
-  it('offers "Quitar los filtros" first and the car change second', async () => {
+  it('offers "Borrar filtros" first and the car change second', async () => {
     const category = oilPage({
       selection: select({ viscosity: '5W-30' }),
       state: 'all-left-out',
@@ -1585,10 +1681,84 @@ describe('the all-left-out state under a selection (D-11)', () => {
       fit: { fitsCount: 0, unknownCount: 0, leftOutCount: 3 },
     });
     const html = await renderPage(category, { marca: 'castrol', viscosidad: '5w-30' }, selectedCar());
-    expect(tagsOf(html, 'filter-bar')).toHaveLength(1);
+    expect(tagsOf(html, 'filter-sheet')).toHaveLength(1);
     expect(tagsOf(html, 'filter-column')).toHaveLength(1);
     expect(tagsOf(parts(html).results, 'filter-active-remove')).toHaveLength(2);
     expect(tagsOf(html, 'filter-remove-all')).toHaveLength(1);
+  });
+});
+
+// S19.5 TT-11 (AC 22, row A-8): the empty states' copy, their one way out, and what stays drawn around them.
+describe('the empty states (S19.5 TT-11, AC 22)', () => {
+  const cardOf = (html: string) => {
+    const at = html.indexOf('data-testid="category-empty"');
+    return html.slice(at, html.indexOf('</section>', at));
+  };
+  const toolbarOf = (html: string) => {
+    const at = html.indexOf('data-testid="category-toolbar"');
+    return at === -1 ? '' : html.slice(html.lastIndexOf('<', at), html.indexOf('<section', at));
+  };
+  const emptyLeftOut = (over: Partial<PublicCategoryPage> & { selection?: AttributeSelection }) =>
+    oilPage({ state: 'all-left-out', productCount: 0, products: [], fit: { fitsCount: 0, unknownCount: 0, leftOutCount: 3 }, ...over });
+
+  it('says "Nada coincide con esos filtros", the owner\'s sentence and "Borrar filtros" when the selections match nothing', async () => {
+    const html = await renderPage(
+      oilPage({ selection: select({ viscosity: '15W-40' }), state: 'no-match', productCount: 0, products: [] }),
+      { viscosidad: '15w-40' },
+    );
+    const card = cardOf(html);
+    expect(text(card.slice(card.indexOf('<h2'), card.indexOf('</h2>')))).toBe('Nada coincide con esos filtros');
+    expect(text(card)).toContain('Prueba con otra combinación o borra los filtros para ver todos los productos.');
+    const [action] = tagsOf(card, 'category-empty-action');
+    expect(attr(action, 'href')).toBe('/categoria/aceite-de-motor');
+    const after = card.slice(card.indexOf('data-testid="category-empty-action"'));
+    expect(text(after.slice(after.indexOf('>') + 1, after.indexOf('</a>')))).toBe('Borrar filtros');
+  });
+
+  it('keeps the column, the strip and the sheet drawn on no match, and the toolbar is the "Filtros" button alone', async () => {
+    const html = await renderPage(
+      oilPage({ selection: select({ viscosity: '15W-40' }), state: 'no-match', productCount: 0, products: [] }),
+      { viscosidad: '15w-40' },
+    );
+    expect(tagsOf(html, 'filter-column')).toHaveLength(1);
+    expect(tagsOf(html, 'filter-sheet')).toHaveLength(1);
+    expect(tagsOf(parts(html).results, 'filter-active-remove')).toHaveLength(1);
+    const toolbar = toolbarOf(html);
+    expect(tagsOf(toolbar, 'filter-sheet-button')).toHaveLength(1);
+    expect(tagsOf(toolbar, 'category-sort')).toHaveLength(0);
+    expect(tagsOf(toolbar, 'category-summary')).toHaveLength(0);
+    expect(text(toolbar)).toBe('Filtros · 1');
+  });
+
+  it('reads "Borrar filtros" on the brand-only all-left-out card, its link dropping the brand and keeping the car', async () => {
+    const html = await renderPage(emptyLeftOut({ selectedBrand: BRAND_CASTROL }), { marca: 'castrol' }, selectedCar());
+    const card = cardOf(html);
+    const [action] = tagsOf(card, 'category-empty-action');
+    expect(attr(action, 'href')).toBe(`/categoria/aceite-de-motor?coche=${SLUG}`);
+    const after = card.slice(card.indexOf('data-testid="category-empty-action"'));
+    expect(text(after.slice(after.indexOf('>') + 1, after.indexOf('</a>')))).toBe('Borrar filtros');
+    expect(text(card)).not.toMatch(/Quitar el filtro|Quitar los filtros/);
+  });
+
+  it('reads "Borrar filtros" on the all-left-out card under an attribute selection, the toolbar the button alone', async () => {
+    const html = await renderPage(emptyLeftOut({ selection: select({ viscosity: '5W-30' }) }), { viscosidad: '5w-30' }, selectedCar());
+    const after = cardOf(html).slice(cardOf(html).indexOf('data-testid="category-empty-action"'));
+    expect(text(after.slice(after.indexOf('>') + 1, after.indexOf('</a>')))).toBe('Borrar filtros');
+    expect(tagsOf(html, 'filter-column')).toHaveLength(1);
+    expect(tagsOf(parts(html).results, 'filter-active-remove')).toHaveLength(1);
+    const toolbar = toolbarOf(html);
+    expect(tagsOf(toolbar, 'filter-sheet-button')).toHaveLength(1);
+    expect(tagsOf(toolbar, 'category-sort')).toHaveLength(0);
+  });
+
+  it('draws no toolbar on an empty state of a category with no panel', async () => {
+    const html = await renderPage(
+      emptyLeftOut({ attributeFilter: null, brands: [BRAND_CASTROL] }),
+      {},
+      selectedCar(),
+    );
+    expect(tagsOf(html, 'category-toolbar')).toHaveLength(0);
+    expect(tagsOf(html, 'filter-sheet-button')).toHaveLength(0);
   });
 });
 
@@ -1617,9 +1787,9 @@ describe('the search page draws no filter and carries none of the parameters (AC
     expect(searchCalls[0]).toEqual(['aceite', 2, 1]);
   });
 
-  it('draws no bar, no column, no group, no strip, no "Quitar todos" and no note', async () => {
+  it('draws no sheet, no column, no group, no strip, no "Quitar todos" and no note', async () => {
     const html = await renderSearch();
-    for (const testId of ['filter-bar', 'filter-column', 'filter-group', 'filter-active', 'filter-remove-all', 'filter-note']) {
+    for (const testId of ['filter-sheet', 'filter-column', 'filter-group', 'filter-active', 'filter-remove-all', 'filter-note']) {
       expect(count(html, `data-testid="${testId}"`), testId).toBe(0);
     }
   });
@@ -1633,21 +1803,5 @@ describe('the search page draws no filter and carries none of the parameters (AC
     expect(names).toContain('q');
     expect(names).toContain('coche');
     for (const name of names) expect(['viscosidad', 'volumen', 'acea'], name).not.toContain(name);
-  });
-});
-
-describe('the page hands the sort control its keyboard hint; the no-script page describes nothing (S17.1b, #460)', () => {
-  it('passes Category.sortApplyHint to CategorySort, and its server markup has no hint and no aria-describedby on the select', async () => {
-    const tree = await pageElement(oilPage());
-    // CategorySort is the only component with this prop, so one value of exactly this text is the page passing it.
-    expect(propValues(tree, 'applyHint')).toEqual([messages.Category.sortApplyHint]);
-
-    // A static render is the control's server mode, before the script: nothing describes the select.
-    const html = renderToStaticMarkup(tree);
-    const select = openingTags(html).find((tag) => tag.startsWith('<select') && tag.includes('data-testid="category-sort-select"'));
-    expect(select, 'the sort select is drawn').toBeDefined();
-    expect(select).not.toContain('aria-describedby');
-    expect(html).not.toContain('category-sort-hint');
-    expect(html).not.toContain(messages.Category.sortApplyHint);
   });
 });

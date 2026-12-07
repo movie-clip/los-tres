@@ -31,33 +31,43 @@ export type FilterGroupView = {
    */
   noOptions: string | null;
   /** How many options sit in the row of each render before the rest go behind "Más ... (n)". */
-  visible: { bar: number; column: number };
+  visible: { sheet: number; column: number };
   /** Summary text of the overflow control in each render, for example "Más viscosidades (4)". */
-  moreLabels: { bar: string; column: string };
+  moreLabels: { sheet: string; column: string };
 };
 
 /** One remove chip of the strip; `key` is brand or an attribute key. */
 export type FilterRemoveView = { key: string; href: string; label: string; ariaLabel: string };
 
-/** The one view model the bar, the column and the strip all render. */
+/** A "Borrar filtros" link: the listing with no brand and no attribute, sort and car kept, page dropped. */
+export type FilterClearView = { href: string; label: string };
+
+/** The one view model the sheet, the column and the strip all render (S19.5, 05-design C3). */
 export type CategoryFiltersView = {
-  /** "Filtros". */
+  /** "Filtros": the column's h2 and the sheet's h2. */
   heading: string;
-  /** The count chip, for example "2 seleccionados", brand counted. Null with no selection: no chip. */
-  selectedText: string | null;
   /** Drawn groups, brand first, in group order. Never empty: with no group there is no view. */
   groups: FilterGroupView[];
   /** The strip: its label ("Quitar:") and one chip per selection. Null with no selection. */
   active: { label: string; chips: FilterRemoveView[] } | null;
-  /** "Quitar todos", only with two or more selections. */
-  removeAll: { href: string; label: string; ariaLabel: string } | null;
+  /** The strip's "Borrar filtros": two or more selections; drawn below 64rem only (CSS). */
+  removeAll: FilterClearView | null;
+  /** "Borrar filtros" at the end of the column head and under the sheet head: one or more selections. */
+  clearAll: FilterClearView | null;
+  /** The toolbar's button below 64rem: "Filtros" or "Filtros · 2"; label null with none, else "Filtros, 2 seleccionados". */
+  button: { text: string; label: string | null };
+  /** "Cerrar": the sheet's close button. */
+  close: string;
 };
+
+/** The sheet's id: the button's popovertarget and "Cerrar" name it. One sheet per page. */
+export const FILTER_SHEET_ID = 'category-filter-sheet';
 
 /** How many brand options sit in the row before "Más marcas (n)", in both renders (A-2). */
 export const VISIBLE_BRAND_OPTIONS = 6;
 
-/** How many options of an attribute group sit in the bar's row before the rest go behind the "more" control. */
-export const VISIBLE_FILTER_OPTIONS_BAR = 8;
+/** How many options of an attribute group sit in the sheet's row before the rest go behind the "more" control. */
+export const VISIBLE_FILTER_OPTIONS_SHEET = 8;
 
 /** The same, in the narrower column from 64rem. */
 export const VISIBLE_FILTER_OPTIONS_COLUMN = 6;
@@ -73,7 +83,7 @@ export function splitOverflow<T>(items: readonly T[], visible: number): { shown:
   return { shown: items.slice(0, rowLength), more: items.slice(rowLength) };
 }
 
-type Variant = 'bar' | 'column';
+type Variant = 'sheet' | 'column';
 
 function Option({ option }: { option: FilterOptionView }) {
   return (
@@ -149,51 +159,86 @@ function FilterGroups({ view, variant }: { view: CategoryFiltersView; variant: V
   );
 }
 
-function CountChip({ text }: { text: string | null }) {
-  return text === null ? null : <span className={styles.countChip}>{text}</span>;
-}
-
-function RemoveAll({ removeAll }: { removeAll: CategoryFiltersView['removeAll'] }) {
-  return removeAll === null ? null : (
-    <a
-      href={removeAll.href}
-      className={styles.removeAll}
-      aria-label={removeAll.ariaLabel}
-      data-testid="filter-remove-all"
-    >
-      {removeAll.label}
+/** A "Borrar filtros" text link; `testId` says which one: the strip's or a panel head's. */
+function ClearLink({
+  clear,
+  testId,
+  className,
+}: {
+  clear: CategoryFiltersView['clearAll'];
+  testId: 'filter-remove-all' | 'filter-clear-all';
+  className: string;
+}) {
+  return clear === null ? null : (
+    <a href={clear.href} className={className} data-testid={testId}>
+      {clear.label}
     </a>
   );
 }
 
 /**
- * The panel below 64rem (S15.5, S17.1): a full-width card holding a native
- * details, closed on every load, whose summary is "Filtros" with the count chip.
- * From 64rem the stylesheet hides it with display none, so it is out of the
- * accessibility tree and the Tab order. No script.
+ * The toolbar's "Filtros" button below 64rem (S19.5, row A-6): it opens the
+ * sheet through `popovertarget`, so it needs no script and changes no address.
+ * "Filtros · n" with n selections, named "Filtros, n seleccionados". From 64rem,
+ * and where popover is not supported, the stylesheet hides it.
  */
-export function FilterBar({ view }: { view: CategoryFiltersView }) {
+export function FilterSheetButton({ view }: { view: CategoryFiltersView }) {
   return (
-    <div className={styles.bar} data-testid="filter-bar">
-      <details className={styles.barDetails}>
-        <summary className={styles.barSummary} data-testid="filter-bar-summary">
-          <span className={styles.barLabel}>{view.heading}</span>
-          <CountChip text={view.selectedText} />
-          <span className={styles.barChevron} aria-hidden="true" />
-        </summary>
-        <div className={styles.barBody}>
-          <FilterGroups view={view} variant="bar" />
-        </div>
-      </details>
-    </div>
+    <button
+      type="button"
+      popoverTarget={FILTER_SHEET_ID}
+      className={styles.sheetButton}
+      aria-label={view.button.label ?? undefined}
+      data-testid="filter-sheet-button"
+    >
+      {view.button.text}
+    </button>
   );
 }
 
 /**
- * The panel from 64rem (S15.5, S17.1): an aside named by its h2, every group
- * open, sticky beside the results column. Below 64rem the stylesheet hides it
- * with display none. Clearing every filter is the strip's, not the column's. No
- * script.
+ * The panel below 64rem (S19.5, row A-6): a native popover sheet named by its
+ * h2, opened by FilterSheetButton and closed by "Cerrar", Escape or a tap
+ * outside, all by the browser; no script, no state. Its head holds the h2 and
+ * "Cerrar"; "Borrar filtros" follows with a selection; then the groups. Every
+ * layout rule is under :popover-open; without popover support it is an inline
+ * card. From 64rem the stylesheet hides it.
+ */
+export function FilterSheet({ view }: { view: CategoryFiltersView }) {
+  const headingId = useId();
+  return (
+    <section
+      id={FILTER_SHEET_ID}
+      popover="auto"
+      className={styles.sheet}
+      aria-labelledby={headingId}
+      data-testid="filter-sheet"
+    >
+      <div className={styles.sheetHead}>
+        <h2 id={headingId} className={styles.heading}>
+          {view.heading}
+        </h2>
+        <button
+          type="button"
+          popoverTarget={FILTER_SHEET_ID}
+          popoverTargetAction="hide"
+          className={styles.sheetClose}
+          data-testid="filter-sheet-close"
+        >
+          {view.close}
+        </button>
+      </div>
+      <ClearLink clear={view.clearAll} testId="filter-clear-all" className={styles.sheetClear} />
+      <FilterGroups view={view} variant="sheet" />
+    </section>
+  );
+}
+
+/**
+ * The panel from 64rem (S15.5, S17.1, S19.5): an aside named by its h2, every
+ * group open, sticky beside the results column; "Borrar filtros" ends its head
+ * with one selection or more. Below 64rem the stylesheet hides it with display
+ * none. No script.
  */
 export function FilterColumn({ view }: { view: CategoryFiltersView }) {
   const headingId = useId();
@@ -203,7 +248,7 @@ export function FilterColumn({ view }: { view: CategoryFiltersView }) {
         <h2 id={headingId} className={styles.heading}>
           {view.heading}
         </h2>
-        <CountChip text={view.selectedText} />
+        <ClearLink clear={view.clearAll} testId="filter-clear-all" className={styles.removeAll} />
       </div>
       <FilterGroups view={view} variant="column" />
     </aside>
@@ -211,10 +256,10 @@ export function FilterColumn({ view }: { view: CategoryFiltersView }) {
 }
 
 /**
- * The strip (S17.1): "Quitar:", one remove chip per selection, brand first, and
- * "Quitar todos" with two or more. The first child of the results column at
- * every width, outside the panel, so opening the bar never hides it. Nothing
- * with no selection. Links only, no script.
+ * The strip (S17.1, S19.5): "Quitar:", one remove chip per selection, brand
+ * first, and "Borrar filtros" with two or more, drawn below 64rem only (from
+ * 64rem the column's own carries it). The first child of the results column at
+ * every width, outside the panel. Nothing with no selection. Links only.
  */
 export function FilterStrip({ view }: { view: CategoryFiltersView }) {
   const labelId = useId();
@@ -239,7 +284,7 @@ export function FilterStrip({ view }: { view: CategoryFiltersView }) {
           </li>
         ))}
       </ul>
-      <RemoveAll removeAll={view.removeAll} />
+      <ClearLink clear={view.removeAll} testId="filter-remove-all" className={styles.stripClear} />
     </div>
   );
 }
@@ -247,7 +292,7 @@ export function FilterStrip({ view }: { view: CategoryFiltersView }) {
 /**
  * The left-out note: how many listed products the active filters left out for
  * holding no value. The Page notice look in the neutral tint; the page places it
- * under the results panel. Not dismissible, so no state.
+ * under the toolbar. Not dismissible, so no state.
  */
 export function FilterNote({ text }: { text: string }) {
   return (

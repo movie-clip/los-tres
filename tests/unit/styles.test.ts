@@ -619,6 +619,8 @@ const PAIRS: [string, string, number][] = [
   ['--color-muted', '--color-bg', TEXT],
   ['--color-muted', '--color-canvas', TEXT],
   ['--color-muted', '--color-chip-bg', TEXT],
+  // S19.5 (AC 58): a hovered sort segment, the text colour on the chip fill.
+  ['--color-text', '--color-chip-bg', TEXT],
   ['--color-chip-text', '--color-chip-bg', TEXT],
   ['--color-price', '--color-bg', TEXT],
   // S19.13: the card's per-litre tag, the price colour on the chip fill.
@@ -710,6 +712,10 @@ describe('#398 contrast floors, both schemes', () => {
     };
     expect(colourOf(set, '--color-link')).toBe('#e9ecf1');
     expect(() => colourOf(set, '--color-nothing')).toThrow(/not declared/);
+  });
+
+  it('lists text on chip-bg, the hovered sort segment, among the pairs (S19.5 AC 58)', () => {
+    expect(PAIRS).toContainEqual(['--color-text', '--color-chip-bg', TEXT]);
   });
 
   it('types out at least the thirty pairs and each names two tokens the light block defines', () => {

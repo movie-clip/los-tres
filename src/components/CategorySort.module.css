@@ -1,98 +1,81 @@
-/* The label sits above a row of the select and the button; the row wraps, so at
-   200% zoom the button drops under the select and nothing is clipped. */
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0);
-  /* Wide enough for the select (12rem basis) and the button on one row; never
-     wider than the panel, so at a narrow zoom the row still wraps. */
-  min-width: min(100%, 19rem);
-  max-width: 100%;
-}
-
-.label {
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.select {
-  flex: 1 1 12rem;
+/* The sort switch (S19.5, row A-4): a bordered row of link segments on the
+   page canvas. From 40rem the segments wrap inside it at a narrow zoom; below
+   40rem they stay on one row and the toolbar scrolls sideways. */
+.switch {
   box-sizing: border-box;
-  min-width: 0;
   max-width: 100%;
-  min-height: var(--tap-target);
-  padding: 0 var(--space-1);
+  padding: var(--space-0);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-bg);
-  color: var(--color-text);
-  font-family: inherit;
-  font-size: var(--text-md);
 }
 
-.select:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-0);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* The secondary button: white, ink outline; hover fills ink, pressed fills amber. */
-.button {
+.item {
+  display: flex;
+}
+
+.segment {
+  display: inline-flex;
+  gap: var(--space-0);
+  align-items: center;
   box-sizing: border-box;
   min-height: var(--tap-target);
   padding: 0 var(--space-2);
-  border: 1px solid var(--color-ink);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
-  color: var(--color-ink);
-  cursor: pointer;
-  font-family: inherit;
-  font-size: var(--text-md);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  text-decoration: none;
+  white-space: nowrap;
 }
 
-.button:hover,
-.button:focus-visible {
+.segment:hover {
+  background: var(--color-chip-bg);
+}
+
+/* The chosen one: ink fill, light label, the chip's check; hover underlines it. */
+.segment[aria-current='true'],
+.segment[aria-current='true']:hover {
   background: var(--color-ink);
   color: var(--color-on-ink);
 }
 
-.button:active {
-  border-color: var(--color-ink);
+.segment[aria-current='true']:hover {
+  text-decoration: underline;
+}
+
+.check {
+  composes: check from './CategoryFilters.module.css';
+}
+
+/* Pressed: written after hover and chosen so it beats both. */
+.segment:active,
+.segment[aria-current='true']:active {
   background: var(--color-accent);
   color: var(--color-on-accent);
 }
 
-.button:focus-visible {
+.segment:active .check {
+  background: var(--color-on-accent);
+}
+
+.segment:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 
-/* The sort note (S17.2): small muted text under the row, no tint. Inside the form, so
-   it takes the form's width limits and wraps instead of widening the panel. Its margin
-   and the form's gap make --space-1 above it. */
-.note {
-  margin: var(--space-0) 0 0;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
-/* Below 14rem (a 195 px phone): the select and the button each take a full row,
-   and the select drops to the small size so the longest option is readable. */
-@media (max-width: 14rem) {
-  .select,
-  .button {
-    flex: 1 0 100%;
-  }
-
-  .select {
-    font-size: var(--text-sm);
+@media (max-width: 39.99rem) {
+  .list {
+    flex-wrap: nowrap;
   }
 }

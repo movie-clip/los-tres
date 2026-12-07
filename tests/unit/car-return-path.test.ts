@@ -118,6 +118,9 @@ describe('carLinks', () => {
     makeSlug: 'seat',
     modelSlug: 'seat-leon-iii',
     name: 'Seat León III 1.6 TDI',
+    model: 'León',
+    generation: 'III',
+    powerCv: 105,
   };
   const RAW = '/categoria/aceite?foo=bar&pagina=02&marca=no-existe';
   const OWN = '/categoria/aceite?pagina=2';
@@ -203,6 +206,9 @@ describe('the way back to a filtered engine-oil listing (S15.5, AC 25)', () => {
     makeSlug: 'seat',
     modelSlug: 'seat-leon-iii',
     name: 'Seat León III 1.6 TDI',
+    model: 'León',
+    generation: 'III',
+    powerCv: 105,
   };
   const FILTERED =
     '/categoria/aceite-de-motor?marca=castrol&viscosidad=5w-30&volumen=4500&acea=a3-b4&orden=nombre&pagina=2';

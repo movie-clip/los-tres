@@ -1,0 +1,35 @@
+/* The category fit line (S19.5, row A-1): the warning tint as a fill and a 1px amber edge, no left
+   rule, so it does not read as the Page notice. It hugs its content and sits at the start. The lead
+   and the action share a wrapping row; at the narrowest widths the action wraps under the lead.
+   It has no margin of its own: the page places it. 14rem is the lead's own basis, not a token. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  padding: var(--space-0) var(--space-0) var(--space-0) var(--space-2);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-bg);
+  color: var(--color-text);
+}
+
+/* Ink text: amber is the fill and the edge, never the text. */
+.lead {
+  flex: 1 1 14rem;
+  min-width: 0;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.check {
+  margin-right: var(--space-0);
+  color: var(--color-text);
+}

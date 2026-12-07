@@ -140,6 +140,9 @@ const SELECTED: CarContext = {
     makeSlug: VEHICLE_CATALOGUE[0].makeSlug,
     modelSlug: VEHICLE_CATALOGUE[0].modelSlug,
     name: 'Seat León III 1.6 TDI',
+    model: VEHICLE_CATALOGUE[0].model,
+    generation: VEHICLE_CATALOGUE[0].generation,
+    powerCv: VEHICLE_CATALOGUE[0].powerCv,
   },
   path: null,
 };

@@ -144,6 +144,9 @@ describe('resolvePickerStep', () => {
     makeSlug: 'seat',
     modelSlug: 'seat-leon-iii',
     name: 'Seat León III 1.6 TDI',
+    model: 'León',
+    generation: 'III',
+    powerCv: 105,
   };
 
   it('starts at the make step with no query', () => {

@@ -2,12 +2,22 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
+import { getCarControlProps } from '@/app/PublicChrome';
 import { Breadcrumb } from '@/components/Breadcrumb';
 import { CarNotice } from '@/components/CarNotice';
+import { CategoryCarAction } from '@/components/CategoryCarAction';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
-import { FilterBar, FilterColumn, FilterNote, FilterStrip } from '@/components/CategoryFilters';
-import { CategoryResultsPanel } from '@/components/CategoryResultsPanel';
+import { CategoryFitLine } from '@/components/CategoryFitLine';
+import {
+  FilterColumn,
+  FilterNote,
+  FilterSheet,
+  FilterSheetButton,
+  FilterStrip,
+} from '@/components/CategoryFilters';
 import { CategorySort } from '@/components/CategorySort';
+import { CategorySortScroll } from '@/components/CategorySortScroll';
+import { CATEGORY_TOOLBAR_ID, CategoryToolbar } from '@/components/CategoryToolbar';
 import { toIllustrationKey } from '@/components/CategoryIllustration';
 import { CountsLine } from '@/components/CountsLine';
 import { DemoNotice } from '@/components/DemoNotice';
@@ -21,7 +31,7 @@ import { Pagination, type PaginationLink } from '@/components/Pagination';
 import { ProductGrid } from '@/components/ProductGrid';
 import { SubcategoryLinks } from '@/components/SubcategoryLinks';
 import { getPublicOrigin, getSiteName } from '@/config/site';
-import { LOCALE } from '@/i18n/locale';
+import { countArgs, formatCount } from '@/i18n/count';
 import { getCarContext, openedWithCoche, selectedSlug } from '@/server/car/context';
 import { carLinks } from '@/server/car/return-path';
 import { selectedVehicleId } from '@/server/car/state';
@@ -38,7 +48,6 @@ import {
 import { categoryOwnPath } from '@/server/catalogue/own-path';
 import { loadCategoryPage } from '@/server/catalogue/page-loads';
 import {
-  categoryListingParams,
   categoryListingPath,
   categoryPath,
   productPath,
@@ -66,9 +75,6 @@ const SORT_LABEL_KEYS: Record<
 
 // The one euro and volume writers, for the engine-oil row strings (S17.2).
 const OIL_FORMAT: OilRowFormat = { euros: formatEuroCents, volume: formatVolumeMl };
-
-// Counts can reach four digits; es-ES drops the separator there unless asked.
-const countFormat = new Intl.NumberFormat(LOCALE, { useGrouping: 'always' });
 
 type CategoryPageProps = {
   params: Promise<{ slug: string }>;
@@ -107,13 +113,17 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
 
   // The links to the children: only on a root that lists products; the read itself returns [] for any other slug.
   const showsSubcategories = category.ancestors.length === 0;
-  const [t, tFit, tProduct, tDemo, tCar, subcategories] = await Promise.all([
+  // The fit line's car action reads the header's one build of the car props (the home's precedent):
+  // none when the vehicle list is unavailable, since that state draws no line.
+  const drawsFitLine = car.state !== 'unavailable';
+  const [t, tFit, tProduct, tDemo, tCar, subcategories, carProps] = await Promise.all([
     getTranslations('Category'),
     getTranslations('Fit'),
     getTranslations('Product'),
     getTranslations('DemoNotice'),
     getTranslations('Car'),
     showsSubcategories ? getPublicSubcategories(category.slug) : Promise.resolve([]),
+    drawsFitLine ? getCarControlProps() : Promise.resolve(null),
   ]);
   // First child of every `main` below, ahead of the demo notice.
   const carNotice = car.state === 'unrecognised' ? <CarNotice text={tCar('unknownNotice')} /> : null;
@@ -125,16 +135,67 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       ? { name: car.vehicle.name, counts: category.fit }
       : null;
 
-  // The ancestors, root first, the category itself not listed: empty for a root, so no nav renders.
+  // The product page's form (S19.5, row A-7): "Inicio", the ancestors root first, then the category itself
+  // as the current page. Always drawn, a root included. Every link keeps the car.
   const breadcrumb = (
     <Breadcrumb
       label={tProduct('breadcrumbLabel')}
-      items={category.ancestors.map((crumb) => ({
-        name: crumb.name,
-        href: withCar(categoryPath(crumb.slug), carSlug),
-      }))}
+      items={[
+        { name: tProduct('breadcrumbHome'), href: withCar('/', carSlug) },
+        ...category.ancestors.map((crumb) => ({
+          name: crumb.name,
+          href: withCar(categoryPath(crumb.slug), carSlug),
+        })),
+      ]}
+      current={category.name}
     />
   );
+
+  // The h1 names the car's model and generation with a selected car (D-2 Q6); the document title never does.
+  const title =
+    car.state === 'selected'
+      ? t('titleCar', {
+          category: category.name,
+          model: car.vehicle.model,
+          generation: car.vehicle.generation,
+        })
+      : category.name;
+
+  // The fit line (S19.5, 05-design C4): fits or none with a selected car, choose with no car or an
+  // unrecognised one, nothing when the vehicle list is unavailable. Its action is the header picker's
+  // own no-script link, returning to this listing (D4b).
+  let fitLine = null;
+  if (carProps !== null) {
+    const links = carLinks(car, categoryOwnPath(category));
+    const selected = car.state === 'selected';
+    const action = (
+      <CategoryCarAction
+        car={carProps.car}
+        options={carProps.options}
+        href={selected ? (links.change ?? links.select) : links.select}
+        label={selected ? tCar('change') : t('fitChoose')}
+        ariaLabel={selected ? tCar('changeLabel') : t('fitChooseLabel')}
+        dialog={carProps.strings.dialog}
+      />
+    );
+    if (car.state === 'selected') {
+      // The loader always gives a selected car's listing its counts; without them no line is drawn.
+      if (category.fit !== null) {
+        fitLine =
+          category.fit.fitsCount > 0 ? (
+            <CategoryFitLine
+              state="fits"
+              lead={t('fitLineFits', { car: car.vehicle.name, power: String(car.vehicle.powerCv) })}
+              action={action}
+            />
+          ) : (
+            <CategoryFitLine state="none" lead={t('fitLineNone', { car: car.vehicle.name })} action={action} />
+          );
+      }
+    } else {
+      fitLine = <CategoryFitLine state="choose" lead={t('fitLineNoCar')} action={action} />;
+    }
+  }
 
   const selectedBrandSlug = category.selectedBrand?.slug ?? null;
   const sort = category.sort;
@@ -163,65 +224,59 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       ? { href: pageHref(category.page + 1), label: t('nextPage') }
       : null;
 
-  // Nothing to sort with no results.
-  const sortControl =
-    category.state === 'results' ? (
-      <CategorySort
-        action={categoryPath(category.slug)}
-        label={t('sortLabel')}
-        submitLabel={t('sortSubmit')}
-        applyHint={t('sortApplyHint')}
-        name="orden"
-        options={category.sorts.map((option) => ({
-          value: sortParamValue(option),
-          label: t(SORT_LABEL_KEYS[option]),
-        }))}
-        selected={sortParamValue(sort)}
-        // The per-litre sort lists the products with no volume last, and says so when there is one (AC 36, 37).
-        note={
-          sort === 'price-per-litre' && (category.withoutVolumeCount ?? 0) > 0
-            ? t('sortNoVolumeNote')
-            : null
-        }
-        // The listing parameters the sort keeps, by the links' own builder, then the car.
-        hidden={[
-          ...categoryListingParams({ brand: selectedBrandSlug, attributes }).map(
-            ([name, value]) => ({ name, value }),
-          ),
-          ...(carSlug === null ? [] : [{ name: 'coche', value: carSlug }]),
-        ]}
-      />
+  // The sort switch (S19.5, row A-4): one plain link per sort the category offers, in the loader's order, keeping
+  // the brand, the attributes and the car and dropping the page; the default sort is the clean address. The loader
+  // already fell back for a sort the category does not offer. Nothing to sort with no results.
+  const hasResults = category.state === 'results';
+  const sortControl = hasResults ? (
+    <CategorySort
+      label={t('sortLabel')}
+      options={category.sorts.map((option) => ({
+        key: sortParamValue(option),
+        href: withCar(
+          categoryListingPath(category.slug, { brand: selectedBrandSlug, sort: option, attributes }),
+          carSlug,
+        ),
+        label: t(SORT_LABEL_KEYS[option]),
+        current: option === sort,
+      }))}
+    />
+  ) : null;
+  // The per-litre sort lists the products with no volume last, and says so when there is one (S17.2).
+  const sortNote =
+    hasResults && sort === 'price-per-litre' && (category.withoutVolumeCount ?? 0) > 0 ? (
+      <p className={styles.line} data-testid="category-sort-note">
+        {t('sortNoVolumeNote')}
+      </p>
     ) : null;
 
-  // The counts line: one product count without a car; with one, fits, no data and hidden, then the page.
-  const countsLine =
-    carFit === null ? (
-      category.pageCount > 1 ? (
-        t('summaryPaged', counts)
-      ) : (
-        t('summary', counts)
-      )
-    ) : (
-      <CountsLine
-        parts={[
-          tFit('countFits', { count: carFit.counts.fitsCount }),
-          tFit('countUnknown', { count: countFormat.format(carFit.counts.unknownCount) }),
-          tFit('countLeftOut', { count: carFit.counts.leftOutCount }),
-          ...(category.pageCount > 1 ? [t('pageIndicator', counts)] : []),
-        ]}
-      />
-    );
+  // The count slot (D8b): without a car the toolbar's plain count, with one the counts line under the toolbar
+  // (fits, no data, hidden). Neither carries the page: "Página n de m" is the pagination's (AC 33).
+  const toolbarCount =
+    hasResults && carFit === null ? t('toolbarCount', countArgs(category.productCount)) : null;
+  const carCountsLine =
+    hasResults && carFit !== null ? (
+      <p className={styles.line} data-testid="category-summary">
+        <CountsLine
+          parts={[
+            tFit('countFits', countArgs(carFit.counts.fitsCount)),
+            tFit('countUnknown', { count: formatCount(carFit.counts.unknownCount) }),
+            tFit('countLeftOut', countArgs(carFit.counts.leftOutCount)),
+          ]}
+        />
+      </p>
+    ) : null;
 
   // Listing with no brand and no attribute, keeping the sort and the car: the empty states' way out
-  // and the strip's "Quitar todos" (AC 24, 27).
+  // and every "Borrar filtros" (AC 24, 27; S19.5 AC 20 to 22).
   const clearedHref = withCar(categoryListingPath(category.slug, { sort }), carSlug);
   const removeFilter = {
     href: clearedHref,
     label: attributesActive ? t('filterNoMatchAction') : t('noMatchAction'),
   };
 
-  // The panel: one view, brand first, drawn as the bar below 64rem and the column from 64rem,
-  // and its strip above the results card. Null when no group draws: no panel, no strip (AC 3).
+  // The panel: one view, brand first, drawn as the popover sheet below 64rem and the column from 64rem,
+  // and its strip above the toolbar. Null when no group draws: no panel, no strip, no button (AC 3).
   // Every link keeps the selections it does not change, the sort and the car, and drops the page.
   const brandHref = (brandSlug: string | null) =>
     withCar(categoryListingPath(category.slug, { brand: brandSlug, sort, attributes }), carSlug);
@@ -237,7 +292,6 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       brandHref,
       attributeHref,
       removeAllHref: clearedHref,
-      formatCount: (count) => countFormat.format(count),
     },
   );
   // The left-out note: with a selection and a product it left out, on every page and when empty.
@@ -295,7 +349,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     listing = (
       <CategoryEmpty
         heading={t('allOutHeading', { car: carFit.name })}
-        body={tFit('allOutBody', { count: carFit.counts.leftOutCount })}
+        body={tFit('allOutBody', countArgs(carFit.counts.leftOutCount))}
         action={narrowed ? removeFilter : changeCar}
         secondAction={narrowed ? changeCar : undefined}
       />
@@ -326,11 +380,20 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     listing = <ProductGrid cards={category.products.map(toCard)} />;
   }
 
-  // Strip, results card, note, listing and pagination: beside the panel's column when one is drawn, else as before.
+  // Strip, toolbar, the sheet (the toolbar's next sibling, D7b), the car counts line, the sort note, the left-out
+  // note, the listing and the pagination (D8a): beside the panel's column when one is drawn, else full width.
   const results = (
     <>
       {panel === null ? null : <FilterStrip view={panel} />}
-      <CategoryResultsPanel count={countsLine} sort={sortControl} />
+      <CategoryToolbar
+        filters={panel === null ? null : <FilterSheetButton view={panel} />}
+        sort={sortControl}
+        count={toolbarCount}
+      />
+      {panel === null ? null : <FilterSheet view={panel} />}
+      {sortControl === null ? null : <CategorySortScroll toolbarId={CATEGORY_TOOLBAR_ID} />}
+      {carCountsLine}
+      {sortNote}
       {note}
       {listing}
       {category.state === 'results' && category.pageCount > 1 ? (
@@ -350,8 +413,9 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       {category.demoOnly && <DemoNotice text={tDemo('body')} />}
       {breadcrumb}
       <div className={styles.header}>
-        <h1 className={styles.title}>{category.name}</h1>
+        <h1 className={styles.title}>{title}</h1>
         <p className={styles.note}>{tProduct('vatIncluded')}</p>
+        {fitLine}
       </div>
       {/* Navigation to a child at page 1: only the car, never the brand, sort or page (D-4). */}
       <SubcategoryLinks
@@ -365,13 +429,10 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       {panel === null ? (
         results
       ) : (
-        <>
-          <FilterBar view={panel} />
-          <div className={styles.withFilters}>
-            <FilterColumn view={panel} />
-            <div className={styles.results}>{results}</div>
-          </div>
-        </>
+        <div className={styles.withFilters}>
+          <FilterColumn view={panel} />
+          <div className={styles.results}>{results}</div>
+        </div>
       )}
     </main>
   );

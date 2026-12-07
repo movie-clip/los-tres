@@ -23,9 +23,8 @@ import {
 // button is also the wait for script.
 test.describe('car selection journey (#339)', () => {
   const ROOT_CATEGORY = '/categoria/mantenimiento-del-coche';
-  /** The root category with CAR on the demo data: fits, no data, hidden non-fits (04-ux of S5.8), over two pages. */
+  /** The root category with CAR on the demo data: fits, no data, hidden non-fits (04-ux of S5.8). */
   const ROOT_WITH_CAR = { fits: 10, unknown: 23, leftOut: 17 };
-  const ROOT_WITH_CAR_PAGES = 2;
 
   const picker = (page: Page) => page.getByRole('dialog', { name: messages.CarPicker.title });
   const carGroup = (page: Page) => page.getByRole('group', { name: messages.Car.groupLabel });
@@ -47,14 +46,15 @@ test.describe('car selection journey (#339)', () => {
     expect(cocheValues(page.url())).toEqual([CAR.slug]);
     expect(await context.cookies()).toEqual([]);
 
-    // The listing for that car: the compatible products first, each marked, then those with no data, and the counts line.
+    // The listing for that car: the compatible products first, each marked, then those with no data, and the counts line,
+    // which never carries the page (S19.5 AC 33).
     const fitsHeading = messages.Fit.fitsHeading.replace('{car}', carName(CAR));
     await expect(page.getByRole('heading', { level: 2, name: fitsHeading })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: messages.Fit.unknownHeading })).toBeVisible();
     await expect(
       page.getByRole('region', { name: fitsHeading }).getByText(messages.Fit.markFits, { exact: true }),
     ).toHaveCount(ROOT_WITH_CAR.fits);
-    await expect(page.getByText(fitCountsLine(ROOT_WITH_CAR, [1, ROOT_WITH_CAR_PAGES]), { exact: true })).toBeVisible();
+    await expect(page.getByText(fitCountsLine(ROOT_WITH_CAR), { exact: true })).toBeVisible();
   });
 
   test('J4: by keyboard, Escape closes the dialog and returns focus, then three steps end with the car selected', async ({

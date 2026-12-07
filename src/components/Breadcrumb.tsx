@@ -14,7 +14,7 @@ export type BreadcrumbProps = {
   items: BreadcrumbItem[];
   /**
    * The current page, drawn last as plain text marked `aria-current="page"` (S19.13, the
-   * product page). Omitted: no current crumb, as on the category pages.
+   * product page; S19.5, the category pages). Omitted: no current crumb.
    */
   current?: string;
 };

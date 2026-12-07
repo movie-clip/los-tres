@@ -338,12 +338,12 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
   });
 
   it.each(['Category.brandChipLabel', 'Category.brandChipSelectedLabel'])(
-    'writes %s with an ICU plural on the count',
+    'writes %s with an ICU plural on the count: # in one, the grouped {countText} in other (S19.5 C2)',
     (key) => {
       const message = lookup(key) as string;
       expect(message).toMatch(/\{count, plural,/);
       expect(message).toMatch(/one\s*\{[^}]*#[^}]*\}/);
-      expect(message).toMatch(/other\s*\{[^}]*#[^}]*\}/);
+      expect(message).toMatch(/other\s*\{\{countText\} productos\}/);
     },
   );
 
@@ -359,8 +359,7 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     'Category.metaTitle',
     'Category.metaTitlePaged',
     'Category.metaDescription',
-    'Category.summary',
-    'Category.summaryPaged',
+    'Category.toolbarCount',
     'Category.paginationLabel',
     'Category.previousPage',
     'Category.nextPage',
@@ -372,8 +371,6 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     'Category.brandChipSelectedLabel',
     'Category.brandMore',
     'Category.sortLabel',
-    'Category.sortSubmit',
-    'Category.sortApplyHint',
     'Category.sortPriceAsc',
     'Category.sortPriceDesc',
     'Category.sortName',
@@ -392,23 +389,25 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     expect(lookup('Category.metaDescription')).toContain('{category}');
     expect(lookup('Category.pageIndicator')).toContain('{page}');
     expect(lookup('Category.pageIndicator')).toContain('{pages}');
-    expect(lookup('Category.summaryPaged')).toContain('{page}');
-    expect(lookup('Category.summaryPaged')).toContain('{pages}');
     expect(lookup('Category.brandChipLabel')).toContain('{brand}');
     expect(lookup('Category.brandChipSelectedLabel')).toContain('{brand}');
     expect(lookup('Category.brandMore')).toContain('{count}');
     expect(lookup('Category.specRef')).toContain('{partNumber}');
   });
 
-  it.each(['Category.summary', 'Category.summaryPaged'])(
-    'writes %s as an ICU plural with one and other branches',
-    (key) => {
-      const message = lookup(key) as string;
-      expect(message).toMatch(/^\{count, plural,/);
-      expect(message).toMatch(/one\s*\{[^}]*#[^}]*\}/);
-      expect(message).toMatch(/other\s*\{[^}]*#[^}]*\}/);
-    },
-  );
+  // S19.5 (AC 31, 33, 34): the toolbar count, grouped from four digits by countText, never with the page.
+  it('writes Category.toolbarCount as an ICU plural with countText in other, the VAT tail and no page', () => {
+    const message = lookup('Category.toolbarCount') as string;
+    expect(message).toMatch(/^\{count, plural,/);
+    expect(message).toMatch(/one\s*\{[^}]*#[^}]*\}/);
+    expect(message).toMatch(/other\s*\{\{countText\} productos\}/);
+    expect(message).toMatch(/ · IVA incl\.$/);
+    expect(message).not.toMatch(/\{page\}|\{pages\}|Página/);
+  });
+
+  it.each(['summary', 'summaryPaged', 'sortSubmit', 'sortApplyHint'])('retires Category.%s with the select and the results card (S19.5)', (key) => {
+    expect((messages as Record<string, Record<string, unknown>>).Category).not.toHaveProperty(key);
+  });
 
   // S17.1 (AC 46, DD-12): the "all" options are gone with their strings, and the brand's name for the remove chip is new.
   it('has no Category.brandAll: "Todas las marcas" is retired with the option (AC 14, 46)', () => {
@@ -488,14 +487,14 @@ describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {
   const PER_GROUP = ['filterDataName', 'filterGroup', 'filterGroupName', 'filterMore'];
   const SCALARS = [
     'filtersLabel',
-    'filtersSelected',
+    'filtersButtonCount',
+    'filtersButtonLabel',
     'filterNoOptions',
     'filterOptionLabel',
     'filterOptionSelectedLabel',
     'filterActiveLabel',
     'filterRemoveLabel',
     'filterRemoveAll',
-    'filterRemoveAllLabel',
     'filterLeftOutNote',
     'filterNoMatchHeading',
     'filterNoMatchBody',
@@ -531,22 +530,27 @@ describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {
     for (const key of ['Category.filterOptionLabel', 'Category.filterOptionSelectedLabel']) {
       for (const name of ['{value}', '{group}', '{count']) expect(lookup(key), key).toContain(name);
     }
-    expect(lookup('Category.filtersSelected')).toContain('{count');
+    expect(lookup('Category.filtersButtonCount')).toContain('{count}');
+    expect(lookup('Category.filtersButtonLabel')).toContain('{count');
     expect(lookup('Category.filterRemoveLabel')).toContain('{group}');
     expect(lookup('Category.filterRemoveLabel')).toContain('{value}');
     expect(lookup('Category.filterLeftOutNote')).toContain('{count');
     expect(lookup('Category.filterLeftOutNote')).toContain('{what}');
   });
 
-  it.each(['Category.filtersSelected', 'Category.filterLeftOutNote'])(
+  it.each(['Category.filterLeftOutNote'])(
     'writes %s as an ICU plural with one and other branches',
     (key) => {
       const message = lookup(key) as string;
       expect(message).toMatch(/^\{count, plural,/);
       expect(message).toMatch(/one\s*\{[^}]*#/);
-      expect(message).toMatch(/other\s*\{[^}]*#/);
+      expect(message).toMatch(/other\s*\{[^}]*(?:#|\{countText\})/);
     },
   );
+
+  it('prints the grouped {countText} in the other branch of the left-out note (S19.5 C2)', () => {
+    expect(lookup('Category.filterLeftOutNote')).toMatch(/other\s*\{\{countText\} productos no aparecen/);
+  });
 
   // S17.1 (AC 46, DD-12): the "Cualquier ..." strings left with the "all" options; the exact-set pin above proves the
   // key is gone, this names it.
@@ -554,12 +558,30 @@ describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {
     expect(category).not.toHaveProperty('filterAll');
   });
 
-  it('words the strip as "Quitar:" and "Quitar todos", the accessible name of the second being "Quitar todos los filtros" (AC 24, 46)', () => {
-    expect(lookup('Category.filterActiveLabel')).toBe('Quitar:');
-    expect(lookup('Category.filterRemoveAll')).toBe('Quitar todos');
-    expect(lookup('Category.filterRemoveAllLabel')).toBe('Quitar todos los filtros');
-    // The accessible name begins with the visible text, so a voice command that says the visible text reaches it.
-    expect((lookup('Category.filterRemoveAllLabel') as string).startsWith(lookup('Category.filterRemoveAll') as string)).toBe(true);
+  // S19.5 (03-ux § Copy, D-3 A3): one wording for every remove-all control, the new empty copy, the sheet's button.
+  it.each([
+    ['Category.filterActiveLabel', 'Quitar:'],
+    ['Category.filterRemoveAll', 'Borrar filtros'],
+    ['Category.filterNoMatchHeading', 'Nada coincide con esos filtros'],
+    ['Category.filterNoMatchBody', 'Prueba con otra combinación o borra los filtros para ver todos los productos.'],
+    ['Category.filterNoMatchAction', 'Borrar filtros'],
+    ['Category.noMatchAction', 'Borrar filtros'],
+    ['Category.filtersButtonCount', 'Filtros · {count}'],
+    ['Category.filtersButtonLabel', 'Filtros, {count, plural, one {# seleccionado} other {# seleccionados}}'],
+    ['Category.sheetClose', 'Cerrar'],
+  ])('writes %s as 03-ux § Copy gives it (S19.5)', (key, text) => {
+    expect(lookup(key)).toBe(text);
+  });
+
+  it('names the "Filtros" button by its visible word first (S19.5 AC 37)', () => {
+    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
+    expect(t('filtersButtonLabel', { count: 1 })).toBe('Filtros, 1 seleccionado');
+    expect(t('filtersButtonLabel', { count: 2 })).toBe('Filtros, 2 seleccionados');
+    expect(t('filtersButtonLabel', { count: 2 }).startsWith(lookup('Category.filtersLabel') as string)).toBe(true);
+  });
+
+  it.each(['filterRemoveAllLabel', 'filtersSelected'])('retires Category.%s with the bar and its count chip (S19.5)', (key) => {
+    expect(category).not.toHaveProperty(key);
   });
 
   it('writes the remove-chip name over a group and a value, the group being the brand\'s "marca" too (AC 23)', () => {
@@ -642,19 +664,19 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
   });
 
   it.each(['Search.summary', 'Search.summaryPaged'])(
-    'writes %s as an ICU plural with one and other branches',
+    'writes %s as an ICU plural: # in one, the grouped {countText} in other (S19.5 C2)',
     (key) => {
       const message = lookup(key) as string;
       expect(message).toMatch(/^\{count, plural,/);
       expect(message).toMatch(/one\s*\{[^}]*#[^}]*\}/);
-      expect(message).toMatch(/other\s*\{[^}]*#[^}]*\}/);
+      expect(message).toMatch(/other\s*\{\{countText\} productos\}/);
     },
   );
 
   it('renders the summary with the term in guillemets and the right plural', () => {
     const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Search' });
-    expect(t('summary', { count: 1, term: 'filtro' })).toBe('1 producto para «filtro»');
-    expect(t('summary', { count: 5, term: 'filtro' })).toBe('5 productos para «filtro»');
+    expect(t('summary', { count: 1, countText: '1', term: 'filtro' })).toBe('1 producto para «filtro»');
+    expect(t('summary', { count: 5, countText: '5', term: 'filtro' })).toBe('5 productos para «filtro»');
   });
 
   it('the prompt and the hint name no placeholder', () => {

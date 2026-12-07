@@ -10,6 +10,12 @@ export type SelectedVehicle = {
   modelSlug: string;
   /** The finished `Car.name`, for example "Seat León III 1.6 TDI". */
   name: string;
+  /** The vehicle list's model, for example "Golf". Never empty. */
+  model: string;
+  /** The vehicle list's generation, for example "VII". Never empty. */
+  generation: string;
+  /** Power in CV, an integer > 0. */
+  powerCv: number;
 };
 
 /**

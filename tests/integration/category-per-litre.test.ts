@@ -602,8 +602,18 @@ describe('the category page and the per-litre sort (AC 25 to 28, 36, 37, 47)', (
     return renderToStaticMarkup(await CategoryPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(query) }));
   }
 
-  const optionsOf = (html: string): [string, string][] => [...html.matchAll(/<option\b[^>]*value="([^"]+)"[^>]*>([^<]*)<\/option>/g)].map((match) => [match[1], match[2]]);
-  const selectedOf = (html: string): string[] => [...html.matchAll(/<option\b[^>]*>/g)].map((match) => match[0]).filter((tag) => /selected/.test(tag)).map((tag) => /value="([^"]+)"/.exec(tag)?.[1] ?? '');
+  // S19.5: the sort is a row of links (`category-sort-option`, `data-sort` the URL value, the current one
+  // `aria-current="true"`); its links carry their own sort, so the page's other links are read without them.
+  const sortLinks = (html: string) =>
+    [...html.matchAll(/<a\b([^>]*data-testid="category-sort-option"[^>]*)>([\s\S]*?)<\/a>/g)].map((match) => ({
+      sort: /data-sort="([^"]+)"/.exec(match[1])?.[1] ?? '',
+      href: (/href="([^"]*)"/.exec(match[1])?.[1] ?? '').replace(/&amp;/g, '&'),
+      label: match[2].replace(/<[^>]*>/g, ''),
+      current: /aria-current="true"/.test(match[1]),
+    }));
+  const optionsOf = (html: string): [string, string][] => sortLinks(html).map((link) => [link.sort, link.label]);
+  const selectedOf = (html: string): string[] => sortLinks(html).filter((link) => link.current).map((link) => link.sort);
+  const withoutSortLinks = (html: string): string => html.replace(/<a\b[^>]*data-testid="category-sort-option"[^>]*>/g, '');
   const hrefsTo = (html: string, slug: string): string[] => [...html.matchAll(/href="(\/categoria\/[^"]*)"/g)].map((match) => match[1].replace(/&amp;/g, '&')).filter((href) => href === `/categoria/${slug}` || href.startsWith(`/categoria/${slug}?`));
   const countOf = (html: string, needle: string): number => html.split(needle).length - 1;
 
@@ -626,12 +636,18 @@ describe('the category page and the per-litre sort (AC 25 to 28, 36, 37, 47)', (
       expect(SORT_LABELS).toEqual(['Menor precio', 'Menor precio por litro', 'Mayor precio', 'Nombre (A a Z)']);
     });
 
-    it('keeps the default sort the default: "Menor precio" selected, no orden in any link, no note, as before (AC 27)', async () => {
+    it('keeps the default sort the default: "Menor precio" selected, no orden in any link but the other sorts, no note, as before (AC 27)', async () => {
       const html = await render(OIL, {});
       expect(selectedOf(html)).toEqual(['precio-asc']);
-      expect(html).not.toMatch(/orden=/);
+      expect(withoutSortLinks(html)).not.toMatch(/orden=/);
+      expect(sortLinks(html).map((link) => link.href)).toEqual([
+        `/categoria/${OIL}`,
+        `/categoria/${OIL}?orden=precio-litro`,
+        `/categoria/${OIL}?orden=precio-desc`,
+        `/categoria/${OIL}?orden=nombre`,
+      ]);
       expect(countOf(html, 'data-testid="category-sort-note"')).toBe(0);
-      const hrefs = hrefsTo(html, OIL);
+      const hrefs = hrefsTo(withoutSortLinks(html), OIL);
       expect(hrefs.length).toBeGreaterThan(0);
       for (const href of hrefs) expect(href).not.toContain('orden');
     });
@@ -645,23 +661,26 @@ describe('the category page and the per-litre sort (AC 25 to 28, 36, 37, 47)', (
       expect(countOf(html, 'data-testid="card-price-per-litre"')).toBe(24);
     });
 
-    it('carries the value on every link of the page that carries a sort: the options, the pagination, the strip, "Quitar todos" and the form (AC 26)', async () => {
+    it('carries the value on every link of the page that carries a sort: the options, the pagination, the strip and "Quitar todos"; the sort links keep the selection (AC 26)', async () => {
       const bare = await render(OIL, { orden: 'precio-litro' });
       const barePagination = hrefsTo(bare, OIL).filter((href) => href.includes('pagina='));
       expect(barePagination.length).toBeGreaterThan(0);
       for (const href of barePagination) expect(href).toContain('orden=precio-litro');
 
       const html = await render(OIL, { orden: 'precio-litro', marca: 'castrol', viscosidad: '5w-30' });
-      const hrefs = hrefsTo(html, OIL);
+      const hrefs = hrefsTo(withoutSortLinks(html), OIL);
       expect(hrefs.length).toBeGreaterThan(8);
       // Every listing link of the page keeps the sort; the options of a group, the strip's chips and "Quitar todos" among them.
       for (const href of hrefs) expect(href, href).toContain('orden=precio-litro');
       expect(html).toMatch(/href="\/categoria\/aceite-de-motor\?orden=precio-litro"[^>]*data-testid="filter-remove-all"/);
       expect(countOf(html, 'data-testid="filter-active-remove"')).toBe(2);
-      // The sort form's hidden fields keep the brand and the selection, and carry no orden and no pagina of their own.
-      const form = /<form\b[^>]*data-testid="category-sort"[\s\S]*?<\/form>/.exec(html)?.[0] ?? '';
-      const hidden = [...form.matchAll(/<input\b[^>]*type="hidden"[^>]*>/g)].map((match) => [/name="([^"]+)"/.exec(match[0])?.[1], /value="([^"]*)"/.exec(match[0])?.[1]]);
-      expect(hidden).toEqual([['marca', 'castrol'], ['viscosidad', '5w-30']]);
+      // The sort links keep the brand and the selection, each with its own sort and no pagina.
+      expect(sortLinks(html).map((link) => link.href)).toEqual([
+        `/categoria/${OIL}?marca=castrol&viscosidad=5w-30`,
+        `/categoria/${OIL}?marca=castrol&viscosidad=5w-30&orden=precio-litro`,
+        `/categoria/${OIL}?marca=castrol&viscosidad=5w-30&orden=precio-desc`,
+        `/categoria/${OIL}?marca=castrol&viscosidad=5w-30&orden=nombre`,
+      ]);
     });
 
     it('drops pagina on a change of selection, as under every sort, and keeps the sort (AC 26)', async () => {
@@ -677,7 +696,7 @@ describe('the category page and the per-litre sort (AC 25 to 28, 36, 37, 47)', (
     it('carries the car with the sort and groups by fit first, with no change to the sort links (AC 26, 34)', async () => {
       const html = await render(OIL, { orden: 'precio-litro' }, { 'x-car-slug': VEHICLE_CATALOGUE[0].slug });
       expect(selectedOf(html)).toEqual(['precio-litro']);
-      for (const href of hrefsTo(html, OIL)) expect(href).toContain('orden=precio-litro');
+      for (const href of hrefsTo(withoutSortLinks(html), OIL)) expect(href).toContain('orden=precio-litro');
     });
 
     it('draws no note when every listed product holds a volume, though the sort is the per-litre one (AC 37)', async () => {

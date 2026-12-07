@@ -16,7 +16,7 @@ import { Pagination, type PaginationLink } from '@/components/Pagination';
 import { ProductGrid } from '@/components/ProductGrid';
 import { SearchForm } from '@/components/SearchForm';
 import { getPublicOrigin, getSiteName } from '@/config/site';
-import { LOCALE } from '@/i18n/locale';
+import { countArgs, formatCount } from '@/i18n/count';
 import { getCarContext, selectedSlug } from '@/server/car/context';
 import { carLinks } from '@/server/car/return-path';
 import { selectedVehicleId } from '@/server/car/state';
@@ -35,9 +35,6 @@ export const dynamic = 'force-dynamic';
 
 // The one euro and volume writers, for the engine-oil row strings (S17.2).
 const OIL_FORMAT: OilRowFormat = { euros: formatEuroCents, volume: formatVolumeMl };
-
-// Counts can reach four digits; es-ES drops the separator there unless asked.
-const countFormat = new Intl.NumberFormat(LOCALE, { useGrouping: 'always' });
 
 type SearchPageProps = {
   searchParams: Promise<{ q?: string | string[]; pagina?: string | string[] }>;
@@ -105,10 +102,10 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
     <CountsLine
       prefix={t('summaryCarPrefix', { term })}
       parts={[
-        tFit('countFits', { count: parts.fits }),
-        tFit('countUnknown', { count: countFormat.format(parts.unknown) }),
-        tFit('countLeftOut', { count: parts.leftOut }),
-        ...(parts.exact > 0 ? [tFit('countExact', { count: parts.exact })] : []),
+        tFit('countFits', countArgs(parts.fits)),
+        tFit('countUnknown', { count: formatCount(parts.unknown) }),
+        tFit('countLeftOut', countArgs(parts.leftOut)),
+        ...(parts.exact > 0 ? [tFit('countExact', countArgs(parts.exact))] : []),
         ...(pageIndicator === null ? [] : [pageIndicator]),
       ]}
     />
@@ -139,7 +136,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         </section>
         <CategoryEmpty
           heading={t('allOutHeading', { car: car.vehicle.name })}
-          body={t('allOutBody', { count: result.leftOutCount, term: result.term })}
+          body={t('allOutBody', { ...countArgs(result.leftOutCount), term: result.term })}
           action={{
             href: links.change ?? links.select,
             label: tFit('changeCar'),
@@ -174,7 +171,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   }
 
   const counts = {
-    count: result.productCount,
+    ...countArgs(result.productCount),
     term: result.term,
     page: result.page,
     pages: result.pageCount,
