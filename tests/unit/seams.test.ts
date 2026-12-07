@@ -1910,13 +1910,14 @@ describe('seams (guardrails 1 and 2, S17.4 the home figures)', () => {
     expect(codeOf(SHOP_COUNT)).toMatch(countsDistinctShops);
   });
 
-  it('keeps the home catalogue call free of SQL, of the database and of any cache (AC 54)', () => {
+  it('keeps the home catalogue call free of SQL, of the database and of any cache, and reads the tree alone (AC 54; S19.3 AC 51)', () => {
     const code = codeOf(HOME_CATALOGUE);
     expect(code).not.toMatch(ownSql);
     expect(code).not.toMatch(caching);
     expect(code).not.toMatch(flagWord);
     expect(code).toMatch(/getPublicCategoryTree\(\)/);
-    expect(code).toMatch(/countPublicShops\(\)/);
+    // Flipped on purpose in S19.3 (04-design § Test targets): the shops figure left the home.
+    expect(code).not.toMatch(/countPublicShops|shop-count/);
   });
 
   it('has the home page read the catalogue only through getHomeCatalogue, and answer on every request (ACs 30, 54)', () => {

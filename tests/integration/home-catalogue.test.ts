@@ -29,26 +29,28 @@ import { BACKSTOP_MODES, stubLocalFlag, type LocalFlagMode } from '../support/lo
 import { startRequest } from '../support/next-request';
 import { captureQueries } from '../support/query-count';
 
-// S17.4 (ACs 22 to 25, 29, 30, 34 and 36): what the home's two figures count, over a seeded database. The
-// products figure is the sum of every group of the category tree (S18.3 ACs 19 to 23; with the fixed tree
-// alone that is the root's count); the shops figure is `countPublicShops()`, the number
-// of distinct shops with an offer on the site now (D-2), never offers. Every case builds its own small world
-// under the fixed category tree's root, so an expected number is read off the world and never off the demo.
-// The cases that break something (a hidden offer, an unapproved shop, ...) first assert the unbroken world,
-// so none can pass because the world was empty to begin with.
+// S17.4, S18.3 and S19.3 (ACs 10, 11, 13, 51): what the home's figures, cards and chips count, over a seeded
+// database. The products figure is the sum of every group of the category tree (S18.3 ACs 19 to 23; with the
+// fixed tree alone that is the root's count) and the groups figure is the number of groups the tree draws, one
+// card each (S19.3 C1). The figures sentence and its shops figure are gone (S19.3 AC 41), so the home read is
+// the tree read alone; `countPublicShops()`, the number of distinct shops with an offer on the site now (S17.4
+// D-2), still exists and keeps its own cases here. Every case builds its own small world under the fixed
+// category tree's root, so an expected number is read off the world and never off the demo. The cases that
+// break something (a hidden offer, an unapproved shop, ...) first assert the unbroken world, so none can pass
+// because the world was empty to begin with.
 
 vi.setConfig({ testTimeout: 30_000 });
 
-const hoisted = vi.hoisted(() => ({ shopsFailure: null as Error | null }));
+const hoisted = vi.hoisted(() => ({ treeFailure: null as Error | null }));
 
-// The shops count is real, except that a test may make it fail (AC 36).
-vi.mock('@/server/catalogue/shop-count', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/server/catalogue/shop-count')>();
+// The category tree is real, except that a test may make it fail (S17.4 AC 36, S19.3 B4).
+vi.mock('@/server/catalogue/category-tree', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/server/catalogue/category-tree')>();
   return {
     ...actual,
-    countPublicShops: async () => {
-      if (hoisted.shopsFailure !== null) throw hoisted.shopsFailure;
-      return actual.countPublicShops();
+    getPublicCategoryTree: async () => {
+      if (hoisted.treeFailure !== null) throw hoisted.treeFailure;
+      return actual.getPublicCategoryTree();
     },
   };
 });
@@ -67,7 +69,7 @@ vi.mock('next/headers', async () => (await import('../support/next-request')).ne
 beforeEach(resetDatabase);
 afterEach(() => {
   vi.unstubAllEnvs();
-  hoisted.shopsFailure = null;
+  hoisted.treeFailure = null;
 });
 afterAll(closeDb);
 
@@ -102,7 +104,7 @@ async function figures() {
   return (await getHomeCatalogue()).figures;
 }
 
-/** Both numbers, whatever the threshold hides: the products figure and the shops count. */
+/** The products figure beside the shops count, which the home no longer reads but which still exists (D-5 A2). */
 async function numbers() {
   const home = await getHomeCatalogue();
   return { products: home.figures?.products ?? 0, shops: await countPublicShops() };
@@ -120,17 +122,23 @@ async function moreGroups() {
   return { second, nueva, third };
 }
 
-/** What the home draws, as plain data: each group's slug, count and tiles, and the figures. */
+/**
+ * What the home draws, as plain data: each card's slug, count and chips, and the figures. Every read also
+ * checks the subline against the cards: N is the sum of the cards' counts and G the number of cards
+ * (S19.3 AC 10).
+ */
 async function drawn() {
   const home = await getHomeCatalogue();
-  return {
-    groups: home.tree.map((group) => ({
-      slug: group.slug,
-      count: group.productCount,
-      tiles: group.children.map((child) => [child.slug, child.productCount]),
-    })),
-    figures: home.figures,
-  };
+  const groups = home.tree.map((group) => ({
+    slug: group.slug,
+    count: group.productCount,
+    tiles: group.children.map((child) => [child.slug, child.productCount]),
+  }));
+  if (groups.length > 0) {
+    expect(home.figures?.products).toBe(groups.reduce((sum, group) => sum + group.count, 0));
+    expect(home.figures?.groups).toBe(groups.length);
+  }
+  return { groups, figures: home.figures };
 }
 
 type Drawn = Awaited<ReturnType<typeof drawn>>;
@@ -228,18 +236,17 @@ const CAUSES: Cause[] = [
   },
 ];
 
-describe('what no figure counts (AC 24, guardrail 1)', () => {
+describe('what no figure counts (S17.4 AC 24, S19.3 AC 11, guardrail 1)', () => {
   it.each(CAUSES)('does not count a shop, or its product, reached only through $name', async ({ apply }) => {
     const root = await rootCategory();
     await listing('producto-a', root.id);
     const b = await listing('producto-b', root.id);
-    expect(await figures()).toEqual({ products: 2, shops: 2 });
+    expect(await figures()).toEqual({ products: 2, groups: 1 });
 
     await apply(b);
 
     expect(await numbers()).toEqual({ products: 1, shops: 1 });
-    // One shop is below the threshold: the home then draws the products figure alone.
-    expect(await figures()).toEqual({ products: 1, shops: null });
+    expect(await figures()).toEqual({ products: 1, groups: 1 });
   });
 
   it.each(CAUSES.filter(({ level }) => level === 'offer'))(
@@ -269,12 +276,12 @@ describe('a second group: what no block and no figure counts (S18.3 AC 21, guard
         { slug: ROOT_SLUG, count: 1, tiles: [] },
         { slug: 'grupo-de-prueba', count: 1, tiles: [['categoria-nueva', 1]] },
       ],
-      figures: { products: 2, shops: 2 },
+      figures: { products: 2, groups: 2 },
     });
     return b;
   }
 
-  const ROOT_ONLY: Drawn = { groups: [{ slug: ROOT_SLUG, count: 1, tiles: [] }], figures: { products: 1, shops: null } };
+  const ROOT_ONLY: Drawn = { groups: [{ slug: ROOT_SLUG, count: 1, tiles: [] }], figures: { products: 1, groups: 1 } };
 
   it.each(CAUSES)('draws no second block and does not count its product when it is reached only through $name', async ({ apply }) => {
     const b = await twoGroups();
@@ -309,13 +316,13 @@ describe('a second group: collected rows and the local flag (S18.3 AC 22, guardr
     await insertOffer({ productId: m.id, feedId: c.feedId });
   }
 
-  const HIDDEN: Drawn = { groups: [{ slug: ROOT_SLUG, count: 1, tiles: [] }], figures: { products: 1, shops: null } };
+  const HIDDEN: Drawn = { groups: [{ slug: ROOT_SLUG, count: 1, tiles: [] }], figures: { products: 1, groups: 1 } };
   const SHOWN: Drawn = {
     groups: [
       { slug: ROOT_SLUG, count: 1, tiles: [] },
       { slug: 'grupo-de-prueba', count: 1, tiles: [['categoria-nueva', 1]] },
     ],
-    figures: { products: 2, shops: 2 },
+    figures: { products: 2, groups: 2 },
   };
 
   const EXPECTED: [LocalFlagMode, Drawn][] = [
@@ -363,12 +370,78 @@ describe('collected rows and the local flag (AC 25, guardrail 2)', () => {
     expect(await numbers()).toEqual(expected);
   });
 
-  it('draws the figures of the same mode: products from the tree root, shops from the count', async () => {
+  it('draws the figures of the same mode, from the tree only', async () => {
     await collectedWorld();
     stubLocalFlag('off');
-    expect(await figures()).toEqual({ products: 2, shops: null });
+    expect(await figures()).toEqual({ products: 2, groups: 1 });
     stubLocalFlag('on');
-    expect(await figures()).toEqual({ products: 3, shops: 3 });
+    expect(await figures()).toEqual({ products: 3, groups: 1 });
+  });
+});
+
+describe('three groups: what no card, chip or figure counts (S19.3 ACs 10, 11, 13, guardrails 1 and 2)', () => {
+  /**
+   * Root: one public product in the root and one in aceite-de-motor (a chip). Second group: one in its new
+   * category. Third group, with a category of its own: its only product is B, so every part of the third card
+   * comes from B alone.
+   */
+  async function threeGroups() {
+    const root = await rootCategory();
+    const [aceite] = await fiveTargets();
+    const { second, nueva, third } = await moreGroups();
+    const tercera = await insertCategory({ slug: 'categoria-tercera', name: 'Categoría tercera', parentId: third.id });
+    await listing('p-raiz', root.id);
+    await listing('p-aceite', aceite.id);
+    await listing('p-nueva', nueva.id);
+    return { aceite, second, tercera };
+  }
+
+  const twoCards = (aceite: string): Drawn => ({
+    groups: [
+      { slug: ROOT_SLUG, count: 2, tiles: [[aceite, 1]] },
+      { slug: 'grupo-de-prueba', count: 1, tiles: [['categoria-nueva', 1]] },
+    ],
+    figures: { products: 3, groups: 2 },
+  });
+
+  it.each(CAUSES)('draws no third card and no chip, and counts nothing, for a product reached only through $name', async ({ apply }) => {
+    const { aceite, tercera } = await threeGroups();
+    const b = await listing('p-tercera', tercera.id);
+    expect(await drawn()).toEqual({
+      groups: [
+        { slug: ROOT_SLUG, count: 2, tiles: [[aceite.slug, 1]] },
+        { slug: 'grupo-de-prueba', count: 1, tiles: [['categoria-nueva', 1]] },
+        { slug: 'grupo-vacio', count: 1, tiles: [['categoria-tercera', 1]] },
+      ],
+      figures: { products: 4, groups: 3 },
+    });
+
+    await apply(b);
+
+    expect(await drawn()).toEqual(twoCards(aceite.slug));
+  });
+
+  const EXPECTED: [LocalFlagMode, 'three' | 'two'][] = [
+    ['off', 'two'],
+    ['on', 'three'],
+    ...BACKSTOP_MODES.map((mode): [LocalFlagMode, 'three' | 'two'] => [mode, 'two']),
+  ];
+
+  it.each(EXPECTED)('with the flag in mode %s, a third group whose only product is collected draws %s cards', async (mode, cards) => {
+    const { aceite, tercera } = await threeGroups();
+    const c = await insertCollectedFeed();
+    const m = await insertProduct({ slug: 'p-recolectado', categoryId: tercera.id, isCollected: true });
+    await insertOffer({ productId: m.id, feedId: c.feedId });
+    stubLocalFlag(mode);
+
+    const expected =
+      cards === 'two'
+        ? twoCards(aceite.slug)
+        : {
+            groups: [...twoCards(aceite.slug).groups, { slug: 'grupo-vacio', count: 1, tiles: [['categoria-tercera', 1]] }],
+            figures: { products: 4, groups: 3 },
+          };
+    expect(await drawn()).toEqual(expected);
   });
 });
 
@@ -387,7 +460,7 @@ describe('the products figure is the sum of the groups (S17.4 AC 22, S18.3 AC 20
     await listing('p-tienda-no', filtroAceite.id, { shop: { isApproved: false } });
 
     const home = await getHomeCatalogue();
-    expect(home.figures).toEqual({ products: 3, shops: 4 });
+    expect(home.figures).toEqual({ products: 3, groups: 1 });
     expect(home.tree).toEqual(await getPublicCategoryTree());
     expect(home.tree.map((group) => group.slug)).toEqual([ROOT_SLUG]);
     expect(home.figures?.products).toBe(home.tree[0].productCount);
@@ -416,7 +489,7 @@ describe('the products figure is the sum of the groups (S17.4 AC 22, S18.3 AC 20
         { slug: ROOT_SLUG, count: 2, tiles: [[aceite.slug, 1]] },
         { slug: 'grupo-de-prueba', count: 2, tiles: [['categoria-nueva', 1]] },
       ],
-      figures: { products: 4, shops: 5 },
+      figures: { products: 4, groups: 2 },
     });
     const home = await getHomeCatalogue();
     expect(home.tree).toEqual(await getPublicCategoryTree());
@@ -430,7 +503,7 @@ describe('the products figure is the sum of the groups (S17.4 AC 22, S18.3 AC 20
     const root = await rootCategory();
     const { third } = await moreGroups();
     await listing('p-raiz', root.id);
-    expect((await drawn()).figures).toEqual({ products: 1, shops: null });
+    expect((await drawn()).figures).toEqual({ products: 1, groups: 1 });
 
     await listing('p-tercero', third.id);
 
@@ -439,14 +512,14 @@ describe('the products figure is the sum of the groups (S17.4 AC 22, S18.3 AC 20
         { slug: ROOT_SLUG, count: 1, tiles: [] },
         { slug: 'grupo-vacio', count: 1, tiles: [] },
       ],
-      figures: { products: 2, shops: 2 },
+      figures: { products: 2, groups: 2 },
     });
   });
 
   it('is not made of offers: a product with many offers is one', async () => {
     const root = await rootCategory();
     await insertListedProduct({ slug: 'muchas-ofertas', prices: [100, 200, 300, 400], categoryId: root.id });
-    expect(await figures()).toEqual({ products: 1, shops: 4 });
+    expect(await figures()).toEqual({ products: 1, groups: 1 });
   });
 });
 
@@ -464,14 +537,21 @@ describe('the figures are the whole catalogue, whatever car is selected (ACs 29,
     return { carId: await vehicleIdBySlug(CAR.slug) };
   }
 
-  /** The home as a visitor's request draws it: the figures sentence and every count of the page, as text. */
+  /**
+   * The home as a visitor's request draws it: the subline and every count of the page, as text. The ids are
+   * both the S18.3 page's and the S19.3 page's (04-design D6), so the frontend order's markup is read too.
+   */
   async function homeCounts(car: string | null) {
     startRequest(car === null ? {} : { [CAR_HEADER]: car, [PATH_HEADER]: '/' });
     const { default: HomePage } = await import('@/app/(public)/page');
     const html = renderToStaticMarkup(await HomePage());
-    const sentence = /<p [^>]*data-testid="home-figures"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1].replace(/<[^>]+>/g, '');
-    const counts = [...html.matchAll(/data-testid="(?:home-all-count|category-tile-count)"[^>]*>([^<]*)</g)].map(([, text]) => text);
-    return { sentence, counts };
+    // The figures sentence is gone with every car (S19.3 AC 41).
+    expect(html).not.toContain('data-testid="home-figures"');
+    const subline = /<p [^>]*data-testid="home-subline"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1].replace(/<[^>]+>/g, '');
+    const counts = [
+      ...html.matchAll(/data-testid="(?:home-all-count|home-group-count|category-tile-count|home-department-count)"[^>]*>([^<]*)</g),
+    ].map(([, text]) => text);
+    return { subline, counts };
   }
 
   it('takes no argument, so no car can reach it', () => {
@@ -484,7 +564,7 @@ describe('the figures are the whole catalogue, whatever car is selected (ACs 29,
     const { carId } = await carWorld();
     const after = await getHomeCatalogue();
     expect(before).toEqual({ tree: [], figures: null });
-    expect(after.figures).toEqual({ products: 3, shops: 3 });
+    expect(after.figures).toEqual({ products: 3, groups: 1 });
 
     const listed = await getPublicCategoryPage(ROOT_SLUG, 1, null, 'price-asc', carId);
     expect(listed?.productCount).toBe(2);
@@ -492,18 +572,17 @@ describe('the figures are the whole catalogue, whatever car is selected (ACs 29,
     expect(await getHomeCatalogue()).toEqual(after);
   });
 
-  it('draws the same sentence and the same tile counts with no car, a recognised car and an unrecognised car', async () => {
+  it('draws the same subline and the same card counts with no car, a recognised car and an unrecognised car (S19.3 AC 33)', async () => {
     await carWorld();
     const none = await homeCounts(null);
     const recognised = await homeCounts(CAR.slug);
     const unrecognised = await homeCounts('coche-que-no-existe');
-    expect(none.sentence).toBe('3 productos de 3 tiendas');
     expect(none.counts.length).toBeGreaterThan(0);
     expect(recognised).toEqual(none);
     expect(unrecognised).toEqual(none);
   });
 
-  it('with a second group, draws the same groups, counts and figure sentence for every car (S18.3 AC 23)', async () => {
+  it('with a second group, draws the same groups, counts and subline for every car (S18.3 AC 23, S19.3 AC 33)', async () => {
     await carWorld();
     const { second, nueva } = await moreGroups();
     const fits = await listing('p-grupo-encaja', nueva.id);
@@ -515,10 +594,10 @@ describe('the figures are the whole catalogue, whatever car is selected (ACs 29,
       [ROOT_SLUG, 3],
       ['grupo-de-prueba', 2],
     ]);
-    expect(before.figures).toEqual({ products: 5, shops: 5 });
+    expect(before.figures).toEqual({ products: 5, groups: 2 });
 
     const none = await homeCounts(null);
-    expect(none.sentence).toBe('5 productos de 5 tiendas');
+    expect(none.counts.length).toBeGreaterThan(0);
     expect(await homeCounts(CAR.slug)).toEqual(none);
     expect(await homeCounts('coche-que-no-existe')).toEqual(none);
     expect(await drawn()).toEqual(before);
@@ -532,7 +611,7 @@ describe('an admin change shows on the next read, with nothing between (AC 30, D
     const [aceite] = await fiveTargets();
     await listing('producto-a', root.id);
     const b = await listing('producto-b', aceite.id);
-    expect(await figures()).toEqual({ products: 2, shops: 2 });
+    expect(await figures()).toEqual({ products: 2, groups: 1 });
     expect((await getHomeCatalogue()).tree[0].children.map((child) => child.slug)).toEqual([aceite.slug]);
     return b;
   }
@@ -542,30 +621,30 @@ describe('an admin change shows on the next read, with nothing between (AC 30, D
   it('drops a shop and a product when the offer is hidden, and restores them when it is shown again', async () => {
     const b = await twoShops();
     await setOfferHidden(b.offerId, true);
-    expect(await figures()).toEqual({ products: 1, shops: null });
+    expect(await figures()).toEqual({ products: 1, groups: 1 });
     expect(await tileSlugs()).toEqual([]);
     await setOfferHidden(b.offerId, false);
-    expect(await figures()).toEqual({ products: 2, shops: 2 });
+    expect(await figures()).toEqual({ products: 2, groups: 1 });
     expect(await tileSlugs()).toHaveLength(1);
   });
 
   it('drops a shop and a product when the product is hidden, and restores them when it is shown again', async () => {
     const b = await twoShops();
     await setProductHidden(b.productId, true);
-    expect(await figures()).toEqual({ products: 1, shops: null });
+    expect(await figures()).toEqual({ products: 1, groups: 1 });
     expect(await tileSlugs()).toEqual([]);
     await setProductHidden(b.productId, false);
-    expect(await figures()).toEqual({ products: 2, shops: 2 });
+    expect(await figures()).toEqual({ products: 2, groups: 1 });
   });
 
   it('drops a shop and a product when its shop is unapproved, and again when its feed is', async () => {
     const b = await twoShops();
     await getDb().update(shops).set({ isApproved: false }).where(eq(shops.id, b.shopId));
-    expect(await figures()).toEqual({ products: 1, shops: null });
+    expect(await figures()).toEqual({ products: 1, groups: 1 });
     await getDb().update(shops).set({ isApproved: true }).where(eq(shops.id, b.shopId));
-    expect(await figures()).toEqual({ products: 2, shops: 2 });
+    expect(await figures()).toEqual({ products: 2, groups: 1 });
     await getDb().update(feeds).set({ isApproved: false }).where(eq(feeds.id, b.feedId));
-    expect(await figures()).toEqual({ products: 1, shops: null });
+    expect(await figures()).toEqual({ products: 1, groups: 1 });
     expect(await tileSlugs()).toEqual([]);
   });
 
@@ -576,44 +655,47 @@ describe('an admin change shows on the next read, with nothing between (AC 30, D
     const b = await listing('producto-b', nueva.id);
     const groupSlugs = async () => (await getHomeCatalogue()).tree.map((group) => group.slug);
     expect(await groupSlugs()).toEqual([ROOT_SLUG, 'grupo-de-prueba']);
-    expect(await figures()).toEqual({ products: 2, shops: 2 });
+    expect(await figures()).toEqual({ products: 2, groups: 2 });
 
     await setProductHidden(b.productId, true);
     expect(await groupSlugs()).toEqual([ROOT_SLUG]);
-    expect(await figures()).toEqual({ products: 1, shops: null });
+    expect(await figures()).toEqual({ products: 1, groups: 1 });
     await setProductHidden(b.productId, false);
     expect(await groupSlugs()).toEqual([ROOT_SLUG, 'grupo-de-prueba']);
-    expect(await figures()).toEqual({ products: 2, shops: 2 });
+    expect(await figures()).toEqual({ products: 2, groups: 2 });
 
     await setOfferHidden(b.offerId, true);
     expect(await groupSlugs()).toEqual([ROOT_SLUG]);
-    expect(await figures()).toEqual({ products: 1, shops: null });
+    expect(await figures()).toEqual({ products: 1, groups: 1 });
     await setOfferHidden(b.offerId, false);
-    expect(await figures()).toEqual({ products: 2, shops: 2 });
+    expect(await figures()).toEqual({ products: 2, groups: 2 });
   });
 
-  it('shows a new shop on the next read', async () => {
+  it('shows a new product on the next read', async () => {
     const root = await rootCategory();
     await listing('producto-a', root.id);
-    expect(await figures()).toEqual({ products: 1, shops: null });
+    expect(await figures()).toEqual({ products: 1, groups: 1 });
     await listing('producto-b', root.id);
-    expect(await figures()).toEqual({ products: 2, shops: 2 });
+    expect(await figures()).toEqual({ products: 2, groups: 1 });
   });
 });
 
-describe('the cost of the figures (AC 34, D-16)', () => {
-  it('is one extra database read on top of the category tree, with at least two shops', async () => {
+describe('the cost of the figures (S17.4 AC 34, D-16; S19.3 AC 51, Q-14)', () => {
+  // Changed by design in S19.3: the shops count left the home read, so the read is the tree read alone.
+  it('is no database read beyond the category tree, with two shops and two groups', async () => {
     const root = await rootCategory();
+    const { nueva } = await moreGroups();
     await insertListedProduct({ slug: 'uno', prices: [100, 200], categoryId: root.id });
-    await insertListedProduct({ slug: 'dos', prices: [300], categoryId: root.id });
+    await insertListedProduct({ slug: 'dos', prices: [300], categoryId: nueva.id });
     expect(await countPublicShops()).toBeGreaterThanOrEqual(2);
 
     const tree = await captureQueries(getPublicCategoryTree);
     const home = await captureQueries(getHomeCatalogue);
 
     expect(tree.queries.length).toBeGreaterThan(0);
-    expect(home.queries).toHaveLength(tree.queries.length + 1);
+    expect(home.queries).toHaveLength(tree.queries.length);
     expect(home.result.tree).toEqual(tree.result);
+    expect(home.result.figures).toEqual({ products: 2, groups: 2 });
   });
 
   it('is exactly one read for the shops count', async () => {
@@ -625,24 +707,24 @@ describe('the cost of the figures (AC 34, D-16)', () => {
   });
 });
 
-describe('a failing figure read (AC 36)', () => {
+describe('a failing tree read (S17.4 AC 36, S19.3 B4)', () => {
   it('rejects the home catalogue call, so the page gives its error page and not a wrong figure', async () => {
     const root = await rootCategory();
     await insertListedProduct({ slug: 'uno', prices: [100, 200], categoryId: root.id });
-    expect(await figures()).toEqual({ products: 1, shops: 2 });
+    expect(await figures()).toEqual({ products: 1, groups: 1 });
 
-    hoisted.shopsFailure = new Error('shops read failed');
-    await expect(getHomeCatalogue()).rejects.toThrow('shops read failed');
+    hoisted.treeFailure = new Error('tree read failed');
+    await expect(getHomeCatalogue()).rejects.toThrow('tree read failed');
     startRequest();
     const { default: HomePage } = await import('@/app/(public)/page');
-    await expect(HomePage()).rejects.toThrow('shops read failed');
+    await expect(HomePage()).rejects.toThrow('tree read failed');
   });
 
   it('writes no log line of its own when the read fails (AC 53)', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     try {
-      hoisted.shopsFailure = new Error('shops read failed');
+      hoisted.treeFailure = new Error('tree read failed');
       await expect(getHomeCatalogue()).rejects.toThrow();
       expect(error).not.toHaveBeenCalled();
       expect(log).not.toHaveBeenCalled();

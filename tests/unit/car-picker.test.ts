@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildPickerOptions,
   resolvePickerStep,
+  selectedModelLabel,
   type PickerFormat,
   type PickerMake,
   type PickerVehicle,
@@ -234,5 +235,55 @@ describe('resolvePickerStep', () => {
 
   it('is the make step for every query when there are no options', () => {
     expect(resolvePickerStep({ marca: 'seat' }, [], null).step).toBe('make');
+  });
+});
+
+// S19.3 C2 (ACs 2, 3): the home headline names the selected car by its model and generation, as the
+// vehicle list holds them, never by its make or engine.
+describe('selectedModelLabel', () => {
+  const options: PickerMake[] = buildPickerOptions(
+    [
+      vehicle({ slug: 'leon-tdi', engine: '2.0 TDI' }),
+      vehicle({ slug: 'leon-tsi', engine: '1.4 TSI' }),
+      vehicle({ slug: 'ibiza-1', model: 'Ibiza', modelSlug: 'seat-ibiza-v', generation: 'V' }),
+      vehicle({
+        slug: 'c3-1',
+        make: 'Citroën',
+        makeSlug: 'citroen',
+        model: 'C3 Aircross',
+        modelSlug: 'citroen-c3-aircross-i',
+        generation: 'I',
+      }),
+    ],
+    format,
+  );
+
+  it('is "León III" for a picked car: model and generation, no make, no engine', () => {
+    const label = selectedModelLabel(options, { makeSlug: 'seat', modelSlug: 'seat-leon-iii' });
+    expect(label).toBe('León III');
+    expect(label).not.toContain('Seat');
+    expect(label).not.toContain('TDI');
+  });
+
+  it('names the model of the car, not the first model of its make', () => {
+    expect(selectedModelLabel(options, { makeSlug: 'seat', modelSlug: 'seat-ibiza-v' })).toBe('Ibiza V');
+    expect(selectedModelLabel(options, { makeSlug: 'citroen', modelSlug: 'citroen-c3-aircross-i' })).toBe('C3 Aircross I');
+  });
+
+  it('is null with no car', () => {
+    expect(selectedModelLabel(options, null)).toBeNull();
+  });
+
+  it('is null for a make that is not in the tree', () => {
+    expect(selectedModelLabel(options, { makeSlug: 'ford', modelSlug: 'seat-leon-iii' })).toBeNull();
+  });
+
+  it('is null for a model that is not of that make in the tree', () => {
+    expect(selectedModelLabel(options, { makeSlug: 'seat', modelSlug: 'ford-focus-iv' })).toBeNull();
+    expect(selectedModelLabel(options, { makeSlug: 'citroen', modelSlug: 'seat-leon-iii' })).toBeNull();
+  });
+
+  it('is null when the tree is empty', () => {
+    expect(selectedModelLabel([], { makeSlug: 'seat', modelSlug: 'seat-leon-iii' })).toBeNull();
   });
 });

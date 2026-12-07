@@ -1,8 +1,8 @@
 /* The root category page's links to its children (S4.3). Navigation, not a
    filter: on the canvas, outside the Results panel, rectangles with a chevron.
-   The border, chevron, hover and focus values match the home tile
-   (CategoryTiles.module.css); they are restated here, not composed, so the
-   home tile can change without moving this group. */
+   The border, chevron, hover and focus values match the retired home tile
+   (S19.3 replaced it with the department card); they are restated here, not
+   composed, so the home can change without moving this group. */
 .group {
   margin-bottom: var(--space-3);
 }

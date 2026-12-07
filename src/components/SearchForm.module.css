@@ -1,9 +1,8 @@
 /* One search form, three presentations chosen by a class on the form:
-   hero (home band, on ink), page (the /buscar panel, on white) and header (the
-   site header, on ink). Sizes here are this component's own, not global tokens:
-   40rem the hero and page row width, 3rem their field and button height,
-   22rem the home panel the hero becomes from 52rem (issue 399),
-   14rem and 26rem the header form basis and maximum, 4.625rem its field basis. */
+   hero (the home's big box on the canvas, S19.3), page (the /buscar panel, on white) and
+   header (the site header, on ink). Sizes here are this component's own, not global tokens:
+   40rem the page row width, 3rem the hero and page field and button height, 44rem the hero
+   box width, 14rem and 26rem the header form basis and maximum, 4.625rem its field basis. */
 .form {
   margin: 0;
 }
@@ -70,46 +69,134 @@
   line-height: var(--leading-snug);
 }
 
-/* hero: on the ink band, left aligned, under the tagline. */
+/* hero (S19.3): the home's one big control, on the canvas, centred. One outlined box holds
+   the drawn magnifier, the field and the amber button; the label is visually hidden and stays
+   the field's name; the hint sits centred under the box. 44rem is the box width, 20px the
+   magnifier box (its path is in pixels), both this component's own sizes. */
 .hero {
-  max-width: 40rem;
-  margin-top: var(--space-3);
-}
-
-/* From 52rem the hero is the masthead panel at the right of the headline: a hairline
-   edge with a 3px amber top edge, on the frame fill. The page module places it. */
-@media (min-width: 52rem) {
-  .hero {
-    max-width: none;
-    margin-top: 0;
-    padding: var(--space-3);
-    border: 1px solid var(--color-on-frame-line);
-    border-top: 3px solid var(--color-accent);
-    border-radius: var(--radius-lg);
-  }
+  width: min(44rem, 100%);
+  margin: 0 auto;
 }
 
 .hero .label {
-  color: var(--color-on-frame);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.hero .input,
-.hero .button {
-  height: 3rem;
+.hero .row {
+  position: relative;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  padding: var(--space-0);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+/* The magnifier: a ring and a handle clipped from an empty box (evenodd keeps the ring's
+   hole whatever the path direction), filled with the muted text colour. */
+.glyph {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-inline-start: var(--space-1);
+  background: var(--color-muted);
+  clip-path: path(evenodd, "M1 8a7 7 0 1 0 14 0a7 7 0 1 0-14 0ZM3 8a5 5 0 1 1 10 0a5 5 0 1 1-10 0ZM12 13.4L17.6 19L19 17.6L13.4 12Z");
 }
 
 .hero .input {
-  font-size: var(--text-md);
+  flex: 1 1 auto;
+  height: 3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--text-lg);
+  text-overflow: ellipsis;
+}
+
+/* Firefox greys a placeholder with opacity unless it is reset. */
+.hero .input::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}
+
+.hero .button {
+  flex: none;
+  height: 3rem;
 }
 
 .hero .input:focus-visible,
 .hero .button:focus-visible {
-  outline: var(--focus-ring-on-ink);
+  outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 
+/* Focus in the field rings the whole box, and the field draws no ring of its own. Where
+   :has() is unsupported the field keeps its own ring. */
+@supports selector(:has(*)) {
+  .hero .row:has(> .input:focus-visible) {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  .hero .input:focus-visible {
+    outline: none;
+  }
+}
+
 .form.hero .hint {
-  color: var(--color-on-frame-muted);
+  margin-top: var(--space-1);
+  color: var(--color-muted);
+  text-align: center;
+}
+
+/* Below 22rem the button takes its own full-width line under the field: the outline moves
+   to the field, and the magnifier sits over the field's left padding. */
+@media (max-width: 21.99rem) {
+  .hero .row {
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .hero .row:has(> .input:focus-visible) {
+    outline: none;
+  }
+
+  .glyph {
+    position: absolute;
+    top: calc((3rem - 20px) / 2);
+    left: var(--space-1);
+    margin: 0;
+  }
+
+  .hero .input {
+    flex: 1 1 100%;
+    padding: 0 var(--space-1) 0 calc(var(--space-1) * 2 + 20px);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-bg);
+  }
+
+  .hero .input:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  .hero .button {
+    flex: 1 1 100%;
+  }
 }
 
 /* page: inside the white results panel. The field edge is the stronger border,

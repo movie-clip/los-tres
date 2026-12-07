@@ -3,13 +3,13 @@ import styles from './SearchForm.module.css';
 export type SearchFormVariant = 'hero' | 'page' | 'header';
 
 export type SearchFormProps = {
-  /** hero: the home band; page: the /buscar panel; header: the site header (T5.4.5). */
+  /** hero: the home's big box (S19.3); page: the /buscar panel; header: the site header (T5.4.5). */
   variant: SearchFormVariant;
   /** Where the form submits: SEARCH_PATH, passed by the page. */
   action: string;
   /** Search.formLabel: the accessible name of the role="search" landmark. */
   formLabel: string;
-  /** Visible label on hero and page; the accessible name of the field on header. */
+  /** The label of hero (visually hidden) and page; the accessible name of the field on header. */
   fieldLabel: string;
   /** The submit button text. */
   button: string;
@@ -23,7 +23,7 @@ export type SearchFormProps = {
    */
   car?: string | null;
   /**
-   * The field's placeholder. Only the header form passes one; null or omitted renders no
+   * The field's placeholder. The header and hero forms pass one; null or omitted renders no
    * placeholder attribute. Never the term.
    */
   placeholder?: string | null;
@@ -38,7 +38,7 @@ const TEST_IDS: Record<SearchFormVariant, { form: string; input: string; button:
 
 /**
  * The one search form: a native GET form that works without JavaScript, in three
- * presentations. A placeholder only when one is passed (the header). Display strings only.
+ * presentations. A placeholder only when one is passed (header, hero). Display strings only.
  */
 export function SearchForm({
   variant,
@@ -76,6 +76,8 @@ export function SearchForm({
       ) : null}
       {car === null ? null : <input type="hidden" name="coche" value={car} />}
       <div className={styles.row}>
+        {/* The hero's drawn magnifier (S19.3 D7): an empty decorative span, first in the box. */}
+        {variant === 'hero' ? <span className={styles.glyph} aria-hidden="true" /> : null}
         <input
           id={inputId}
           type="search"
