@@ -4,7 +4,6 @@ import { createTranslator } from 'use-intl/core';
 import messages from '../../messages/es-ES.json';
 import { countArgs } from '../../src/i18n/count';
 import { DEMO_CATEGORY_COUNTS, DEMO_CATEGORY_NAMES, DEMO_OIL_BRAND } from '../fixtures/demo';
-import { icuPlural } from '../support/messages';
 import { aria, expectSmoke, PRICE, PRODUCTS, SHOPS } from '../support/smoke';
 
 const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
@@ -77,9 +76,12 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
             - listitem:
               - link /^.+,\s${messages.Category.filterGroupName.acea}:\s${PRODUCTS}$/:
                 - /url: /^\/categoria\/${SLUG}\?acea=\S+$/
-        - paragraph: /${PRODUCTS}/
-        - combobox "${messages.Category.sortLabel}":
-          - option "${messages.Category.sortPriceAsc}" [selected]
+        - group "${messages.Category.sortLabel}":
+          - list:
+            - listitem:
+              - link "${messages.Category.sortPriceAsc}":
+                - /url: /categoria/${SLUG}
+        - paragraph: /^${PRODUCTS} · IVA incl\.$/
         - list:
           - listitem:
             - heading /DEMO Aceite .+/ [level=2]:
@@ -112,7 +114,7 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await viscosity.getByRole('link', { name: /^5W-30, /u }).click();
     await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?viscosidad=5w-30$`));
     await expect(cards).toHaveCount(AT_5W_30);
-    await expect(page.getByTestId('category-summary')).toHaveText(icuPlural(messages.Category.summary, AT_5W_30));
+    await expect(page.getByTestId('category-summary')).toHaveText(t('toolbarCount', countArgs(AT_5W_30)));
     const note = page.getByTestId('filter-note');
     await expect(note).toHaveCount(1);
     await expect(note).toHaveText(
@@ -145,7 +147,7 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await brandOption.click();
     await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?marca=${DEMO_OIL_BRAND.slug}&viscosidad=5w-30$`));
     await expect(cards).toHaveCount(brandCount);
-    await expect(page.getByTestId('category-summary')).toHaveText(icuPlural(messages.Category.summary, brandCount));
+    await expect(page.getByTestId('category-summary')).toHaveText(t('toolbarCount', countArgs(brandCount)));
 
     // Two choices: the count chip says so, brand counted; the brand is current in its group and named as selected.
     await expect(column.getByText(t('filtersSelected', { count: 2 }), { exact: true })).toBeVisible();
@@ -174,28 +176,21 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await expect(column.locator('[aria-current="true"]')).toHaveCount(0);
     await expect(column.getByText(t('filtersSelected', { count: 2 }), { exact: true })).toHaveCount(0);
 
-    // S17.2: the per-litre sort, through the page's own form. The four demo oils that hold a volume lead, by the
+    // S17.2: the per-litre sort, through the page's own sort links. The four demo oils that hold a volume lead, by the
     // exact ratio of their lowest price to their volume (Castrol 5W-30 4 L, Repsol 5W-30 4,5 L, Mobil 5W-30 4 L,
     // Shell 10W-40 5 L: tests/integration/importer-demo.test.ts reads these from the shipped feeds), each with its
     // figure; the twelve others follow, all listed, with no figure, and the note says why they are last.
     const perLitre = page.getByTestId('card-price-per-litre');
     const sortNote = page.getByTestId('category-sort-note');
-    // S17.1b: choosing the option is the whole action, so no step presses the "Ordenar" button. Until the script runs
-    // the control is the server form with its button, and a choice made then would sit unapplied. Each step therefore
-    // first waits for the script's own positive signal, the select described by the keyboard hint, and only then
-    // reads that the button is gone and chooses. The button's absence is never the thing waited on: on a new document
-    // it is absent too while the page is still streaming. The snapshot above has no button line, because that line
-    // flips with the script's readiness. The page with script off is not a browser test: its markup is
-    // tests/unit/category-components.test.ts.
-    const sortSelect = page.getByTestId('category-sort-select');
+    // S19.5 (AC 25, 29): the sort is a group of plain links, so pressing one is the whole action and needs no script.
+    const sortGroup = page.getByRole('group', { name: messages.Category.sortLabel });
+    const sortOptions = page.getByTestId('category-sort-option');
     const chooseSort = async (label: string) => {
-      await expect(sortSelect).toHaveAccessibleDescription(messages.Category.sortApplyHint);
-      await expect(page.getByTestId('category-sort-submit')).toHaveCount(0);
-      await sortSelect.selectOption({ label });
+      await sortGroup.getByRole('link', { name: label, exact: true }).click();
     };
     await expect(sortNote).toHaveCount(0);
-    // AC 25, 53: the select offers exactly the four sorts of aceite-de-motor, in this order, and no other.
-    await expect(page.getByTestId('category-sort-select').locator('option')).toHaveText([
+    // AC 24: the switch offers exactly the four sorts of aceite-de-motor, in this order, and no other.
+    await expect(sortOptions).toHaveText([
       messages.Category.sortPriceAsc,
       messages.Category.sortPricePerLitre,
       messages.Category.sortPriceDesc,
@@ -203,7 +198,7 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     ]);
     await chooseSort(messages.Category.sortPricePerLitre);
     await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?orden=precio-litro$`));
-    await expect(page.getByRole('combobox', { name: messages.Category.sortLabel })).toHaveValue('precio-litro');
+    await expect(sortGroup.locator('[aria-current="true"]')).toHaveText(messages.Category.sortPricePerLitre);
     await expect(cards).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);
     await expect(sortNote).toHaveCount(1);
     await expect(sortNote).toHaveText(messages.Category.sortNoVolumeNote);
@@ -221,8 +216,10 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await expect(cards.last().getByTestId('card-price-per-litre')).toHaveCount(0);
 
     // Back to "Menor precio": the note goes with the per-litre order and no figure moves a row.
+    // The default sort's link is the clean address (AC 25).
     await chooseSort(messages.Category.sortPriceAsc);
-    await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?orden=precio-asc$`));
+    await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}$`));
+    await expect(sortGroup.locator('[aria-current="true"]')).toHaveText(messages.Category.sortPriceAsc);
     await expect(sortNote).toHaveCount(0);
     await expect(cards).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);
   });

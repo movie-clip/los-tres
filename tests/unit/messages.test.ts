@@ -356,8 +356,7 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     'Category.metaTitle',
     'Category.metaTitlePaged',
     'Category.metaDescription',
-    'Category.summary',
-    'Category.summaryPaged',
+    'Category.toolbarCount',
     'Category.paginationLabel',
     'Category.previousPage',
     'Category.nextPage',
@@ -369,8 +368,6 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     'Category.brandChipSelectedLabel',
     'Category.brandMore',
     'Category.sortLabel',
-    'Category.sortSubmit',
-    'Category.sortApplyHint',
     'Category.sortPriceAsc',
     'Category.sortPriceDesc',
     'Category.sortName',
@@ -389,23 +386,25 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     expect(lookup('Category.metaDescription')).toContain('{category}');
     expect(lookup('Category.pageIndicator')).toContain('{page}');
     expect(lookup('Category.pageIndicator')).toContain('{pages}');
-    expect(lookup('Category.summaryPaged')).toContain('{page}');
-    expect(lookup('Category.summaryPaged')).toContain('{pages}');
     expect(lookup('Category.brandChipLabel')).toContain('{brand}');
     expect(lookup('Category.brandChipSelectedLabel')).toContain('{brand}');
     expect(lookup('Category.brandMore')).toContain('{count}');
     expect(lookup('Category.specRef')).toContain('{partNumber}');
   });
 
-  it.each(['Category.summary', 'Category.summaryPaged'])(
-    'writes %s as an ICU plural with one and other branches',
-    (key) => {
-      const message = lookup(key) as string;
-      expect(message).toMatch(/^\{count, plural,/);
-      expect(message).toMatch(/one\s*\{[^}]*#[^}]*\}/);
-      expect(message).toMatch(/other\s*\{[^}]*#[^}]*\}/);
-    },
-  );
+  // S19.5 (AC 31, 33, 34): the toolbar count, grouped from four digits by countText, never with the page.
+  it('writes Category.toolbarCount as an ICU plural with countText in other, the VAT tail and no page', () => {
+    const message = lookup('Category.toolbarCount') as string;
+    expect(message).toMatch(/^\{count, plural,/);
+    expect(message).toMatch(/one\s*\{[^}]*#[^}]*\}/);
+    expect(message).toMatch(/other\s*\{\{countText\} productos\}/);
+    expect(message).toMatch(/ · IVA incl\.$/);
+    expect(message).not.toMatch(/\{page\}|\{pages\}|Página/);
+  });
+
+  it.each(['summary', 'summaryPaged', 'sortSubmit', 'sortApplyHint'])('retires Category.%s with the select and the results card (S19.5)', (key) => {
+    expect((messages as Record<string, Record<string, unknown>>).Category).not.toHaveProperty(key);
+  });
 
   // S17.1 (AC 46, DD-12): the "all" options are gone with their strings, and the brand's name for the remove chip is new.
   it('has no Category.brandAll: "Todas las marcas" is retired with the option (AC 14, 46)', () => {

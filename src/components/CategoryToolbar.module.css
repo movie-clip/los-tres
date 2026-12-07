@@ -1,0 +1,41 @@
+/* The toolbar (S19.5, row A-5): a wrapping row on the canvas, the switch at the
+   start and the count at the end; a full row drops the count under the switch,
+   at the start. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+
+/* A paragraph inside .page is muted by globals.css; the count keeps that colour
+   at the small size. */
+.toolbar .count {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+/* Below 40rem: one row that scrolls sideways inside itself. The padding and the
+   equal negative margin keep the focus ring of the first and last control
+   inside the scroller while the content edge stays on the page column. The
+   plain count is not drawn. */
+@media (max-width: 39.99rem) {
+  .toolbar {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) calc(var(--space-2) - var(--space-1));
+    padding: var(--space-1);
+  }
+
+  .toolbar > * {
+    flex: none;
+  }
+
+  .toolbar .count {
+    display: none;
+  }
+}

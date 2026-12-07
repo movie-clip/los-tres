@@ -31,6 +31,14 @@
   margin-top: var(--space-2);
 }
 
+/* Under the toolbar (S19.5, row A-5): the car counts line and the sort note,
+   small muted lines at every width (globals.css mutes a paragraph in .page). */
+.line {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
 /* With a panel drawn (S15.5, S17.1): from 64rem the filters column beside the
    results column (strip, results card, note, list, pagination); below it one
    column, the filters column hidden. Without a panel the page has no wrapper at

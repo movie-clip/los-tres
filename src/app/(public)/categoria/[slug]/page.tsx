@@ -9,8 +9,9 @@ import { CategoryCarAction } from '@/components/CategoryCarAction';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
 import { CategoryFitLine } from '@/components/CategoryFitLine';
 import { FilterBar, FilterColumn, FilterNote, FilterStrip } from '@/components/CategoryFilters';
-import { CategoryResultsPanel } from '@/components/CategoryResultsPanel';
 import { CategorySort } from '@/components/CategorySort';
+import { CategorySortScroll } from '@/components/CategorySortScroll';
+import { CATEGORY_TOOLBAR_ID, CategoryToolbar } from '@/components/CategoryToolbar';
 import { toIllustrationKey } from '@/components/CategoryIllustration';
 import { CountsLine } from '@/components/CountsLine';
 import { DemoNotice } from '@/components/DemoNotice';
@@ -41,7 +42,6 @@ import {
 import { categoryOwnPath } from '@/server/catalogue/own-path';
 import { loadCategoryPage } from '@/server/catalogue/page-loads';
 import {
-  categoryListingParams,
   categoryListingPath,
   categoryPath,
   productPath,
@@ -218,54 +218,48 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       ? { href: pageHref(category.page + 1), label: t('nextPage') }
       : null;
 
-  // Nothing to sort with no results.
-  const sortControl =
-    category.state === 'results' ? (
-      <CategorySort
-        action={categoryPath(category.slug)}
-        label={t('sortLabel')}
-        submitLabel={t('sortSubmit')}
-        applyHint={t('sortApplyHint')}
-        name="orden"
-        options={category.sorts.map((option) => ({
-          value: sortParamValue(option),
-          label: t(SORT_LABEL_KEYS[option]),
-        }))}
-        selected={sortParamValue(sort)}
-        // The per-litre sort lists the products with no volume last, and says so when there is one (AC 36, 37).
-        note={
-          sort === 'price-per-litre' && (category.withoutVolumeCount ?? 0) > 0
-            ? t('sortNoVolumeNote')
-            : null
-        }
-        // The listing parameters the sort keeps, by the links' own builder, then the car.
-        hidden={[
-          ...categoryListingParams({ brand: selectedBrandSlug, attributes }).map(
-            ([name, value]) => ({ name, value }),
-          ),
-          ...(carSlug === null ? [] : [{ name: 'coche', value: carSlug }]),
-        ]}
-      />
+  // The sort switch (S19.5, row A-4): one plain link per sort the category offers, in the loader's order, keeping
+  // the brand, the attributes and the car and dropping the page; the default sort is the clean address. The loader
+  // already fell back for a sort the category does not offer. Nothing to sort with no results.
+  const hasResults = category.state === 'results';
+  const sortControl = hasResults ? (
+    <CategorySort
+      label={t('sortLabel')}
+      options={category.sorts.map((option) => ({
+        key: sortParamValue(option),
+        href: withCar(
+          categoryListingPath(category.slug, { brand: selectedBrandSlug, sort: option, attributes }),
+          carSlug,
+        ),
+        label: t(SORT_LABEL_KEYS[option]),
+        current: option === sort,
+      }))}
+    />
+  ) : null;
+  // The per-litre sort lists the products with no volume last, and says so when there is one (S17.2).
+  const sortNote =
+    hasResults && sort === 'price-per-litre' && (category.withoutVolumeCount ?? 0) > 0 ? (
+      <p className={styles.line} data-testid="category-sort-note">
+        {t('sortNoVolumeNote')}
+      </p>
     ) : null;
 
-  // The counts line: one product count without a car; with one, fits, no data and hidden, then the page.
-  const countsLine =
-    carFit === null ? (
-      category.pageCount > 1 ? (
-        t('summaryPaged', counts)
-      ) : (
-        t('summary', counts)
-      )
-    ) : (
-      <CountsLine
-        parts={[
-          tFit('countFits', countArgs(carFit.counts.fitsCount)),
-          tFit('countUnknown', { count: formatCount(carFit.counts.unknownCount) }),
-          tFit('countLeftOut', countArgs(carFit.counts.leftOutCount)),
-          ...(category.pageCount > 1 ? [t('pageIndicator', counts)] : []),
-        ]}
-      />
-    );
+  // The count slot (D8b): without a car the toolbar's plain count, with one the counts line under the toolbar
+  // (fits, no data, hidden). Neither carries the page: "Página n de m" is the pagination's (AC 33).
+  const toolbarCount =
+    hasResults && carFit === null ? t('toolbarCount', countArgs(category.productCount)) : null;
+  const carCountsLine =
+    hasResults && carFit !== null ? (
+      <p className={styles.line} data-testid="category-summary">
+        <CountsLine
+          parts={[
+            tFit('countFits', countArgs(carFit.counts.fitsCount)),
+            tFit('countUnknown', { count: formatCount(carFit.counts.unknownCount) }),
+            tFit('countLeftOut', countArgs(carFit.counts.leftOutCount)),
+          ]}
+        />
+      </p>
+    ) : null;
 
   // Listing with no brand and no attribute, keeping the sort and the car: the empty states' way out
   // and the strip's "Quitar todos" (AC 24, 27).
@@ -380,11 +374,15 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     listing = <ProductGrid cards={category.products.map(toCard)} />;
   }
 
-  // Strip, results card, note, listing and pagination: beside the panel's column when one is drawn, else as before.
+  // Strip, toolbar, the car counts line, the sort note, the left-out note, the listing and the pagination (D8a):
+  // beside the panel's column when one is drawn, else full width.
   const results = (
     <>
       {panel === null ? null : <FilterStrip view={panel} />}
-      <CategoryResultsPanel count={countsLine} sort={sortControl} />
+      <CategoryToolbar filters={null} sort={sortControl} count={toolbarCount} />
+      {sortControl === null ? null : <CategorySortScroll toolbarId={CATEGORY_TOOLBAR_ID} />}
+      {carCountsLine}
+      {sortNote}
       {note}
       {listing}
       {category.state === 'results' && category.pageCount > 1 ? (

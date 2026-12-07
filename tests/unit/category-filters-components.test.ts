@@ -29,7 +29,6 @@ import {
 } from '@/server/catalogue/category-query';
 import { buildFilterGroups, type AttributeFacets } from '@/server/catalogue/filter-groups';
 import { categoryListingPath } from '@/server/catalogue/paths';
-import { propValues } from '../support/element-props';
 
 // S15.5 and S17.1: the filter components as markup (ACs 1 to 3, 6, 10 to 13, 17 to 22, 36, 38, 40 to 42, 46, 47,
 // 60) and the category page that composes them (ACs 3, 4, 5, 6, 8, 15 to 16, 20 to 30, 39, 44, 45, 47, 49, 50, 52,
@@ -798,40 +797,41 @@ describe('the panel needs no script (AC 9, 38)', () => {
   it.each([
     'src/components/CategoryFilters.tsx',
     'src/components/category-filter-copy.ts',
-    'src/components/CategoryResultsPanel.tsx',
+    'src/components/CategorySort.tsx',
+    'src/components/CategoryToolbar.tsx',
     'src/app/(public)/categoria/[slug]/page.tsx',
   ])('%s is not a client module and holds no state or effect hook', (file) => {
     const source = read(file);
     expect(source).not.toMatch(/^\s*['"]use client['"]/m);
     expect(source).not.toMatch(/\buse(State|Effect|LayoutEffect|Reducer|Transition|Optimistic|ActionState)\b/);
-    expect(source).not.toMatch(/\bonChange\b|\bonClick\b/);
+    expect(source).not.toMatch(/\bonChange\b|\bonClick\b|\bonKeyDown\b/);
   });
 
-  // S17.1b (AC 18, 29): the sort control left the list above because it is the one script on the category controls.
-  // The pin keeps forbidding script everywhere else, and states what the one script may be and may not do.
-  // S19.5 (AC 55, D5): the fit line's car action is the second; L4 swaps the sort control for its scroll script.
-  it('keeps the car action and the sort control the only client modules among the category controls (AC 18, S19.5 AC 55)', () => {
+  // S19.5 (AC 29, 55, D5, TT-8): the sort is plain links and no sort or filter control is a client module. The
+  // page's only scripts are the fit line's car action and the scroll of the chosen sort segment.
+  it('keeps the car action and the sort scroll the only client modules among the category controls (S19.5 AC 55)', () => {
     const controls = readdirSync(path.join(process.cwd(), 'src/components')).filter((name) => /^(Category|category-|sort-).+\.tsx?$/.test(name));
     expect(controls.length, 'the scan must not go vacuous').toBeGreaterThanOrEqual(6);
     const clientModules = controls.filter((name) => /^\s*['"]use client['"]/m.test(read(`src/components/${name}`)));
-    expect(clientModules).toEqual(['CategoryCarAction.tsx', 'CategorySort.tsx']);
+    expect(clientModules).toEqual(['CategoryCarAction.tsx', 'CategorySortScroll.tsx']);
   });
 
-  it('keeps the sort control a client module that decides its own commits (AC 1, 13)', () => {
-    const source = read('src/components/CategorySort.tsx');
-    expect(source).toMatch(/^\s*['"]use client['"]/m);
-    expect(source).toMatch(/\bonChange\b/);
-    expect(source).toMatch(/\bonKeyDown\b/);
-  });
-
-  it('makes the one request through the form itself, so the browser builds the address (AC 1 to 5, 20)', () => {
+  it('retires the scripted sort: no sort-commit module, and the sort is no form (S19.5 AC 29)', () => {
+    const names = readdirSync(path.join(process.cwd(), 'src/components'));
+    expect(names).not.toContain('sort-commit.ts');
+    expect(names).not.toContain('CategoryResultsPanel.tsx');
     const source = stripComments(read('src/components/CategorySort.tsx'));
-    expect(source).toMatch(/\.form\?\.requestSubmit\(\)/);
-    // Not the form's other ways out: a hand-built address, a request of its own, or a soft navigation.
-    expect(source).not.toMatch(/\.submit\(|next\/(form|navigation)|\bnew URL\b|\bURLSearchParams\b|\.assign\(|\.replace\(/);
+    expect(source).not.toMatch(/<form\b|<select\b|<button\b|requestSubmit/);
   });
 
-  it.each(['src/components/CategorySort.tsx', 'src/components/sort-commit.ts'])(
+  it('lets the scroll script set the toolbar scrollLeft only, at once, and draw nothing (S19.5 AC 30)', () => {
+    const source = stripComments(read('src/components/CategorySortScroll.tsx'));
+    expect(source).toMatch(/\.scrollLeft\s*[+-]?=/);
+    expect(source).not.toMatch(/scrollIntoView|scrollTo\(|scrollBy\(|smooth/);
+    expect(source).toMatch(/return null;/);
+  });
+
+  it.each(['src/components/CategorySortScroll.tsx', 'src/components/CategorySort.tsx'])(
     '%s stores nothing, logs nothing and makes no request of its own (AC 19, 20)',
     (file) => {
       const source = stripComments(read(file));
@@ -841,18 +841,11 @@ describe('the panel needs no script (AC 9, 38)', () => {
     },
   );
 
-  it('keeps the commit rules in a plain module: not a client module, no import, no React (AC 1, 6, 13)', () => {
-    const source = stripComments(read('src/components/sort-commit.ts'));
-    expect(source).not.toMatch(/^\s*['"]use client['"]/m);
-    expect(source).not.toMatch(/^\s*import\b|\brequire\(|\bdocument\b|\bwindow\b/m);
-  });
-
   it.each([
     'src/components/CategoryFilters.tsx',
     'src/components/category-filter-copy.ts',
-    'src/components/CategoryResultsPanel.tsx',
-  ])('%s imports neither the sort control nor its rules: the panel stays server code (AC 18)', (file) => {
-    expect(read(file)).not.toMatch(/\bCategorySort\b|\bsort-commit\b/);
+  ])('%s imports neither the sort switch nor its scroll script: the panel stays server code (AC 18)', (file) => {
+    expect(read(file)).not.toMatch(/\bCategorySort\b|\bCategorySortScroll\b/);
   });
 
   it('draws the bar, the column and the strip with links and native disclosures only: no button, field, form, radio or script', () => {
@@ -1011,20 +1004,24 @@ describe('the page with the panel drawn and no selection (AC 1, 4, 8, 22, 47)', 
     const html = await renderPage(oilPage());
     const { bar, column, results } = parts(html);
     expect(html.indexOf('data-testid="filter-bar"')).toBeLessThan(html.indexOf('<aside'));
-    for (const testId of ['category-panel', 'category-sort']) {
+    for (const testId of ['category-toolbar', 'category-sort']) {
       expect(count(results, `data-testid="${testId}"`), testId).toBeGreaterThan(0);
       expect(count(column, `data-testid="${testId}"`), testId).toBe(0);
       expect(count(bar, `data-testid="${testId}"`), testId).toBe(0);
     }
   });
 
-  it('keeps every brand option in the panel and none in the results card: the card holds the count and the sort only (AC 4)', async () => {
+  it('keeps every brand option in the panel and none in the toolbar: the toolbar holds the sort and the count only (AC 4, S19.5)', async () => {
     const html = await renderPage(oilPage());
-    const panelAt = html.indexOf('data-testid="category-panel"');
-    const card = html.slice(panelAt, html.indexOf('</section>', panelAt));
-    expect(card).toContain('data-testid="category-summary"');
-    expect(card).toContain('data-testid="category-sort"');
-    expect(card).not.toMatch(/filter-option|filter-group|<hr\b|<a /);
+    const toolbarAt = html.indexOf('data-testid="category-toolbar"');
+    const toolbar = html.slice(toolbarAt, html.indexOf('data-testid="category-card"', toolbarAt));
+    expect(toolbar).toContain('data-testid="category-summary"');
+    expect(toolbar).toContain('data-testid="category-sort"');
+    expect(toolbar).not.toMatch(/filter-option|filter-group|<hr\b/);
+    // Its only links are the sort's own.
+    const anchors = openingTags(toolbar).filter((tag) => tag.startsWith('<a '));
+    expect(anchors.length).toBe(4);
+    for (const tag of anchors) expect(tag).toContain('data-testid="category-sort-option"');
     for (const testId of ['brand-chips', 'brand-chips-wide', 'brand-chips-narrow', 'brand-chip', 'brand-chip-all', 'brand-more', 'filter-option-all']) {
       expect(count(html, `data-testid="${testId}"`), testId).toBe(0);
     }
@@ -1058,8 +1055,8 @@ describe('the one-brand page draws no panel; a selected brand draws it (AC 2, 3,
     for (const testId of PANEL_IDS) expect(count(html, `data-testid="${testId}"`), testId).toBe(0);
     expect(html).not.toMatch(/class="_withFilters_/);
     expect(html).not.toMatch(/class="_results_/);
-    // The count and the sort row is still there, full width.
-    expect(count(html, 'data-testid="category-panel"')).toBe(1);
+    // The toolbar of the count and the sort is still there, full width.
+    expect(count(html, 'data-testid="category-toolbar"')).toBe(1);
     expect(count(html, 'data-testid="category-sort"')).toBe(1);
   });
 
@@ -1240,20 +1237,17 @@ describe('a selection keeps itself and the rest in every link of the page (AC 15
     expect(hrefsOf(html, 'pagination-next')).toEqual([`${base}&pagina=3&coche=${SLUG}`]);
   });
 
-  it('keeps every selection and the brand in the sort form as hidden fields, then the car, and never the page (AC 23)', async () => {
+  it('keeps every selection and the brand on each sort link, then the car, and never the page (AC 23, S19.5 AC 25)', async () => {
     const html = await renderPage(PAGE, QUERY, selectedCar());
-    const form = html.slice(html.indexOf('data-testid="category-sort"'), html.indexOf('</form>', html.indexOf('data-testid="category-sort"')));
-    const hidden = openingTags(form)
-      .filter((tag) => tag.startsWith('<input') && attr(tag, 'type') === 'hidden')
-      .map((tag) => [attr(tag, 'name'), attr(tag, 'value')]);
-    expect(hidden).toEqual([
-      ['marca', 'castrol'],
-      ['viscosidad', '5w-30'],
-      ['volumen', '4000'],
-      ['coche', SLUG],
+    const base = `/categoria/aceite-de-motor?${FIXED}&viscosidad=5w-30&volumen=4000`;
+    expect(hrefsOf(html, 'category-sort-option')).toEqual([
+      `${base}&coche=${SLUG}`,
+      `${base}&orden=precio-litro&coche=${SLUG}`,
+      `${base}&orden=precio-desc&coche=${SLUG}`,
+      `${base}&orden=nombre&coche=${SLUG}`,
     ]);
-    // The form's action is the bare category path: the browser builds the query from the fields.
-    expect(attr(openingTags(html).find((tag) => tag.startsWith('<form') && tag.includes('category-sort')) ?? '', 'action')).toBe('/categoria/aceite-de-motor');
+    // No form and no field: the links are the whole control.
+    expect(html).not.toMatch(/<form\b[^>]*category-sort|<select\b/);
   });
 
   it('writes the remove chips of the strip as the link without that selection only, brand first (AC 20, 23)', async () => {
@@ -1351,7 +1345,10 @@ describe('the strip and the panel on the page (AC 20 to 22, 26, 30, D-3, D-18)',
     expect(tagsOf(html, 'filter-active')).toHaveLength(0);
     expect(tagsOf(html, 'filter-remove-all')).toHaveLength(0);
     expect(html).not.toMatch(/seleccionad/);
-    expect(html).not.toContain('aria-current="true"');
+    // Nothing of the panel is current: the one current link is the applied sort's.
+    expect(openingTags(html).filter((tag) => tag.includes('aria-current="true"')).map((tag) => attr(tag, 'data-testid'))).toEqual([
+      'category-sort-option',
+    ]);
     // And no link of the panel carries the unknown slug.
     expect(html).not.toContain('no-existe');
   });
@@ -1383,7 +1380,7 @@ describe('the strip and the panel on the page (AC 20 to 22, 26, 30, D-3, D-18)',
       at('data-testid="filter-bar"'),
       at('<aside'),
       at('data-testid="filter-active"'),
-      at('data-testid="category-panel"'),
+      at('data-testid="category-toolbar"'),
       at('data-testid="category-sort"'),
       at('data-testid="filter-note"'),
       at('data-testid="category-card"'),
@@ -1406,7 +1403,8 @@ describe('the left-out note (AC 46, AC 47, AC 49, AC 52)', () => {
     const { bar, column, results } = parts(html);
     expect(count(bar, 'filter-note')).toBe(0);
     expect(count(column, 'filter-note')).toBe(0);
-    expect(results.indexOf('data-testid="category-panel"')).toBeLessThan(results.indexOf('data-testid="filter-note"'));
+    expect(results.indexOf('data-testid="category-toolbar"')).toBeGreaterThan(-1);
+    expect(results.indexOf('data-testid="category-toolbar"')).toBeLessThan(results.indexOf('data-testid="filter-note"'));
     expect(results.indexOf('data-testid="filter-note"')).toBeLessThan(results.indexOf('data-testid="category-card"'));
     expect(noteOf(html)).toBe('12 productos no aparecen porque no indican la viscosidad SAE.');
   });
@@ -1644,21 +1642,5 @@ describe('the search page draws no filter and carries none of the parameters (AC
     expect(names).toContain('q');
     expect(names).toContain('coche');
     for (const name of names) expect(['viscosidad', 'volumen', 'acea'], name).not.toContain(name);
-  });
-});
-
-describe('the page hands the sort control its keyboard hint; the no-script page describes nothing (S17.1b, #460)', () => {
-  it('passes Category.sortApplyHint to CategorySort, and its server markup has no hint and no aria-describedby on the select', async () => {
-    const tree = await pageElement(oilPage());
-    // CategorySort is the only component with this prop, so one value of exactly this text is the page passing it.
-    expect(propValues(tree, 'applyHint')).toEqual([messages.Category.sortApplyHint]);
-
-    // A static render is the control's server mode, before the script: nothing describes the select.
-    const html = renderToStaticMarkup(tree);
-    const select = openingTags(html).find((tag) => tag.startsWith('<select') && tag.includes('data-testid="category-sort-select"'));
-    expect(select, 'the sort select is drawn').toBeDefined();
-    expect(select).not.toContain('aria-describedby');
-    expect(html).not.toContain('category-sort-hint');
-    expect(html).not.toContain(messages.Category.sortApplyHint);
   });
 });

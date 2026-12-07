@@ -887,7 +887,7 @@ describe('a category without attribute filters draws no attribute group and igno
       const html = await renderCategory(slug, query);
       const label = `${slug} ${JSON.stringify(query)}`;
       expect(html, label).toContain('data-testid="category-card"');
-      expect(html, label).toContain('data-testid="category-panel"');
+      expect(html, label).toContain('data-testid="category-toolbar"');
       for (const testId of PANEL_IDS) expect(html, `${label} ${testId}`).not.toContain(`data-testid="${testId}"`);
       expect(html, label).not.toMatch(/class="_withFilters_/);
       expect(html, label).not.toMatch(/seleccionad/);
@@ -899,7 +899,7 @@ describe('a category without attribute filters draws no attribute group and igno
     for (const query of [{ marca: 'no-existe' }, { marca: 'no-existe', viscosidad: '5w-30' }]) {
       const html = await renderCategory(slug, query);
       const label = `${slug} ${JSON.stringify(query)}`;
-      expect(html, label).toContain('data-testid="category-panel"');
+      expect(html, label).toContain('data-testid="category-toolbar"');
       for (const testId of PANEL_IDS) expect(html, `${label} ${testId}`).not.toContain(`data-testid="${testId}"`);
       expect(html, label).not.toMatch(/seleccionad/);
       expect(html, label).not.toContain('no-existe');
@@ -1023,7 +1023,9 @@ describe('the page over the real loader (AC 5, 8, 15, 46, 47)', () => {
     expect(groupOrder(unknown)[0]).toBe('brand');
     expect(countOf(unknown, 'data-testid="filter-active"')).toBe(0);
     expect(countOf(unknown, 'seleccionad')).toBe(0);
-    expect(countOf(unknown, 'aria-current="true"')).toBe(0);
+    // No option of the panel is current: the one current link is the applied sort's (S19.5).
+    expect(countOf(unknown, 'aria-current="true"')).toBe(1);
+    expect(unknown).toMatch(/data-testid="category-sort-option" data-sort="precio-asc" aria-current="true"/);
     expect(unknown).not.toContain('no-existe');
     // Beside a real selection it adds nothing: one chip, no "Quitar todos".
     const beside = await renderOil({ marca: 'no-existe', viscosidad: '5w-30' });
