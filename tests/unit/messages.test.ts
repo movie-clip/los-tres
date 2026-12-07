@@ -48,18 +48,21 @@ describe('messages/es-ES.json (C-8)', () => {
     'Metadata.title',
     'Metadata.description',
     'Home.heading',
+    'Home.headingCar',
     'Home.tagline',
-    'Home.categoriesHeading',
+    'Home.subline',
+    'Home.sublineOne',
     'Home.searchLabel',
+    'Home.searchPlaceholder',
     'Home.searchButton',
     'Home.searchHint',
+    'Home.exploreHeading',
     'Home.allLink',
-    'Home.groupAllLink',
     'Home.productCount',
+    'Home.departmentCategories',
     'Home.emptyHeading',
     'Home.emptyBody',
     'Home.carHint',
-    'Home.carBrowse',
     'Home.stepsHeading',
     'Home.step1Title',
     'Home.step1Body',
@@ -81,8 +84,7 @@ describe('messages/es-ES.json (C-8)', () => {
     expect(lookup('Metadata.title')).toContain('{siteName}');
   });
 
-  it('words the S18.3 group link and the generic drawing label, and retires the missing-image label (D-3, D-2, D-19)', () => {
-    expect(lookup('Home.groupAllLink')).toBe('Ver todo en {name}');
+  it('words the generic drawing label and retires the missing-image label (D-2, D-19)', () => {
     expect(lookup('Product.imageGeneric')).toBe('Ilustración genérica. No es una foto del producto.');
     expect(lookup('Product.imagePlaceholder')).toBeUndefined();
   });
@@ -91,18 +93,36 @@ describe('messages/es-ES.json (C-8)', () => {
     expect(lookup('Home.heading')).not.toContain('{siteName}');
   });
 
-  it('writes Home.productCount as an ICU plural with one and other branches', () => {
+  it('writes Home.productCount as an ICU plural: # in one, the grouped {countText} in other (S19.3 C3)', () => {
     const message = lookup('Home.productCount') as string;
     expect(message).toMatch(/^\{count, plural,/);
-    expect(message).toMatch(/one\s*\{[^}]*#[^}]*\}/);
-    expect(message).toMatch(/other\s*\{[^}]*#[^}]*\}/);
+    expect(message).toMatch(/one\s*\{[^{}]*#[^{}]*\}/);
+    expect(message).toMatch(/other\s*\{\{countText\} productos\}/);
   });
 
-  it('pins the nine Home keys of the S17.4 home that remain by containment, so a later key does not break it', () => {
+  it('writes the S19.3 subline with the grouped texts and a raw count for each plural (S19.3 C3)', () => {
+    for (const key of ['Home.subline', 'Home.sublineOne']) {
+      const message = lookup(key) as string;
+      expect(message, key).toMatch(/^\{products, plural,/);
+      expect(message, key).toContain('{productsText}');
+      expect(message, key).not.toContain('#');
+    }
+    expect(lookup('Home.subline')).toMatch(/\{groups, plural,[\s\S]*\{groupsText\}/);
+    expect(lookup('Home.sublineOne')).not.toMatch(/groups|departamento/);
+    expect(lookup('Home.headingCar')).toContain('{car}');
+    expect(lookup('Home.departmentCategories')).toContain('{name}');
+  });
+
+  it('retires the S17.4 and S18.3 home keys the S19.3 home no longer draws', () => {
+    for (const key of ['categoriesHeading', 'groupAllLink', 'carBrowse']) {
+      expect(lookup(`Home.${key}`), key).toBeUndefined();
+    }
+  });
+
+  it('pins the eight Home keys of the S17.4 home that remain by containment, so a later key does not break it', () => {
     expect(Object.keys(messages.Home)).toEqual(
       expect.arrayContaining([
         'carHint',
-        'carBrowse',
         'stepsHeading',
         'step1Title',
         'step1Body',
@@ -132,8 +152,8 @@ describe('messages/es-ES.json (C-8)', () => {
     expect(messages.Footer.funding).toBe('Cómo nos financiamos');
   });
 
-  it('writes none of the S17.4 home strings inline in the page or its two new components (AC 51)', () => {
-    const files = ['src/app/(public)/page.tsx', 'src/components/HomeCarAction.tsx', 'src/components/HomeSteps.tsx'];
+  it('writes none of the home strings inline in the page or its components (S17.4 AC 51, S19.3 AC 45)', () => {
+    const files = ['src/app/(public)/page.tsx', 'src/components/HomeCarAction.tsx', 'src/components/HomeSteps.tsx', 'src/components/HomeDepartments.tsx'];
     // The plain strings of the Home namespace and of the Car and Footer strings the home reuses; the ICU ones carry placeholders.
     const strings = [
       ...Object.values(messages.Home).filter((text) => !/[{}<]/.test(text)),

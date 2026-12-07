@@ -3,89 +3,77 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { CategoryEmpty } from '@/components/CategoryEmpty';
-import { GENERIC_ILLUSTRATION, ILLUSTRATION_KEYS } from '@/components/CategoryIllustration';
-import { CategoryTiles, type CategoryTile } from '@/components/CategoryTiles';
+import { GENERIC_ILLUSTRATION } from '@/components/CategoryIllustration';
+import { HomeDepartments, type HomeDepartment } from '@/components/HomeDepartments';
 import { SearchForm, type SearchFormProps } from '@/components/SearchForm';
 
-// The home components take finished strings and hrefs only. These cover the
-// states the demo data cannot reach: five tiles, one tile, no tile.
+// The home components take finished strings and hrefs only. S19.3 F4 and F6: the department cards
+// (one, several, a head-only group, the generic drawing on every card) and the hero search box.
 
-const tile = (n: number, overrides: Partial<CategoryTile> = {}): CategoryTile => ({
-  key: `categoria-${n}`,
-  href: `/categoria/categoria-${n}`,
-  name: `Nombre ${n}`,
+const department = (n: number, overrides: Partial<HomeDepartment> = {}): HomeDepartment => ({
+  key: `grupo-${n}`,
+  href: `/categoria/grupo-${n}`,
+  name: `Grupo ${n}`,
   count: n === 1 ? '1 producto' : `${n} productos`,
-  illustration: ILLUSTRATION_KEYS[(n - 1) % ILLUSTRATION_KEYS.length],
+  chipsLabel: `Categorías de Grupo ${n}`,
+  chips: [1, 2].map((c) => ({ key: `cat-${n}-${c}`, href: `/categoria/cat-${n}-${c}`, name: `Categoría ${n}.${c}` })),
   ...overrides,
 });
 
-const five = [1, 2, 3, 4, 5].map((n) => tile(n));
-
-const renderTiles = (tiles: CategoryTile[]) =>
-  renderToStaticMarkup(createElement(CategoryTiles, { tiles }));
+const renderDepartments = (departments: HomeDepartment[]) =>
+  renderToStaticMarkup(createElement(HomeDepartments, { labelledBy: 'cabecera', departments }));
 
 const count = (html: string, needle: string) => html.split(needle).length - 1;
+const cards = (html: string) => [...html.matchAll(/<li [^>]*data-testid="home-department"[^>]*>[\s\S]*?(?=<li [^>]*data-testid="home-department"|<\/ul>$)/g)].map(([whole]) => whole);
 
-describe('CategoryTiles', () => {
-  it('renders five tiles, one link each, in the order given', () => {
-    const html = renderTiles(five);
-    expect(html).toContain('data-testid="category-tiles"');
-    expect(count(html, 'data-testid="category-tile"')).toBe(5);
-    expect(count(html, 'data-testid="category-tile-link"')).toBe(5);
-    expect(count(html, '<ul')).toBe(1);
-    const positions = five.map((t) => html.indexOf(t.name));
-    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+describe('HomeDepartments (S19.3 F4)', () => {
+  it('is one list named by the heading it is given, one card per department, in the order given', () => {
+    const html = renderDepartments([department(3), department(1), department(2)]);
+    expect(html).toMatch(/^<ul [^>]*aria-labelledby="cabecera"[^>]*data-testid="home-catalogue"|^<ul [^>]*data-testid="home-catalogue"[^>]*aria-labelledby="cabecera"/);
+    expect(count(html, 'data-testid="home-department"')).toBe(3);
+    const positions = ['Grupo 3', 'Grupo 1', 'Grupo 2'].map((name) => html.indexOf(`>${name}</h3>`));
     expect(positions.every((p) => p >= 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
   });
 
-  it('keeps the given order and never sorts', () => {
-    const html = renderTiles([five[3], five[0]]);
-    expect(html.indexOf('Nombre 4')).toBeLessThan(html.indexOf('Nombre 1'));
+  it('makes the head one link holding the name as an h3 and the count beside it, never inside the heading', () => {
+    const html = renderDepartments([department(7)]);
+    const head = /<a [^>]*data-testid="home-department-link"[^>]*>([\s\S]*?)<\/a>/.exec(html);
+    expect(head?.[0]).toMatch(/href="\/categoria\/grupo-7"/);
+    expect(head?.[1]).toMatch(/<h3[^>]*>Grupo 7<\/h3>/);
+    expect(head?.[1]).toMatch(/<\/h3><span [^>]*data-testid="home-department-count"[^>]*>7 productos<\/span>/);
+    expect(count(html, 'data-testid="home-department-link"')).toBe(1);
   });
 
-  it('renders one tile', () => {
-    const html = renderTiles([tile(1)]);
-    expect(count(html, 'data-testid="category-tile"')).toBe(1);
-    expect(count(html, '<ul')).toBe(1);
-    expect(html).toContain('data-testid="category-tile-count">1 producto<');
+  it('lists the chips under the head, named after the department, each a link in the order given', () => {
+    const html = renderDepartments([department(4)]);
+    expect(html).toMatch(/<ul [^>]*aria-label="Categorías de Grupo 4"/);
+    const chips = [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*data-testid="home-department-chip"[^>]*>([^<]*)</g)].map(([, href, name]) => [href, name]);
+    expect(chips).toEqual([
+      ['/categoria/cat-4-1', 'Categoría 4.1'],
+      ['/categoria/cat-4-2', 'Categoría 4.2'],
+    ]);
+    expect(html.indexOf('home-department-chip')).toBeGreaterThan(html.indexOf('</a>'));
   });
 
-  it('renders nothing for an empty list', () => {
-    const html = renderTiles([]);
-    expect(html).toBe('');
-    expect(html).not.toContain('<ul');
+  it('draws a department with no category as its head alone: no chip list, no empty box', () => {
+    const html = renderDepartments([department(2), department(5, { chips: [] })]);
+    const [, headOnly] = cards(html);
+    expect(headOnly).toContain('>Grupo 5</h3>');
+    expect(headOnly).not.toContain('home-department-chip');
+    expect(headOnly).not.toContain('aria-label=');
+    expect(count(html, '<ul')).toBe(2);
   });
 
-  it('links each tile to its href with the finished name and count inside the link', () => {
-    const html = renderTiles(five);
-    expect(html).toMatch(
-      /<a [^>]*href="\/categoria\/categoria-3"[^>]*data-testid="category-tile-link"/,
-    );
-    expect(html).toContain('data-testid="category-tile-name">Nombre 3<');
-    expect(html).toContain('data-testid="category-tile-count">3 productos<');
-  });
-
-  it('puts the count in the last span of the link', () => {
-    const html = renderTiles([tile(2)]);
-    const link = html.slice(html.indexOf('<a '), html.indexOf('</a>'));
-    const lastSpan = link.slice(link.lastIndexOf('<span'));
-    expect(lastSpan).toContain('data-testid="category-tile-count"');
-  });
-
-  it('draws each illustration inside an aria-hidden box', () => {
-    const html = renderTiles(five);
-    expect(count(html, 'data-testid="category-illustration"')).toBe(5);
-    const art = html.match(/<span [^>]*aria-hidden="true"[^>]*>/g) ?? [];
-    expect(art.length).toBeGreaterThanOrEqual(5);
-    expect(html).toMatch(/aria-hidden="true"[^>]*>(<svg|<img)/);
-  });
-
-  it('draws the generic drawing in the box of a tile with no drawing of its own, never an empty box (S18.3 TT-5)', () => {
-    const html = renderTiles([tile(1, { illustration: GENERIC_ILLUSTRATION })]);
-    expect(count(html, 'data-testid="category-tile"')).toBe(1);
-    expect(count(html, 'data-illustration="generic"')).toBe(1);
+  it('draws the generic drawing, hidden from the tree, on every card, even for a group addressed like an oil category (AC 29)', () => {
+    const html = renderDepartments([
+      department(1, { key: 'aceite-de-motor', href: '/categoria/aceite-de-motor', name: 'Aceite de motor' }),
+      department(2, { key: 'filtros-de-aire', href: '/categoria/filtros-de-aire', name: 'Filtros de aire' }),
+    ]);
+    expect(count(html, 'data-illustration="generic"')).toBe(2);
+    expect(count(html, 'data-illustration=')).toBe(2);
     expect(html).toMatch(/aria-hidden="true"[^>]*><svg[^>]*data-illustration="generic"/);
-    expect(html).toContain('Nombre 1');
+    expect(GENERIC_ILLUSTRATION).toBe('generic');
   });
 });
 
@@ -124,11 +112,36 @@ describe('SearchForm, hero presentation (the home form)', () => {
     expect(html).toContain('>Buscar un producto<');
   });
 
-  it('renders the input with no value and no placeholder, so a typed query is never echoed', () => {
+  it('renders the input with no value, so a typed query is never echoed', () => {
     const html = search({ value: 'filtro' });
     const input = html.match(/<input [^>]*>/)?.[0] ?? '';
     expect(input).not.toMatch(/\svalue=/);
-    expect(input).not.toMatch(/placeholder=/);
+  });
+
+  it('shows the placeholder it is given on the field, never as its name (S19.3 AC 16)', () => {
+    const html = search({ placeholder: 'aceite 5W-30, filtro…' });
+    const input = html.match(/<input [^>]*type="search"[^>]*>/)?.[0] ?? '';
+    expect(input).toContain('placeholder="aceite 5W-30, filtro…"');
+    expect(input).not.toContain('aria-label=');
+  });
+
+  it('draws the magnifier as one empty decorative span before the field, and no other mark (S19.3 ACs 16, 19)', () => {
+    const html = search();
+    const row = html.slice(0, html.indexOf('<input type="search"'));
+    expect(row.match(/<span [^>]*aria-hidden="true"[^>]*><\/span>/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<svg|<img/);
+  });
+
+  it('draws no "/" key hint and no live results (S19.3 AC 18)', () => {
+    const text = search().replace(/<[^>]+>/g, ' ');
+    expect(text).not.toContain('/');
+    expect(search()).not.toMatch(/<kbd|role="listbox"|aria-autocomplete/);
+  });
+
+  it('carries the selected car as one hidden field only when one is given (AC 14)', () => {
+    expect(search()).not.toMatch(/name="coche"/);
+    const html = search({ car: 'seat-leon-iii-2012-2020-1-6-tdi-105cv' });
+    expect(html.match(/<input type="hidden" name="coche" value="seat-leon-iii-2012-2020-1-6-tdi-105cv"\/>/g)).toHaveLength(1);
   });
 
   it('renders the hint and ties it to the input, and renders no status note', () => {
@@ -160,6 +173,11 @@ describe('SearchForm, page and header presentations', () => {
   it('keeps ids per presentation so two forms can share one document', () => {
     const ids = (html: string) => html.match(/<input [^>]*id="([^"]+)"/)?.[1];
     expect(new Set(['hero', 'page', 'header'].map((variant) => ids(search({ variant: variant as SearchFormProps['variant'] }))))).toHaveProperty('size', 3);
+  });
+
+  it('draws the magnifier in the hero only: the page and header forms are as before (S19.3 D7)', () => {
+    expect(search({ variant: 'page' })).not.toContain('aria-hidden');
+    expect(search({ variant: 'header', hint: null })).not.toContain('aria-hidden');
   });
 
   it('marks the forms that own the page search, and not the header form', () => {

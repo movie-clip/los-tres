@@ -4,41 +4,47 @@ import messages from '../../messages/es-ES.json';
 import { FIXED_CATEGORY_TREE } from '../../src/db/category-tree';
 import { DEMO_CATEGORY_NAMES, DEMO_SHARED } from '../fixtures/demo';
 import { icuPlural } from '../support/messages';
-import { aria, expectSmoke, PRODUCTS } from '../support/smoke';
+import { aria, expectSmoke } from '../support/smoke';
 
 const ROOT = FIXED_CATEGORY_TREE.slug;
+// A count as the home writes it, grouped from four digits: `50`, `2.166`. Regex source, no slashes.
+const COUNT = String.raw`\d{1,3}(?:\.\d{3})*`;
 
-// #339 (0006 rules 11 and 12): the smoke test of the home page family and journey J2. The tile
-// counts are patterns; the names are the fixed category tree's.
+// #339 (0006 rules 11 and 12): the smoke test of the home page family and journey J2, changed in place by
+// S19.3 for the new home. The counts are patterns; the names are the fixed category tree's.
 test.describe('home smoke and journey (#339)', () => {
   test('S1 smoke: the home page answers 200, its main region matches and the console is clean', async ({ page }) => {
+    // S19.3: the hero on the canvas (h1, subline with the grouped count, the search box, the car line), then
+    // "Explora el catálogo" with "Ver todo" (one group) and one department card with its category chips.
+    const explore = messages.Home.exploreHeading;
+    const rootName = DEMO_CATEGORY_NAMES[ROOT];
     await expectSmoke(
       page,
       '/',
       aria`
         - heading "${messages.Home.heading}" [level=1]
-        - paragraph: ${messages.Home.tagline}
+        - paragraph: /^${COUNT} productos?\. Te decimos dónde sale más barato\.$/
         - search:
           - searchbox "${messages.Home.searchLabel}"
           - button "${messages.Home.searchButton}"
-        - text: ${messages.Car.groupLabel}
         - button "${messages.Car.select}"
         - paragraph: ${messages.Home.carHint}
-        - paragraph:
-          - strong: /^[\d.]+$/
-          - text: /productos? de/
-          - strong: /^[\d.]+$/
-          - text: /tiendas/
-        - heading "${messages.Home.categoriesHeading}" [level=2]
-        - link /${messages.Home.allLink} ${PRODUCTS}/:
-          - /url: /categoria/${ROOT}
-        - list:
-          - listitem:
-            - link /${DEMO_CATEGORY_NAMES['aceite-de-motor']} ${PRODUCTS}/:
-              - /url: /categoria/aceite-de-motor
-          - listitem:
-            - link /${DEMO_CATEGORY_NAMES['filtros-de-aceite']} ${PRODUCTS}/:
-              - /url: /categoria/filtros-de-aceite
+        - region "${explore}":
+          - heading "${explore}" [level=2]
+          - link /^${messages.Home.allLink} ${COUNT} productos?$/:
+            - /url: /categoria/${ROOT}
+          - list "${explore}":
+            - listitem:
+              - link /^${rootName} ${COUNT} productos?$/:
+                - /url: /categoria/${ROOT}
+                - heading "${rootName}" [level=3]
+              - list "Categorías de ${rootName}":
+                - listitem:
+                  - link "${DEMO_CATEGORY_NAMES['aceite-de-motor']}":
+                    - /url: /categoria/aceite-de-motor
+                - listitem:
+                  - link "${DEMO_CATEGORY_NAMES['filtros-de-aceite']}":
+                    - /url: /categoria/filtros-de-aceite
         - region "${messages.Home.stepsHeading}":
           - heading "${messages.Home.stepsHeading}" [level=2]
           - list:
@@ -61,27 +67,33 @@ test.describe('home smoke and journey (#339)', () => {
     const leaf = 'filtros-de-aceite';
     await page.goto('/');
 
-    // The products number of the figures sentence is the count beside "Ver todo el catálogo" (AC 22).
-    const figures = page.getByTestId('home-figures');
-    await expect(figures).toBeVisible();
-    const figure = /^([\d.]+) productos?(?: de [\d.]+ tiendas)?$/.exec((await figures.innerText()).trim());
-    expect(figure, 'the figures sentence').not.toBeNull();
-    const figureProducts = Number((figure?.[1] ?? '').replace(/\./g, ''));
-    expect(figureProducts).toBeGreaterThan(0);
-    await expect(page.getByTestId('home-all-count')).toHaveText(icuPlural(messages.Home.productCount, figureProducts));
+    // S19.3 (ACs 9, 10, 32): the subline's product count, the count in "Ver todo" and the one card's count
+    // are the same number, written with the es-ES grouping.
+    const subline = /^([\d.]+) productos?\. /.exec((await page.getByTestId('home-subline').innerText()).trim());
+    expect(subline, 'the subline').not.toBeNull();
+    const n = Number((subline?.[1] ?? '').replace(/\./g, ''));
+    expect(n).toBeGreaterThan(0);
+    const countIn = async (testId: string) =>
+      Number((/([\d.]+) productos?/.exec(await page.getByTestId(testId).innerText())?.[1] ?? '').replace(/\./g, ''));
+    expect(await countIn('home-all-link')).toBe(n);
+    expect(await countIn('home-department-count')).toBe(n);
 
-    // The tile is found inside the tiles list: the new blocks hold no link named like a tile.
-    const tile = page
-      .getByTestId('category-tiles')
-      .getByRole('link', { name: new RegExp(`^${DEMO_CATEGORY_NAMES[leaf]} \\d+ productos?$`) });
-    const shown = Number(/(\d+)/.exec(await tile.innerText())?.[1]);
-    expect(shown).toBeGreaterThan(0);
+    // "Ver todo" opens the one group's page, which counts the same products (invariant I-1). The root lists
+    // more than one page, so its summary goes on with the page indicator after " · ".
+    await page.getByTestId('home-all-link').click();
+    await expect(page).toHaveURL(new RegExp(`/categoria/${ROOT}$`));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(DEMO_CATEGORY_NAMES[ROOT]);
+    await expect(page.getByText(new RegExp(`^${icuPlural(messages.Category.summary, n)}(?: ·|$)`))).toBeVisible();
 
-    await tile.click();
+    // Back home, a category chip of the card opens that category.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    await page
+      .getByTestId('home-catalogue')
+      .getByRole('link', { name: DEMO_CATEGORY_NAMES[leaf], exact: true })
+      .click();
     await expect(page).toHaveURL(new RegExp(`/categoria/${leaf}$`));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(DEMO_CATEGORY_NAMES[leaf]);
-    // The home count and the category page count are the same number (invariant I-1).
-    await expect(page.getByText(icuPlural(messages.Category.summary, shown), { exact: true })).toBeVisible();
 
     await page.getByRole('link', { name: DEMO_SHARED.title, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/producto/${DEMO_SHARED.slug}$`));

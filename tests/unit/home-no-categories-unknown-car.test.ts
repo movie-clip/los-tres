@@ -63,7 +63,7 @@ describe('home page with no public category and an unrecognised car', () => {
     const { renderToStaticMarkup } = await import('react-dom/server');
     const { default: HomePage } = await import('@/app/(public)/page');
     const html = renderToStaticMarkup(await HomePage());
-    for (const absent of ['home-car-action', 'home-car-select', 'home-figures', 'home-steps', 'home-funding-link', 'category-tiles']) {
+    for (const absent of ['home-car-action', 'home-car-select', 'home-figures', 'home-steps', 'home-funding-link', 'home-catalogue', 'home-department']) {
       expect(html, absent).not.toContain(absent);
     }
     expect(hoisted.read).toHaveBeenCalled();

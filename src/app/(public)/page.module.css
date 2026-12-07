@@ -1,21 +1,23 @@
-/* Full-bleed ink band under the header: a normal full-width block, no viewport
-   units. The header's own hairline separates the two; the inner column matches `.page`. */
-.panel {
-  background: var(--color-frame);
-  color: var(--color-on-frame);
-}
-
-.panelInner {
+/* The home hero (S19.3): a normal full-width block on the canvas directly under the header,
+   no band and no fill of its own, never viewport units. One centred column at the content
+   width: the unknown-car notice, the h1 with its amber bar, the subline, the search form with
+   its hint, the car line. The top padding is the old masthead's own value, a constant here. */
+.heroInner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
   max-width: var(--content-width);
   margin: 0 auto;
-  padding: clamp(2rem, 1.2rem + 3vw, 3.5rem) var(--gutter);
+  padding: clamp(2rem, 1.2rem + 3vw, 3.5rem) var(--gutter) var(--space-4);
+  text-align: center;
 }
 
-/* The unknown-car notice, first in the column: the same 36rem measure as the title,
-   a step above the title. */
+/* The unknown-car notice, first in the column: 36rem at most, centred. */
 .notice {
+  box-sizing: border-box;
+  width: 100%;
   max-width: 36rem;
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 
 /* The wrapper's one child: its own bottom margin gives way to the wrapper's. Class plus
@@ -24,56 +26,16 @@
   margin-bottom: 0;
 }
 
-/* From 52rem, with a search form, the masthead is two columns. The right column is one block,
-   the search panel and the car panel, spanning every row, so nothing in the left column (the
-   notice, a longer headline) can move it. The left column is one top-aligned stack: notice,
-   headline, tagline, then the figures directly under the tagline (S17.4, D-26). The 1fr row
-   absorbs the height the block needs. DOM order is unchanged. Without a form (no category)
-   it stays one column (issue 399). */
-@media (min-width: 52rem) {
-  .panelInner:has(> .aside) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 22rem;
-    grid-template-rows: auto auto auto auto 1fr;
-    grid-template-areas:
-      'notice aside'
-      'title aside'
-      'tagline aside'
-      'figures aside'
-      '. aside';
-    column-gap: var(--space-4);
-    row-gap: 0;
-  }
-
-  .panelInner > .aside {
-    grid-area: aside;
-    align-self: start;
-    min-width: 0;
-  }
-
-  .panelInner > .notice {
-    grid-area: notice;
-  }
-
-  .panelInner > .title {
-    grid-area: title;
-    align-self: start;
-  }
-
-  .panelInner > .tagline {
-    grid-area: tagline;
-    align-self: start;
-  }
-}
-
 .title {
-  max-width: 36rem;
+  max-width: 44rem;
   margin: 0;
+  color: var(--color-text);
   font-size: var(--text-display);
   font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 /* At 200% zoom on a narrow phone the title steps down the type scale. */
@@ -83,30 +45,40 @@
   }
 }
 
-/* The short amber bar under the title: an empty pseudo-element, no text. */
+/* The short amber bar under the title: an empty pseudo-element, no text, centred. */
 .title::after {
   content: '';
   display: block;
   width: 3rem;
   height: var(--space-0);
-  margin: var(--space-2) 0;
+  margin: var(--space-2) auto 0;
   background: var(--color-accent);
 }
 
-/* The car action's slot in the masthead: the action draws its own hairline or panel. */
-.car {
-  min-width: 0;
-}
-
-/* Two classes: `.page p` (0,1,1) would otherwise grey the tagline. */
-.panel .tagline {
-  max-width: 36rem;
-  margin: 0;
-  color: var(--color-on-frame-muted);
+/* Two classes, in case the hero ever sits inside `.page`, whose `p` rule is (0,1,1). */
+.hero .subline {
+  max-width: 40rem;
+  margin: var(--space-2) 0 var(--space-3);
+  color: var(--color-muted);
   font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  text-wrap: balance;
 }
 
-.sectionHead {
+/* The page body follows the hero's own bottom space, so the catalogue head sits --space-4
+   under the hero. Two classes beat the global `.page` padding whatever the sheet order. */
+.hero + .below {
+  padding-top: 0;
+}
+
+/* The steps keep --space-4 under the cards at every width: this margin and the steps' own
+   top margin collapse to the larger. */
+.catalogue {
+  margin-bottom: var(--space-4);
+}
+
+/* The catalogue head: the h2 on the left and, with one group only, "Ver todo" on the right. */
+.catalogueHead {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -122,60 +94,8 @@
   line-height: var(--leading-snug);
 }
 
-/* Several groups (S18.3): one block per group. Every block after the first keeps the steps
-   section's own top gap, so the page has one rhythm. With one group no block is drawn. */
-.group + .group {
-  margin-top: var(--space-3);
-}
-
-@media (min-width: 40rem) {
-  .group + .group {
-    margin-top: var(--space-4);
-  }
-}
-
-/* The hairline under a group's head, drawn only when the block has tiles (D-13). */
-.groupHead {
-  padding-bottom: var(--space-1);
-  border-bottom: 1px solid var(--color-border);
-}
-
-/* A group with no tile is its head alone: the block gap is the only space after it (D-7). */
-.headOnly {
-  margin-bottom: 0;
-}
-
-/* A group link's count and chevron are one unbreakable unit, so the chevron never sits alone
-   on a line (CR-2, D-22). The count draws the chevron; the link's own is switched off. The
-   one-group link keeps its own chevron as on main. */
-.groupCount {
-  display: inline-flex;
-  align-items: center;
-  column-gap: var(--space-1);
-  white-space: nowrap;
-}
-
-.groupCount::after {
-  content: '';
-  flex: none;
-  width: 0.5rem;
-  height: 0.875rem;
-  background: var(--color-ink);
-  clip-path: polygon(0 0, 35% 0, 100% 50%, 35% 100%, 0 100%, 65% 50%);
-}
-
-.group .allLink::after {
-  content: none;
-}
-
-/* A long group name wraps in the heading and in the link label, with no clamp. */
-.group .sectionTitle,
-.group .allLink {
-  overflow-wrap: anywhere;
-}
-
-/* The root link: text, count and chevron on one line while they fit, then the
-   count and chevron drop under the label, left aligned. A full-height tap target. */
+/* A link with a count and a chevron, a full-height tap target. The steps' financing link
+   composes this look (HomeSteps.module.css), chevron on the link included. */
 .allLink {
   display: inline-flex;
   flex-wrap: wrap;
@@ -204,16 +124,34 @@
   outline-offset: var(--focus-offset);
 }
 
+/* The chevron is a filled shape clipped from an empty box: decorative, no text. */
+.allLink::after {
+  content: '';
+  width: 0.5rem;
+  height: 0.875rem;
+  background: var(--color-ink);
+  clip-path: polygon(0 0, 35% 0, 100% 50%, 35% 100%, 0 100%, 65% 50%);
+}
+
+/* "Ver todo": the count and the chevron are one unbreakable unit, so the chevron never sits
+   alone on a line (CR-2). The count draws the chevron; the link's own is switched off. */
+.catalogueHead .allLink::after {
+  content: none;
+}
+
 .allCount {
+  display: inline-flex;
+  align-items: center;
+  column-gap: var(--space-1);
   color: var(--color-muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
   white-space: nowrap;
 }
 
-/* The chevron is a filled shape clipped from an empty box: decorative, no text. */
-.allLink::after {
+.allCount::after {
   content: '';
+  flex: none;
   width: 0.5rem;
   height: 0.875rem;
   background: var(--color-ink);

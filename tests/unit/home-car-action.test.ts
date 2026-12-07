@@ -7,11 +7,12 @@ import { describe, expect, it } from 'vitest';
 
 import { HomeCarAction, type HomeCarActionProps } from '@/components/HomeCarAction';
 
-// S17.4 ACs 8, 10, 13, 15, 16, 18 and 19: the states of the home car action, rendered as the server
-// draws them. A static render is the page without script: the select action and "Cambiar" are plain
-// anchors to the picker page (AC 10, 15). With script they are buttons that open the dialog; that
-// swap is not observable here, so J6 of the e2e presses them. Strings are sentinels: the copy itself is
-// pinned by home-page.test.ts over the real message file.
+// S19.3 F7 (ACs 21 to 23; S17.4 ACs 10, 15, 16, 18): the states of the home car line, rendered as the
+// server draws them. A static render is the page without script: the select action and "Cambiar" are plain
+// anchors to the picker page. With script they are buttons that open the dialog; that swap is not
+// observable here, so J6 of the e2e presses them. Strings are sentinels: the copy itself is pinned by
+// home-page.test.ts over the real message file. The line has no visible "Tu coche" label and no
+// "Ver productos para tu coche" link (Q-11).
 
 const CAR = {
   slug: 'seat-leon-iii-2012-2020-1-6-tdi-105cv',
@@ -26,12 +27,10 @@ const LINKS = {
 };
 
 const STRINGS: HomeCarActionProps['strings'] = {
-  label: 'ETIQUETA',
   select: 'ELEGIR',
   change: 'CAMBIAR',
   changeLabel: 'CAMBIAR-NOMBRE',
   hint: 'PISTA',
-  browse: 'VER-PRODUCTOS',
   dialog: { title: 'T', close: 'C', closeLabel: 'CL', picker: {} as HomeCarActionProps['strings']['dialog']['picker'] },
 };
 
@@ -40,28 +39,26 @@ function render(props: Partial<HomeCarActionProps> = {}): string {
     car: null,
     options: [],
     links: LINKS,
-    browseHref: null,
     strings: STRINGS,
     ...props,
   };
   return renderToStaticMarkup(createElement(HomeCarAction, full));
 }
 
-const withCar = (extra: Partial<HomeCarActionProps> = {}) =>
-  render({ car: CAR, browseHref: `/categoria/raiz?coche=${CAR.slug}`, ...extra });
+const withCar = (extra: Partial<HomeCarActionProps> = {}) => render({ car: CAR, ...extra });
 
 const anchor = (html: string, testId: string) =>
   html.match(new RegExp(`<a\\b[^>]*data-testid="${testId}"[^>]*>`))?.[0] ?? null;
 const hrefOf = (tag: string | null) => /href="([^"]*)"/.exec(tag ?? '')?.[1]?.replaceAll('&amp;', '&');
+const textOf = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
-describe('HomeCarAction with no car (ACs 8, 10)', () => {
+describe('HomeCarAction with no car (S19.3 AC 21; S17.4 AC 10)', () => {
   const html = render();
 
-  it('draws the label as plain text, the select action and the hint', () => {
+  it('draws the select action and the hint, and no other text: no "Tu coche" label (AC 22)', () => {
     expect(html).toContain('data-testid="home-car-action"');
-    expect(html).toMatch(/<span [^>]*>ETIQUETA<\/span>/);
     expect(html).toMatch(/<p [^>]*>PISTA<\/p>/);
-    expect(html).toContain('>ELEGIR<');
+    expect(textOf(html)).toBe('ELEGIR PISTA');
   });
 
   it('draws the select action as a link to the picker page and its glyph as decoration', () => {
@@ -76,7 +73,6 @@ describe('HomeCarAction with no car (ACs 8, 10)', () => {
     expect(html).not.toContain('home-car-name');
     expect(html).not.toContain('home-car-browse');
     expect(html).not.toContain('home-car-change');
-    expect(html).not.toContain('VER-PRODUCTOS');
     expect(html).not.toContain('CAMBIAR');
     expect(html).not.toMatch(/quitar/i);
     expect(html).not.toContain('<dialog');
@@ -88,22 +84,19 @@ describe('HomeCarAction with no car (ACs 8, 10)', () => {
   });
 });
 
-describe('HomeCarAction with a recognised car (ACs 13, 15, 16, 19)', () => {
+describe('HomeCarAction with a recognised car (S19.3 ACs 22, 23; S17.4 ACs 15, 16, 19)', () => {
   const html = withCar();
 
-  it('draws the label, the car name and no hint', () => {
-    expect(html).toMatch(/<span [^>]*>ETIQUETA<\/span>/);
+  it('draws the car glyph, the car name and "Cambiar", and no other text: no label, no hint, no browse link (AC 22)', () => {
     expect(html).toMatch(/data-testid="home-car-name"[^>]*>Seat León III 1\.6 TDI</);
-    expect(html).not.toContain('PISTA');
+    expect(textOf(html)).toBe('Seat León III 1.6 TDI CAMBIAR');
+    expect(html).not.toContain('home-car-browse');
+    // The glyph is decoration, before the name.
+    const beforeName = html.slice(0, html.indexOf('data-testid="home-car-name"'));
+    expect(beforeName).toMatch(/<span [^>]*aria-hidden="true"[^>]*><\/span>/);
   });
 
-  it('links "Ver productos para tu coche" to the href it is given', () => {
-    const browse = anchor(html, 'home-car-browse');
-    expect(hrefOf(browse)).toBe(`/categoria/raiz?coche=${CAR.slug}`);
-    expect(html).toMatch(/data-testid="home-car-browse"[^>]*>VER-PRODUCTOS</);
-  });
-
-  it('draws "Cambiar" as a link to the picker at the car, with the longer accessible name (AC 15)', () => {
+  it('draws "Cambiar" as a link to the picker at the car, with the longer accessible name (AC 23)', () => {
     const change = anchor(html, 'home-car-change');
     expect(change).not.toBeNull();
     expect(hrefOf(change)).toBe(LINKS.change);
@@ -116,7 +109,7 @@ describe('HomeCarAction with a recognised car (ACs 13, 15, 16, 19)', () => {
     expect(hrefOf(anchor(fallback, 'home-car-change'))).toBe(LINKS.select);
   });
 
-  it('draws no select button, no removal and no dialog (AC 16)', () => {
+  it('draws no select button, no removal and no dialog (S17.4 AC 16)', () => {
     expect(html).not.toContain('home-car-select');
     expect(html).not.toContain('ELEGIR');
     expect(html).not.toMatch(/quitar/i);
@@ -125,18 +118,13 @@ describe('HomeCarAction with a recognised car (ACs 13, 15, 16, 19)', () => {
     expect(html).not.toContain('role="group"');
   });
 
-  it('draws no browse link when it is given no address', () => {
-    expect(withCar({ browseHref: null })).not.toContain('home-car-browse');
-  });
-
-  it('draws the name it is given, never a database id, and a long name in full (AC 18)', () => {
+  it('draws the name it is given, never a database id, and a long name in full (AC 23)', () => {
     const long = 'Citroën C3 Aircross I (2017-) 1.2 PureTech 110 CV con un nombre muy largo que se parte en líneas';
     const named = renderToStaticMarkup(
       createElement(HomeCarAction, {
         car: { ...CAR, name: long, id: 424242 } as HomeCarActionProps['car'],
         options: [],
         links: LINKS,
-        browseHref: '/categoria/raiz',
         strings: STRINGS,
       }),
     );
@@ -145,7 +133,7 @@ describe('HomeCarAction with a recognised car (ACs 13, 15, 16, 19)', () => {
   });
 });
 
-describe('HomeCarAction source (ACs 11, 18, 53)', () => {
+describe('HomeCarAction source (S17.4 ACs 11, 18, 53)', () => {
   const read = (file: string) => readFileSync(path.resolve(process.cwd(), file), 'utf8');
 
   it('picks through the shared pick path and runs no effect and no storage access of its own', () => {
