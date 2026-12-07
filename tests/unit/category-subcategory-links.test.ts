@@ -49,6 +49,9 @@ const SELECTED_CAR: CarContext = {
     makeSlug: ENTRY.makeSlug,
     modelSlug: ENTRY.modelSlug,
     name: `${ENTRY.make} ${ENTRY.model}`,
+    model: ENTRY.model,
+    generation: ENTRY.generation,
+    powerCv: ENTRY.powerCv,
   },
   path: null,
 };

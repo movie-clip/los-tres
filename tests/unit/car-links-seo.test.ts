@@ -10,6 +10,9 @@ const vehicle: SelectedVehicle = {
   makeSlug: 'seat',
   modelSlug: 'seat-leon-iii',
   name: 'Seat León III',
+  model: 'León',
+  generation: 'III',
+  powerCv: 105,
 };
 
 const states: CarContext[] = [

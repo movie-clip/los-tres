@@ -883,7 +883,16 @@ describe('the panel needs no script (AC 9, 38)', () => {
 function selectedCar(): CarContext {
   return {
     state: 'selected',
-    vehicle: { id: 1, slug: SLUG, makeSlug: ENTRY.makeSlug, modelSlug: ENTRY.modelSlug, name: `${ENTRY.make} ${ENTRY.model}` },
+    vehicle: {
+      id: 1,
+      slug: SLUG,
+      makeSlug: ENTRY.makeSlug,
+      modelSlug: ENTRY.modelSlug,
+      name: `${ENTRY.make} ${ENTRY.model}`,
+      model: ENTRY.model,
+      generation: ENTRY.generation,
+      powerCv: ENTRY.powerCv,
+    },
     path: null,
   };
 }

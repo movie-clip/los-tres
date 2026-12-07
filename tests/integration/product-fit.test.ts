@@ -70,7 +70,16 @@ async function world() {
 function selected(vehicle: { id: number; slug: string }, name = 'Marca Modelo I 1.0'): CarContext {
   return {
     state: 'selected',
-    vehicle: { id: vehicle.id, slug: vehicle.slug, makeSlug: 'marca', modelSlug: 'marca-modelo-i', name },
+    vehicle: {
+      id: vehicle.id,
+      slug: vehicle.slug,
+      makeSlug: 'marca',
+      modelSlug: 'marca-modelo-i',
+      name,
+      model: 'Modelo',
+      generation: 'I',
+      powerCv: 68,
+    },
     path: null,
   };
 }

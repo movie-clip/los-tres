@@ -56,6 +56,9 @@ export const getCarContext = cache(async (): Promise<CarContext> => {
         generation: found.generation,
         engine: found.engine,
       }),
+      model: found.model,
+      generation: found.generation,
+      powerCv: found.powerCv,
     },
     path,
   };
