@@ -21,6 +21,16 @@ export function distinctShopCountSql(): SQL<number> {
 }
 
 /**
+ * shops.name of the lowest-priced row of the group; a tie by shops.name, then
+ * offers.id, the order the product page lists its offers in (S19.4 D-9, AC 9).
+ * For a grouped query over offers ⋈ feeds ⋈ shops under the visibility
+ * builders, so the group's rows are the visible offers and the name is never null.
+ */
+export function lowestPriceShopNameSql(): SQL<string> {
+  return sql<string>`(array_agg(${shops.name} order by ${offers.priceCents}, ${shops.name}, ${offers.id}))[1]`;
+}
+
+/**
  * Distinct shops with at least one offer on the site now (D-2), across the whole
  * catalogue, whatever car is selected (D-7). Counts shops.id, never offers.
  * Visibility is offerOnSiteWhere() only, never restated here (guardrail 1).

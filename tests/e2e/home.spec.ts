@@ -16,6 +16,7 @@ test.describe('home smoke and journey (#339)', () => {
   test('S1 smoke: the home page answers 200, its main region matches and the console is clean', async ({ page }) => {
     // S19.3: the hero on the canvas (h1, subline with the grouped count, the search box, the car line), then
     // "Explora el catálogo" with "Ver todo" (one group) and one department card with its category chips.
+    // S19.4: with script the field is the live panel's combobox, so the snapshot also waits for hydration.
     const explore = messages.Home.exploreHeading;
     const rootName = DEMO_CATEGORY_NAMES[ROOT];
     await expectSmoke(
@@ -25,7 +26,7 @@ test.describe('home smoke and journey (#339)', () => {
         - heading "${messages.Home.heading}" [level=1]
         - paragraph: /^${COUNT} productos?\. Te decimos dónde sale más barato\.$/
         - search:
-          - searchbox "${messages.Home.searchLabel}"
+          - combobox "${messages.Home.searchLabel}"
           - button "${messages.Home.searchButton}"
         - button "${messages.Car.select}"
         - paragraph: ${messages.Home.carHint}

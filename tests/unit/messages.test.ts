@@ -155,8 +155,11 @@ describe('messages/es-ES.json (C-8)', () => {
   it('writes none of the home strings inline in the page or its components (S17.4 AC 51, S19.3 AC 45)', () => {
     const files = ['src/app/(public)/page.tsx', 'src/components/HomeCarAction.tsx', 'src/components/HomeSteps.tsx', 'src/components/HomeDepartments.tsx'];
     // The plain strings of the Home namespace and of the Car and Footer strings the home reuses; the ICU ones carry placeholders.
+    // Home.liveShortcut is exempt: its value "/" is in every import path, so a text scan cannot tell it from code (S19.4).
     const strings = [
-      ...Object.values(messages.Home).filter((text) => !/[{}<]/.test(text)),
+      ...Object.entries(messages.Home)
+        .filter(([key, text]) => key !== 'liveShortcut' && !/[{}<]/.test(text))
+        .map(([, text]) => text),
       messages.Car.groupLabel,
       messages.Car.select,
       messages.Car.change,

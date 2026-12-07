@@ -1,0 +1,239 @@
+/* The home hero's live results (S19.4): the "/" key cap inside the box and the panel that hangs
+   under it. Drawn by script only. This component's own sizes: 2.75rem the drawing box, 1.5rem the
+   key cap, 3px the inset of the highlighted row's ring (the focus ring's width), and 1 the panel's
+   stacking layer over the page that follows the hero. The panel takes the box's width (the
+   SearchForm hero row, min(44rem, 100%)) by its left and right edges; it never moves the page. */
+
+/* The key cap: the Chip look, a static mark between the field and the button. Hidden while the
+   field has focus or holds text (the hero always has a placeholder), and on a phone. */
+.keyCap {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-chip-bg);
+  color: var(--color-chip-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  pointer-events: none;
+  user-select: none;
+}
+
+input:focus ~ .keyCap,
+input:not(:placeholder-shown) ~ .keyCap {
+  display: none;
+}
+
+@media (max-width: 39.99rem) {
+  .keyCap {
+    display: none;
+  }
+}
+
+/* The spoken count: visually hidden, the VehicleList pattern. */
+.status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The panel hangs from the box's outline: its edges on the box's outer edges (the row's 1px
+   border), a --space-1 gap below it that clears the ring. Flat: no shadow, no motion. */
+.panel {
+  position: absolute;
+  top: calc(100% + 1px + var(--space-1));
+  right: -1px;
+  left: -1px;
+  z-index: 1;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  color: var(--color-text);
+  text-align: left;
+}
+
+/* CR-3: a short panel (one line, one row) is never shorter than what lies under the box, so it
+   covers the hint and the whole car line instead of cutting through them. The height is that
+   content's own, from the same tokens: the hint (--space-1 margin, one --text-sm line), the car
+   line's --space-2 margin, then the car line itself, which ends --space-1 above the panel's
+   bottom edge (the panel's own --space-1 offset). Below 40rem the car line is two rows: a
+   tap-target control, a --space-1 gap and up to two --text-md lines (the hint, or a long car
+   name that wraps); from 40rem it is one tap-target row. A taller panel is unchanged. */
+.panel {
+  min-height: calc(
+    var(--space-1) + var(--text-sm) * var(--leading-snug) + var(--space-2) + var(--tap-target) + var(--space-1) +
+      2 * var(--text-md) * var(--leading-snug)
+  );
+}
+
+@media (min-width: 40rem) {
+  .panel {
+    min-height: calc(var(--space-1) + var(--text-sm) * var(--leading-snug) + var(--space-2) + var(--tap-target));
+  }
+}
+
+.group + .group {
+  border-top: 1px solid var(--color-border);
+}
+
+.heading {
+  padding: var(--space-1) var(--space-2) var(--space-0);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+}
+
+/* A row: one link, the option. Drawing, text, price. */
+.option {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+  align-items: start;
+  box-sizing: border-box;
+  min-height: var(--tap-target);
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  text-decoration: none;
+}
+
+.option + .option {
+  border-top: 1px solid var(--color-border);
+}
+
+.option:hover,
+.option:active,
+.option[aria-selected='true'] {
+  background: var(--color-canvas);
+}
+
+.option:hover .name,
+.option:active .name,
+.option[aria-selected='true'] .name {
+  text-decoration: underline;
+}
+
+/* The keyboard highlight: the focus ring drawn inside the row, so the panel's rounded clip
+   never cuts it. */
+.option[aria-selected='true'] {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
+}
+
+.art {
+  display: block;
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-chip-bg);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* A product's title and shop line: two lines, then an ellipsis. A category name is never clamped. */
+.option[data-kind='product'] .name,
+.option[data-kind='product'] .meta {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.from {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.amount {
+  color: var(--color-price);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* No match and failed request: one line, no group, no row. */
+.line {
+  padding: var(--space-2);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+/* Below 22rem the hero row has no border and the button wraps under the field: the panel hangs
+   from the row's own edges, and the price sits under the text, left aligned. */
+@media (max-width: 21.99rem) {
+  .panel {
+    top: calc(100% + var(--space-1));
+    right: 0;
+    left: 0;
+  }
+
+  .option {
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+  }
+
+  .price {
+    grid-column: 2;
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+
+/* At 14rem and below the drawing box is not drawn and the row is one column. */
+@media (max-width: 14rem) {
+  .option {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .art {
+    display: none;
+  }
+
+  .price {
+    grid-column: 1;
+  }
+}
