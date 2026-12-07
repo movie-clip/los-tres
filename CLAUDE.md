@@ -128,7 +128,7 @@ Always:
 - `LOCAL_COLLECTED_DATA=true` only in the owner's local `.env` (`docs/feeds/catalogue-file.md`).
 - No admin deploy before S2.2 adds a second factor (0012; `docs/development/local-setup.md`).
 - Before any public deploy, `SITE_URL` is the public https origin (`docs/development/search-engines.md`).
-- The deploy keeps a reverse proxy from logging the `/buscar` and `/mi-coche` query string (`docs/development/search-engines.md`).
+- The deploy keeps a reverse proxy from logging the `/buscar`, `/api/buscar` and `/mi-coche` query string (`docs/development/search-engines.md`).
 - A managed PostgreSQL must allow `CREATE EXTENSION unaccent` (0002; `docs/development/search-engines.md`).
 
 ## Canonical documentation

@@ -25,8 +25,12 @@ deploy it must be the public https origin**, or all of them point at
   which exists since S5.4: disallowed here and also `noindex` with no
   canonical, and it answers `Referrer-Policy: same-origin`). The search term
   travels in the URL, which the app never logs or stores; **the S9.1 deploy
-  must keep any reverse proxy from logging the `/buscar` or `/mi-coche` query
-  string** (`/mi-coche?volver=` can hold a search term), and a
+  must keep any reverse proxy from logging the `/buscar`, `/api/buscar` or
+  `/mi-coche` query string** (`/mi-coche?volver=` can hold a search term, and
+  `/api/buscar?q=` is the home panel's request for the term being typed, S19.4),
+  and a
   managed PostgreSQL must allow `CREATE EXTENSION unaccent` (0002). It does not mention the admin area,
   which sends its own noindex signals. `/go/<offer>` also answers
-  `X-Robots-Tag: noindex, nofollow`.
+  `X-Robots-Tag: noindex, nofollow`, and so does `/api/buscar` (the home
+  panel's JSON route, S19.4, which also answers `Cache-Control: no-store`; the
+  `/api/` line of `robots.txt` already covers it).
