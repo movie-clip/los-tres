@@ -150,10 +150,8 @@
     "partNumber": "Referencia",
     "ean": "EAN",
     "shopCount": "{count, plural, one {# tienda} other {# tiendas}}",
-    "savingLine": "{count, plural, one {# tienda} other {# tiendas}}, hasta {saving} de diferencia",
     "offersHeading": "Dónde comprarlo",
     "vatIncluded": "Precios con IVA incluido.",
-    "bestPrice": "Mejor precio",
     "spread": "Entre la más barata y la más cara hay <amount>{saving}</amount>.",
     "samePrice": "Todas las tiendas tienen el mismo precio.",
     "cheapestTag": "Más barata",
@@ -183,7 +181,6 @@
     },
     "approvalsMore": "Mostrar {count} más",
     "approvalsFewer": "Mostrar menos",
-    "priceUpdatedOn": "Actualizado el {date, date, medium}",
     "goToShop": "Ir a {shopName}",
     "imageGeneric": "Ilustración genérica. No es una foto del producto.",
     "imageByCategory": {

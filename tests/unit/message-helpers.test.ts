@@ -21,8 +21,8 @@ describe('tests/support/messages.ts', () => {
   });
 
   it('dateMessagePattern matches the shape of an ICU medium es-ES date and nothing else', () => {
-    const pattern = dateMessagePattern(messages.Product.priceUpdatedOn);
-    const prefix = messages.Product.priceUpdatedOn.split('{')[0];
+    const pattern = dateMessagePattern(messages.Product.ageDate);
+    const prefix = messages.Product.ageDate.split('{')[0];
     expect(pattern.test(`${prefix}17 oct 2026`)).toBe(true);
     expect(pattern.test(`${prefix}1 sept 2026`)).toBe(true);
     expect(pattern.test(`${prefix}hoy`)).toBe(false);

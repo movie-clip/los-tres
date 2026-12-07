@@ -192,13 +192,10 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
     'Product.partNumber',
     'Product.ean',
     'Product.shopCount',
-    'Product.savingLine',
     'Product.similarHeading',
     'Product.offersHeading',
     'Product.vatIncluded',
-    'Product.bestPrice',
     'Product.descriptionHeading',
-    'Product.priceUpdatedOn',
     'Product.goToShop',
     'Product.imageGeneric',
     'Product.breadcrumbHome',
@@ -216,10 +213,8 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
 
   it('words the S11.5 product copy and no longer has a brand label', () => {
     expect(lookup('Product.breadcrumbLabel')).toBe('Ruta de navegación');
-    expect(lookup('Product.bestPrice')).toBe('Mejor precio');
     expect(lookup('Product.goToShopShort')).toBeUndefined();
     expect(lookup('Product.descriptionHeading')).toBe('Descripción');
-    expect(lookup('Product.priceUpdatedOn')).toBe('Actualizado el {date, date, medium}');
     expect(lookup('Product.brand')).toBeUndefined();
   });
 
@@ -227,7 +222,6 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
     expect(lookup('Product.metaTitle')).toContain('{title}');
     expect(lookup('Product.metaTitle')).toContain('{siteName}');
     expect(lookup('Product.metaDescription')).toContain('{title}');
-    expect(lookup('Product.priceUpdatedOn')).toContain('{date, date, medium}');
     expect(lookup('Product.goToShop')).toContain('{shopName}');
   });
 
@@ -240,26 +234,17 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
 
   // S17.3 (AC 54, D-8): the three new strings are in the message file, with the placeholders the page fills and
   // no promise. The page reads them by these keys; nothing is written inline.
-  // S19.13 retired the hero summary (AC 46): samePriceLine is gone; savingLine stays only because
-  // tests/e2e/product.spec.ts still reads it, until T19.13.4 rewrites that spec.
+  // S19.13 retired the hero summary (AC 46): samePriceLine and savingLine are gone with it, and so are the
+  // per-line keys the old shops list read (bestPrice, priceUpdatedOn); the shops block has its own copy below.
   it('words the S17.3 copy that is left exactly as the story fixes it', () => {
-    expect(lookup('Product.savingLine')).toBe('{count, plural, one {# tienda} other {# tiendas}}, hasta {saving} de diferencia');
-    expect(lookup('Product.samePriceLine')).toBeUndefined();
     expect(lookup('Product.similarHeading')).toBe('Productos similares');
+    for (const key of ['samePriceLine', 'savingLine', 'bestPrice', 'priceUpdatedOn']) {
+      expect(lookup(`Product.${key}`), key).toBeUndefined();
+    }
   });
 
-  it('writes the saving line as an ICU plural on the count, with the amount', () => {
-    const message = lookup('Product.savingLine') as string;
-    expect(message).toMatch(/^\{count, plural,/);
-    expect(message).toMatch(/one\s*\{[^}]*#[^}]*\}/);
-    expect(message).toMatch(/other\s*\{[^}]*#[^}]*\}/);
-    expect(message).toContain('{saving}');
-    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Product' });
-    expect(t('savingLine', { count: 3, saving: '6,50 €' })).toBe('3 tiendas, hasta 6,50 € de diferencia');
-  });
-
-  it('promises nothing in the three new strings: no "ahorras", "descuento", "oferta" and no percent sign (D-8)', () => {
-    for (const key of ['Product.savingLine', 'Product.similarHeading']) {
+  it('promises nothing in the similar heading: no "ahorras", "descuento", "oferta" and no percent sign (D-8)', () => {
+    for (const key of ['Product.similarHeading']) {
       expect(lookup(key) as string, key).not.toMatch(/ahorr|descuento|oferta|%/i);
     }
     // The heading is the same for every category: it names no brand, and the unbuilt variants are not keys (AC 54).
