@@ -333,6 +333,21 @@ describe('ProductAttributes: the approvals control comes after the list (S17.3 A
     expect(vehicle).toMatch(/\.more\[open\] \.moreLabel/);
     expect(vehicle).toMatch(/\.more:not\(\[open\]\) \.fewerLabel/);
   });
+
+  // CR-1 (12-ux-review S-1, D-15): a wrapped line never starts with the separator. The dot ends the item before it,
+  // glued to its last word by a no-break space, and is drawn but not read; the last item shown carries none, also
+  // while the control is closed and the extras are not drawn.
+  it('ends every item but the last with the dot, glued to it, so no line starts with a dot (CR-1)', () => {
+    const rules = css('ProductAttributes.module.css');
+    expect(rules).not.toMatch(/\.item\s*\+\s*\.item::before/);
+    expect(rules).not.toMatch(/::before\s*\{[^}]*·/);
+    expect(rules).toMatch(/\.item:not\(:last-child\)::after \{[^}]*content: '\\00a0·' \/ '';/);
+  });
+
+  it('drops the dot after the last item shown while the control is closed, by the hook and never by position (CR-1)', () => {
+    const rules = css('ProductAttributes.module.css');
+    expect(rules).toMatch(/\.listValue:has\(> \.more:not\(\[open\]\)\) \.item:has\(\+ \[data-extra\]\)::after \{\s*content: none;\s*\}/);
+  });
 });
 
 // S19.13 (AC 12): the card's two new kinds of fact, an identifier and "Desde".

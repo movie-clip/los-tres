@@ -53,8 +53,10 @@
 }
 
 /* The approvals are a reference list in regular weight, run on in one wrapping
-   line, a middle dot between two. The dot is a mark with empty alternative text,
-   so it is drawn and not read; an unbroken item breaks by character. */
+   line, a middle dot between two. The dot ends the item before it, glued to its
+   last word by a no-break space, so a wrapped line never starts with it (CR-1). It
+   is a mark with empty alternative text, so it is drawn and not read; an unbroken
+   item breaks by character. */
 .listValue {
   font-weight: var(--weight-regular);
 }
@@ -74,10 +76,9 @@
   overflow-wrap: anywhere;
 }
 
-.item + .item::before {
-  content: '·';
-  content: '·' / '';
-  margin-right: var(--space-1);
+.item:not(:last-child)::after {
+  content: '\00a0·';
+  content: '\00a0·' / '';
   color: var(--color-muted);
 }
 
@@ -109,4 +110,9 @@
    shows. */
 .listValue:has(> .more:not([open])) [data-extra] {
   display: none;
+}
+
+/* Closed, the item before the first extra is the last one drawn: no dot after it. */
+.listValue:has(> .more:not([open])) .item:has(+ [data-extra])::after {
+  content: none;
 }

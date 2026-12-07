@@ -86,18 +86,30 @@ describe('the product page columns (AC 1 to 5)', () => {
     expect(css).not.toMatch(/\border\s*:|grid-row|grid-area|grid-column|flex-direction:\s*\w+-reverse/);
   });
 
-  it('keeps the card in view in two columns, never taller than the window, scrolling inside itself (AC 2)', () => {
+  it('keeps the card in view in two columns, and is its own stuck-state container (AC 2)', () => {
     const body = ruleBody(outsideMedia(css), '.card') ?? '';
     expect(body).toMatch(/position:\s*sticky/);
     expect(body).toMatch(/top:\s*1rem/);
-    expect(body).toMatch(/max-height:\s*calc\(100dvh - 2rem\)/);
-    expect(body).toMatch(/overflow-y:\s*auto/);
+    expect(body).toMatch(/container-type:\s*scroll-state/);
+    // CR-2 (12-ux-review S-2, D-15): no cap on the card itself, so a card that cannot stick is as tall as its content.
+    expect(body).not.toMatch(/max-height|overflow/);
   });
 
-  it('lets the card scroll with the page in one column (AC 5)', () => {
+  it('caps the card at the window with an inner scroll only while it is stuck (CR-2, D-15)', () => {
+    const blocks = [...css.matchAll(/@container\s+([^{]+)\{([^{}]*\{[^{}]*\})\s*\}/g)];
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0][1].trim()).toBe('scroll-state(stuck: top)');
+    const capped = ruleBody(blocks[0][2], '.card > section') ?? '';
+    expect(capped).toMatch(/max-height:\s*calc\(100dvh - 2rem\)/);
+    expect(capped).toMatch(/overflow-y:\s*auto/);
+    // The cap appears nowhere else in the sheet.
+    expect(css.match(/max-height/g)).toHaveLength(1);
+    expect(css.match(/overflow-y/g)).toHaveLength(1);
+  });
+
+  it('lets the card scroll with the page in one column, where it never sticks (AC 5)', () => {
     const body = ruleBody(onlyBlock(css, NARROW), '.card') ?? '';
     expect(body).toMatch(/position:\s*static/);
-    expect(body).toMatch(/max-height:\s*none/);
   });
 
   it('keeps the blocks under the breadcrumb a step apart in one full-width stack', () => {
