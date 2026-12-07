@@ -176,6 +176,27 @@ describe('seams (guardrails 1, 2, 4)', () => {
     expect(found).toEqual([]);
   });
 
+  // S19.4 T9 (guardrails 2 and 5, ACs 40, 51, 54): the panel's request reaches only the relative endpoint the
+  // page passes, and the panel keeps the typed term out of storage, cookies, history and beacons.
+  const PANEL_FILES = ['src/components/live-search.ts', 'src/components/HeroSearchField.tsx'];
+  const panelCode = (file: string) => sources().find((source) => source.file === file)?.code ?? '';
+
+  it('names no absolute address in the panel request file (no "://")', () => {
+    const code = panelCode('src/components/live-search.ts');
+    expect(code).toMatch(/(^|[^.\w$])fetch\s*\(/);
+    expect(code).not.toContain('://');
+  });
+
+  it('writes the typed term to no storage, cookie, history or beacon in the panel files', () => {
+    const storage = /\b(localStorage|sessionStorage|indexedDB|sendBeacon)\b|document\.cookie|\bhistory\.|cookieStore/;
+    expect(storage.test('window.history.pushState({}, "", "/?q=x")')).toBe(true);
+    for (const file of PANEL_FILES) {
+      const code = panelCode(file);
+      expect(code.length, file).toBeGreaterThan(0);
+      expect(code, file).not.toMatch(storage);
+    }
+  });
+
   it('imports no HTTP client and no raw socket module anywhere in src', () => {
     const client = /from\s+['"](node:)?(https?|net|tls|http2|undici|axios|got|node-fetch|ky|superagent)['"]/;
     expect(offenders(client, () => false)).toEqual([]);

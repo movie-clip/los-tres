@@ -13,7 +13,7 @@ import { LOCALE } from '@/i18n/locale';
 import { getCarContext, openedWithCoche, selectedSlug } from '@/server/car/context';
 import { selectedModelLabel } from '@/server/car/picker';
 import { getHomeCatalogue } from '@/server/catalogue/home-catalogue';
-import { categoryPath, SEARCH_PATH, withCar } from '@/server/catalogue/paths';
+import { categoryPath, SEARCH_PANEL_PATH, SEARCH_PATH, withCar } from '@/server/catalogue/paths';
 import { pageSeo } from '@/server/catalogue/seo';
 
 import styles from './page.module.css';
@@ -93,6 +93,18 @@ export default async function HomePage() {
               value={null}
               car={slug}
               placeholder={t('searchPlaceholder')}
+              live={{
+                endpoint: SEARCH_PANEL_PATH,
+                car: slug,
+                strings: {
+                  listLabel: t('liveResultsLabel'),
+                  categories: t('liveGroupCategories'),
+                  products: t('liveGroupProducts'),
+                  from: t('liveFrom'),
+                  failed: t('liveFailed'),
+                  shortcut: t('liveShortcut'),
+                },
+              }}
             />
           )}
           {root === undefined ? null : (

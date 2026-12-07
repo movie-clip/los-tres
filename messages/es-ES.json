@@ -29,7 +29,13 @@
     "departmentCategories": "Categorías de {name}",
     "liveShops": "{count, plural, one {# tienda · {shop}} other {# tiendas · mejor en {shop}}}",
     "liveNoMatch": "Nada para “{term}”. Prueba con una marca o una viscosidad.",
-    "liveCount": "{count, plural, one {# resultado} other {# resultados}}"
+    "liveCount": "{count, plural, one {# resultado} other {# resultados}}",
+    "liveResultsLabel": "Resultados de la búsqueda",
+    "liveGroupCategories": "Categorías",
+    "liveGroupProducts": "Productos",
+    "liveFrom": "desde",
+    "liveFailed": "No hemos podido cargar los resultados. Pulsa Buscar para verlos.",
+    "liveShortcut": "/"
   },
   "NotFound": {
     "heading": "Página no encontrada",
