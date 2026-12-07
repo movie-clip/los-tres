@@ -2,9 +2,12 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 
+import { getCarControlProps } from '@/app/PublicChrome';
 import { Breadcrumb } from '@/components/Breadcrumb';
 import { CarNotice } from '@/components/CarNotice';
+import { CategoryCarAction } from '@/components/CategoryCarAction';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
+import { CategoryFitLine } from '@/components/CategoryFitLine';
 import { FilterBar, FilterColumn, FilterNote, FilterStrip } from '@/components/CategoryFilters';
 import { CategoryResultsPanel } from '@/components/CategoryResultsPanel';
 import { CategorySort } from '@/components/CategorySort';
@@ -104,13 +107,17 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
 
   // The links to the children: only on a root that lists products; the read itself returns [] for any other slug.
   const showsSubcategories = category.ancestors.length === 0;
-  const [t, tFit, tProduct, tDemo, tCar, subcategories] = await Promise.all([
+  // The fit line's car action reads the header's one build of the car props (the home's precedent):
+  // none when the vehicle list is unavailable, since that state draws no line.
+  const drawsFitLine = car.state !== 'unavailable';
+  const [t, tFit, tProduct, tDemo, tCar, subcategories, carProps] = await Promise.all([
     getTranslations('Category'),
     getTranslations('Fit'),
     getTranslations('Product'),
     getTranslations('DemoNotice'),
     getTranslations('Car'),
     showsSubcategories ? getPublicSubcategories(category.slug) : Promise.resolve([]),
+    drawsFitLine ? getCarControlProps() : Promise.resolve(null),
   ]);
   // First child of every `main` below, ahead of the demo notice.
   const carNotice = car.state === 'unrecognised' ? <CarNotice text={tCar('unknownNotice')} /> : null;
@@ -122,16 +129,67 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       ? { name: car.vehicle.name, counts: category.fit }
       : null;
 
-  // The ancestors, root first, the category itself not listed: empty for a root, so no nav renders.
+  // The product page's form (S19.5, row A-7): "Inicio", the ancestors root first, then the category itself
+  // as the current page. Always drawn, a root included. Every link keeps the car.
   const breadcrumb = (
     <Breadcrumb
       label={tProduct('breadcrumbLabel')}
-      items={category.ancestors.map((crumb) => ({
-        name: crumb.name,
-        href: withCar(categoryPath(crumb.slug), carSlug),
-      }))}
+      items={[
+        { name: tProduct('breadcrumbHome'), href: withCar('/', carSlug) },
+        ...category.ancestors.map((crumb) => ({
+          name: crumb.name,
+          href: withCar(categoryPath(crumb.slug), carSlug),
+        })),
+      ]}
+      current={category.name}
     />
   );
+
+  // The h1 names the car's model and generation with a selected car (D-2 Q6); the document title never does.
+  const title =
+    car.state === 'selected'
+      ? t('titleCar', {
+          category: category.name,
+          model: car.vehicle.model,
+          generation: car.vehicle.generation,
+        })
+      : category.name;
+
+  // The fit line (S19.5, 05-design C4): fits or none with a selected car, choose with no car or an
+  // unrecognised one, nothing when the vehicle list is unavailable. Its action is the header picker's
+  // own no-script link, returning to this listing (D4b).
+  let fitLine = null;
+  if (carProps !== null) {
+    const links = carLinks(car, categoryOwnPath(category));
+    const selected = car.state === 'selected';
+    const action = (
+      <CategoryCarAction
+        car={carProps.car}
+        options={carProps.options}
+        href={selected ? (links.change ?? links.select) : links.select}
+        label={selected ? tCar('change') : t('fitChoose')}
+        ariaLabel={selected ? tCar('changeLabel') : t('fitChooseLabel')}
+        dialog={carProps.strings.dialog}
+      />
+    );
+    if (car.state === 'selected') {
+      // The loader always gives a selected car's listing its counts; without them no line is drawn.
+      if (category.fit !== null) {
+        fitLine =
+          category.fit.fitsCount > 0 ? (
+            <CategoryFitLine
+              state="fits"
+              lead={t('fitLineFits', { car: car.vehicle.name, power: String(car.vehicle.powerCv) })}
+              action={action}
+            />
+          ) : (
+            <CategoryFitLine state="none" lead={t('fitLineNone', { car: car.vehicle.name })} action={action} />
+          );
+      }
+    } else {
+      fitLine = <CategoryFitLine state="choose" lead={t('fitLineNoCar')} action={action} />;
+    }
+  }
 
   const selectedBrandSlug = category.selectedBrand?.slug ?? null;
   const sort = category.sort;
@@ -346,8 +404,9 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       {category.demoOnly && <DemoNotice text={tDemo('body')} />}
       {breadcrumb}
       <div className={styles.header}>
-        <h1 className={styles.title}>{category.name}</h1>
+        <h1 className={styles.title}>{title}</h1>
         <p className={styles.note}>{tProduct('vatIncluded')}</p>
+        {fitLine}
       </div>
       {/* Navigation to a child at page 1: only the car, never the brand, sort or page (D-4). */}
       <SubcategoryLinks

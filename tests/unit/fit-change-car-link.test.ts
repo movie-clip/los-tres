@@ -20,9 +20,12 @@ const { carHolder, categoryHolder, searchHolder } = vi.hoisted(() => ({
 }));
 
 // Message keys stand for the copy: nothing here reads Spanish text.
+// `rich` too: the header's car props (read by the page since S19.5) word the selected car with it.
 vi.mock('next-intl/server', () => ({
-  getTranslations: async () => (key: string) => key,
+  getTranslations: async () => Object.assign((key: string) => key, { rich: (key: string) => key }),
 }));
+// Since S19.5 the page reads the header's car props for the fit line's action, which read the vehicle list.
+vi.mock('@/server/car/vehicles', () => ({ readActiveVehicles: async () => [] }));
 vi.mock('@/server/car/context', async () => {
   const state = await import('@/server/car/state');
   return {

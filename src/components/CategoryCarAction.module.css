@@ -1,0 +1,15 @@
+/* "Cambiar" and "Elegir" in the fit line: the Secondary button look, composed from the empty
+   state's action (the Fit banner's precedent). The button form (with script) takes the page's
+   type, so the link and the button look the same; it never shrinks under its word. */
+.action {
+  composes: home from './CategoryEmpty.module.css';
+  flex: none;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  cursor: pointer;
+}

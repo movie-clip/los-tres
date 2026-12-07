@@ -69,6 +69,8 @@ vi.mock('@/server/catalogue/category-page', () => ({
   },
 }));
 vi.mock('@/server/catalogue/category-tree', () => ({ getPublicSubcategories: async () => [] }));
+// Since S19.5 the page reads the header's car props for the fit line's action, which read the vehicle list.
+vi.mock('@/server/car/vehicles', () => ({ readActiveVehicles: async () => [] }));
 vi.mock('@/server/catalogue/search-page', () => ({
   getPublicSearchPage: async (...args: unknown[]) => {
     searchCalls.push(args);
@@ -807,11 +809,12 @@ describe('the panel needs no script (AC 9, 38)', () => {
 
   // S17.1b (AC 18, 29): the sort control left the list above because it is the one script on the category controls.
   // The pin keeps forbidding script everywhere else, and states what the one script may be and may not do.
-  it('keeps the sort control the one client module among the category controls (AC 18)', () => {
+  // S19.5 (AC 55, D5): the fit line's car action is the second; L4 swaps the sort control for its scroll script.
+  it('keeps the car action and the sort control the only client modules among the category controls (AC 18, S19.5 AC 55)', () => {
     const controls = readdirSync(path.join(process.cwd(), 'src/components')).filter((name) => /^(Category|category-|sort-).+\.tsx?$/.test(name));
     expect(controls.length, 'the scan must not go vacuous').toBeGreaterThanOrEqual(6);
     const clientModules = controls.filter((name) => /^\s*['"]use client['"]/m.test(read(`src/components/${name}`)));
-    expect(clientModules).toEqual(['CategorySort.tsx']);
+    expect(clientModules).toEqual(['CategoryCarAction.tsx', 'CategorySort.tsx']);
   });
 
   it('keeps the sort control a client module that decides its own commits (AC 1, 13)', () => {

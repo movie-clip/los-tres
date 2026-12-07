@@ -26,6 +26,11 @@
   font-size: var(--text-md);
 }
 
+/* The fit line (S19.5, row A-1), placed by element as a child root: a step under the VAT sentence. */
+.header > div {
+  margin-top: var(--space-2);
+}
+
 /* With a panel drawn (S15.5, S17.1): from 64rem the filters column beside the
    results column (strip, results card, note, list, pagination); below it one
    column, the filters column hidden. Without a panel the page has no wrapper at

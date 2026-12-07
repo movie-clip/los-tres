@@ -68,6 +68,12 @@
     "specRef": "Ref. {partNumber}",
     "noMatchAction": "Quitar el filtro",
     "allOutHeading": "Ningún producto es compatible con tu {car}",
+    "titleCar": "{category} para tu {model} {generation}",
+    "fitLineFits": "Compatible con {car} {power} CV",
+    "fitLineNone": "Sin productos compatibles con {car}",
+    "fitLineNoCar": "Elige tu coche para ver primero lo compatible",
+    "fitChoose": "Elegir",
+    "fitChooseLabel": "Elegir mi coche",
     "filtersLabel": "Filtros",
     "filtersSelected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
     "filterGroup": {
