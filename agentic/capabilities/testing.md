@@ -174,7 +174,7 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 - The whole home renders in unit (`home-page.test.ts`): mock `next/headers`, `@/server/car/vehicles`, `next-intl/server` (a real `createTranslator`) and `@/server/catalogue/home-catalogue`; mock `@/db/client` `getDb` to throw, to prove no path opens it.
 - es-ES formats 1234 as `1234` and 12345 as `12.345` (minimum grouping digits 2): compare with the `productCount` rendering plus one five-digit literal.
 - Existing test only: React `cache()` does not memoise in Vitest: a `cache()` pin mocks `react` with `importOriginal` and a recording, memoising `cache` (a `vi.hoisted` list, `vi.resetModules` per test), then asserts the export is recorded and two reads build once (`tests/unit/car-control-props-cache.test.ts`); a source scan of `cache(` was rejected.
-- The S19.3 home is pinned in `home-page.test.ts` by `cards(html)`, `sublineOf`, `cardCounts` and `allLinkText`; the D-28 wrapper is gone.
+- The S19.3 home is pinned in `home-page.test.ts` by `cards(html)`, `sublineOf`, `cardCounts` and `allLinkText`; the masthead's right-column wrapper of S17.4 is gone.
 - React 19 renders an input's `name` attribute last in static markup (after `data-testid`): match each attribute of a tag separately, never `name=...[^>]*placeholder=`.
 - A test-target file in `git ls-files` that a lane removes in the working tree makes `collected-files-rules.test.ts` fail with ENOENT until the removal is staged; it is not a product failure.
 - `tests/support/messages.ts` has no `renderMessage`: read a message with `createTranslator({ locale: 'es-ES', messages, namespace })` and use `icuPlural` only for plural counts (S17.2).
