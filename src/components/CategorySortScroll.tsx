@@ -10,15 +10,17 @@ export type CategorySortScrollProps = {
 /**
  * With script, brings the chosen sort segment into view inside the toolbar once
  * on load (S19.5 AC 30, D6b). It only sets the toolbar's own horizontal scroll,
- * at once, and only when the row overflows and the segment lies outside it; the
- * page never scrolls. Draws nothing: without script the page is whole.
+ * at once, and only when the row overflows, the segment is not the first and it
+ * lies outside the row; the page never scrolls. Draws nothing: without script
+ * the page is whole.
  */
 export function CategorySortScroll({ toolbarId }: CategorySortScrollProps) {
   useEffect(() => {
     const toolbar = document.getElementById(toolbarId);
     if (toolbar === null || toolbar.scrollWidth <= toolbar.clientWidth) return;
     const chosen = toolbar.querySelector<HTMLElement>('a[aria-current="true"]');
-    if (chosen === null) return;
+    // The first segment is the default and sits at scroll 0: leave the toolbar there.
+    if (chosen === null || chosen.closest('li')?.previousElementSibling == null) return;
     const box = toolbar.getBoundingClientRect();
     const segment = chosen.getBoundingClientRect();
     if (segment.right > box.right) toolbar.scrollLeft += segment.right - box.right;

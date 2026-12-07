@@ -229,7 +229,10 @@
   cursor: pointer;
 }
 
+/* A composed class does not carry what it composes, so "Cerrar" takes the
+   Secondary look directly as well (12-ux-review F-1). */
 .sheetClose {
+  composes: home from './CategoryEmpty.module.css';
   composes: sheetButton;
 }
 

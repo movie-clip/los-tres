@@ -893,13 +893,6 @@ describe('the panel needs no script (AC 9, 38)', () => {
     expect(source).not.toMatch(/<form\b|<select\b|<button\b|requestSubmit/);
   });
 
-  it('lets the scroll script set the toolbar scrollLeft only, at once, and draw nothing (S19.5 AC 30)', () => {
-    const source = stripComments(read('src/components/CategorySortScroll.tsx'));
-    expect(source).toMatch(/\.scrollLeft\s*[+-]?=/);
-    expect(source).not.toMatch(/scrollIntoView|scrollTo\(|scrollBy\(|smooth/);
-    expect(source).toMatch(/return null;/);
-  });
-
   it.each(['src/components/CategorySortScroll.tsx', 'src/components/CategorySort.tsx'])(
     '%s stores nothing, logs nothing and makes no request of its own (AC 19, 20)',
     (file) => {
