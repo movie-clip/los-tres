@@ -615,11 +615,14 @@ describe('seams (guardrail 5, S1.1 click log)', () => {
     expect(target).toMatch(/\boffers\.url\b/);
   });
 
-  it('does not import next/link in the offer list (it prefetches in production)', () => {
-    const code = sources().find(({ file }) => file === 'src/components/OfferList.tsx')?.code;
-    expect(code).toBeDefined();
-    expect(code).not.toMatch(/next\/link/);
-  });
+  it.each(['src/components/GoLink.tsx', 'src/components/ShopLine.tsx'])(
+    'does not import next/link in the shop line anchor, %s (it prefetches in production)',
+    (target) => {
+      const code = sources().find(({ file }) => file === target)?.code;
+      expect(code).toBeDefined();
+      expect(code).not.toMatch(/next\/link/);
+    },
+  );
 
   it('mentions no cookie in the /go route or the click modules', () => {
     const found = sources()
@@ -2028,7 +2031,9 @@ describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread 
   const PRODUCT_READER = 'src/server/catalogue/product-page.ts';
   const PRODUCT_PAGE = 'src/app/(public)/producto/[slug]/page.tsx';
   const BLOCK = 'src/components/SimilarProducts.tsx';
-  const SAVING_HOMES = [SHOP_COUNT, PRODUCT_READER, PRODUCT_PAGE];
+  // S19.13: the shops view turns the read's saving into the spread line; pure, no database, no log, no click.
+  const SHOP_LINES = 'src/server/catalogue/shop-lines.ts';
+  const SAVING_HOMES = [SHOP_COUNT, PRODUCT_READER, PRODUCT_PAGE, SHOP_LINES];
 
   // Every word of a flag the visibility scope owns (as the S17.4 block above lists them) and the mapped condition.
   const flagWord =

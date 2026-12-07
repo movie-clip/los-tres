@@ -539,6 +539,8 @@ const PAIRS: [string, string, number][] = [
   ['--color-on-ink', '--color-ink', TEXT],
   ['--color-on-ink-muted', '--color-ink', TEXT],
   ['--color-success', '--color-success-bg', TEXT],
+  // S19.13: the spread's green amount on the page canvas.
+  ['--color-success', '--color-canvas', TEXT],
   ['--color-warning', '--color-warning-bg', TEXT],
   ['--color-danger', '--color-danger-bg', TEXT],
   ['--color-info', '--color-info-bg', TEXT],
@@ -549,6 +551,8 @@ const PAIRS: [string, string, number][] = [
   ['--color-focus', '--color-canvas', EDGE],
   ['--color-accent', '--color-frame', EDGE],
   ['--color-accent-edge', '--color-bg', EDGE],
+  // S19.13: the best shop line's 2px ink outline on the panel, non-text.
+  ['--color-ink', '--color-bg', EDGE],
 ];
 
 function rgbOf(hex: string): [number, number, number] {

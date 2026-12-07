@@ -1,0 +1,285 @@
+/* One shop line (S19.13). Rules shared by every size come first: the panel, the tile colours, the tag, the
+   price ink, the two button looks and the emphasis rules. Every size-dependent value (tile side, padding,
+   price step, grid, what a narrow window draws) sits in a [data-size] rule; a compact size is a second set
+   of those rules, never a second component. 3rem, 8.5rem, 10rem, 2px and 0.75rem are this component's own
+   constants, not tokens. Desktop first: the wide form is the default, 40rem and 14rem override it. */
+
+.line {
+  display: grid;
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+}
+
+/* The best line: a 2px ink outline on the panel. */
+.line[data-emphasis='best'] {
+  border: 2px solid var(--color-ink);
+}
+
+.tile {
+  grid-area: tile;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-chip-bg);
+  color: var(--color-chip-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+
+/* The amber tile is a fill and a mark: its letters are on-accent, never amber text. */
+.line[data-emphasis='best'] .tile {
+  border-color: var(--color-accent-edge);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.shop {
+  grid-area: shop;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-0) var(--space-1);
+  align-items: center;
+  min-width: 0;
+}
+
+.name {
+  min-width: 0;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+/* A label, not a control: ink fill, no hover or focus state. */
+.tag {
+  padding: var(--space-0) var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+
+.amount {
+  grid-area: amount;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  text-align: right;
+}
+
+/* Prices are ink and bold, with no colour of their own. */
+.price {
+  color: var(--color-price);
+  font-size: var(--text-price);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
+.line[data-emphasis='best'] .price {
+  font-size: var(--text-xl);
+}
+
+.difference {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-snug);
+  white-space: nowrap;
+}
+
+/* The Secondary (outlined) button: every line above the lowest price. */
+.go {
+  grid-area: go;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-0);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--tap-target);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-ink);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  text-align: center;
+  text-decoration: none;
+}
+
+.go:hover {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+
+.go:active {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+/* The Primary (amber) button: every line at the lowest price, best or not (D-5). */
+.line[data-emphasis='best'] .go,
+.line[data-emphasis='lowest'] .go {
+  border-color: var(--color-accent-edge);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.line[data-emphasis='best'] .go:hover,
+.line[data-emphasis='lowest'] .go:hover {
+  background: var(--color-accent-hover);
+  color: var(--color-on-accent);
+}
+
+.line[data-emphasis='best'] .go:active,
+.line[data-emphasis='lowest'] .go:active {
+  border-color: var(--color-ink);
+  background: var(--color-accent-active);
+}
+
+.go:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* A long shop name: two lines of the label, then an ellipsis; the accessible name stays whole. */
+.label {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Large, wide and narrow: one row, the price and the button in fixed columns so they align on every line. */
+.line[data-size='large'] {
+  grid-template-columns: 3rem minmax(0, 1fr) 8.5rem 10rem;
+  grid-template-areas: 'tile shop amount go';
+  gap: var(--space-2);
+  padding: var(--space-2) var(--card-padding);
+}
+
+/* The 2px outline is 1px wider than the edge: the inline padding gives it back, so tiles align. */
+.line[data-size='large'][data-emphasis='best'] {
+  padding: calc(var(--space-3) - 1px) calc(var(--card-padding) - 1px);
+}
+
+.line[data-size='large'] .tile {
+  width: 3rem;
+  height: 3rem;
+}
+
+/* Large, phone: the tile, the name and the price; no difference. The whole line is the one anchor: its
+   ::after covers the line and carries the focus ring. A line at the lowest price keeps its full-width
+   Primary button under it; a line above it shows only a chevron. */
+@media (max-width: 40rem) {
+  .line[data-size='large'] {
+    position: relative;
+    grid-template-columns: 3rem minmax(0, 1fr) auto auto;
+    grid-template-areas: 'tile shop amount go';
+  }
+
+  .line[data-size='large'][data-emphasis='best'],
+  .line[data-size='large'][data-emphasis='lowest'] {
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      'tile shop amount'
+      'go go go';
+  }
+
+  .line[data-size='large'] .difference {
+    display: none;
+  }
+
+  .line[data-size='large'] .go::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-lg);
+  }
+
+  .line[data-size='large'] .go:focus-visible {
+    outline: none;
+  }
+
+  .line[data-size='large'] .go:focus-visible::after {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  .line[data-size='large'][data-emphasis='best'] .go,
+  .line[data-size='large'][data-emphasis='lowest'] .go {
+    width: 100%;
+  }
+
+  /* Regular: no button look; the label stays the accessible name and the anchor draws the chevron. */
+  .line[data-size='large'][data-emphasis='regular'] .go {
+    min-width: 0.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-ink);
+  }
+
+  .line[data-size='large'][data-emphasis='regular'] .go > span {
+    display: none;
+  }
+
+  .line[data-size='large'][data-emphasis='regular'] .go::before {
+    content: '';
+    width: 0.75rem;
+    height: 0.75rem;
+    background: var(--color-ink);
+    clip-path: polygon(0 0, 35% 0, 100% 50%, 35% 100%, 0 100%, 65% 50%);
+  }
+}
+
+/* Large, tiny (14rem and below, 200 percent zoom): the price takes its own row under the name. */
+@media (max-width: 14rem) {
+  .line[data-size='large'],
+  .line[data-size='large'][data-emphasis='best'],
+  .line[data-size='large'][data-emphasis='lowest'] {
+    grid-template-columns: 3rem minmax(0, 1fr);
+    grid-template-areas:
+      'tile shop'
+      'amount amount'
+      'go go';
+  }
+
+  .line[data-size='large'][data-emphasis='regular'] {
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      'tile shop go'
+      'amount amount amount';
+  }
+
+  .line[data-size='large'] .amount {
+    align-items: flex-start;
+    text-align: left;
+  }
+}

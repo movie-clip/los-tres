@@ -9,7 +9,6 @@ import { CarNotice } from '@/components/CarNotice';
 import { DemoNotice } from '@/components/DemoNotice';
 import { FitBanner } from '@/components/FitBanner';
 import { JsonLd } from '@/components/JsonLd';
-import { OfferList } from '@/components/OfferList';
 import {
   APPROVALS_VISIBLE,
   ProductAttributes,
@@ -18,6 +17,7 @@ import {
 import { ProductDescription } from '@/components/ProductDescription';
 import type { ProductGridItem } from '@/components/ProductGrid';
 import { ProductHero, type ProductDetail, type ProductHeroProps } from '@/components/ProductHero';
+import { ProductShops, SpreadAmount, type ProductShopsProps } from '@/components/ProductShops';
 import { SimilarProducts } from '@/components/SimilarProducts';
 import { VehicleList } from '@/components/VehicleList';
 import { oilRowTags, perLitreCopy, type OilRowFormat } from '@/components/oil-row-copy';
@@ -27,7 +27,9 @@ import { getCarContext, openedWithCoche, selectedSlug } from '@/server/car/conte
 import { categoryPath, productPath, withCar } from '@/server/catalogue/paths';
 import { getProductFit, type ProductFitBanner } from '@/server/catalogue/product-fit';
 import { buildProductJsonLd } from '@/server/catalogue/product-jsonld';
+import { priceAge } from '@/server/catalogue/price-age';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
+import { buildShopsView } from '@/server/catalogue/shop-lines';
 import { getSimilarProducts } from '@/server/catalogue/similar-products';
 import { pageSeo } from '@/server/catalogue/seo';
 import { formatVolumeMl } from '@/server/category-attributes';
@@ -66,6 +68,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const { slug } = await params;
   const product = await load(slug);
   if (product === null) notFound();
+  // Read once per request, for the note's price age (S19.13); the age rule itself reads no clock.
+  const now = new Date();
 
   const [t, tCategory, tDemo, tCar, tFit, tProductFit, tPicker, car] = await Promise.all([
     getTranslations('Product'),
@@ -227,6 +231,53 @@ export default async function ProductPage({ params }: ProductPageProps) {
   // 64rem it is a column beside the hero, banner and offers (S17.3, D-20, D-26, D-30).
   const withCard = attributeRows.length > 0;
 
+  // Where to buy (S19.13): the view is derived from the public rows only; the best flag is the server's.
+  // Every amount is formatted here; the components draw strings and never compare prices.
+  const view = buildShopsView(product);
+  const spread: ProductShopsProps['spread'] =
+    view.spread.kind === 'amount'
+      ? {
+          kind: 'amount',
+          text: t.rich('spread', {
+            saving: formatEuroCents(view.spread.cents),
+            amount: (chunks) => <SpreadAmount>{chunks}</SpreadAmount>,
+          }),
+        }
+      : view.spread.kind === 'same'
+        ? { kind: 'same', text: t('samePrice') }
+        : null;
+  const age = priceAge(view.oldestUpdatedAt, now);
+  const ageText =
+    age.kind === 'now'
+      ? t('ageNow')
+      : age.kind === 'minutes'
+        ? t('ageMinutes', { count: age.count })
+        : age.kind === 'hours'
+          ? t('ageHours', { count: age.count })
+          : t('ageDate', { date: age.date });
+  const shopLines: ProductShopsProps['lines'] = view.lines.map((line) => {
+    const goToShop = t('goToShop', { shopName: line.shopName });
+    const difference =
+      line.differenceCents === null ? null : formatEuroCents(line.differenceCents);
+    return {
+      size: 'large',
+      emphasis: line.emphasis,
+      shopName: line.shopName,
+      initials: line.initials,
+      price: formatEuroCents(line.priceCents),
+      priceCents: line.priceCents,
+      difference:
+        difference === null
+          ? null
+          : {
+              text: t('difference', { amount: difference }),
+              spoken: t('differenceSpoken', { amount: difference }),
+            },
+      tagLabel: t('cheapestTag'),
+      link: { href: goPath(line.offerId), accessibleName: goToShop, label: goToShop },
+    };
+  });
+
   // Null when no offer is visible: then no script tag is rendered at all.
   const jsonLd = buildProductJsonLd(product);
 
@@ -274,19 +325,12 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 }
               />
             )}
-            <OfferList
+            <ProductShops
               heading={t('offersHeading')}
-              bestPriceLabel={t('bestPrice')}
-              offers={product.offers.map((offer) => ({
-                key: String(offer.offerId),
-                shopName: offer.shopName,
-                price: formatEuroCents(offer.priceCents),
-                updated: t('priceUpdatedOn', { date: offer.priceUpdatedAt }),
-                goHref: goPath(offer.offerId),
-                goLabel: t('goToShopShort'),
-                goAccessibleName: t('goToShop', { shopName: offer.shopName }),
-                isBestPrice: offer.isBestPrice,
-              }))}
+              count={t('shopCount', { count: product.shopCount })}
+              spread={spread}
+              lines={shopLines}
+              note={t('note', { count: shopLines.length, age: ageText })}
             />
           </div>
           {withCard && (

@@ -200,7 +200,6 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
     'Product.bestPrice',
     'Product.descriptionHeading',
     'Product.priceUpdatedOn',
-    'Product.goToShopShort',
     'Product.goToShop',
     'Product.imageGeneric',
   ])('has a non-empty string at %s', (key) => {
@@ -212,7 +211,7 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
   it('words the S11.5 product copy and no longer has a brand label', () => {
     expect(lookup('Product.breadcrumbLabel')).toBe('Ruta de navegación');
     expect(lookup('Product.bestPrice')).toBe('Mejor precio');
-    expect(lookup('Product.goToShopShort')).toBe('Ir a la tienda');
+    expect(lookup('Product.goToShopShort')).toBeUndefined();
     expect(lookup('Product.descriptionHeading')).toBe('Descripción');
     expect(lookup('Product.priceUpdatedOn')).toBe('Actualizado el {date, date, medium}');
     expect(lookup('Product.brand')).toBeUndefined();
@@ -277,6 +276,34 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
       const code = read(file);
       expect(code, file).not.toMatch(/Productos similares|todas al mismo precio|de diferencia|tiendas?\b/);
     }
+  });
+
+  // S19.13 (AC 54, 03-ux § Copy, D-10): the shops block's copy, exactly as the spec words it. The spread's
+  // amount is the argument `saving` inside the tag `amount`: a rich tag and an argument cannot share a name.
+  it('words the S19.13 shops copy exactly as the spec fixes it', () => {
+    expect(lookup('Product.goToShop')).toBe('Ir a {shopName}');
+    expect(lookup('Product.spread')).toBe('Entre la más barata y la más cara hay <amount>{saving}</amount>.');
+    expect(lookup('Product.samePrice')).toBe('Todas las tiendas tienen el mismo precio.');
+    expect(lookup('Product.cheapestTag')).toBe('Más barata');
+    expect(lookup('Product.difference')).toBe('+{amount}');
+    expect(lookup('Product.differenceSpoken')).toBe('{amount} más que la más barata');
+    expect(lookup('Product.ageNow')).toBe('hace un momento');
+    expect(lookup('Product.ageMinutes')).toBe('hace {count} min');
+    expect(lookup('Product.ageHours')).toBe('hace {count} h');
+    expect(lookup('Product.ageDate')).toBe('el {date, date, medium}');
+    expect(lookup('Product.note')).toMatch(/^\{count, plural, one \{Precio con IVA, actualizado \{age\}\.\} other \{Precios con IVA, actualizados \{age\}\.\}\} /);
+  });
+
+  it('says nothing of shipping, stock, arrival, a rating or a review in the S19.13 copy (AC 54)', () => {
+    const keys = ['goToShop', 'spread', 'samePrice', 'cheapestTag', 'difference', 'differenceSpoken', 'note', 'ageNow', 'ageMinutes', 'ageHours', 'ageDate'];
+    for (const key of keys) {
+      expect(lookup(`Product.${key}`) as string, key).not.toMatch(/env[ií]o|stock|existencias|llega|entrega|valoraci|opini|reseña|estrella/i);
+    }
+  });
+
+  it('renders the spread through a rich tag with its amount inside it', () => {
+    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Product' });
+    expect(t.markup('spread', { saving: '5,45 €', amount: (chunks) => `[${chunks}]` })).toBe('Entre la más barata y la más cara hay [5,45 €].');
   });
 
   it.each(['Category.brandChipLabel', 'Category.brandChipSelectedLabel'])(

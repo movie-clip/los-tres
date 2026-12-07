@@ -4,10 +4,8 @@ import { createTranslator } from 'use-intl/core';
 import { describe, expect, it } from 'vitest';
 
 import { Breadcrumb } from '@/components/Breadcrumb';
-import { OfferList } from '@/components/OfferList';
 import { ProductDescription } from '@/components/ProductDescription';
 import { ProductHero } from '@/components/ProductHero';
-import { goPath } from '@/server/clicks/go-path';
 import { formatEuroCents } from '@/server/money';
 
 import messages from '../../messages/es-ES.json';
@@ -261,128 +259,6 @@ describe('ProductDescription', () => {
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('<b>');
     expect(html).toContain('&lt;script&gt;');
-  });
-});
-
-describe('OfferList', () => {
-  const rows = [
-    {
-      key: '2',
-      shopName: 'Tienda B',
-      price: '11,49 €',
-      updated: 'Actualizado hoy',
-      goHref: goPath(2),
-      goLabel: 'Ir a la tienda',
-      goAccessibleName: 'Ir a la tienda de Tienda B',
-      isBestPrice: true,
-    },
-    {
-      key: '1',
-      shopName: 'Tienda A',
-      price: '12,99 €',
-      updated: 'Actualizado hoy',
-      goHref: goPath(1),
-      goLabel: 'Ir a la tienda',
-      goAccessibleName: 'Ir a la tienda de Tienda A',
-      isBestPrice: false,
-    },
-  ];
-
-  function list() {
-    return renderToStaticMarkup(
-      createElement(OfferList, {
-        heading: 'Donde comprarlo',
-        bestPriceLabel: 'Mejor precio',
-        offers: rows,
-      }),
-    );
-  }
-
-  it('renders the rows in the order given, never sorting them', () => {
-    const html = list();
-    expect(html.indexOf('Tienda B')).toBeGreaterThan(-1);
-    expect(html.indexOf('Tienda B')).toBeLessThan(html.indexOf('Tienda A'));
-    expect(html.match(/data-testid="offer-row"/g)).toHaveLength(2);
-  });
-
-  it('shows the price of each row', () => {
-    const html = list();
-    expect(html).toContain('>11,49 €<');
-  });
-
-  it('renders one sponsored anchor per row to its given path and no button', () => {
-    const html = list();
-    const anchors = html.match(/<a\b[^>]*>[^<]*<\/a>/g) ?? [];
-    expect(anchors).toHaveLength(rows.length);
-    anchors.forEach((anchor, index) => {
-      const row = rows[index];
-      expect(anchor).toContain(`href="${row.goHref}"`);
-      expect(anchor).toContain('data-testid="offer-go"');
-      expect(anchor).toMatch(/rel="[^"]*\bsponsored\b[^"]*"/);
-      expect(anchor).toMatch(/rel="[^"]*\bnofollow\b[^"]*"/);
-      expect(anchor).not.toMatch(/\btarget=/);
-      expect(anchor).not.toMatch(/noreferrer|noopener|referrerpolicy/i);
-      expect(anchor).toContain(`>${row.goLabel}</a>`);
-    });
-    expect(html).not.toMatch(/<button\b/);
-    expect(html.match(/href=/g)).toHaveLength(rows.length);
-  });
-
-  it('tags only the rows flagged best price, with the given label, and never computes it', () => {
-    const html = list();
-    expect(html.match(/data-testid="best-price"/g)).toHaveLength(1);
-    const [first, second] = html.split('data-testid="offer-row"').slice(1);
-    expect(first).toMatch(/data-testid="best-price"[^>]*>Mejor precio</);
-    expect(second).not.toContain('best-price');
-
-    // Prices that would make the second row cheaper do not move the tag.
-    const swapped = renderToStaticMarkup(
-      createElement(OfferList, {
-        heading: 'h',
-        bestPriceLabel: 'Mejor precio',
-        offers: rows.map((row) => ({ ...row, isBestPrice: false })),
-      }),
-    );
-    expect(swapped).not.toContain('best-price');
-  });
-
-  it('tags every tied row when several are flagged', () => {
-    const html = renderToStaticMarkup(
-      createElement(OfferList, {
-        heading: 'h',
-        bestPriceLabel: 'Mejor precio',
-        offers: rows.map((row) => ({ ...row, isBestPrice: true })),
-      }),
-    );
-    expect(html.match(/data-testid="best-price"/g)).toHaveLength(2);
-  });
-
-  it('carries no shop count and no VAT note of its own', () => {
-    const html = list();
-    expect(html).not.toContain('shop-count');
-    expect(html).not.toMatch(/IVA/);
-  });
-
-  it('shows the short visible label and puts the shop in the accessible name', () => {
-    const html = list();
-    const anchors = html.match(/<a\b[^>]*>[^<]*<\/a>/g) ?? [];
-    anchors.forEach((anchor, index) => {
-      expect(anchor).toContain(`aria-label="${rows[index].goAccessibleName}"`);
-      expect(anchor).toContain('>Ir a la tienda</a>');
-      expect(anchor.replace(/aria-label="[^"]*"/, '')).not.toContain(rows[index].shopName);
-    });
-  });
-
-  it('shows the updated line of each row', () => {
-    const html = list();
-    expect(html.match(/data-testid="offer-updated"[^>]*>Actualizado hoy</g)).toHaveLength(2);
-  });
-
-  it('renders an empty list without throwing', () => {
-    const html = renderToStaticMarkup(
-      createElement(OfferList, { heading: 'h', bestPriceLabel: 'b', offers: [] }),
-    );
-    expect(html).not.toContain('data-testid="offer-row"');
   });
 });
 
