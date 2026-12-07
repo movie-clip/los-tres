@@ -9,6 +9,9 @@ import { aria, expectSmoke, PRICE, PRODUCTS, SHOPS } from '../support/smoke';
 
 const MANY = 'filtro';
 
+/** Any shop link of the product page: its accessible name is Product.goToShop with a shop in place of {shopName}. */
+const GO_TO_SHOP = new RegExp(`^${messages.Product.goToShop.split('{shopName}')[0]}\\S`);
+
 const url = (term: string, page?: number) =>
   `/buscar?q=${encodeURIComponent(term)}${page === undefined ? '' : `&pagina=${page}`}`;
 
@@ -66,7 +69,7 @@ test.describe('search smoke and journey (#339)', () => {
     const productUrl = page.url();
 
     // Both shops, cheapest first, each with its price, and no shipping wording (money guardrail).
-    const rows = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: /^Ir a la tienda de / }) });
+    const rows = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: GO_TO_SHOP }) });
     await expect(rows).toHaveCount(DEMO_SHARED.offers.length);
     await expect(rows.nth(0)).toHaveText(new RegExp(`${cheaper.shopName}.*${price(cheaper.priceCents)}`));
     await expect(rows.nth(1)).toHaveText(new RegExp(`${dearer.shopName}.*${price(dearer.priceCents)}`));
@@ -75,7 +78,7 @@ test.describe('search smoke and journey (#339)', () => {
 
     // No /go request on load, hover or focus of the offer links: they are not prefetched.
     await page.waitForLoadState('networkidle');
-    const links = page.getByRole('link', { name: /^Ir a la tienda de / });
+    const links = page.getByRole('link', { name: GO_TO_SHOP });
     for (let index = 0; index < DEMO_SHARED.offers.length; index += 1) {
       await links.nth(index).hover();
       await links.nth(index).focus();

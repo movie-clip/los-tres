@@ -18,6 +18,9 @@ import { CAR, carName, cocheValues, queryOf, scriptedControl, selectedText } fro
 
 const ROOT = '/categoria/mantenimiento-del-coche';
 
+/** Any shop link of the product page: its accessible name is Product.goToShop with a shop in place of {shopName}. */
+const GO_TO_SHOP = new RegExp(`^${messages.Product.goToShop.split('{shopName}')[0]}\\S`);
+
 const join = (path: string, query: string): string => `${path}${path.includes('?') ? '&' : '?'}${query}`;
 
 const isInternal = (href: string): boolean => href.startsWith('/') && !href.startsWith('//');
@@ -97,7 +100,7 @@ test.describe('with a car: listing, product, click-out journey (#339)', () => {
     expect(tiles).toContainEqual(expect.stringContaining(`coche=${CAR.slug}`));
 
     // The shop links are /go paths without the car, and so is the redirect they answer.
-    const shopLinks = page.getByRole('link', { name: /^Ir a la tienda de / });
+    const shopLinks = page.getByRole('link', { name: GO_TO_SHOP });
     const hrefs = await shopLinks.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href') ?? ''));
     expect(hrefs.length).toBeGreaterThan(0);
     for (const href of hrefs) {

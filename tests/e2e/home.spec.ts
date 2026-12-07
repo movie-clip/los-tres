@@ -87,10 +87,13 @@ test.describe('home smoke and journey (#339)', () => {
     await expect(page).toHaveURL(new RegExp(`/producto/${DEMO_SHARED.slug}$`));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(DEMO_SHARED.title);
 
-    // The crumbs run from the root down, and the parent crumb leads back into the tree.
-    const crumbs = page.getByRole('navigation', { name: messages.Product.breadcrumbLabel }).getByRole('link');
-    await expect(crumbs).toHaveText([DEMO_CATEGORY_NAMES[ROOT], DEMO_CATEGORY_NAMES[leaf]]);
-    await crumbs.nth(1).click();
+    // The crumbs run from Inicio and the root down, the product is the current page and not a link, and the
+    // leaf crumb leads back into the tree.
+    const trail = page.getByRole('navigation', { name: messages.Product.breadcrumbLabel });
+    const crumbs = trail.getByRole('link');
+    await expect(crumbs).toHaveText([messages.Product.breadcrumbHome, DEMO_CATEGORY_NAMES[ROOT], DEMO_CATEGORY_NAMES[leaf]]);
+    await expect(trail.locator('[aria-current="page"]')).toHaveText(DEMO_SHARED.title);
+    await crumbs.nth(2).click();
     await expect(page).toHaveURL(new RegExp(`/categoria/${leaf}$`));
   });
 });
