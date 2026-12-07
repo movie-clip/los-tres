@@ -98,7 +98,6 @@ type World = {
   selection?: AttributeSelection;
   /** null: a category with no attribute filter (the page passes `attributeFilter: null`). */
   facets?: AttributeFacets | null;
-  formatCount?: (count: number) => string;
 };
 
 /** The view of a world as the page builds it: links through the real listing builder, the way page.tsx does. */
@@ -112,7 +111,6 @@ function view(world: World = {}): CategoryFiltersView | null {
       brandHref: (slug) => categoryListingPath(OIL, { brand: slug, attributes: selection }),
       attributeHref: (next) => categoryListingPath(OIL, { brand: selectedSlug, attributes: next }),
       removeAllHref: categoryListingPath(OIL, {}),
-      formatCount: world.formatCount ?? ((count) => String(count)),
     },
   );
 }
@@ -182,11 +180,12 @@ describe('filtersView with no selection', () => {
     expect(groupOf(none, 'acea').options[0].ariaLabel).toBe('A3/B4, norma ACEA: 1 producto');
   });
 
-  it('formats the visible count with the formatter the page gives, and the name with the plural', () => {
-    const marked = drawn({ formatCount: (count) => `~${count}` });
-    expect(groupOf(marked, 'viscosity').options[0].count).toBe('~3');
-    expect(groupOf(marked, 'viscosity').options[0].ariaLabel).toBe('5W-30, viscosidad SAE: 3 productos');
-    expect(groupOf(marked, 'brand').options.map((option) => option.count)).toEqual(['~3', '~2']);
+  it('groups the visible count and the one in the name from four digits, the shared formatter (S19.5 AC 34)', () => {
+    const large = drawn({ brands: [brand('castrol', 'Castrol', 1291), MOBIL], facets: { ...FACETS, viscosity: [{ value: '5W-30', count: 12345 }, { value: '10W-40', count: 1 }] } });
+    expect(groupOf(large, 'viscosity').options[0].count).toBe('12.345');
+    expect(groupOf(large, 'viscosity').options[0].ariaLabel).toBe('5W-30, viscosidad SAE: 12.345 productos');
+    expect(groupOf(large, 'brand').options.map((option) => option.count)).toEqual(['1.291', '2']);
+    expect(groupOf(large, 'brand').options[0].ariaLabel).toBe('Castrol: 1.291 productos');
   });
 });
 
@@ -619,7 +618,6 @@ describe('filtersView: the group with no option (D-1)', () => {
         brandHref: (slug) => categoryListingPath(OIL, { brand: slug }),
         attributeHref: (next) => categoryListingPath(OIL, { attributes: next }),
         removeAllHref: categoryListingPath(OIL, {}),
-        formatCount: (count) => String(count),
       },
     );
     expect(built === null ? null : groupOf(built, 'acea').noOptions).toBeNull();

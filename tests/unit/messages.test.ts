@@ -335,12 +335,12 @@ describe('messages/es-ES.json Product namespace (C-14)', () => {
   });
 
   it.each(['Category.brandChipLabel', 'Category.brandChipSelectedLabel'])(
-    'writes %s with an ICU plural on the count',
+    'writes %s with an ICU plural on the count: # in one, the grouped {countText} in other (S19.5 C2)',
     (key) => {
       const message = lookup(key) as string;
       expect(message).toMatch(/\{count, plural,/);
       expect(message).toMatch(/one\s*\{[^}]*#[^}]*\}/);
-      expect(message).toMatch(/other\s*\{[^}]*#[^}]*\}/);
+      expect(message).toMatch(/other\s*\{\{countText\} productos\}/);
     },
   );
 
@@ -541,9 +541,13 @@ describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {
       const message = lookup(key) as string;
       expect(message).toMatch(/^\{count, plural,/);
       expect(message).toMatch(/one\s*\{[^}]*#/);
-      expect(message).toMatch(/other\s*\{[^}]*#/);
+      expect(message).toMatch(/other\s*\{[^}]*(?:#|\{countText\})/);
     },
   );
+
+  it('prints the grouped {countText} in the other branch of the left-out note (S19.5 C2)', () => {
+    expect(lookup('Category.filterLeftOutNote')).toMatch(/other\s*\{\{countText\} productos no aparecen/);
+  });
 
   // S17.1 (AC 46, DD-12): the "Cualquier ..." strings left with the "all" options; the exact-set pin above proves the
   // key is gone, this names it.
@@ -639,19 +643,19 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
   });
 
   it.each(['Search.summary', 'Search.summaryPaged'])(
-    'writes %s as an ICU plural with one and other branches',
+    'writes %s as an ICU plural: # in one, the grouped {countText} in other (S19.5 C2)',
     (key) => {
       const message = lookup(key) as string;
       expect(message).toMatch(/^\{count, plural,/);
       expect(message).toMatch(/one\s*\{[^}]*#[^}]*\}/);
-      expect(message).toMatch(/other\s*\{[^}]*#[^}]*\}/);
+      expect(message).toMatch(/other\s*\{\{countText\} productos\}/);
     },
   );
 
   it('renders the summary with the term in guillemets and the right plural', () => {
     const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Search' });
-    expect(t('summary', { count: 1, term: 'filtro' })).toBe('1 producto para «filtro»');
-    expect(t('summary', { count: 5, term: 'filtro' })).toBe('5 productos para «filtro»');
+    expect(t('summary', { count: 1, countText: '1', term: 'filtro' })).toBe('1 producto para «filtro»');
+    expect(t('summary', { count: 5, countText: '5', term: 'filtro' })).toBe('5 productos para «filtro»');
   });
 
   it('the prompt and the hint name no placeholder', () => {

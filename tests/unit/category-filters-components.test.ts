@@ -119,7 +119,6 @@ function viewOf(
       brandHref: (slug) => categoryListingPath(OIL, { brand: slug, attributes: selection }),
       attributeHref: (next) => categoryListingPath(OIL, { brand: selectedSlug, attributes: next }),
       removeAllHref: categoryListingPath(OIL, {}),
-      formatCount: (count) => String(count),
     },
   );
   if (built === null) throw new Error('the panel was not drawn');

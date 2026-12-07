@@ -21,7 +21,7 @@ import { Pagination, type PaginationLink } from '@/components/Pagination';
 import { ProductGrid } from '@/components/ProductGrid';
 import { SubcategoryLinks } from '@/components/SubcategoryLinks';
 import { getPublicOrigin, getSiteName } from '@/config/site';
-import { LOCALE } from '@/i18n/locale';
+import { countArgs, formatCount } from '@/i18n/count';
 import { getCarContext, openedWithCoche, selectedSlug } from '@/server/car/context';
 import { carLinks } from '@/server/car/return-path';
 import { selectedVehicleId } from '@/server/car/state';
@@ -66,9 +66,6 @@ const SORT_LABEL_KEYS: Record<
 
 // The one euro and volume writers, for the engine-oil row strings (S17.2).
 const OIL_FORMAT: OilRowFormat = { euros: formatEuroCents, volume: formatVolumeMl };
-
-// Counts can reach four digits; es-ES drops the separator there unless asked.
-const countFormat = new Intl.NumberFormat(LOCALE, { useGrouping: 'always' });
 
 type CategoryPageProps = {
   params: Promise<{ slug: string }>;
@@ -204,9 +201,9 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     ) : (
       <CountsLine
         parts={[
-          tFit('countFits', { count: carFit.counts.fitsCount }),
-          tFit('countUnknown', { count: countFormat.format(carFit.counts.unknownCount) }),
-          tFit('countLeftOut', { count: carFit.counts.leftOutCount }),
+          tFit('countFits', countArgs(carFit.counts.fitsCount)),
+          tFit('countUnknown', { count: formatCount(carFit.counts.unknownCount) }),
+          tFit('countLeftOut', countArgs(carFit.counts.leftOutCount)),
           ...(category.pageCount > 1 ? [t('pageIndicator', counts)] : []),
         ]}
       />
@@ -237,7 +234,6 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       brandHref,
       attributeHref,
       removeAllHref: clearedHref,
-      formatCount: (count) => countFormat.format(count),
     },
   );
   // The left-out note: with a selection and a product it left out, on every page and when empty.
@@ -295,7 +291,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     listing = (
       <CategoryEmpty
         heading={t('allOutHeading', { car: carFit.name })}
-        body={tFit('allOutBody', { count: carFit.counts.leftOutCount })}
+        body={tFit('allOutBody', countArgs(carFit.counts.leftOutCount))}
         action={narrowed ? removeFilter : changeCar}
         secondAction={narrowed ? changeCar : undefined}
       />

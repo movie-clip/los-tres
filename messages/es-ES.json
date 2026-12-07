@@ -48,8 +48,8 @@
     "subcategoriesLabel": "Ir a una categoría",
     "brandGroupLabel": "Marca",
     "brandGroupName": "marca",
-    "brandChipLabel": "{brand}: {count, plural, one {# producto} other {# productos}}",
-    "brandChipSelectedLabel": "{brand}: {count, plural, one {# producto} other {# productos}}. Seleccionada, pulsa para quitar el filtro",
+    "brandChipLabel": "{brand}: {count, plural, one {# producto} other {{countText} productos}}",
+    "brandChipSelectedLabel": "{brand}: {count, plural, one {# producto} other {{countText} productos}}. Seleccionada, pulsa para quitar el filtro",
     "brandMore": "Más marcas ({count})",
     "sortLabel": "Ordenar por",
     "sortSubmit": "Ordenar",
@@ -91,13 +91,13 @@
       "acea": "Más normas ({count})"
     },
     "filterNoOptions": "Sin opciones con tu selección.",
-    "filterOptionLabel": "{value}, {group}: {count, plural, one {# producto} other {# productos}}",
-    "filterOptionSelectedLabel": "{value}, {group}: {count, plural, one {# producto} other {# productos}}. Seleccionado, pulsa para quitar el filtro",
+    "filterOptionLabel": "{value}, {group}: {count, plural, one {# producto} other {{countText} productos}}",
+    "filterOptionSelectedLabel": "{value}, {group}: {count, plural, one {# producto} other {{countText} productos}}. Seleccionado, pulsa para quitar el filtro",
     "filterActiveLabel": "Quitar:",
     "filterRemoveLabel": "Quitar filtro: {group} {value}",
     "filterRemoveAll": "Quitar todos",
     "filterRemoveAllLabel": "Quitar todos los filtros",
-    "filterLeftOutNote": "{count, plural, one {# producto no aparece porque no indica {what}.} other {# productos no aparecen porque no indican {what}.}}",
+    "filterLeftOutNote": "{count, plural, one {# producto no aparece porque no indica {what}.} other {{countText} productos no aparecen porque no indican {what}.}}",
     "filterNoMatchHeading": "No hay productos con estos filtros",
     "filterNoMatchBody": "Prueba con otra combinación o quita los filtros para ver todos los productos.",
     "filterNoMatchAction": "Quitar los filtros"
@@ -111,12 +111,12 @@
     "noFitsNote": "No hay productos compatibles con tu {car}.",
     "markFits": "Compatible",
     "markNoFit": "No compatible",
-    "countFits": "{count, plural, one {# compatible} other {# compatibles}}",
+    "countFits": "{count, plural, one {# compatible} other {{countText} compatibles}}",
     "countUnknown": "{count} sin datos",
-    "countLeftOut": "{count, plural, one {# no compatible oculto} other {# no compatibles ocultos}}",
-    "countExact": "{count, plural, one {# coincidencia exacta} other {# coincidencias exactas}}",
+    "countLeftOut": "{count, plural, one {# no compatible oculto} other {{countText} no compatibles ocultos}}",
+    "countExact": "{count, plural, one {# coincidencia exacta} other {{countText} coincidencias exactas}}",
     "changeCar": "Cambiar de coche",
-    "allOutBody": "{count, plural, one {Hemos ocultado # producto porque no es compatible con tu coche.} other {Hemos ocultado # productos porque no son compatibles con tu coche.}}"
+    "allOutBody": "{count, plural, one {Hemos ocultado # producto porque no es compatible con tu coche.} other {Hemos ocultado {countText} productos porque no son compatibles con tu coche.}}"
   },
   "Search": {
     "metaTitle": "Buscar productos | {siteName}",
@@ -128,8 +128,8 @@
     "headerPlaceholder": "Buscar",
     "hint": "Por nombre, referencia o EAN",
     "button": "Buscar",
-    "summary": "{count, plural, one {# producto} other {# productos}} para «{term}»",
-    "summaryPaged": "{count, plural, one {# producto} other {# productos}} para «{term}» · Página {page} de {pages}",
+    "summary": "{count, plural, one {# producto} other {{countText} productos}} para «{term}»",
+    "summaryPaged": "{count, plural, one {# producto} other {{countText} productos}} para «{term}» · Página {page} de {pages}",
     "promptHeading": "¿Qué estás buscando?",
     "promptBody": "Escribe el nombre de un producto, su referencia o su EAN. Por ejemplo, «filtro de aceite» o «5W-30».",
     "noResultsHeading": "No hay resultados",
@@ -137,7 +137,7 @@
     "browseAction": "Explorar por categoría",
     "summaryCarPrefix": "Para «{term}»:",
     "allOutHeading": "Ningún resultado es compatible con tu {car}",
-    "allOutBody": "{count, plural, one {Hemos encontrado # producto para «{term}», pero no es compatible con tu coche y lo hemos ocultado.} other {Hemos encontrado # productos para «{term}», pero no son compatibles con tu coche y los hemos ocultado.}}"
+    "allOutBody": "{count, plural, one {Hemos encontrado # producto para «{term}», pero no es compatible con tu coche y lo hemos ocultado.} other {Hemos encontrado {countText} productos para «{term}», pero no son compatibles con tu coche y los hemos ocultado.}}"
   },
   "Error": {
     "heading": "Ha ocurrido un error",

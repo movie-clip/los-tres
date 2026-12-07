@@ -1,3 +1,4 @@
+import { countArgs, formatCount } from '@/i18n/count';
 import { LOCALE } from '@/i18n/locale';
 import type { CategoryBrand } from '@/server/catalogue/category-page';
 import type { AttributeSelection } from '@/server/catalogue/category-query';
@@ -53,7 +54,7 @@ export function filterLeftOutText(
   const what = new Intl.ListFormat(LOCALE, { type: 'disjunction' }).format(
     activeKeys.map((key) => t(`filterDataName.${key}`)),
   );
-  return t('filterLeftOutNote', { count, what });
+  return t('filterLeftOutNote', { ...countArgs(count), what });
 }
 
 /**
@@ -61,9 +62,9 @@ export function filterLeftOutText(
  * FilterStrip all render: the brand group first, then the attribute groups.
  * Every string is finished here. Every href comes from the page, built with
  * categoryListingPath and withCar, so the other selections, the sort and the car
- * are kept and the page number is dropped. `formatCount` formats a visible count
- * (four digits keep their separator). Null when no group draws: no panel, no
- * strip, no wrapper (AC 3).
+ * are kept and the page number is dropped. Every count, visible or in a name, is
+ * written by `formatCount`/`countArgs` (grouped from four digits, S19.5 AC 34).
+ * Null when no group draws: no panel, no strip, no wrapper (AC 3).
  */
 export function filtersView(
   t: FilterTranslator,
@@ -82,11 +83,10 @@ export function filtersView(
     attributeHref: (selection: AttributeSelection) => string;
     /** Listing with no brand and no attribute; sort and car kept, page dropped. */
     removeAllHref: string;
-    formatCount: (count: number) => string;
   },
 ): CategoryFiltersView | null {
   const { brands, selectedBrand, attributes } = input;
-  const { brandHref, attributeHref, removeAllHref, formatCount } = links;
+  const { brandHref, attributeHref, removeAllHref } = links;
   const selectedBrandSlug = selectedBrand?.slug ?? null;
 
   // Zero-count brands are dropped, except the selected one, which keeps its option even at 0 (DD-5, D-19).
@@ -94,7 +94,7 @@ export function filtersView(
     .filter((brand) => brand.productCount > 0 || brand.slug === selectedBrandSlug)
     .map((brand) => {
       const selected = brand.slug === selectedBrandSlug;
-      const values = { brand: brand.label, count: brand.productCount };
+      const values = { brand: brand.label, ...countArgs(brand.productCount) };
       return {
         key: brand.slug,
         // The selected option clears the brand; the others select theirs.
@@ -132,7 +132,7 @@ export function filtersView(
       key: group.key,
       label: t(`filterGroup.${group.key}`),
       options: group.options.map((option) => {
-        const values = { value: option.label, group: groupName, count: option.count };
+        const values = { value: option.label, group: groupName, ...countArgs(option.count) };
         return {
           key: option.value,
           href: attributeHref(option.selection),

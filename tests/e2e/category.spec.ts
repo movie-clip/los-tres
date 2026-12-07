@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { createTranslator } from 'use-intl/core';
 
 import messages from '../../messages/es-ES.json';
+import { countArgs } from '../../src/i18n/count';
 import { DEMO_CATEGORY_COUNTS, DEMO_CATEGORY_NAMES, DEMO_OIL_BRAND } from '../fixtures/demo';
 import { icuPlural } from '../support/messages';
 import { aria, expectSmoke, PRICE, PRODUCTS, SHOPS } from '../support/smoke';
@@ -116,7 +117,7 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await expect(note).toHaveCount(1);
     await expect(note).toHaveText(
       t('filterLeftOutNote', {
-        count: DEMO_CATEGORY_COUNTS[SLUG] - HOLDING_A_VISCOSITY,
+        ...countArgs(DEMO_CATEGORY_COUNTS[SLUG] - HOLDING_A_VISCOSITY),
         what: messages.Category.filterDataName.viscosity,
       }),
     );
@@ -150,7 +151,7 @@ test.describe('category journey (#339, S15.5, S17.1)', () => {
     await expect(column.getByText(t('filtersSelected', { count: 2 }), { exact: true })).toBeVisible();
     const chosenBrand = brandGroup.getByTestId('filter-option').and(page.locator('[aria-current="true"]'));
     await expect(chosenBrand).toHaveCount(1);
-    await expect(chosenBrand).toHaveAccessibleName(t('brandChipSelectedLabel', { brand: DEMO_OIL_BRAND.name, count: brandCount }));
+    await expect(chosenBrand).toHaveAccessibleName(t('brandChipSelectedLabel', { brand: DEMO_OIL_BRAND.name, ...countArgs(brandCount) }));
 
     // The strip is outside the column, with two remove chips, brand first, then "Quitar todos".
     await expect(column.getByTestId('filter-active')).toHaveCount(0);
