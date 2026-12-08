@@ -91,6 +91,11 @@ const card = (fitGroup: CategoryProductCard['fitGroup']): CategoryProductCard =>
   lowestPriceCents: 2999,
   offerCount: 2,
   shopCount: 2,
+  lines: [
+    { offerId: 1, shopName: 'Tienda A', priceCents: 2999, isBestPrice: true },
+    { offerId: 2, shopName: 'Tienda B', priceCents: 3499, isBestPrice: false },
+  ],
+  savingCents: 500,
   categorySlug: 'aceite-de-motor',
   partNumber: null,
   fitGroup,

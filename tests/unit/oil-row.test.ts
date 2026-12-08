@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 
 import { oilRowTags, perLitreCopy, type OilRowFormat, type OilRowTranslator } from '@/components/oil-row-copy';
 import { FILTER_SETS } from '@/db/filter-sets';
-import { toOilRow, type OilRow } from '@/server/catalogue/oil-row';
+import {
+  bestPerLitreCents,
+  perLitreRangeFigures,
+  toOilRow,
+  type OilRow,
+  type PerLitreRangeRow,
+} from '@/server/catalogue/oil-row';
 import { ACEA_SEQUENCES, formatVolumeMl } from '@/server/category-attributes';
 import { formatEuroCents } from '@/server/money';
 
@@ -26,7 +32,7 @@ const NONE: Held = { viscosity: null, volumeMl: null, acea: null };
 const held = (over: Partial<Held> = {}): Held => ({ ...NONE, ...over });
 
 /** An OilRow as the loader would give it; the figure is not what these cases are about unless they say so. */
-const oil = (over: Partial<OilRow> = {}): OilRow => ({ viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null, ...over });
+const oil = (over: Partial<OilRow> = {}): OilRow => ({ viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null, isBestPerLitre: false, ...over });
 
 describe('toOilRow: what an engine-oil row holds (AC 1, 6, 11, 15)', () => {
   it('is null for every filter set but engine oil, whatever is stored (A-4, AC 6; S18.4 AC 14)', () => {
@@ -43,6 +49,7 @@ describe('toOilRow: what an engine-oil row holds (AC 1, 6, 11, 15)', () => {
       volumeMl: 4000,
       acea: ['C3'],
       pricePerLitreCents: 737,
+      isBestPerLitre: false,
     });
   });
 
@@ -58,11 +65,12 @@ describe('toOilRow: what an engine-oil row holds (AC 1, 6, 11, 15)', () => {
       volumeMl: null,
       acea: null,
       pricePerLitreCents: null,
+      isBestPerLitre: false,
     });
   });
 
   it('is a row of four nulls, not null, for an oil holding none of the three (AC 5)', () => {
-    expect(toOilRow(ENGINE_OIL, 2949, held())).toEqual({ viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null });
+    expect(toOilRow(ENGINE_OIL, 2949, held())).toEqual({ viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null, isBestPerLitre: false });
   });
 
   it('keeps the ACEA tokens as held, in order, and filters what the closed set does not name', () => {
@@ -88,6 +96,54 @@ describe('toOilRow: what an engine-oil row holds (AC 1, 6, 11, 15)', () => {
     const given = held({ viscosity: '5W-30', acea: ['C3', 'Z9'] });
     toOilRow(ENGINE_OIL, 1000, given);
     expect(given.acea).toEqual(['C3', 'Z9']);
+  });
+});
+
+// S19.6 (TT-4; AC 11, 37, guardrail 4): "Mejor €/L". The category's best figure is decided once from the listed
+// set's range, and each row is tagged by equality with it. Integer cents only; no division beyond pricePerLitreCents.
+describe('bestPerLitreCents: the lowest figure, only when two distinct figures exist (AC 11)', () => {
+  it.each<[string, number[], number | null]>([
+    ['no figure', [], null],
+    ['one figure', [737], null],
+    ['every figure equal', [737, 737, 737], null],
+    ['two distinct figures', [835, 737], 737],
+    ['a tie at the lowest beside a dearer one', [737, 900, 737], 737],
+  ])('%s', (_name, figures, best) => {
+    expect(bestPerLitreCents(figures)).toBe(best);
+  });
+});
+
+describe('perLitreRangeFigures: the engine-oil rows of the range read only (S18.4)', () => {
+  it('gives the per-litre figure of the lowest and the highest pair of every engine-oil row', () => {
+    const rows: PerLitreRangeRow[] = [
+      { filterSet: 'engine_oil', lowest: [2949, 4000], highest: [3339, 4000] },
+      { filterSet: 'none', lowest: [100, 4000], highest: [9999, 1000] },
+    ];
+    expect(perLitreRangeFigures(rows)).toEqual([737, 835]);
+  });
+
+  it('is empty for no rows and for a null read', () => {
+    expect(perLitreRangeFigures([])).toEqual([]);
+    expect(perLitreRangeFigures(null)).toEqual([]);
+  });
+});
+
+describe('toOilRow: isBestPerLitre (AC 11)', () => {
+  it('is true when the row figure equals the best figure', () => {
+    expect(toOilRow(ENGINE_OIL, 2949, held({ volumeMl: 4000 }), 737)?.isBestPerLitre).toBe(true);
+  });
+
+  it('is false when the row figure is dearer than the best figure', () => {
+    expect(toOilRow(ENGINE_OIL, 3339, held({ volumeMl: 4000 }), 737)?.isBestPerLitre).toBe(false);
+  });
+
+  it('is false with no best figure, and with no argument at all (search, similar)', () => {
+    expect(toOilRow(ENGINE_OIL, 2949, held({ volumeMl: 4000 }), null)?.isBestPerLitre).toBe(false);
+    expect(toOilRow(ENGINE_OIL, 2949, held({ volumeMl: 4000 }))?.isBestPerLitre).toBe(false);
+  });
+
+  it('is false for a row holding no volume, whatever the best figure', () => {
+    expect(toOilRow(ENGINE_OIL, 2949, held(), 737)?.isBestPerLitre).toBe(false);
   });
 });
 

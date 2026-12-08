@@ -68,10 +68,15 @@ const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): C
   lowestPriceCents: 1999,
   offerCount: 2,
   shopCount: 2,
+  lines: [
+    { offerId: 1, shopName: 'Tienda A', priceCents: 1999, isBestPrice: true },
+    { offerId: 2, shopName: 'Tienda B', priceCents: 2499, isBestPrice: false },
+  ],
+  savingCents: 500,
   categorySlug: OIL,
   partNumber: null,
   fitGroup,
-  oil: { viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null },
+  oil: { viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null, isBestPerLitre: false },
 });
 
 /** A page of aceite-de-motor as the loader returns it: four sorts, no selection, one page, no car. */

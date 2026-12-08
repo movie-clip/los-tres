@@ -2,7 +2,8 @@
 // oil-row.ts: no `server-only`, no database, no clock, integer cents only (guardrail 4). Every figure comes
 // from the public read's rows; the best flag is the server's (isBestPrice) and is never recomputed here.
 
-import type { PublicProductPage } from './product-page';
+import type { CategoryProductCard } from './category-page';
+import type { PublicOffer, PublicProductPage } from './product-page';
 
 export type ShopLineEmphasis = 'best' | 'lowest' | 'regular';
 
@@ -50,8 +51,11 @@ function spreadOf(savingCents: number | null, lines: readonly ShopLineData[]): S
   return allEqual ? { kind: 'same' } : { kind: 'none' };
 }
 
-export function buildShopsView(product: Pick<PublicProductPage, 'offers' | 'savingCents'>): ShopsView {
-  const { offers } = product;
+/** One offer as both views take it: the product page's PublicOffer or a card's ListingOffer. */
+type OfferLine = Pick<PublicOffer, 'offerId' | 'shopName' | 'priceCents' | 'isBestPrice'>;
+
+/** The one line mapping of both views: the read's order kept, the emphasis from the server flag. */
+function linesOf(offers: readonly OfferLine[]): { lines: ShopLineData[]; lowestCents: number } {
   const lowestCents = Math.min(...offers.map((offer) => offer.priceCents));
   const lines: ShopLineData[] = offers.map((offer) => {
     const difference = offer.priceCents - lowestCents;
@@ -64,6 +68,20 @@ export function buildShopsView(product: Pick<PublicProductPage, 'offers' | 'savi
       emphasis: offer.isBestPrice ? 'best' : difference === 0 ? 'lowest' : 'regular',
     };
   });
+  return { lines, lowestCents };
+}
+
+/** A listing card's shops part (S19.6): the product page's lines and spread rule over the card's lines. */
+export type CardShopsView = { lines: ShopLineData[]; lowestCents: number; spread: ShopSpreadLine };
+
+export function buildCardShopsView(card: Pick<CategoryProductCard, 'lines' | 'savingCents'>): CardShopsView {
+  const { lines, lowestCents } = linesOf(card.lines);
+  return { lines, lowestCents, spread: spreadOf(card.savingCents, lines) };
+}
+
+export function buildShopsView(product: Pick<PublicProductPage, 'offers' | 'savingCents'>): ShopsView {
+  const { offers } = product;
+  const { lines, lowestCents } = linesOf(offers);
   const oldest = Math.min(...offers.map((offer) => offer.priceUpdatedAt.getTime()));
   return {
     lines,

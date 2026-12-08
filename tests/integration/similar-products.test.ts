@@ -295,7 +295,7 @@ describe('the similar read on engine oil: brand and viscosity in three tiers (AC
   it('carries the S17.2 data of each row, from the row\'s own lowest visible price: tags and the per-litre figure, none when no volume is stored (AC 20)', async () => {
     const [o1, t2b, t2a] = await getSimilarProducts('oil-v');
     expect(o1.categorySlug).toBe('aceite-de-motor');
-    expect(o1.oil).toEqual({ viscosity: '5W-30', volumeMl: 1000, acea: ['A3/B4'], pricePerLitreCents: 1000 });
+    expect(o1.oil).toEqual({ viscosity: '5W-30', volumeMl: 1000, acea: ['A3/B4'], pricePerLitreCents: 1000, isBestPerLitre: false });
     expect(t2b.oil).toMatchObject({ viscosity: '5W-30', volumeMl: null, acea: null, pricePerLitreCents: null });
     expect(t2a.oil).toMatchObject({ volumeMl: 5000, pricePerLitreCents: 500 });
     expect(t2b.brand).toBeNull();

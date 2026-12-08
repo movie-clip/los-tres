@@ -391,7 +391,7 @@ describe('the rows of the block: what each draws (AC 16, 19, 20, 21)', () => {
       row('aceite', {
         categorySlug: 'aceite-de-motor',
         lowestPriceCents: 2949,
-        oil: { viscosity: '5W-30', volumeMl: 4000, acea: ['A3/B4', 'C2'], pricePerLitreCents: 737 },
+        oil: { viscosity: '5W-30', volumeMl: 4000, acea: ['A3/B4', 'C2'], pricePerLitreCents: 737, isBestPerLitre: false },
       }),
     ];
     const block = blockOf(await render(oilProduct()));
@@ -405,8 +405,8 @@ describe('the rows of the block: what each draws (AC 16, 19, 20, 21)', () => {
 
   it('draws a plain row for an oil holding no attribute and no per-litre line for an oil with no stored volume (AC 20)', async () => {
     similarHolder.current = [
-      row('aceite-vacio', { categorySlug: 'aceite-de-motor', oil: { viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null } }),
-      row('aceite-sin-volumen', { categorySlug: 'aceite-de-motor', oil: { viscosity: '5W-30', volumeMl: null, acea: null, pricePerLitreCents: null } }),
+      row('aceite-vacio', { categorySlug: 'aceite-de-motor', oil: { viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null, isBestPerLitre: false } }),
+      row('aceite-sin-volumen', { categorySlug: 'aceite-de-motor', oil: { viscosity: '5W-30', volumeMl: null, acea: null, pricePerLitreCents: null, isBestPerLitre: false } }),
     ];
     const [vacio, sinVolumen] = blockOf(await render(oilProduct())).split('data-testid="category-card"').slice(1);
     expect(vacio).not.toMatch(/card-tags|card-price-per-litre/);

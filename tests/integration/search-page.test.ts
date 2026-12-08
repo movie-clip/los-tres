@@ -53,6 +53,18 @@ const EAN = '8410076472540';
 const EAN_OTHER = '4006381333931';
 
 // ---------------------------------------------------------------------------
+
+/** The name of the shop an offer is from, read from the tables the fixture wrote (S19.6 card lines). */
+async function shopNameOf(offerId: number): Promise<string> {
+  const [row] = await getDb()
+    .select({ name: shops.name })
+    .from(offers)
+    .innerJoin(feeds, eq(offers.feedId, feeds.id))
+    .innerJoin(shops, eq(feeds.shopId, shops.id))
+    .where(eq(offers.id, offerId));
+  return row.name;
+}
+
 describe('matching: text (AC 1 to 4)', () => {
   it('AC 1: every word must be found, in the title or in the brand, in any order', async () => {
     await insertListedProduct({
@@ -408,7 +420,7 @@ describe('states and pages (AC 21, 22, 23, 24)', () => {
 describe('the card (AC 16, 20)', () => {
   it('AC 16, 20: carries the product fields, the lowest visible price and the visible shop count', async () => {
     const category = await insertCategory({ slug: 'aceites', name: 'Aceites' });
-    await insertListedProduct({
+    const { offerIds } = await insertListedProduct({
       slug: 'castrol',
       title: 'Aceite sintético',
       brand: 'Castrol',
@@ -416,6 +428,7 @@ describe('the card (AC 16, 20)', () => {
       categoryId: category.id,
       extra: { partNumber: ' CS 30 ' },
     });
+    const [middle, cheapest, dearest] = offerIds;
 
     const result = await search('castrol');
     expect(result).toMatchObject({ state: 'results' });
@@ -427,6 +440,13 @@ describe('the card (AC 16, 20)', () => {
       lowestPriceCents: 2499,
       offerCount: 3,
       shopCount: 3,
+      // S19.6: every visible offer, cheapest first, the best flag on it; the saving is the three shops' spread.
+      lines: [
+        { offerId: cheapest, shopName: await shopNameOf(cheapest), priceCents: 2499, isBestPrice: true },
+        { offerId: middle, shopName: await shopNameOf(middle), priceCents: 2999, isBestPrice: false },
+        { offerId: dearest, shopName: await shopNameOf(dearest), priceCents: 3500, isBestPrice: false },
+      ],
+      savingCents: 1001,
       categorySlug: 'aceites',
       fitGroup: null,
       oil: null,
@@ -856,7 +876,7 @@ const groupsOf = (result: Result): (string | null)[] =>
 
 describe('without a car the shape is unchanged (S5.8, AC 30)', () => {
   it('a results page carries fit: null and every card fitGroup: null, whole shape', async () => {
-    await insertListedProduct({ slug: 'forma', title: 'Filtro forma', prices: [1200] });
+    const { offerIds: [only] } = await insertListedProduct({ slug: 'forma', title: 'Filtro forma', prices: [1200] });
     const result = await search('forma');
     expect(result).toEqual({
       state: 'results',
@@ -873,6 +893,9 @@ describe('without a car the shape is unchanged (S5.8, AC 30)', () => {
           lowestPriceCents: 1200,
           offerCount: 1,
           shopCount: 1,
+          // S19.6: one line, not flagged (one price); one shop, so no saving.
+          lines: [{ offerId: only, shopName: await shopNameOf(only), priceCents: 1200, isBestPrice: false }],
+          savingCents: null,
           categorySlug: expect.any(String),
           fitGroup: null,
           oil: null,
@@ -1198,7 +1221,7 @@ describe('the engine-oil row data on a search row (S17.2, AC 1, 6, 11, 15, 38)',
     await insertOilProduct({ slug: 'aceite-uno', brand: 'Castrol', viscosity: '5W-30', volumeMl: 4000, acea: ['A3/B4', 'C2'], prices: [3339, 2949] });
     const found = await search('castrol');
     expect(cardsOf(found).map((card) => [card.slug, card.lowestPriceCents])).toEqual([['aceite-uno', 2949]]);
-    expect(oilOf(found, 'aceite-uno')).toEqual({ viscosity: '5W-30', volumeMl: 4000, acea: ['A3/B4', 'C2'], pricePerLitreCents: 737 });
+    expect(oilOf(found, 'aceite-uno')).toEqual({ viscosity: '5W-30', volumeMl: 4000, acea: ['A3/B4', 'C2'], pricePerLitreCents: 737, isBestPerLitre: false });
   });
 
   it('AC 11: a cheaper offer the public must not see is not the price and not the figure of the row', async () => {
@@ -1210,7 +1233,7 @@ describe('the engine-oil row data on a search row (S17.2, AC 1, 6, 11, 15, 38)',
 
   it('AC 15: an oil holding no volume has a row with no figure, and its other values are still carried', async () => {
     await insertOilProduct({ slug: 'aceite-sin-volumen', brand: 'Castrol', viscosity: '10W-40', volumeMl: null, prices: [2949] });
-    expect(oilOf(await search('castrol'), 'aceite-sin-volumen')).toEqual({ viscosity: '10W-40', volumeMl: null, acea: null, pricePerLitreCents: null });
+    expect(oilOf(await search('castrol'), 'aceite-sin-volumen')).toEqual({ viscosity: '10W-40', volumeMl: null, acea: null, pricePerLitreCents: null, isBestPerLitre: false });
   });
 
   it('AC 6: a product outside aceite-de-motor has no oil data, whatever is stored for it, in a list that mixes both', async () => {

@@ -87,7 +87,8 @@ describe('the category page follows the filter set (AC 12, 13, 18)', () => {
     expect(read.withoutVolumeCount).toBe(1);
     expect(read.sorts).toEqual(['price-asc', 'price-per-litre', 'price-desc', 'name']);
     expect(read.products.every((row) => row.oil !== null)).toBe(true);
-    expect(oilBySlug(read.products)['con-a']).toEqual({ viscosity: '5W-30', volumeMl: 4000, acea: ['C3'], pricePerLitreCents: 500 });
+    // S19.6: con-d holds the lowest figure (1200 c for 5 L, 240 c/L), so con-a carries no "Mejor €/L".
+    expect(oilBySlug(read.products)['con-a']).toEqual({ viscosity: '5W-30', volumeMl: 4000, acea: ['C3'], pricePerLitreCents: 500, isBestPerLitre: false });
 
     const selected = await page(OIL, 'price-asc', '5W-30');
     expect(selected.products.map((row) => row.slug).sort()).toEqual(['con-a', 'con-c']);
@@ -145,7 +146,8 @@ describe('a row follows its own product\'s category, on a group page, search and
     const read = await getPublicSearchPage(parseSearchTerm('lubricante'), 1);
     if (read === null || read.state !== 'results') throw new Error('no results');
     const oil = oilBySlug(read.products);
-    expect(oil['con-a']).toEqual({ viscosity: '5W-30', volumeMl: 4000, acea: ['C3'], pricePerLitreCents: 500 });
+    // S19.6 AC 11: search never tags "Mejor €/L".
+    expect(oil['con-a']).toEqual({ viscosity: '5W-30', volumeMl: 4000, acea: ['C3'], pricePerLitreCents: 500, isBestPerLitre: false });
     expect(oil['sin-a']).toBeNull();
     expect(oil['motor-a']).not.toBeNull();
   });

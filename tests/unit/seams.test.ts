@@ -2086,7 +2086,11 @@ describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread 
   // Since T19.13.2 retired the hero summary (AC 46) the page reaches the saving only through that view, so the
   // page is no longer a home: it may not name the figure either.
   const SHOP_LINES = 'src/server/catalogue/shop-lines.ts';
-  const SAVING_HOMES = [SHOP_COUNT, PRODUCT_READER, SHOP_LINES];
+  // S19.6: a listing card carries the same figure, made by listingShops over the card's lines (listing-offers.ts)
+  // and typed on the card (category-page.ts); the search reader spreads listingShops and does not name it.
+  const LISTING_OFFERS = 'src/server/catalogue/listing-offers.ts';
+  const CATEGORY_READER = 'src/server/catalogue/category-page.ts';
+  const SAVING_HOMES = [SHOP_COUNT, PRODUCT_READER, SHOP_LINES, LISTING_OFFERS, CATEGORY_READER];
 
   // Every word of a flag the visibility scope owns (as the S17.4 block above lists them) and the mapped condition.
   const flagWord =
@@ -2153,7 +2157,7 @@ describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread 
     expect(body).toMatch(/Math\.min\(/);
   });
 
-  it('names the saving figure in the shop-count module, the product reader and the shops view only: never stored, logged or sent as a price (AC 52)', () => {
+  it('names the saving figure in the shop-count module, the product reader, the shops view and the listing card\'s lines and type only: never stored, logged or sent as a price (AC 52)', () => {
     expect(offenders(savingFigure, (file) => SAVING_HOMES.includes(file))).toEqual([]);
     for (const file of SAVING_HOMES) expect(codeOf(file), file).toMatch(savingFigure);
     // Not the schema, not the click log, not the importer, not a feed of the sitemap or the JSON-LD.

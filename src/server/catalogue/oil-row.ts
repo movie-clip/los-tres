@@ -22,7 +22,47 @@ export type OilRow = {
   acea: readonly AceaSequence[] | null;
   /** pricePerLitreCents(lowestPriceCents, volumeMl). Integer >= 0. Null exactly when volumeMl is null. */
   pricePerLitreCents: number | null;
+  /**
+   * "Mejor €/L" (S19.6 AC 11): true iff pricePerLitreCents is not null and equals the best figure the
+   * reader passed (bestPerLitreCents over its listed set). Always false where the reader passes none
+   * (search, similar).
+   */
+  isBestPerLitre: boolean;
 };
+
+/**
+ * One row of the per-litre range read (category-filters.ts perLitreRangeSql): per filter set, the
+ * [priceCents, volumeMl] pair of the lowest and of the highest exact per-litre ratio of the listed set.
+ */
+export type PerLitreRangeRow = {
+  filterSet: FilterSet;
+  lowest: [priceCents: number, volumeMl: number];
+  highest: [priceCents: number, volumeMl: number];
+};
+
+/**
+ * The figures of the engine-oil rows of a range read: ppl(lowest) and ppl(highest) per row whose
+ * filter set passes hasEngineOilFilters, the one reading of the setting (S18.4). [] for null or [].
+ */
+export function perLitreRangeFigures(rows: readonly PerLitreRangeRow[] | null): number[] {
+  return (rows ?? [])
+    .filter((row) => hasEngineOilFilters(row.filterSet))
+    .flatMap((row) => [
+      pricePerLitreCents(row.lowest[0], row.lowest[1]),
+      pricePerLitreCents(row.highest[0], row.highest[1]),
+    ]);
+}
+
+/**
+ * The lowest figure iff the list holds at least two distinct values; else null (also for []).
+ * pricePerLitreCents never decreases as the ratio grows, so the lowest rounded figure is the
+ * rounding of the lowest ratio, and two distinct figures exist iff ppl(highest) > ppl(lowest).
+ */
+export function bestPerLitreCents(figures: readonly number[]): number | null {
+  if (figures.length === 0) return null;
+  const lowest = Math.min(...figures);
+  return figures.some((figure) => figure > lowest) ? lowest : null;
+}
 
 /** What the row query selects, through the non-attr aliases of `oilRowColumns`. */
 export type HeldOilAttributes = {
@@ -41,14 +81,16 @@ export function toOilRow(
   filterSet: FilterSet,
   lowestPriceCents: number,
   held: HeldOilAttributes,
+  bestPerLitre: number | null = null,
 ): OilRow | null {
   if (!hasEngineOilFilters(filterSet)) return null;
   const acea = held.acea?.filter(isAceaSequence) ?? [];
+  const figure = held.volumeMl === null ? null : pricePerLitreCents(lowestPriceCents, held.volumeMl);
   return {
     viscosity: held.viscosity !== null && isViscosityGrade(held.viscosity) ? held.viscosity : null,
     volumeMl: held.volumeMl,
     acea: acea.length > 0 ? acea : null,
-    pricePerLitreCents:
-      held.volumeMl === null ? null : pricePerLitreCents(lowestPriceCents, held.volumeMl),
+    pricePerLitreCents: figure,
+    isBestPerLitre: figure !== null && bestPerLitre !== null && figure === bestPerLitre,
   };
 }

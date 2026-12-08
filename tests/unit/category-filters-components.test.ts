@@ -968,11 +968,16 @@ const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): C
   lowestPriceCents: 1999,
   offerCount: 2,
   shopCount: 2,
+  lines: [
+    { offerId: 1, shopName: 'Tienda A', priceCents: 1999, isBestPrice: true },
+    { offerId: 2, shopName: 'Tienda B', priceCents: 2499, isBestPrice: false },
+  ],
+  savingCents: 500,
   categorySlug: OIL,
   partNumber: null,
   fitGroup,
   // An oil row holding none of the three: no tag and no per-litre line (S17.2 AC 5).
-  oil: { viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null },
+  oil: { viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null, isBestPerLitre: false },
 });
 
 /** A page of `aceite-de-motor` as the loader returns it; every field is a default a test overrides. */
