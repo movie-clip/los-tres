@@ -9,6 +9,7 @@ import {
   FIT_COST_BRANDS,
   FIT_COST_PRODUCTS,
   median,
+  seedEngineOilCostCategory,
   seedFitCostCategory,
   timingHeader,
   writeTimingReport,
@@ -144,6 +145,120 @@ describe('the public search on 5,000 products, timed', () => {
       breach === null ? '' : `${breach.call} took ${breach.ms.toFixed(1)} ms, at or over the ${CEILING_MS} ms ceiling`,
     ).toBeNull();
     expect(rows).toHaveLength(4);
+    for (const row of rows) {
+      expect(row.without, `${row.label}, no car, median`).toBeLessThan(CEILING_MS);
+      expect(row.withCar, `${row.label}, with car, median`).toBeLessThan(CEILING_MS);
+    }
+  }, 600000);
+});
+
+// US-19.6 (#616, 05-design § Timing method item 3): the search results carry a line per shop too, so the broad
+// term `producto` is timed on the six-shop engine-oil fixture (5,000 products, six approved shops and six offers
+// each, seedEngineOilCostCategory({ shopsPerProduct: 6 })), page 1 and the last page. A row holds the no-car and
+// the with-car cells, so two rows are four measured cells. Same columns and ceiling as above.
+describe('the public search on 5,000 products with six shops each (US-19.6), timed', () => {
+  it('measures page 1 and the last page of the broad term, with and without a car', async () => {
+    const { carId } = await seedEngineOilCostCategory({ shopsPerProduct: 6 });
+
+    type Row = {
+      label: string;
+      samplesWithout: number[];
+      samplesWith: number[];
+      without: number;
+      withCar: number;
+      ratio: number;
+      met: boolean;
+    };
+    const rows: Row[] = [];
+    const raw = 'producto';
+    const matched = FIT_COST_PRODUCTS;
+    const positions = ['page 1', 'last page'] as const;
+    const labelOf = (position: string): string => `${position}, "${raw}" (${matched}), 6 shops`;
+    // Every planned row, in loop order: a cut leaves the rows after it unmeasured, never missing.
+    const planned = positions.map((position) => labelOf(position));
+
+    const breach = await measureUntilCeiling(
+      CEILING_MS,
+      () => performance.now(),
+      async (measure) => {
+        const term = parseSearchTerm(raw);
+        // A page-count call takes the label of the `page 1` row.
+        const pageOne = labelOf('page 1');
+        const { value: first } = await measure(`${pageOne}, page-count call, no car`, () => getPublicSearchPage(term, 1));
+        const { value: firstWith } = await measure(`${pageOne}, page-count call, with car`, () =>
+          getPublicSearchPage(term, 1, carId),
+        );
+        // A drifting term would be a cheap row, not a measurement: the match count is pinned.
+        expect(first?.state === 'results' ? first.productCount : 0, `"${raw}" no-car matches`).toBe(matched);
+        const lastWithout = first?.state === 'results' ? first.pageCount : 1;
+        const lastWith = firstWith?.state === 'results' ? firstWith.pageCount : 1;
+        for (const position of positions) {
+          const label = labelOf(position);
+          const pageWithout = position === 'page 1' ? 1 : lastWithout;
+          const pageWith = position === 'page 1' ? 1 : lastWith;
+          const samplesWithout: number[] = [];
+          const samplesWith: number[] = [];
+          // One warm-up call each, then RUNS timed calls.
+          await measure(`${label}, warm-up call, no car`, () => getPublicSearchPage(term, pageWithout));
+          await measure(`${label}, warm-up call, with car`, () => getPublicSearchPage(term, pageWith, carId));
+          for (let run = 0; run < RUNS; run += 1) {
+            const timedCall = `timed call ${run + 1} of ${RUNS}`;
+            samplesWithout.push((await measure(`${label}, ${timedCall}, no car`, () => getPublicSearchPage(term, pageWithout))).ms);
+            samplesWith.push((await measure(`${label}, ${timedCall}, with car`, () => getPublicSearchPage(term, pageWith, carId))).ms);
+          }
+          const without = median(samplesWithout);
+          const withCar = median(samplesWith);
+          const ratio = withCar / without;
+          rows.push({
+            label,
+            samplesWithout,
+            samplesWith,
+            without,
+            withCar,
+            ratio,
+            met: withCar <= THRESHOLD_MS && ratio <= THRESHOLD_RATIO,
+          });
+        }
+      },
+    );
+
+    const ms = (value: number, width: number): string => value.toFixed(1).padStart(width);
+    const cut = (word: string, width: number): string => word.padStart(width);
+    const width = Math.max(...planned.map((label) => label.length));
+    // The first planned row without a result is the one in progress; the rest were never reached.
+    const stateOf = (index: number): string => (index === rows.length ? CUT_SHORT : NOT_MEASURED);
+    const first = rows[0];
+    const lines = [
+      await timingHeader(),
+      '',
+      `search-six-shops-cost: ${FIT_COST_PRODUCTS} public products, ${FIT_COST_BRANDS} brands, 6 shops and 6 offers each, median and max of ${RUNS} warm calls (ms)`,
+      '',
+      `${'call'.padEnd(width)} | no car median | no car max | with car median | with car max | ratio | threshold (<= ${THRESHOLD_MS} ms and <= ${THRESHOLD_RATIO}x)`,
+      ...planned.map((label, index) => {
+        const row = rows[index];
+        if (row === undefined) {
+          const word = stateOf(index);
+          return `${label.padEnd(width)} | ${cut(word, 13)} | ${cut(word, 10)} | ${cut(word, 15)} | ${cut(word, 12)} | ${cut(word, 5)} | ${word}`;
+        }
+        return `${row.label.padEnd(width)} | ${ms(row.without, 13)} | ${ms(Math.max(...row.samplesWithout), 10)} | ${ms(row.withCar, 15)} | ${ms(Math.max(...row.samplesWith), 12)} | ${row.ratio.toFixed(2).padStart(5)} | ${row.met ? 'met' : 'NOT MET'}`;
+      }),
+      '',
+      ...(breach === null
+        ? []
+        : [
+            `cut short at ${breach.call}: ${breach.ms.toFixed(1)} ms, at or over the ${CEILING_MS} ms ceiling; that row's other calls and the ${planned.length - rows.length - 1} rows after it were not measured, so they show no median`,
+          ]),
+      first === undefined
+        ? `raw samples of the first row (${planned[0]}): ${stateOf(0)}`
+        : `raw samples of the first row (${first.label}), in call order: no car ${first.samplesWithout.map((v) => v.toFixed(1)).join(', ')}; with car ${first.samplesWith.map((v) => v.toFixed(1)).join(', ')}`,
+    ];
+    writeTimingReport('search-six-shops-cost', lines);
+
+    expect(
+      breach,
+      breach === null ? '' : `${breach.call} took ${breach.ms.toFixed(1)} ms, at or over the ${CEILING_MS} ms ceiling`,
+    ).toBeNull();
+    expect(rows).toHaveLength(2);
     for (const row of rows) {
       expect(row.without, `${row.label}, no car, median`).toBeLessThan(CEILING_MS);
       expect(row.withCar, `${row.label}, with car, median`).toBeLessThan(CEILING_MS);

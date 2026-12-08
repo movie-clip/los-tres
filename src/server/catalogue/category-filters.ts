@@ -1,15 +1,17 @@
 import 'server-only';
 
 import { and, arrayContains, eq, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { QueryBuilder } from 'drizzle-orm/pg-core';
 
 import { getDb } from '../../db/client';
-import { products } from '../../db/schema';
+import { categories, feeds, offers, products, shops } from '../../db/schema';
 import { PER_LITRE_ORDER_SCALE } from '../category-attributes';
-import { visibleProductWhere } from '../visibility';
+import { visibleOfferWhere, visibleProductWhere } from '../visibility';
 import type { AttributeSelection } from './category-query';
 import type { AttributeFacets, FacetValue } from './filter-groups';
-import { fitCountsSql, listedFitSql } from './fit-listing';
+import { fencedFitScope, fitCountsSql, listedFitSql } from './fit-listing';
 import { fitStateSql, type FitState } from './fit-state';
+import type { PerLitreRangeRow } from './oil-row';
 
 // The engine-oil attribute filter of the category page (S15.5): the predicates of
 // a selection and the one facets read; and the row columns and per-litre order
@@ -44,9 +46,57 @@ export const oilRowColumns = {
 export function perLitreOrder(lowestPrice: SQL<number>): SQL[] {
   return [
     sql`${products.attrVolumeMl} is null`,
-    sql`div(${lowestPrice}::numeric * ${PER_LITRE_ORDER_SCALE}::numeric, ${products.attrVolumeMl})`,
+    perLitreKey(lowestPrice, sql`${products.attrVolumeMl}`),
     sql`case when ${products.attrVolumeMl} is null then ${lowestPrice} end`,
   ];
+}
+
+/**
+ * The one text of the per-litre key: the exact ratio price / volume as the integer quotient
+ * `div(p · K, v)` (S17.2 AC 29, 30). Ordered on only, never selected, stored or sent (guardrail 4).
+ */
+function perLitreKey(price: SQL, volume: SQL): SQL {
+  return sql`div(${price}::numeric * ${PER_LITRE_ORDER_SCALE}::numeric, ${volume})`;
+}
+
+/**
+ * "Mejor €/L" (S19.6 § Mejor €/L, D-4): an uncorrelated scalar subquery (an InitPlan, run once) for the
+ * category reader's always-run count statement. Its products are every one the category or group lists
+ * for the visitor's car (`subtree`, under visibleProductWhere(); with a car, the fits and unknown ones),
+ * before any brand or attribute selection, that hold a volume. Each one's figure is its lowest visible
+ * offer (visibleOfferWhere()) over its volume, the card's own figure. Grouped by the product's own
+ * filter set, each group gives the [price, volume] pair of the lowest and the highest exact ratio, as
+ * JSON; null when no product holds a volume. No filter set is compared here: oil-row.ts
+ * perLitreRangeFigures keeps the rows hasEngineOilFilters passes (S18.4).
+ */
+export function perLitreRangeSql(subtree: SQL, vehicleId: number | null): SQL<PerLitreRangeRow[] | null> {
+  const scopeWhere = and(visibleProductWhere(), subtree);
+  const scope = vehicleId === null ? null : fencedFitScope(vehicleId, scopeWhere);
+  const base = new QueryBuilder()
+    .select({
+      filterSet: sql`${categories.filterSet}`.as('filter_set'),
+      price: sql`min(${offers.priceCents})`.as('price'),
+      volume: sql`${products.attrVolumeMl}`.as('volume'),
+    })
+    .from(offers)
+    .innerJoin(feeds, eq(offers.feedId, feeds.id))
+    .innerJoin(shops, eq(feeds.shopId, shops.id))
+    .innerJoin(products, eq(offers.productId, products.id))
+    .innerJoin(categories, eq(products.categoryId, categories.id))
+    .$dynamic();
+  const perProduct = (scope === null ? base : base.innerJoin(scope, eq(scope.id, products.id)))
+    .where(
+      and(
+        scopeWhere,
+        visibleOfferWhere(),
+        isNotNull(products.attrVolumeMl),
+        scope === null ? undefined : listedFitSql(scope.fit),
+      ),
+    )
+    .groupBy(products.id, categories.filterSet);
+  const key = perLitreKey(sql`per_product.price`, sql`per_product.volume`);
+  const pair = sql`json_build_array(per_product.price, per_product.volume)`;
+  return sql<PerLitreRangeRow[] | null>`(select json_agg(json_build_object('filterSet', ranges.filter_set, 'lowest', ranges.lowest, 'highest', ranges.highest)) from (select per_product.filter_set, (json_agg(${pair} order by ${key} asc)) -> 0 as lowest, (json_agg(${pair} order by ${key} desc)) -> 0 as highest from (${perProduct}) as per_product group by per_product.filter_set) as ranges)`;
 }
 
 /** One predicate per group, undefined for a group with no selection. */

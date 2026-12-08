@@ -651,6 +651,9 @@ const PAIRS: [string, string, number][] = [
   ['--color-accent-edge', '--color-bg', EDGE],
   // S19.13: the best shop line's 2px ink outline on the panel, non-text.
   ['--color-ink', '--color-bg', EDGE],
+  // S19.6 (AC 44): the listing card's saving line on the panel, and a price on the best line's canvas band.
+  ['--color-success', '--color-bg', TEXT],
+  ['--color-price', '--color-canvas', TEXT],
 ];
 
 function rgbOf(hex: string): [number, number, number] {
@@ -716,6 +719,11 @@ describe('#398 contrast floors, both schemes', () => {
 
   it('lists text on chip-bg, the hovered sort segment, among the pairs (S19.5 AC 58)', () => {
     expect(PAIRS).toContainEqual(['--color-text', '--color-chip-bg', TEXT]);
+  });
+
+  it('lists the listing card\'s saving line and band price among the pairs (S19.6 AC 44)', () => {
+    expect(PAIRS).toContainEqual(['--color-success', '--color-bg', TEXT]);
+    expect(PAIRS).toContainEqual(['--color-price', '--color-canvas', TEXT]);
   });
 
   it('types out at least the thirty pairs and each names two tokens the light block defines', () => {

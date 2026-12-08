@@ -52,24 +52,43 @@ export const ENGINE_OIL_COST_SLUG = 'aceite-de-motor';
  * four ACEA sets (one of them two tokens), chosen by independent digits of the product number so any mix of the
  * three selections lists something, so every group draws and each selection narrows a real share of the list. Returns the car's vehicle id. The test database must be this worker's own.
  */
-export async function seedEngineOilCostCategory(): Promise<{ slug: 'aceite-de-motor'; carId: number; products: 5000 }> {
+export async function seedEngineOilCostCategory(
+  o: { shopsPerProduct?: number } = {},
+): Promise<{ slug: 'aceite-de-motor'; carId: number; products: 5000 }> {
   await assertTestDatabase();
   const target = await engineOilTarget();
   // The filters follow the category's filter set (S18.4), so the fixture sets it rather than resting on the start step.
   await getDb().update(categories).set({ filterSet: 'engine_oil' }).where(eq(categories.id, target.id));
-  const { carId } = await seedCostRows({ categoryId: target.id, slugPrefix: 'aceite-costo-', attributes: true });
+  const { carId } = await seedCostRows({
+    categoryId: target.id,
+    slugPrefix: 'aceite-costo-',
+    attributes: true,
+    shopsPerProduct: o.shopsPerProduct,
+  });
   return { slug: ENGINE_OIL_COST_SLUG, carId, products: FIT_COST_PRODUCTS };
 }
+
+/** The number of approved shops (one feed each) and of offers per product the cost fixtures seed unless told otherwise. */
+export const FIT_COST_SHOPS_PER_PRODUCT = 2;
 
 async function seedCostRows(o: {
   categoryId: number;
   slugPrefix: string;
   attributes: boolean;
+  /** Approved shops, each with one approved feed, and so offers per product, at distinct prices. Default 2. */
+  shopsPerProduct?: number;
 }): Promise<{ carId: number }> {
   const db = getDb();
+  const shopsPerProduct = o.shopsPerProduct ?? FIT_COST_SHOPS_PER_PRODUCT;
+  expect(shopsPerProduct).toBeGreaterThanOrEqual(1);
   await compactListingTables();
-  const feedA = await insertFeed((await insertShop()).id);
-  const feedB = await insertFeed((await insertShop()).id);
+  const feedIds: number[] = [];
+  for (let shop = 0; shop < shopsPerProduct; shop += 1) feedIds.push(await insertFeed((await insertShop()).id));
+  const feedA = feedIds[0];
+  const feedValues = sql.join(
+    feedIds.map((feedId) => sql`(${feedId}::int)`),
+    sql`, `,
+  );
 
   const carId = await vehicleIdBySlug(VEHICLE_CATALOGUE[0].slug);
   const otherRows = await db.execute<{ id: number }>(sql`select id from vehicles where id <> ${carId} order by id`);
@@ -101,7 +120,7 @@ async function seedCostRows(o: {
     insert into offers (product_id, feed_id, external_id, price_cents, url, price_updated_at, title, description)
     select p.id, f.feed_id, 'e-' || p.id || '-' || f.feed_id, 500 + ((p.id * 37 + f.feed_id * 11) % 9000),
            'https://affiliate.example/never-public', now(), p.title, p.description
-    from products p cross join (values (${feedA}::int), (${feedB}::int)) as f(feed_id)
+    from products p cross join (values ${feedValues}) as f(feed_id)
   `);
   await db.execute(sql`
     insert into fitments (product_id, vehicle_id, feed_id)

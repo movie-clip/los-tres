@@ -480,6 +480,43 @@ describe('messages/es-ES.json Category per-litre keys (S17.2, AC 52)', () => {
   });
 });
 
+// S19.6 TT-11 (AC 42, 45; story § Copy, 05-design § Header count): the eleven keys of the listing card, their words
+// and placeholders, and no shipping, delivery, stock, rating or review word in them. The keys the card reuses
+// (Product.shopCount, cheapestTag, difference, differenceSpoken, samePrice; Fit.markFits, markNoFit) are pinned by
+// their own describes above and are not changed.
+describe('messages/es-ES.json Category listing card keys (S19.6, AC 42, 45)', () => {
+  it.each([
+    ['Category.shopLinkBest', 'Ir a la tienda'],
+    ['Category.shopLinkBestName', 'Ir a la tienda {shopName}'],
+    ['Category.shopLinkOther', 'Ver'],
+    ['Category.shopLinkOtherName', 'Ver {shopName}'],
+    ['Category.cardSaving', 'Ahorras {amount} frente a la tienda más cara'],
+    ['Category.cardMore', '{count, plural, one {Ver # más} other {Ver {countText} más}}'],
+    ['Category.cardMoreName', '{count, plural, one {Ver # más de {title}} other {Ver {countText} más de {title}}}'],
+    ['Category.cardLess', 'Ver menos'],
+    ['Category.cardLessName', 'Ver menos de {title}'],
+    ['Category.tagBestPerLitre', 'Mejor €/L'],
+    ['Category.tagBestPerLitreSpoken', 'Mejor precio por litro'],
+  ])('writes %s as the story gives it', (key, text) => {
+    expect(lookup(key)).toBe(text);
+  });
+
+  it('reads the control\'s count through countArgs: "Ver 1 más", "Ver 2 más", a grouped count past a thousand', () => {
+    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
+    expect(t('cardMore', { count: 1, countText: '1' })).toBe('Ver 1 más');
+    expect(t('cardMore', { count: 2, countText: '2' })).toBe('Ver 2 más');
+    expect(t('cardMore', { count: 1291, countText: '1.291' })).toBe('Ver 1.291 más');
+    expect(t('cardMoreName', { count: 2, countText: '2', title: 'Filtro X' })).toBe('Ver 2 más de Filtro X');
+  });
+
+  it('says no shipping, delivery, stock, rating, review or discount in the new keys', () => {
+    const keys = ['shopLinkBest', 'shopLinkBestName', 'shopLinkOther', 'shopLinkOtherName', 'cardSaving', 'cardMore',
+      'cardMoreName', 'cardLess', 'cardLessName', 'tagBestPerLitre', 'tagBestPerLitreSpoken'];
+    const text = keys.map((key) => lookup(`Category.${key}`) as string).join(' | ');
+    expect(text).not.toMatch(/env[ií]o|entrega|stock|existencias|valoraci|opini|reseña|descuento|oferta/i);
+  });
+});
+
 // S15.5 (04-ux § Copy) and D-1 of the 2026-11-29 run: the filter copy of the Category namespace. The component and
 // view tests read these strings from the file, so a key renamed in both places would pass there; this pins the keys.
 describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {

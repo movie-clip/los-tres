@@ -13,6 +13,7 @@ import {
   attributeSelectionWhere,
   oilRowColumns,
   perLitreOrder,
+  perLitreRangeSql,
   readAttributeFacets,
 } from './category-filters';
 import {
@@ -34,9 +35,10 @@ import {
   type ListingGroup,
 } from './fit-listing';
 import { buildFilterGroups, type CategoryAttributeFilter } from './filter-groups';
-import { toOilRow, type OilRow } from './oil-row';
+import type { FitState } from './fit-state';
+import { listingOffersSql, listingShops, type ListingOffer, type ListingOfferRow } from './listing-offers';
+import { bestPerLitreCents, perLitreRangeFigures, toOilRow, type OilRow } from './oil-row';
 import { joinTextOfferSet, textColumns, textNameOrder, textOffer } from './product-text';
-import { distinctShopCountSql } from './shop-count';
 
 export type { ListingGroup } from './fit-listing';
 export type {
@@ -45,6 +47,7 @@ export type {
   CategoryFilterOption,
 } from './filter-groups';
 export type { OilRow } from './oil-row';
+export type { ListingOffer } from './listing-offers';
 
 // The backend/frontend contract for the category page (C-3, S11.4, S5.8, S15.5).
 // The page formats; this returns integer cents, never a formatted amount. Every
@@ -71,17 +74,28 @@ export type CategoryProductCard = {
    */
   lowestPriceCents: number;
   /**
-   * count(visible offers). Integer >= 1. The same number the product page
-   * shows as offers.length. The "Desde" gate reads it (>= 2); the chip does not
-   * (S17.6 D-2).
+   * lines.length: the visible offers. Integer >= 1. The same number the product
+   * page shows as offers.length.
    */
   offerCount: number;
   /**
-   * count(distinct shops.id) over the same visible offers, from
-   * distinctShopCountSql() (shop-count.ts). Integer >= 1 and <= offerCount. The
-   * same number the product page shows as shopCount. The row chip reads it (S17.6).
+   * shopSpread(lines).shopCount: distinct shops over the same visible offers
+   * (listingShops, listing-offers.ts). Integer >= 1 and <= offerCount. The same
+   * number the product page shows as shopCount (S17.6, S19.6 AC 15, 35).
    */
   shopCount: number;
+  /**
+   * Every visible offer of the product (S19.6 AC 16): the product page's offers
+   * in its order (price, shop name, offer id), with its best flags
+   * (bestPriceFlags). Length offerCount; lines[0].priceCents === lowestPriceCents.
+   */
+  lines: ListingOffer[];
+  /**
+   * shopSpread(lines).savingCents: the dearest shop's lowest price minus the
+   * cheapest shop's (S19.6 AC 23). Integer cents >= 0, a display figure only.
+   * Null exactly when shopCount === 1; 0 when the shops' lowest prices are equal.
+   */
+  savingCents: number | null;
   /** categories.slug of the product's own category; never null for a public product. */
   categorySlug: string;
   /** products.part_number as received, trimmed; null when null or blank. */
@@ -309,8 +323,8 @@ type CardRow = {
   brand: string | null;
   partNumber: string | null;
   lowestPriceCents: number;
-  offerCount: number;
-  shopCount: number;
+  /** The visible offers, as listingOffersSql returns them; listingShops makes the card's lines and figures. */
+  lines: ListingOfferRow[];
   categorySlug: string;
   categoryFilterSet: FilterSet;
   allDemo: boolean;
@@ -445,7 +459,11 @@ async function readCategoryPage(
 
   const [[counted], [indexed], brandGroups, trail] = await Promise.all([
     db
-      .select({ productCount: sql<number>`count(*)::int` })
+      .select({
+        productCount: sql<number>`count(*)::int`,
+        // "Mejor €/L" over the whole listing for the car, before brand and selection (S19.6 D-4): one InitPlan.
+        perLitreRange: perLitreRangeSql(inSubtree(category.id), vehicleId),
+      })
       .from(products)
       .where(and(visibleProductWhere(), inSubtree(category.id))),
     db
@@ -461,6 +479,7 @@ async function readCategoryPage(
   // missing-page read calls this same loader, so both answer from here.
   if (categoryProductCount === 0) return null;
   const indexable = (indexed?.indexedCount ?? 0) > 0;
+  const bestPerLitre = bestPerLitreCents(perLitreRangeFigures(counted?.perLitreRange ?? null));
   const { brands, values } = mergeBrands(brandGroups);
   const selectedBrand =
     brand === null ? null : (brands.find((entry) => entry.slug === brand) ?? null);
@@ -521,68 +540,95 @@ async function readCategoryPage(
         : sort === 'price-per-litre'
           ? [...perLitreOrder(lowestPrice), asc(products.id)]
           : [asc(lowestPrice), asc(products.id)];
+  // Page first, then lines (S19.6 § Statement plan): the grouped card statement is the derived table
+  // page_cards, limited and offset as before, with its rank in the same order; the lines subquery runs in
+  // the select above it, so once per card of the page and never for a skipped row.
   const cardColumns = {
+    id: products.id,
     slug: products.slug,
-    title: textColumns.title,
+    title: textColumns.title.as('title'),
     brand: products.brand,
     partNumber: products.partNumber,
-    lowestPriceCents: lowestPrice,
-    offerCount: sql<number>`count(*)::int`,
-    shopCount: distinctShopCountSql(),
-    categorySlug: categories.slug,
+    lowestPriceCents: sql<number>`min(${offers.priceCents})::int`.as('lowest_price_cents'),
+    categorySlug: sql<string>`${categories.slug}`.as('category_slug'),
     // The row's own category decides its oil data (S18.4), read from the join it already has.
     categoryFilterSet: categories.filterSet,
-    allDemo: sql<boolean>`bool_and(${feeds.isDemo})`,
+    allDemo: sql<boolean>`bool_and(${feeds.isDemo})`.as('all_demo'),
     ...oilRowColumns,
   };
+  const rankOf = (terms: SQL[]) => sql<number>`row_number() over (order by ${sql.join(terms, sql`, `)})`.as('card_rank');
   const listedWhere = and(brandWhere, attributeWhere);
   let rows: CardRow[] = [];
-  if (productCount === 0) {
-    rows = [];
-  } else if (vehicleId === null) {
-    const plain = await db
-      .select(cardColumns)
-      .from(offers)
-      .innerJoin(products, eq(offers.productId, products.id))
-      .innerJoin(feeds, eq(offers.feedId, feeds.id))
-      .innerJoin(shops, eq(feeds.shopId, shops.id))
-      .innerJoin(categories, eq(products.categoryId, categories.id))
-      .innerJoin(textOffer, joinTextOfferSet())
-      .where(and(visibleProductWhere(), visibleOfferWhere(), inSubtree(category.id), listedWhere))
-      .groupBy(products.id, categories.id, textOffer.id)
-      .orderBy(...order)
-      .limit(CATEGORY_PAGE_SIZE)
-      .offset((page - 1) * CATEGORY_PAGE_SIZE);
-    rows = plain.map((row) => ({ ...row, fitGroup: null }));
-  } else {
-    // Fits first, then unknown, each in the chosen sort; no-fit is not listed.
-    const scope = fencedFitScope(
-      vehicleId,
-      and(visibleProductWhere(), inSubtree(category.id), listedWhere),
-    );
-    const grouped = await db
-      .select({ ...cardColumns, fit: scope.fit })
-      .from(offers)
-      .innerJoin(products, eq(offers.productId, products.id))
-      .innerJoin(feeds, eq(offers.feedId, feeds.id))
-      .innerJoin(shops, eq(feeds.shopId, shops.id))
-      .innerJoin(categories, eq(products.categoryId, categories.id))
-      .innerJoin(scope, eq(scope.id, products.id))
-      .innerJoin(textOffer, joinTextOfferSet())
-      .where(
-        and(
-          visibleProductWhere(),
-          visibleOfferWhere(),
-          inSubtree(category.id),
-          listedWhere,
-          listedFitSql(scope.fit),
-        ),
-      )
-      .groupBy(products.id, categories.id, scope.fit, textOffer.id)
-      .orderBy(groupRankSql(scope.fit), ...order)
-      .limit(CATEGORY_PAGE_SIZE)
-      .offset((page - 1) * CATEGORY_PAGE_SIZE);
-    rows = grouped.map(({ fit: state, ...row }) => ({ ...row, fitGroup: listingGroupOf(state) }));
+  if (productCount > 0) {
+    let pageCards;
+    if (vehicleId === null) {
+      pageCards = db
+        .select({ ...cardColumns, fit: sql<FitState | null>`null::text`.as('fit'), rank: rankOf(order) })
+        .from(offers)
+        .innerJoin(products, eq(offers.productId, products.id))
+        .innerJoin(feeds, eq(offers.feedId, feeds.id))
+        .innerJoin(shops, eq(feeds.shopId, shops.id))
+        .innerJoin(categories, eq(products.categoryId, categories.id))
+        .innerJoin(textOffer, joinTextOfferSet())
+        .where(and(visibleProductWhere(), visibleOfferWhere(), inSubtree(category.id), listedWhere))
+        .groupBy(products.id, categories.id, textOffer.id)
+        .orderBy(...order)
+        .limit(CATEGORY_PAGE_SIZE)
+        .offset((page - 1) * CATEGORY_PAGE_SIZE)
+        .as('page_cards');
+    } else {
+      // Fits first, then unknown, each in the chosen sort; no-fit is not listed.
+      const scope = fencedFitScope(
+        vehicleId,
+        and(visibleProductWhere(), inSubtree(category.id), listedWhere),
+      );
+      const carOrder = [groupRankSql(scope.fit), ...order];
+      pageCards = db
+        .select({ ...cardColumns, fit: sql<FitState | null>`${scope.fit}`.as('fit'), rank: rankOf(carOrder) })
+        .from(offers)
+        .innerJoin(products, eq(offers.productId, products.id))
+        .innerJoin(feeds, eq(offers.feedId, feeds.id))
+        .innerJoin(shops, eq(feeds.shopId, shops.id))
+        .innerJoin(categories, eq(products.categoryId, categories.id))
+        .innerJoin(scope, eq(scope.id, products.id))
+        .innerJoin(textOffer, joinTextOfferSet())
+        .where(
+          and(
+            visibleProductWhere(),
+            visibleOfferWhere(),
+            inSubtree(category.id),
+            listedWhere,
+            listedFitSql(scope.fit),
+          ),
+        )
+        .groupBy(products.id, categories.id, scope.fit, textOffer.id)
+        .orderBy(...carOrder)
+        .limit(CATEGORY_PAGE_SIZE)
+        .offset((page - 1) * CATEGORY_PAGE_SIZE)
+        .as('page_cards');
+    }
+    const read = await db
+      .select({
+        slug: pageCards.slug,
+        title: pageCards.title,
+        brand: pageCards.brand,
+        partNumber: pageCards.partNumber,
+        lowestPriceCents: pageCards.lowestPriceCents,
+        categorySlug: pageCards.categorySlug,
+        categoryFilterSet: pageCards.categoryFilterSet,
+        allDemo: pageCards.allDemo,
+        viscosity: pageCards.viscosity,
+        volumeMl: pageCards.volumeMl,
+        acea: pageCards.acea,
+        fit: pageCards.fit,
+        lines: listingOffersSql(pageCards.id),
+      })
+      .from(pageCards)
+      .orderBy(asc(pageCards.rank));
+    rows = read.map(({ fit: state, ...row }) => ({
+      ...row,
+      fitGroup: vehicleId === null || state === null ? null : listingGroupOf(state),
+    }));
   }
 
   const state: CategoryListingState =
@@ -607,12 +653,11 @@ async function readCategoryPage(
       title: row.title,
       brand: row.brand,
       lowestPriceCents: row.lowestPriceCents,
-      offerCount: row.offerCount,
-      shopCount: row.shopCount,
+      ...listingShops(row.lines),
       categorySlug: row.categorySlug,
       partNumber: row.partNumber?.trim() || null,
       fitGroup: row.fitGroup,
-      oil: toOilRow(row.categoryFilterSet, row.lowestPriceCents, row),
+      oil: toOilRow(row.categoryFilterSet, row.lowestPriceCents, row, bestPerLitre),
     })),
     brands,
     selectedBrand,

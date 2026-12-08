@@ -125,6 +125,71 @@ describe('ShopLine and GoLink: the /go anchor (AC 24, 49 to 51)', () => {
   });
 });
 
+// S19.6 T19.6.3, TT-6 (ACs 17, 29, 32, 33): the compact size of the same line, for the category card. The large
+// cases above stay as they are; the compact line takes the same inputs and adds no markup of its own.
+describe('ShopLine compact: the card size (S19.6 TT-6)', () => {
+  const compact = (o: Partial<ShopLineProps> = {}): ShopLineProps =>
+    line({
+      size: 'compact',
+      link: { href: goPath(12), accessibleName: 'Ver Autodoc', label: 'Ver' },
+      ...o,
+    });
+  const best = (o: Partial<ShopLineProps> = {}) =>
+    compact({
+      emphasis: 'best',
+      shopName: 'Amazon',
+      initials: 'AM',
+      difference: null,
+      link: { href: goPath(7), accessibleName: 'Ir a la tienda Amazon', label: 'Ir a la tienda' },
+      ...o,
+    });
+
+  it('draws data-size="compact" and the emphasis on its root', () => {
+    for (const emphasis of ['best', 'lowest', 'regular'] as const) {
+      expect(render(compact({ emphasis }))).toMatch(new RegExp(`^<div[^>]*data-size="compact"[^>]*data-emphasis="${emphasis}"`));
+    }
+  });
+
+  it('draws the tag only on a best line, with the given words', () => {
+    expect(render(best())).toMatch(/data-testid="best-price"[^>]*>Más barata</);
+    expect(render(compact({ emphasis: 'lowest', difference: null }))).not.toContain('best-price');
+    expect(render(compact())).not.toContain('best-price');
+  });
+
+  it('draws the difference with its spoken twin when given, and nothing when it is null', () => {
+    const html = render(compact());
+    const difference = /data-testid="offer-difference"[^>]*>([\s\S]*?)<\/span><\/span>/.exec(html)?.[1] ?? '';
+    expect(difference).toMatch(/^<span aria-hidden="true">\+3,35\s€<\/span><span class="[^"]+">3,35\s€ más que la más barata$/);
+    expect(render(best())).not.toContain('offer-difference');
+    expect(render(compact({ emphasis: 'lowest', difference: null }))).not.toMatch(/\+|más que/);
+  });
+
+  it('draws exactly one plain /go anchor named by the given name, which holds the given visible label', () => {
+    const cases = [
+      { props: best(), href: '/go/7', name: 'Ir a la tienda Amazon', label: 'Ir a la tienda' },
+      { props: compact({ emphasis: 'lowest', difference: null }), href: '/go/12', name: 'Ver Autodoc', label: 'Ver' },
+      { props: compact(), href: '/go/12', name: 'Ver Autodoc', label: 'Ver' },
+    ];
+    for (const { props, href, name, label } of cases) {
+      const html = render(props);
+      const anchors = anchorsOf(html);
+      expect(anchors).toHaveLength(1);
+      const anchor = anchors[0] ?? '';
+      expect(anchor).toContain(`href="${href}"`);
+      expect(anchor).toContain('data-testid="offer-go"');
+      expect(anchor).toMatch(/rel="sponsored nofollow"/);
+      expect(anchor).not.toMatch(/\btarget=|noreferrer|noopener|referrerpolicy/i);
+      expect(/aria-label="([^"]*)"/.exec(anchor)?.[1]).toBe(name);
+      const visible = anchor.replace(/<span aria-hidden="true">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, '').trim();
+      expect(visible).toBe(label);
+      expect(name).toContain(visible);
+      expect(anchor).toMatch(/<span aria-hidden="true">↗<\/span>/);
+      expect(html.match(/href=/g)).toHaveLength(1);
+      expect(html.match(/aria-label=/g)).toHaveLength(1);
+    }
+  });
+});
+
 describe('ProductShops: the block (AC 16, 17, 19, 29)', () => {
   const lines = [
     line({ emphasis: 'best', shopName: 'Amazon', initials: 'AM', difference: null, link: { href: goPath(1), accessibleName: 'Ir a Amazon', label: 'Ir a Amazon' } }),

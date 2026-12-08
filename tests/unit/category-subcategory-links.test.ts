@@ -68,6 +68,11 @@ const card = (fitGroup: CategoryProductCard['fitGroup']): CategoryProductCard =>
   lowestPriceCents: 1149,
   offerCount: 2,
   shopCount: 2,
+  lines: [
+    { offerId: 1, shopName: 'Tienda A', priceCents: 1149, isBestPrice: true },
+    { offerId: 2, shopName: 'Tienda B', priceCents: 1649, isBestPrice: false },
+  ],
+  savingCents: 500,
   categorySlug: CHILDREN[1].slug,
   partNumber: null,
   fitGroup,

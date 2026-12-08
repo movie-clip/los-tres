@@ -108,6 +108,8 @@ Dark scheme: add `--color-scheme=dark` to `npx playwright screenshot`, or `color
 
 To see the configured legal pages export fake `OWNER_NAME`, `OWNER_NIF`, `OWNER_ADDRESS`, `CONTACT_EMAIL` (and `OWNER_REGISTRY`, empty or set) in the shell, run `docker compose up -d app`, then unset and run it again; the host `.env` `OWNER_*` are blank so `/aviso-legal` and `/privacidad` return 500 until then.
 
+`elementFromPoint` returns null for points outside the viewport; scroll each line into view before a hit test.
+
 Phone (390 wide) and desktop (1280 wide) are the two main viewports; also check 360x740 and 195x422 (a phone at 200% zoom) for reflow. Open every
 image with `Read` before you judge it. A finding names its screenshot file.
 
@@ -141,6 +143,7 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | search, empty query | `/buscar`, `/buscar?q=` and `/buscar?q=%20` |
 | search, past last | `/buscar?q=demo&pagina=9` (404) |
 | search, markup term | `/buscar?q=%3Cb%3Ex%3C%2Fb%3E` |
+| category card states (S19.6) | the demo has no 5+ shop, tie, equal-price, long-name or four-digit product: a scratch database (as the S18.3 row) and a SQL helper that copies title, description and feed_category from a product's first offer into new offers on invented shops. Take an element shot by `[data-testid=category-card]` filtered with `has: a[href^="/producto/<slug>"]`; ids `card-more`, `card-foot[data-kind]`, `card-tags`, `card-tag[data-tag]`, `offer-row`, `offer-go`. A product's displayed title comes from its offers' title, not `products.title`: to test a longer title update `offers.title` (updating `products.title` changes nothing on the card) |
 | header box | any public page except `/` and `/buscar`, including `/categoria/no-existe` (404) |
 | home live panel (S19.4), states | demo database, by typing into `#search-hero-q` in a Playwright script (the CLI cannot press keys); the panel asks from two characters after 200 ms and matches whole words only |
 | panel, both groups | type `aceite`: "Aceite de motor", "Filtros de aceite", then up to 5 oil products |

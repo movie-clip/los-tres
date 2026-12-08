@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import type { ListingOffer } from '@/server/catalogue/listing-offers';
 import type { PublicOffer } from '@/server/catalogue/product-page';
-import { buildShopsView, shopInitials } from '@/server/catalogue/shop-lines';
+import { buildCardShopsView, buildShopsView, shopInitials } from '@/server/catalogue/shop-lines';
 
 // S19.13 T19.13.1 (ACs 17, 20 to 22, 25 to 28): the pure view the product page builds from the public read. The
 // best flag is the server's (isBestPrice, best-price.ts); the view never recomputes it. Invented data only.
@@ -128,6 +129,81 @@ describe('buildShopsView: lines, Desde and the oldest time (AC 12, 19, 28, 30)',
       savingCents: 200,
     });
     expect(view.oldestUpdatedAt.getTime()).toBe(oldest.getTime());
+  });
+});
+
+// S19.6 T19.6.2 (TT-5; AC 19 to 21, 23, 23a): the card's shops view, from the reader's lines and saving only. The
+// emphasis comes from the server flag, the difference from the lowest line, the spread from the read's saving.
+const line = (offerId: number, priceCents: number, isBestPrice: boolean, shopName = `Tienda ${offerId}`): ListingOffer => ({
+  offerId,
+  shopName,
+  priceCents,
+  isBestPrice,
+});
+
+describe('buildCardShopsView: emphasis, difference and spread of a card (TT-5)', () => {
+  it('two distinct prices: the flagged line is best, the dearer one regular with its difference; the spread is the saving', () => {
+    const view = buildCardShopsView({ lines: [line(1, 4450, true), line(2, 4785, false)], savingCents: 335 });
+    expect(view).toEqual({
+      lines: [
+        { offerId: 1, shopName: 'Tienda 1', initials: 'TI', priceCents: 4450, differenceCents: null, emphasis: 'best' },
+        { offerId: 2, shopName: 'Tienda 2', initials: 'TI', priceCents: 4785, differenceCents: 335, emphasis: 'regular' },
+      ],
+      lowestCents: 4450,
+      spread: { kind: 'amount', cents: 335 },
+    });
+  });
+
+  it('a tie at the lowest: every flagged line is best and carries no difference', () => {
+    const view = buildCardShopsView({ lines: [line(3, 1000, true), line(4, 1000, true), line(5, 1200, false)], savingCents: 200 });
+    expect(view.lines.map((entry) => entry.emphasis)).toEqual(['best', 'best', 'regular']);
+    expect(view.lines.map((entry) => entry.differenceCents)).toEqual([null, null, 200]);
+  });
+
+  it('all equal: no best line, every line at the lowest price, the same-price sentence', () => {
+    const view = buildCardShopsView({ lines: [line(1, 1500, false), line(2, 1500, false)], savingCents: 0 });
+    expect(view.lines.map((entry) => entry.emphasis)).toEqual(['lowest', 'lowest']);
+    expect(view.lines.every((entry) => entry.differenceCents === null)).toBe(true);
+    expect(view.spread).toEqual({ kind: 'same' });
+  });
+
+  it('one line: at the lowest price, not best, no spread', () => {
+    const view = buildCardShopsView({ lines: [line(1, 2949, false)], savingCents: null });
+    expect(view.lines.map((entry) => entry.emphasis)).toEqual(['lowest']);
+    expect(view.spread).toEqual({ kind: 'none' });
+  });
+
+  it('a shop whose second offer is the dearest line: the spread is the saving between shops, not the line range', () => {
+    // Shop A at 1000 and 1900, shop B at 1200: the saving between shops is 200, the dearest line 900 above.
+    const view = buildCardShopsView({
+      lines: [line(1, 1000, true, 'A'), line(2, 1200, false, 'B'), line(3, 1900, false, 'A')],
+      savingCents: 200,
+    });
+    expect(view.spread).toEqual({ kind: 'amount', cents: 200 });
+    expect(view.lines.map((entry) => entry.differenceCents)).toEqual([null, 200, 900]);
+  });
+
+  it('one shop with two offers: no spread, the dearer line still carries its difference', () => {
+    const view = buildCardShopsView({ lines: [line(1, 2000, true, 'A'), line(2, 3500, false, 'A')], savingCents: null });
+    expect(view.spread).toEqual({ kind: 'none' });
+    expect(view.lines.map((entry) => entry.differenceCents)).toEqual([null, 1500]);
+  });
+
+  it('takes best only from the server flag, as the product page view does', () => {
+    const view = buildCardShopsView({ lines: [line(1, 1000, false), line(2, 1300, true)], savingCents: 300 });
+    expect(view.lines.map((entry) => entry.emphasis)).toEqual(['lowest', 'best']);
+  });
+
+  it('leaves buildShopsView unchanged: the same lines and spread for the same offers', () => {
+    const offers = [offer(1, 4450, true), offer(2, 4785, false)];
+    const page = buildShopsView({ offers, savingCents: 335 });
+    const card = buildCardShopsView({
+      lines: offers.map(({ offerId, shopName, priceCents, isBestPrice }) => ({ offerId, shopName, priceCents, isBestPrice })),
+      savingCents: 335,
+    });
+    expect(card.lines).toEqual(page.lines);
+    expect(card.spread).toEqual(page.spread);
+    expect(card.lowestCents).toBe(page.lowestCents);
   });
 });
 

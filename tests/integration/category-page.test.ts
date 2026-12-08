@@ -34,19 +34,31 @@ afterAll(async () => {
   await closeDb();
 });
 
+/** The name of the shop an offer is from, read from the tables the fixture wrote. */
+async function shopNameOf(offerId: number): Promise<string> {
+  const [row] = await getDb()
+    .select({ name: shops.name })
+    .from(offers)
+    .innerJoin(feeds, eq(offers.feedId, feeds.id))
+    .innerJoin(shops, eq(feeds.shopId, shops.id))
+    .where(eq(offers.id, offerId));
+  return row.name;
+}
+
 const slugsOf = (page: Awaited<ReturnType<typeof getPublicCategoryPage>>) =>
   page?.products.map((card) => card.slug);
 
 describe('getPublicCategoryPage shape (C-3)', () => {
   it('returns the category, the page numbers and one card per public product', async () => {
     const category = await insertCategory({ slug: 'filtros', name: 'Filtros' });
-    await insertListedProduct({
+    const { offerIds } = await insertListedProduct({
       slug: 'filtro-a',
       title: 'Filtro A',
       brand: 'MarcaX',
       prices: [1299, 1149],
       categoryId: category.id,
     });
+    const [dearer, cheaper] = offerIds;
 
     const page = await getPublicCategoryPage('filtros', 1, null, 'price-asc');
 
@@ -67,6 +79,12 @@ describe('getPublicCategoryPage shape (C-3)', () => {
           lowestPriceCents: 1149,
           offerCount: 2,
           shopCount: 2,
+          // S19.6: every visible offer, cheapest first, the best flag on it; the saving is the spread of the two shops.
+          lines: [
+            { offerId: cheaper, shopName: await shopNameOf(cheaper), priceCents: 1149, isBestPrice: true },
+            { offerId: dearer, shopName: await shopNameOf(dearer), priceCents: 1299, isBestPrice: false },
+          ],
+          savingCents: 150,
           categorySlug: 'filtros',
           partNumber: null,
           fitGroup: null,

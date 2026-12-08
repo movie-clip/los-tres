@@ -13,6 +13,7 @@ import { oilRowColumns } from './category-filters';
 import type { CategoryFitCounts, CategoryProductCard } from './category-page';
 import { fencedFitScope, fitCountsSql, groupRankSql, listedFitSql, type ListingGroup } from './fit-listing';
 import type { FitState } from './fit-state';
+import { listingOffersSql, listingShops, type ListingOfferRow } from './listing-offers';
 import { toOilRow, type HeldOilAttributes } from './oil-row';
 import { joinTextOfferSet, textColumns, textMatchIdsSql, textOffer } from './product-text';
 import { eanCandidate } from './search-query';
@@ -90,9 +91,10 @@ function searchGroupOf(fit: FitState, exact: boolean): ListingGroup {
   return 'no-fit-exact';
 }
 
-type CardFields = Omit<SearchResultCard, 'fitGroup' | 'partNumber' | 'oil'> & {
+type CardFields = Pick<SearchResultCard, 'slug' | 'title' | 'brand' | 'lowestPriceCents' | 'categorySlug'> & {
   partNumber: string | null;
   categoryFilterSet: FilterSet;
+  lines: ListingOfferRow[];
 } & HeldOilAttributes;
 
 function toCard(row: CardFields, fitGroup: ListingGroup | null): SearchResultCard {
@@ -101,11 +103,12 @@ function toCard(row: CardFields, fitGroup: ListingGroup | null): SearchResultCar
     title: row.title,
     brand: row.brand,
     lowestPriceCents: row.lowestPriceCents,
-    offerCount: row.offerCount,
-    shopCount: row.shopCount,
+    // The lines and the figures from the lines only (S19.6): the product page's rules, in listing-offers.ts.
+    ...listingShops(row.lines),
     categorySlug: row.categorySlug,
     partNumber: row.partNumber?.trim() || null,
     fitGroup,
+    // No "Mejor €/L" on search (S19.6 AC 11): no best figure is passed.
     oil: toOilRow(row.categoryFilterSet, row.lowestPriceCents, row),
   };
 }
@@ -184,27 +187,50 @@ export async function getPublicSearchPage(
     if (page > pageCount) return null;
 
     const lowestPrice = lowestPriceSql();
+    // Page first, then lines (S19.6 § Statement plan): the card statement is the derived table page_cards,
+    // limited and offset as before, with its rank in the same order; the lines run above it, once per card.
     const cardColumns = {
+      id: products.id,
       slug: products.slug,
-      title: textColumns.title,
+      title: textColumns.title.as('title'),
       brand: products.brand,
       partNumber: products.partNumber,
-      lowestPriceCents: lowestPrice,
-      offerCount: sql<number>`count(*)::int`,
-      shopCount: distinctShopCountSql(),
-      categorySlug: categories.slug,
+      lowestPriceCents: lowestPriceSql().as('lowest_price_cents'),
+      categorySlug: sql<string>`${categories.slug}`.as('category_slug'),
       // The row's own category decides its oil data (S18.4), from the join it already has.
       categoryFilterSet: categories.filterSet,
-      allDemo: sql<boolean>`bool_and(${feeds.isDemo})`,
+      allDemo: sql<boolean>`bool_and(${feeds.isDemo})`.as('all_demo'),
       // The engine-oil row data (S17.2 D-7); the order below is unchanged.
       ...oilRowColumns,
     };
     let cards: SearchResultCard[];
     let demoOnly: boolean;
     if (vehicleId === null) {
-      const rows = await noCarCards(db.select(cardColumns).from(offers).$dynamic(), { match, tier }, lowestPrice)
+      const pageCards = noCarCards(
+        db.select({ ...cardColumns, rank: rankSql(noCarOrder(tier, lowestPrice)) }).from(offers).$dynamic(),
+        { match, tier },
+        lowestPrice,
+      )
         .limit(SEARCH_PAGE_SIZE)
-        .offset((page - 1) * SEARCH_PAGE_SIZE);
+        .offset((page - 1) * SEARCH_PAGE_SIZE)
+        .as('page_cards');
+      const rows = await db
+        .select({
+          slug: pageCards.slug,
+          title: pageCards.title,
+          brand: pageCards.brand,
+          partNumber: pageCards.partNumber,
+          lowestPriceCents: pageCards.lowestPriceCents,
+          categorySlug: pageCards.categorySlug,
+          categoryFilterSet: pageCards.categoryFilterSet,
+          allDemo: pageCards.allDemo,
+          viscosity: pageCards.viscosity,
+          volumeMl: pageCards.volumeMl,
+          acea: pageCards.acea,
+          lines: listingOffersSql(pageCards.id),
+        })
+        .from(pageCards)
+        .orderBy(asc(pageCards.rank));
       // Only if the data changed between the two reads.
       if (rows.length === 0) return page === 1 ? { state: 'no-results', term } : null;
       cards = rows.map((row) => toCard(row, null));
@@ -217,8 +243,14 @@ export async function getPublicSearchPage(
       // joined offer row (36 s on 5,000 matches, 334 follow-ups order 06). Fenced:
       // `fit` is read in WHERE, GROUP BY, ORDER BY and the select (#521).
       const scope = fencedFitScope(vehicleId, and(visibleProductWhere(), match));
-      const rows = await db
-        .select({ ...cardColumns, fit: scope.fit, exact })
+      const carOrder = [asc(groupRankSql(scope.fit, exact)), asc(tier), asc(lowestPrice), asc(products.id)];
+      const pageCards = db
+        .select({
+          ...cardColumns,
+          fit: sql<FitState>`${scope.fit}`.as('fit'),
+          exact: sql<boolean>`${exact}`.as('exact'),
+          rank: rankSql(carOrder),
+        })
         .from(offers)
         .innerJoin(products, eq(offers.productId, products.id))
         .innerJoin(feeds, eq(offers.feedId, feeds.id))
@@ -234,14 +266,29 @@ export async function getPublicSearchPage(
           ),
         )
         .groupBy(products.id, categories.id, scope.fit, textOffer.id)
-        .orderBy(
-          asc(groupRankSql(scope.fit, exact)),
-          asc(tier),
-          asc(lowestPrice),
-          asc(products.id),
-        )
+        .orderBy(...carOrder)
         .limit(SEARCH_PAGE_SIZE)
-        .offset((page - 1) * SEARCH_PAGE_SIZE);
+        .offset((page - 1) * SEARCH_PAGE_SIZE)
+        .as('page_cards');
+      const rows = await db
+        .select({
+          slug: pageCards.slug,
+          title: pageCards.title,
+          brand: pageCards.brand,
+          partNumber: pageCards.partNumber,
+          lowestPriceCents: pageCards.lowestPriceCents,
+          categorySlug: pageCards.categorySlug,
+          categoryFilterSet: pageCards.categoryFilterSet,
+          allDemo: pageCards.allDemo,
+          viscosity: pageCards.viscosity,
+          volumeMl: pageCards.volumeMl,
+          acea: pageCards.acea,
+          fit: pageCards.fit,
+          exact: pageCards.exact,
+          lines: listingOffersSql(pageCards.id),
+        })
+        .from(pageCards)
+        .orderBy(asc(pageCards.rank));
       if (rows.length === 0) return page === 1 ? { state: 'no-results', term } : null;
       cards = rows.map((row) => toCard(row, searchGroupOf(row.fit, row.exact)));
       demoOnly = rows.every((row) => row.allDemo);
@@ -339,6 +386,16 @@ function lowestPriceSql(): SQL<number> {
   return sql<number>`min(${offers.priceCents})::int`;
 }
 
+/** The no-car order of `/buscar` and of the home panel: an exact code first, then the lowest price, then the id. */
+function noCarOrder(tier: SQL, lowestPrice: SQL<number>): SQL[] {
+  return [asc(tier), asc(lowestPrice), asc(products.id)];
+}
+
+/** A card's place in its statement's own order (S19.6): the outer select over page_cards orders by it. */
+function rankSql(order: SQL[]) {
+  return sql<number>`row_number() over (order by ${sql.join(order, sql`, `)})`.as('card_rank');
+}
+
 /**
  * The no-car card statement of a search, without its limit: the one FROM, joins,
  * WHERE, GROUP BY and ORDER BY of `/buscar` and of the home panel, so the two
@@ -360,7 +417,7 @@ function noCarCards<T extends PgSelect>(
     .where(and(visibleProductWhere(), visibleOfferWhere(), match))
     .groupBy(products.id, categories.id, textOffer.id)
     // Every order ends on products.id, so pages never repeat or skip a product.
-    .orderBy(asc(tier), asc(lowestPrice), asc(products.id)) as unknown as T;
+    .orderBy(...noCarOrder(tier, lowestPrice)) as unknown as T;
 }
 
 /**

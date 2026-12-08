@@ -18,17 +18,16 @@ import {
 import { CategorySort } from '@/components/CategorySort';
 import { CategorySortScroll } from '@/components/CategorySortScroll';
 import { CATEGORY_TOOLBAR_ID, CategoryToolbar } from '@/components/CategoryToolbar';
-import { toIllustrationKey } from '@/components/CategoryIllustration';
 import { CountsLine } from '@/components/CountsLine';
 import { DemoNotice } from '@/components/DemoNotice';
-import { fitMarkKind } from '@/components/FitMark';
+import { ListingCards } from '@/components/ListingCards';
 import { ListingGroup, groupRuns } from '@/components/ListingGroup';
 import { filterLeftOutText, filtersView } from '@/components/category-filter-copy';
+import { listingCardProps, type ListingCardCopy } from '@/components/listing-card-copy';
 import { groupCopy } from '@/components/listing-group-copy';
-import { oilRowTags, perLitreCopy, type OilRowFormat } from '@/components/oil-row-copy';
+import type { OilRowFormat } from '@/components/oil-row-copy';
 import { ListingNote } from '@/components/ListingNote';
 import { Pagination, type PaginationLink } from '@/components/Pagination';
-import { ProductGrid } from '@/components/ProductGrid';
 import { SubcategoryLinks } from '@/components/SubcategoryLinks';
 import { getPublicOrigin, getSiteName } from '@/config/site';
 import { countArgs, formatCount } from '@/i18n/count';
@@ -54,7 +53,9 @@ import {
   withCar,
 } from '@/server/catalogue/paths';
 import { pageSeo } from '@/server/catalogue/seo';
+import { buildCardShopsView } from '@/server/catalogue/shop-lines';
 import { formatVolumeMl } from '@/server/category-attributes';
+import { goPath } from '@/server/clicks/go-path';
 import { formatEuroCents } from '@/server/money';
 
 import styles from './page.module.css';
@@ -300,31 +301,21 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       <FilterNote text={filterLeftOutText(t, filter.activeKeys, filter.leftOutCount)} />
     ) : null;
 
-  // The card of one product. A card with a fit group sits in a listing group: h3 title, and the mark its group gives.
-  const toCard = (product: (typeof category.products)[number]) => {
-    const kind = fitMarkKind(product.fitGroup);
-    return {
-      key: product.slug,
-      href: withCar(productPath(product.slug), carSlug),
-      title: product.title,
-      brand: product.brand,
-      spec:
-        product.partNumber === null ? null : t('specRef', { partNumber: product.partNumber }),
-      // "Desde" only when the price is the lowest of several offers.
-      priceFrom: product.offerCount >= 2 ? t('priceFrom') : null,
-      price: formatEuroCents(product.lowestPriceCents),
-      shopCount: tProduct('shopCount', { count: product.shopCount }),
-      illustration: toIllustrationKey(product.categorySlug),
-      fit:
-        kind === null
-          ? null
-          : { kind, label: kind === 'fits' ? tFit('markFits') : tFit('markNoFit') },
-      headingLevel: product.fitGroup === null ? (2 as const) : (3 as const),
-      // Engine oil only: the tags and the per-litre the loader gave (null unless the row's category has the engine-oil filter set).
-      tags: oilRowTags(t, product.oil, OIL_FORMAT),
-      perLitre: perLitreCopy(t, product.oil?.pricePerLitreCents ?? null, OIL_FORMAT),
-    };
+  // The card of one product (S19.6): the one mapping both listing pages share, over the shops view of its lines.
+  // A card with a fit group sits in a listing group: h3 title, and the mark its group gives.
+  const cardCopy: ListingCardCopy = {
+    t,
+    tProduct,
+    tFit,
+    format: OIL_FORMAT,
+    goHref: goPath,
+    productHref: (productSlug) => withCar(productPath(productSlug), carSlug),
   };
+  const toCard = (product: (typeof category.products)[number]) => ({
+    key: product.slug,
+    headingLevel: product.fitGroup === null ? (2 as const) : (3 as const),
+    ...listingCardProps(product, buildCardShopsView(product), cardCopy),
+  });
 
   let listing;
   if (category.state === 'no-match') {
@@ -371,13 +362,13 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
             group={run.group}
             {...groupCopy(tFit, run.group, carFit.name, null)}
           >
-            <ProductGrid cards={run.items.map(toCard)} />
+            <ListingCards cards={run.items.map(toCard)} />
           </ListingGroup>
         ))}
       </>
     );
   } else {
-    listing = <ProductGrid cards={category.products.map(toCard)} />;
+    listing = <ListingCards cards={category.products.map(toCard)} />;
   }
 
   // Strip, toolbar, the sheet (the toolbar's next sibling, D7b), the car counts line, the sort note, the left-out

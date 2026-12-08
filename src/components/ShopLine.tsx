@@ -1,8 +1,8 @@
 import { GoLink } from './GoLink';
 import styles from './ShopLine.module.css';
 
-/** Only 'large' is built; #580 widens this union with 'compact' and adds its rule set to the module. */
-export type ShopLineSize = 'large';
+/** 'large' on the product page (S19.13); 'compact' in the category card's shops part (S19.6), its own rule set. */
+export type ShopLineSize = 'large' | 'compact';
 export type ShopLineEmphasis = 'best' | 'lowest' | 'regular';
 
 export type ShopLineProps = {

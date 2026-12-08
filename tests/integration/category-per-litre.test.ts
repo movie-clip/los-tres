@@ -203,7 +203,8 @@ describe('the per-litre order of the listing (AC 29 to 35; D-33)', () => {
   it('divides the lowest visible price of the row, the price the row shows (AC 11)', async () => {
     const mobil = (await must(OIL, PER_LITRE)).products.find((card) => card.slug === 'mobil');
     expect(mobil?.lowestPriceCents).toBe(2949);
-    expect(mobil?.oil).toEqual({ viscosity: '5W-30', volumeMl: 4000, acea: null, pricePerLitreCents: 737 });
+    // S19.6: 737 c/L is not the category's lowest (500), so no "Mejor €/L".
+    expect(mobil?.oil).toEqual({ viscosity: '5W-30', volumeMl: 4000, acea: null, pricePerLitreCents: 737, isBestPerLitre: false });
   });
 
   it('changes the order and nothing else: the same products, counts, brands, option counts and note as the default (AC 35)', async () => {

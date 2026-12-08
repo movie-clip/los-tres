@@ -2,12 +2,15 @@ import { expect, test } from '@playwright/test';
 
 import messages from '../../messages/es-ES.json';
 import { DEMO_SHARED, DEMO_SHOP_HOSTS } from '../fixtures/demo';
-import { aria, expectSmoke, PRICE, PRODUCTS, SHOPS } from '../support/smoke';
+import { aria, expectSmoke, PRODUCTS, SHOPS } from '../support/smoke';
 
 // S5.4 (US-5.4) against the Compose stack, demo data after one import: the smoke test of the results page and
 // journey J1. The privacy proof (ACs 31 and 32) is search-privacy.spec.ts.
 
 const MANY = 'filtro';
+
+// US-19.6: a card lists its shops, each a link named "Ir a la tienda {shop}" (the cheapest) or "Ver {shop}".
+const SHOP_LINK = `(?:${messages.Category.shopLinkBestName.split('{shopName}')[0]}|${messages.Category.shopLinkOtherName.split('{shopName}')[0]})\\S`;
 
 /** Any shop link of the product page: its accessible name is Product.goToShop with a shop in place of {shopName}. */
 const GO_TO_SHOP = new RegExp(`^${messages.Product.goToShop.split('{shopName}')[0]}\\S`);
@@ -34,7 +37,11 @@ test.describe('search smoke and journey (#339)', () => {
             - heading /DEMO Filtro .+/ [level=2]:
               - link /DEMO Filtro .+/:
                 - /url: /^\/producto\/demo-filtro-.+$/
-            - text: /Ref\. \S+( ${messages.Category.priceFrom})? ${PRICE} ${SHOPS}/
+            - paragraph: /^${SHOPS}$/
+            - list /^${SHOPS}$/:
+              - listitem:
+                - link /^${SHOP_LINK}/:
+                  - /url: /^\/go\/\d+$/
         - navigation "${messages.Category.paginationLabel}":
           - link "${messages.Category.nextPage}":
             - /url: ${url(MANY, 2)}

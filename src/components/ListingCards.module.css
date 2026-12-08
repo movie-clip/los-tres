@@ -1,0 +1,11 @@
+/* The listing (S19.6, 03-ux § 4.1): one panel per product on the page colour, apart by
+   --space-2; no container round the list and no hairline between panels. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

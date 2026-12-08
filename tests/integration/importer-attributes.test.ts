@@ -129,7 +129,7 @@ describe('what a feed can carry (AC 1 to 5)', () => {
     const found = await getPublicSearchPage(parseSearchTerm('Producto'), 1);
     expect(found?.state === 'results' ? found.products.map((card) => card.slug) : []).toEqual([product.slug]);
     expect(found?.state === 'results' ? found.products.map((card) => card.oil) : []).toEqual([
-      { viscosity: '10W-40', volumeMl: 4000, acea: ['A3/B4', 'C2'], pricePerLitreCents: 250 },
+      { viscosity: '10W-40', volumeMl: 4000, acea: ['A3/B4', 'C2'], pricePerLitreCents: 250, isBestPerLitre: false },
     ]);
     expect(JSON.stringify(found)).not.toMatch(/VW 504 00|VW 507 00|Sintético|synthetic|oilType|approvals|attributes/);
     expect(await sitemapProducts()).toEqual([product.slug]);
