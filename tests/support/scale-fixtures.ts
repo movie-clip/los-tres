@@ -36,11 +36,16 @@ export const FIT_COST_SLUG = 'cinco-mil';
  * vehicles (so they are no-fit), one third have no fitment. Returns the car's
  * vehicle id. The test database must be this worker's own.
  */
-export async function seedFitCostCategory(): Promise<{ slug: 'cinco-mil'; carId: number; products: 5000 }> {
+export async function seedFitCostCategory(): Promise<{
+  slug: 'cinco-mil';
+  carId: number;
+  products: 5000;
+  shopSlugs: string[];
+}> {
   await assertTestDatabase();
   const category = await insertCategory({ slug: FIT_COST_SLUG });
-  const { carId } = await seedCostRows({ categoryId: category.id, slugPrefix: 'costo-', attributes: false });
-  return { slug: FIT_COST_SLUG, carId, products: FIT_COST_PRODUCTS };
+  const { carId, shopSlugs } = await seedCostRows({ categoryId: category.id, slugPrefix: 'costo-', attributes: false });
+  return { slug: FIT_COST_SLUG, carId, products: FIT_COST_PRODUCTS, shopSlugs };
 }
 
 export const ENGINE_OIL_COST_SLUG = 'aceite-de-motor';
@@ -53,19 +58,20 @@ export const ENGINE_OIL_COST_SLUG = 'aceite-de-motor';
  * three selections lists something, so every group draws and each selection narrows a real share of the list. Returns the car's vehicle id. The test database must be this worker's own.
  */
 export async function seedEngineOilCostCategory(
-  o: { shopsPerProduct?: number } = {},
-): Promise<{ slug: 'aceite-de-motor'; carId: number; products: 5000 }> {
+  o: { shopsPerProduct?: number; shopsInCatalogue?: number } = {},
+): Promise<{ slug: 'aceite-de-motor'; carId: number; products: 5000; shopSlugs: string[] }> {
   await assertTestDatabase();
   const target = await engineOilTarget();
   // The filters follow the category's filter set (S18.4), so the fixture sets it rather than resting on the start step.
   await getDb().update(categories).set({ filterSet: 'engine_oil' }).where(eq(categories.id, target.id));
-  const { carId } = await seedCostRows({
+  const { carId, shopSlugs } = await seedCostRows({
     categoryId: target.id,
     slugPrefix: 'aceite-costo-',
     attributes: true,
     shopsPerProduct: o.shopsPerProduct,
+    shopsInCatalogue: o.shopsInCatalogue,
   });
-  return { slug: ENGINE_OIL_COST_SLUG, carId, products: FIT_COST_PRODUCTS };
+  return { slug: ENGINE_OIL_COST_SLUG, carId, products: FIT_COST_PRODUCTS, shopSlugs };
 }
 
 /** The number of approved shops (one feed each) and of offers per product the cost fixtures seed unless told otherwise. */
@@ -77,16 +83,34 @@ async function seedCostRows(o: {
   attributes: boolean;
   /** Approved shops, each with one approved feed, and so offers per product, at distinct prices. Default 2. */
   shopsPerProduct?: number;
-}): Promise<{ carId: number }> {
+  /**
+   * Approved shops in the catalogue, at least `shopsPerProduct`; default `shopsPerProduct`, which is the
+   * cross join (every shop sells every product). Above it a product's offers come from `shopsPerProduct`
+   * consecutive shops, the first one rotating with the product id, so a chosen shop narrows the list.
+   */
+  shopsInCatalogue?: number;
+}): Promise<{ carId: number; shopSlugs: string[] }> {
   const db = getDb();
   const shopsPerProduct = o.shopsPerProduct ?? FIT_COST_SHOPS_PER_PRODUCT;
+  const shopsInCatalogue = o.shopsInCatalogue ?? shopsPerProduct;
   expect(shopsPerProduct).toBeGreaterThanOrEqual(1);
+  expect(shopsInCatalogue).toBeGreaterThanOrEqual(shopsPerProduct);
   await compactListingTables();
   const feedIds: number[] = [];
-  for (let shop = 0; shop < shopsPerProduct; shop += 1) feedIds.push(await insertFeed((await insertShop()).id));
+  const shopSlugs: string[] = [];
+  for (let shop = 0; shop < shopsInCatalogue; shop += 1) {
+    const inserted = await insertShop();
+    shopSlugs.push(inserted.slug);
+    feedIds.push(await insertFeed(inserted.id));
+  }
   const feedA = feedIds[0];
   const feedValues = sql.join(
     feedIds.map((feedId) => sql`(${feedId}::int)`),
+    sql`, `,
+  );
+  // Only for shopsInCatalogue > shopsPerProduct: each feed with its position, to pick consecutive shops per product.
+  const rotatingFeedValues = sql.join(
+    feedIds.map((feedId, position) => sql`(${feedId}::int, ${position}::int)`),
     sql`, `,
   );
 
@@ -116,12 +140,23 @@ async function seedCostRows(o: {
            ${o.categoryId}${attributeValues}
     from generate_series(1, ${FIT_COST_PRODUCTS}) as g
   `);
-  await db.execute(sql`
-    insert into offers (product_id, feed_id, external_id, price_cents, url, price_updated_at, title, description)
-    select p.id, f.feed_id, 'e-' || p.id || '-' || f.feed_id, 500 + ((p.id * 37 + f.feed_id * 11) % 9000),
-           'https://affiliate.example/never-public', now(), p.title, p.description
-    from products p cross join (values ${feedValues}) as f(feed_id)
-  `);
+  // The cross join below is the fixture every earlier table was measured on: its text stays as it was.
+  if (shopsInCatalogue === shopsPerProduct) {
+    await db.execute(sql`
+      insert into offers (product_id, feed_id, external_id, price_cents, url, price_updated_at, title, description)
+      select p.id, f.feed_id, 'e-' || p.id || '-' || f.feed_id, 500 + ((p.id * 37 + f.feed_id * 11) % 9000),
+             'https://affiliate.example/never-public', now(), p.title, p.description
+      from products p cross join (values ${feedValues}) as f(feed_id)
+    `);
+  } else {
+    await db.execute(sql`
+      insert into offers (product_id, feed_id, external_id, price_cents, url, price_updated_at, title, description)
+      select p.id, f.feed_id, 'e-' || p.id || '-' || f.feed_id, 500 + ((p.id * 37 + f.feed_id * 11) % 9000),
+             'https://affiliate.example/never-public', now(), p.title, p.description
+      from products p cross join (values ${rotatingFeedValues}) as f(feed_id, position)
+      where ((p.id - f.position) % ${shopsInCatalogue}::int + ${shopsInCatalogue}::int) % ${shopsInCatalogue}::int < ${shopsPerProduct}::int
+    `);
+  }
   await db.execute(sql`
     insert into fitments (product_id, vehicle_id, feed_id)
     select p.id, ${carId}::int, ${feedA}::int from products p where p.id % 3 = 0
@@ -139,7 +174,7 @@ async function seedCostRows(o: {
   // autovacuum last sampled on this worker, at a moment no test controls (order 07).
   await db.execute(sql`vacuum (analyze) feeds, shops, vehicles, categories`);
 
-  return { carId };
+  return { carId, shopSlugs };
 }
 
 /**
