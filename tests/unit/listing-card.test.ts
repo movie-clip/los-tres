@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createTranslator } from 'use-intl/core';
@@ -277,5 +279,29 @@ describe('ListingCard: the product part (TT-10, AC 6 to 10, 12, 14)', () => {
   it('shows no "Desde" and no price outside the shop lines', () => {
     const html = render(card());
     expect(html).not.toMatch(/Desde|card-price"|card-price-from/);
+  });
+});
+
+// CR-1 and CR-2 of the S19.6 run (13-ux-review F-1, F-2): two CSS facts a markup test cannot see, pinned as text.
+// F-1: the name link is a box of at least the tap target (03-ux § 9). F-2: the tiny layout of the card and of the
+// compact line starts at 17rem (272 px), not 14rem, so 225 px renders as 195 px does; the large line keeps 14rem.
+describe('ListingCard: the name link height and the tiny layout (CR-1, CR-2)', () => {
+  const cssOf = (file: string) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  const card = cssOf('src/components/ListingCard.module.css');
+  const line = cssOf('src/components/ShopLine.module.css');
+
+  it('gives the name link a box at least var(--tap-target) tall', () => {
+    expect(card).toMatch(/\n\.link\s*\{[^}]*display:\s*flex;[^}]*min-height:\s*var\(--tap-target\);/);
+  });
+
+  it('starts the card\'s tiny layout at 17rem', () => {
+    expect(card).toMatch(/@media \(max-width: 17rem\)\s*\{\s*\.head\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
+    expect(card).not.toContain('max-width: 14rem');
+  });
+
+  it('starts the compact line\'s tiny layout at 17rem and leaves the large one at 14rem', () => {
+    expect(line).toMatch(/@media \(max-width: 17rem\)\s*\{\s*\.line\[data-size='compact'\]\s*\{[^}]*'tile shop go'/);
+    expect(line).not.toMatch(/@media \(max-width: 14rem\)\s*\{\s*\.line\[data-size='compact'\]/);
+    expect(line).toMatch(/@media \(max-width: 14rem\)\s*\{\s*\.line\[data-size='large'\]|@media \(max-width: 14rem\)\s*\{[^@]*\.line\[data-size='large'\]/);
   });
 });

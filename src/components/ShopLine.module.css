@@ -390,8 +390,10 @@
   }
 }
 
-/* Compact, tiny (14rem and below): tile, name and chevron on row 1; price and difference under the name. */
-@media (max-width: 14rem) {
+/* Compact, tiny (17rem and below): tile, name and chevron on row 1; price and difference under the name.
+   17rem, not the large size's 14rem: from 225 to about 270 px a price beside the name left the name a column
+   too narrow for a word (CR-2). */
+@media (max-width: 17rem) {
   .line[data-size='compact'] {
     grid-template-columns: 2.25rem minmax(0, 1fr) 0.75rem;
     grid-template-areas:

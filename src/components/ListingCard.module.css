@@ -66,25 +66,37 @@
 
 /* The title as it is, bold, four lines at most; the link's name is the whole title. */
 .title {
-  display: -webkit-box;
   margin: 0;
-  overflow: hidden;
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
   line-height: var(--leading-snug);
+}
+
+/* The link is a box at least the tap target tall, its text centred in it, so a
+   one-line or two-line title is still a 44 px target (CR-1). The clamp sits on the
+   text inside it. */
+.link {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--tap-target);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.name {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
   line-clamp: 4;
 }
 
-.link {
-  color: var(--color-text);
-  text-decoration: none;
-}
-
-.link:hover,
-.link:focus-visible {
+.link:hover .name,
+.link:focus-visible .name {
   text-decoration: underline;
 }
 
@@ -288,8 +300,10 @@
   }
 }
 
-/* Tiny (200 percent zoom on a phone): image, then text, then tags. */
-@media (max-width: 14rem) {
+/* Tiny (200 percent zoom on a phone, and up to 272 px): image, then text, then tags.
+   17rem, not 14rem: between 225 and about 270 px the text column beside the image
+   was too narrow for a word (CR-2). */
+@media (max-width: 17rem) {
   .head {
     grid-template-columns: minmax(0, 1fr);
   }

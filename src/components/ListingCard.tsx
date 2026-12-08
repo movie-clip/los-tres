@@ -101,7 +101,7 @@ export function ListingCard({ href, title, brand, spec, illustration, headingLev
                 aria-describedby={hasFit ? markId : undefined}
                 data-testid="card-title"
               >
-                {title}
+                <span className={styles.name}>{title}</span>
               </a>
             </Heading>
             {spec !== null ? (
