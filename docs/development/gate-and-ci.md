@@ -32,9 +32,11 @@ writes only the database of a flag variant app is `chromium`. `typecheck` in the
 gate covers both `tsconfig.json` and `tsconfig.cli.json`. Its two cost tests
 (`category-fit-cost`, `sitemap-performance`) assert a query-count ceiling
 instead of a time, and their timings run on demand with `npm run test:timing`,
-which writes them to `timing-results/`. `test:timing` runs four files in
-`tests/timing/` (`search-cost`, `search-panel-cost` (the `/api/buscar` route, S19.4),
-`category-fit-cost`, `sitemap`); in the first
+which writes them to `timing-results/`. `test:timing` runs five files in
+`tests/timing/` (`search-cost` (two tables), `search-panel-cost` (the `/api/buscar` route, S19.4),
+`category-fit-cost` (three tables: the 5,000-product category, the engine-oil category and a
+six-shop table, S19.6, seeded with `seedEngineOilCostCategory({ shopsPerProduct: 6 })`; the default stays two shops), `sitemap`, and `category-page-weight`, which writes the bytes of one
+category page of 24 cards at two and at six shops per product and asserts no size); in the first
 three every measured call is checked against `CEILING_MS` (3,000 ms), and the
 first call at or over it ends that test after the table is written, with every
 row kept and the rows not finished marked `cut short` or `not measured`. The gate has no

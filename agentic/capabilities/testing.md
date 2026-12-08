@@ -65,11 +65,13 @@ A config that must reuse `vitest.config.mts` imports it as `./vitest.config.mjs`
 
 The timing config's global setup drops every integration database and clones only `_w1_test`; the next integration run drops and rebuilds all of them, so no manual step is needed, but it must not run beside another Vitest run.
 
-`tests/timing` holds four files: `category-fit-cost`, `sitemap`, `search-cost` and `search-panel-cost` (S19.4, the /api/buscar route). `search-cost` is the `/buscar` timing, on `seedFitCostCategory`; with a car it now runs in under a minute. Vitest orders the slowest file first, so `timing-results/` files can appear out of the usual order.
+`tests/timing` holds five files: `category-fit-cost` (three tables: cinco-mil, engine oil, six shops), `sitemap`, `search-cost` (two tables), `search-panel-cost` (S19.4, the /api/buscar route) and `category-page-weight` (bytes, no assertion on size). `search-cost` is the `/buscar` timing, on `seedFitCostCategory`; with a car it now runs in under a minute. Vitest orders the slowest file first, so `timing-results/` files can appear out of the usual order.
 
 Cost-test calls in `search-cost`, `search-panel-cost` and `category-fit-cost` go through `measureUntilCeiling` (`tests/support/timing-run.ts`): the first call at or over `CEILING_MS` ends the test; the table keeps every row (`cut short`, `not measured`), then the test fails.
 
 Integration run time no longer depends on the previous run: `resetDatabase` deletes rows instead of truncating, so it leaves no new relation files and the next run's first `drop database` forces a checkpoint of about 3 s (measured 2.8 s after a full run, 87 s with the TRUNCATE reset). `pg_stat_checkpointer.sync_time` shows it. A run right after another takes the same time as one after idle. Medians of three on 2026-12-04 (16 CPUs, 8 workers, `INTEGRATION_WORKERS` unset): `npm run test:integration` 53.8 s and `npm run check` 80.8 s, inside the 60 s and 90 s budgets (before #507 they were 57.1 s and 81.8 s).
+
+A before-and-after timing comparison (S19.6, D-11) measures `main` back to back with the branch: `git worktree add --detach <temp dir> origin/main`, copy `.env`, link `node_modules` with a junction (remove the junction with fs.rmdirSync before `git worktree remove --force`, else the link may be followed), `git show <commit>:<path>` the test-side files into it, run `npm run test:timing` there then in the checkout; the one `db` container is shared safely because each timing run drops and rebuilds its own `_w1_test`/template databases.
 
 Per-file durations: `npm run test:integration -- --reporter=default --reporter=json --outputFile.json=<path>`; each `testResults[]` entry has `startTime`, `endTime` and per-assertion `duration`. In Python open the file with encoding utf-8 on Windows.
 
@@ -125,6 +127,8 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 ## Unit patterns
 
 - The `messages.test.ts` 'writes none of the home strings inline' guard exempts `Home.liveShortcut` ("/") by key; a new Home string that page.tsx code contains by chance needs its own named exemption.
+- Fixture prices in `shop-line.test.ts` carry U+00A0 before €; a regex over them uses `\s` (JS `\s` matches U+00A0), never a typed space.
+- `tests/unit/listing-card.test.ts` renders ListingCard through listingCardProps over real es-ES translators (cast to the copy's translator types) and pure src/server helpers (buildCardShopsView, goPath, withCar, formatEuroCents); `elementOf(html, testId)` there counts same-name nesting.
 - No new test mocks React (0006 amendment 2026-12-04). The React-mocking bullets below (hooks, `cache()`) describe existing tests only.
 - `tests/unit/category-mapping-page-dynamic.test.ts` mocks `categorias/actions` with an explicit export list; a new action the page reads at module load must be added to that mock, so name the file in the order's fence.
 - To move a test that reads one exported constant of an admin page to unit, mock the server modules the page imports (`@/server/auth/guard`, the writer module, the page's `./actions`), as `sources-page-counts.test.ts` does: unmocked, the import of the page graph cost 2.0 s of file time, mocked 0.3 s.
@@ -264,6 +268,7 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 - A file with `beforeEach(resetDatabase)` (missing-page.test.ts) wipes a world built in `beforeAll`: build the world inside each it and group assertions per it.
 - The real category page renders in integration over the real loader: mock next-intl/server with a factory returning a real createTranslator per namespace (dynamic imports), next/headers as nextHeadersModule, `startRequest()` first, then renderToStaticMarkup(await Page(...)).
 - A SQL bind parameter in `${slug}::text || g` needs the cast; `${slug} || g` over generate_series does not resolve.
+- `insertShop()` names a shop `Tienda <counter>` from a module counter, so a whole-card `toEqual` with lines reads the names back through the offer's feed (local `shopNameOf` in `category-page.test.ts` and `search-page.test.ts`), never a guessed literal.
 - `insertOffer` copies its product's title and description into the offer (S7.7) unless the test passes `title` or `description`; pass `title: null` for an offer stored before 0012 (no text).
 - The 0012 backfill is tested in `offer-text-migration.test.ts` by dropping the two offer columns and their CHECK in a rolled-back transaction.
 - Since S7.7 an unmarked product whose only listed offers are collected is not public with the flag on (no text offer): a fixture that wants a collected offer on site with the flag on marks its product (`isCollected: true`).
@@ -383,6 +388,8 @@ Under next dev the HMR websocket writes a console error, so expectSmoke fails th
 - Public header car locators are scoped with `page.getByRole('banner')` (S17.4 J6); the home action is `getByTestId('home-car-action')` then `getByRole('button')`, which waits for hydration.
 - An aria snapshot splits rich text into nodes: a `<strong>` amount is its own `strong:` child between two `text:` nodes, so a spread or Desde fact is asserted by parts (`spreadParts`, `fromParts` in `product.spec.ts`), never as one regex.
 - ARIA templates (smoke): a named region is one node, and a list inside it is not a direct child of main. Wrap in `region "<name>":`, then heading, list (`product.spec.ts`, the similar block).
+- The first card's shape in `category.spec.ts` J14 and `search.spec.ts` S4 is the title link, the `N tiendas` paragraph and the shop list's first `/go/<id>` link (US-19.6); the card carries no price text node and neither spec reads one. A later card change touches both files, which share the template lines and the `SHOP_LINK` text.
+- A failing chromium spec stops `serial` specs started in the same command (they report `did not run`): run the serial spec apart with `--project serial --no-deps`.
 - The Product.specRef text is under `messages.Category.specRef`; a wrong namespace in `createTranslator` prints the key path in the diff, not an error.
 
 ## Editing test files on Windows
