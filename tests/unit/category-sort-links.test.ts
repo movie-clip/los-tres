@@ -100,6 +100,7 @@ function oilPage(over: Partial<PublicCategoryPage> = {}): PublicCategoryPage {
     indexable: true,
     attributeFilter: null,
     withoutVolumeCount: 0,
+    shops: [],
     ...over,
   };
 }

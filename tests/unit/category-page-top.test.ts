@@ -138,6 +138,7 @@ function category(o: Shape = {}): PublicCategoryPage {
     indexable: true,
     attributeFilter: null,
     withoutVolumeCount: null,
+    shops: [],
   };
 }
 

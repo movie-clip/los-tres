@@ -31,13 +31,16 @@ export type CategoryListingState = {
   sort?: CategorySort;
   page?: number;
   attributes?: AttributeSelection;
+  /** The chosen shop slugs (S19.12); written as repeated `tienda`, sorted here. */
+  shops?: readonly string[];
 };
 
 /**
  * The listing state as name/value pairs in URL order: `marca`, `viscosidad`,
- * `volumen`, `acea`, `orden`, `pagina`. A null brand or attribute, the default
- * sort and a page below 2 are omitted. Also the sort form's hidden fields
- * (without `orden` and `pagina`), so the form and the links cannot disagree.
+ * `volumen`, `acea`, `tienda` (one per shop, sorted by code unit, S19.12),
+ * `orden`, `pagina`. A null brand or attribute, the default sort and a page below
+ * 2 are omitted. Also the sort form's hidden fields (without `orden` and
+ * `pagina`), so the form and the links cannot disagree.
  */
 export function categoryListingParams(state: CategoryListingState): [string, string][] {
   const params: [string, string][] = [];
@@ -50,6 +53,8 @@ export function categoryListingParams(state: CategoryListingState): [string, str
     if (attributes.volumeMl !== null) params.push(['volumen', volumeParamValue(attributes.volumeMl)]);
     if (attributes.acea !== null) params.push(['acea', aceaParamValue(attributes.acea)]);
   }
+  // The builder sorts, so a caller cannot write another order (AC 4).
+  for (const shop of [...(state.shops ?? [])].sort()) params.push(['tienda', shop]);
   if (state.sort !== undefined && state.sort !== DEFAULT_CATEGORY_SORT) {
     params.push(['orden', sortParamValue(state.sort)]);
   }

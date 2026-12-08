@@ -280,6 +280,51 @@ function namesOfPath(link: string): string[] {
   return [...new URL(link, 'http://h.invalid').searchParams.keys()];
 }
 
+// S19.12 TT-5 (AC 1, 2, 4, 6; 05-design D9): the chosen shops ride every listing link as repeated `tienda`,
+// sorted by slug by the builder, after `acea` and before `orden`.
+describe('the shop filter in the listing links (S19.12)', () => {
+  const OIL = 'aceite-de-motor';
+  const ATTRS = { viscosity: '5W-30', volumeMl: 4000, acea: 'C3' };
+
+  it('writes one tienda per shop, after acea and before orden and pagina', () => {
+    expect(categoryListingParams({ brand: 'castrol', attributes: ATTRS, shops: ['norauto', 'autodoc'], sort: 'name', page: 2 })).toEqual([
+      ['marca', 'castrol'],
+      ['viscosidad', '5w-30'],
+      ['volumen', '4000'],
+      ['acea', 'c3'],
+      ['tienda', 'autodoc'],
+      ['tienda', 'norauto'],
+      ['orden', 'nombre'],
+      ['pagina', '2'],
+    ]);
+    expect(categoryListingPath(OIL, { shops: ['b-2', 'a'] })).toBe('/categoria/aceite-de-motor?tienda=a&tienda=b-2');
+  });
+
+  it('sorts the shops by code unit, so any order a caller passes gives one address (AC 4)', () => {
+    const one = categoryListingPath(OIL, { shops: ['a1', 'b', 'a'] });
+    expect(one).toBe('/categoria/aceite-de-motor?tienda=a&tienda=a1&tienda=b');
+    expect(categoryListingPath(OIL, { shops: ['b', 'a', 'a1'] })).toBe(one);
+  });
+
+  it('does not reorder the caller array', () => {
+    const shops = ['b', 'a'];
+    categoryListingParams({ shops });
+    expect(shops).toEqual(['b', 'a']);
+  });
+
+  it('writes nothing for no shop', () => {
+    expect(categoryListingPath(OIL, { shops: [] })).toBe('/categoria/aceite-de-motor');
+    expect(categoryListingParams({ sort: 'name', shops: [] })).toEqual([['orden', 'nombre']]);
+  });
+
+  it('keeps a repeated tienda through withCar, coche last', () => {
+    const link = categoryListingPath(OIL, { shops: ['autodoc', 'norauto'], sort: 'name' });
+    expect(withCar(link, 'seat-leon')).toBe('/categoria/aceite-de-motor?tienda=autodoc&tienda=norauto&orden=nombre&coche=seat-leon');
+    expect(withCar(`${link}&coche=otro`, 'seat-leon')).toBe(withCar(link, 'seat-leon'));
+    expect(withCar(link, null)).toBe(link);
+  });
+});
+
 describe('searchPath (S5.4, AC 21, 22)', () => {
   it('is the bare search path for an empty term, and keeps a page above 1', () => {
     expect(SEARCH_PATH).toBe('/buscar');

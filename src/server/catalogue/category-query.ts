@@ -7,6 +7,7 @@
 // link builder read them.
 
 import type { FilterSet } from '../../db/filter-sets';
+import { SLUG_MAX, SLUG_PATTERN } from '../admin/source-rules';
 import { hasEngineOilFilters } from '../category-attributes';
 import { toSlugWords } from '../slug';
 import { parsePageParam } from './page-param';
@@ -140,9 +141,42 @@ export function aceaParamValue(stored: string): string {
   return stored.toLowerCase().replace('/', '-');
 }
 
+// The shop filter (S19.12): `tienda`, the one parameter that takes several values. A value is a shop's
+// slug (shops.slug, the admin's public key), never its id or its name. Shape only here: whether a slug
+// names a public shop of the category is the reader's statement (AC 3).
+
+/** The most `tienda` values a URL is read for; the rest are ignored (AC 4). */
+export const MAX_SHOP_VALUES = 32;
+
+function isShopSlug(value: string): boolean {
+  return value.length <= SLUG_MAX && SLUG_PATTERN.test(value);
+}
+
+/**
+ * `?tienda` (one or repeated) to the chosen slugs: each value must match the shop slug rule
+ * (SLUG_PATTERN, at most SLUG_MAX). Malformed values are dropped and duplicates removed. The result is
+ * sorted by code unit and cut to MAX_SHOP_VALUES (the alphabetically first); [] when none. Never throws.
+ */
+export function parseShopParam(value: string | string[] | undefined): readonly string[] {
+  const values = value === undefined ? [] : typeof value === 'string' ? [value] : value;
+  return [...new Set(values.filter((entry) => typeof entry === 'string' && isShopSlug(entry)))]
+    .sort()
+    .slice(0, MAX_SHOP_VALUES);
+}
+
+/** The loader's one stable argument: slugs joined by "," (a slug never holds one), or null for []. */
+export function shopsArg(slugs: readonly string[]): string | null {
+  return slugs.length === 0 ? null : slugs.join(',');
+}
+
+/** The inverse of shopsArg, for the reader: null or "" gives []. */
+export function shopsFromArg(arg: string | null): string[] {
+  return arg === null || arg === '' ? [] : arg.split(',');
+}
+
 /** The raw query of a category URL, in the shape Next gives a page (and toSearchParamsShape gives the check). */
 export type CategorySearchParams = Partial<
-  Record<'pagina' | 'marca' | 'orden' | 'viscosidad' | 'volumen' | 'acea', string | string[]>
+  Record<'pagina' | 'marca' | 'orden' | 'viscosidad' | 'volumen' | 'acea' | 'tienda', string | string[]>
 >;
 
 export type CategoryListingQuery = {
@@ -150,6 +184,8 @@ export type CategoryListingQuery = {
   brand: string | null;
   sort: CategorySort;
   attributes: AttributeSelection;
+  /** The chosen shop slugs, parsed (parseShopParam); not yet checked against the category. */
+  shops: readonly string[];
 };
 
 /** Every listing parameter of a category URL, each by its own parser. Never throws. */
@@ -163,6 +199,7 @@ export function parseCategoryListingQuery(params: CategorySearchParams): Categor
       volumeMl: parseVolumeParam(params.volumen),
       acea: parseAceaParam(params.acea),
     },
+    shops: parseShopParam(params.tienda),
   };
 }
 
@@ -176,12 +213,14 @@ export type CategoryPageArgs = readonly [
   viscosity: string | null,
   volumeMl: number | null,
   acea: string | null,
+  shops: string | null,
 ];
 
 /**
- * The getPublicCategoryPage arguments of a parsed query. Always all eight, nulls
- * explicit, so every caller (the page, its metadata, the 404 check) passes the
- * same primitives and React cache() shares one read.
+ * The getPublicCategoryPage arguments of a parsed query. Always all nine, nulls
+ * explicit, so every caller (the page, its metadata, the own path, the 404 check)
+ * passes the same primitives and React cache() shares one read. The shops are one
+ * string (shopsArg), never an array: an array is a new identity per call.
  */
 export function categoryPageArgs(
   slug: string,
@@ -197,5 +236,6 @@ export function categoryPageArgs(
     query.attributes.viscosity,
     query.attributes.volumeMl,
     query.attributes.acea,
+    shopsArg(query.shops),
   ];
 }

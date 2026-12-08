@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
 import { CATEGORY_PAGE_SIZE, getPublicCategoryPage } from '@/server/catalogue/category-page';
-import type { CategorySort } from '@/server/catalogue/category-query';
+import { shopsArg, type CategorySort } from '@/server/catalogue/category-query';
 
 import { resetDatabase } from '../support/db';
 import { captureQueries } from '../support/query-count';
@@ -24,8 +24,26 @@ import {
 
 // A ceiling, not an exact number: a deliberate extra query is a change to this
 // constant, a read per listed product is a failure. Measured today at the first
-// build of this test: 6 with no car and no brand, 7 with a car or a brand.
+// build of this test: 6 with no car and no brand, 7 with a car or a brand. Still
+// 6 and 7 with the shop read of S19.12 (statement S), chosen shop or not: the
+// indexed count became a column of the count statement to make room for it.
 const MAX_QUERIES_PER_CALL = 7;
+
+/** The fixture's shop slugs, in id order: the values `tienda` can name (S19.12). */
+async function fixtureShopSlugs(): Promise<string[]> {
+  const rows = await getDb().execute<{ slug: string }>(sql`select slug from shops order by id`);
+  return rows.rows.map((row) => row.slug);
+}
+
+/** No shop chosen, one, and several (S19.12 AC 48): the loader's ninth argument. */
+function shopStates(slugs: string[]): { label: string; shops: string | null }[] {
+  expect(slugs.length).toBeGreaterThanOrEqual(2);
+  return [
+    { label: 'no shop', shops: null },
+    { label: 'one shop', shops: shopsArg([slugs[0]]) },
+    { label: 'several shops', shops: shopsArg([...slugs].sort()) },
+  ];
+}
 
 beforeEach(resetDatabase);
 afterAll(async () => {
@@ -52,16 +70,21 @@ describe('the filtered category listing on 5,000 products (AC 43)', () => {
     const brands: (string | null)[] = [null, FIT_COST_BRAND];
     const cars: (number | null)[] = [null, carId];
     let calls = 0;
+    // S19.12: the shop states ride the default sort only; the name sort keeps the no-shop calls.
+    const states = shopStates(await fixtureShopSlugs());
 
-    for (const sort of sorts) {
+    const runs = sorts.flatMap((sort) => (sort === 'price-asc' ? states : states.slice(0, 1)).map((state) => ({ sort, ...state })));
+
+    for (const { sort, label: shopLabel, shops } of runs) {
       for (const brand of brands) {
         for (const car of cars) {
-          const label = `${sort}, ${brand === null ? 'no brand' : 'one brand'}, ${car === null ? 'no car' : 'with car'}`;
-          const last = (await getPublicCategoryPage(slug, 1, brand, sort, car))?.pageCount ?? 1;
+          const label = `${sort}, ${shopLabel}, ${brand === null ? 'no brand' : 'one brand'}, ${car === null ? 'no car' : 'with car'}`;
+          const read = (page: number) => getPublicCategoryPage(slug, page, brand, sort, car, null, null, null, shops);
+          const last = (await read(1))?.pageCount ?? 1;
           expect(last, label).toBeGreaterThan(1);
           const counts: number[] = [];
           for (const page of [1, last]) {
-            const { result, queries } = await captureQueries(() => getPublicCategoryPage(slug, page, brand, sort, car));
+            const { result, queries } = await captureQueries(() => read(page));
             const call = `${label}, page ${page}`;
             // The call answers a real page, not an empty one that happens to be cheap.
             expect(result?.page, call).toBe(page);
@@ -77,8 +100,8 @@ describe('the filtered category listing on 5,000 products (AC 43)', () => {
       }
     }
 
-    // Two sorts x two brand states x two pages x with or without a car.
-    expect(calls).toBe(16);
+    // (Two sorts + two more shop states of the default sort) x two brand states x two pages x with or without a car.
+    expect(calls).toBe(32);
   }, 600000);
 });
 
@@ -143,6 +166,34 @@ describe('the filtered engine-oil listing on 5,000 products (S15.5, AC 64)', () 
     // Most calls answer a real page (not an empty one that happens to be cheap), and every one stayed in the ceiling.
     expect(calls).toBeGreaterThanOrEqual(20);
     expect(listed).toBeGreaterThanOrEqual(calls - 4);
+
+    // S19.12 (AC 48): one and several chosen shops under the same ceiling, with and without a selection, a brand
+    // and a car, page 1 and the last page costing the same.
+    let shopCalls = 0;
+    for (const { label: shopLabel, shops } of shopStates(await fixtureShopSlugs()).slice(1)) {
+      for (const selection of [SELECTIONS[0], SELECTIONS[2]]) {
+        for (const brand of brands) {
+          for (const car of cars) {
+            const label = `${shopLabel}, ${selection.label}, ${brand === null ? 'no brand' : 'one brand'}, ${car === null ? 'no car' : 'with car'}`;
+            const call = (page: number) =>
+              getPublicCategoryPage(slug, page, brand, 'price-asc', car, selection.viscosity, selection.volumeMl, selection.acea, shops);
+            const first = await call(1);
+            expect(first?.state, label).toBe('results');
+            const last = first?.pageCount ?? 1;
+            const counts: number[] = [];
+            for (const page of last > 1 ? [1, last] : [1]) {
+              const { result, queries } = await captureQueries(() => call(page));
+              expect(result?.products.length, `${label}, page ${page}`).toBeGreaterThan(0);
+              expect(queries.length, `${label}, page ${page}`).toBeLessThanOrEqual(MAX_QUERIES_PER_CALL);
+              counts.push(queries.length);
+              shopCalls += 1;
+            }
+            if (counts.length === 2) expect(counts[1], label).toBe(counts[0]);
+          }
+        }
+      }
+    }
+    expect(shopCalls).toBeGreaterThanOrEqual(16);
 
     // S17.2 (AC 49, D-33): the per-litre sort on the same 5,000 products stays under the same ceiling and costs the same
     // statements as the default sort of the same call (the order is a term of the one row query, and the no-volume count

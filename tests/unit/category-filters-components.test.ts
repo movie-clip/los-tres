@@ -1005,6 +1005,7 @@ function oilPage(
     indexable: true,
     attributeFilter: buildFilterGroups(facets, selection),
     withoutVolumeCount: 0,
+    shops: [],
     ...rest,
   };
 }
@@ -1118,13 +1119,31 @@ describe('the page with the panel drawn and no selection (AC 1, 4, 8, 22, 47)', 
     expect(html).toMatch(/class="_results_/);
   });
 
-  it('passes the parsed selection to the loader as its last three arguments, nulls explicit', async () => {
+  it('passes the parsed selection to the loader as its sixth to eighth arguments and the shops as its ninth, nulls explicit', async () => {
     await renderPage(oilPage(), { viscosidad: '5w-30', volumen: '4500', acea: 'a3-b4', pagina: '2' });
     expect(loaderCalls).toHaveLength(1);
     expect(loaderCalls[0]).toEqual(
       categoryPageArgs(OIL, parseCategoryListingQuery({ viscosidad: '5w-30', volumen: '4500', acea: 'a3-b4', pagina: '2' }), null),
     );
-    expect(loaderCalls[0].slice(5)).toEqual(['5W-30', 4500, 'A3/B4']);
+    expect(loaderCalls[0]).toHaveLength(9);
+    expect(loaderCalls[0].slice(5)).toEqual(['5W-30', 4500, 'A3/B4', null]);
+  });
+
+  // S19.12 TT-6 (AC 4): the page and its metadata read the loader with one 9-argument tuple, the shops one sorted key.
+  it('passes the chosen shops as one sorted key, the same tuple for the page and its metadata', async () => {
+    const query = { tienda: ['norauto', 'autodoc', 'norauto'] };
+    await renderPage(oilPage(), query);
+    const mod = await import('@/app/(public)/categoria/[slug]/page');
+    vi.stubEnv('SITE_NAME', 'Sitio de prueba');
+    try {
+      await mod.generateMetadata({ params: Promise.resolve({ slug: OIL }), searchParams: Promise.resolve(query) });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(loaderCalls).toHaveLength(2);
+    expect(loaderCalls[0]).toEqual(categoryPageArgs(OIL, parseCategoryListingQuery(query), null));
+    expect(loaderCalls[0][8]).toBe('autodoc,norauto');
+    expect(loaderCalls[1]).toEqual(loaderCalls[0]);
   });
 });
 

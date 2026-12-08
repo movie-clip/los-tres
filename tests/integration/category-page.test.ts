@@ -45,6 +45,17 @@ async function shopNameOf(offerId: number): Promise<string> {
   return row.name;
 }
 
+/** The slug of the shop an offer is from (S19.12), read the same way. */
+async function shopSlugOf(offerId: number): Promise<string> {
+  const [row] = await getDb()
+    .select({ slug: shops.slug })
+    .from(offers)
+    .innerJoin(feeds, eq(offers.feedId, feeds.id))
+    .innerJoin(shops, eq(feeds.shopId, shops.id))
+    .where(eq(offers.id, offerId));
+  return row.slug;
+}
+
 const slugsOf = (page: Awaited<ReturnType<typeof getPublicCategoryPage>>) =>
   page?.products.map((card) => card.slug);
 
@@ -102,6 +113,11 @@ describe('getPublicCategoryPage shape (C-3)', () => {
       indexable: true,
       attributeFilter: null,
       withoutVolumeCount: null,
+      // S19.12: the two shops of the list, the cheaper one cheapest for the one product.
+      shops: [
+        { slug: await shopSlugOf(cheaper), name: await shopNameOf(cheaper), productCount: 1, cheapestCount: 1, cheapestTag: 'top', chosen: false },
+        { slug: await shopSlugOf(dearer), name: await shopNameOf(dearer), productCount: 1, cheapestCount: 0, cheapestTag: null, chosen: false },
+      ],
     });
   });
 
@@ -1254,6 +1270,72 @@ describe('canonical and robots on a filtered or sorted URL (D-7, S11.4)', () => 
     const metadata = await metadataFor('filtros', {}, { 'x-car-path': '/categoria/filtros' });
     expect(metadata.robots).toBeUndefined();
     expect(metadata.alternates?.canonical).toBe(`${origin}/categoria/filtros`);
+  });
+
+  // S19.12 TT-7 (AC 9 to 11, D-3 option A): a shop filter is a filtered view like the others: indexable, its
+  // canonical the bare path (pagina kept above 1), never `tienda`; with a coche, noindex and no canonical.
+  describe('with a shop filter (S19.12)', () => {
+    async function shopCategory(products = 2) {
+      const category = await insertCategory({ slug: 'filtros' });
+      const one = await insertShop({ name: 'Una' });
+      const two = await insertShop({ name: 'Otra' });
+      const oneFeed = await insertFeed(one.id, { isDemo: false });
+      const twoFeed = await insertFeed(two.id, { isDemo: false });
+      for (let index = 0; index < products; index += 1) {
+        const product = await listBranded({ slug: `t-${String(index).padStart(2, '0')}`, categoryId: category.id, brand: 'Bosch', prices: [1000 + index], feedId: oneFeed });
+        await insertOffer({ productId: product.id, feedId: twoFeed, priceCents: 2000 + index });
+      }
+      return { one: one.slug, two: two.slug };
+    }
+
+    it('points the canonical at the bare path for one, several, invalid and mixed tienda values, and stays indexable (AC 9, 11)', async () => {
+      const { one, two } = await shopCategory();
+      expect(origin).not.toBe('');
+      for (const searchParams of [{ tienda: one }, { tienda: [two, one] }, { tienda: 'no-existe' }, { tienda: [one, '!!'] }, { tienda: one, marca: 'bosch', orden: 'nombre' }]) {
+        const metadata = await metadataFor('filtros', searchParams);
+        expect(metadata.alternates?.canonical, JSON.stringify(searchParams)).toBe(`${origin}/categoria/filtros`);
+        expect(metadata.alternates?.canonical ?? '', JSON.stringify(searchParams)).not.toContain('tienda');
+        expect(metadata.robots, JSON.stringify(searchParams)).toBeUndefined();
+      }
+    });
+
+    it('keeps only ?pagina above 1 in the canonical of a shop-filtered page', async () => {
+      const { one } = await shopCategory(26);
+      const metadata = await metadataFor('filtros', { tienda: one, pagina: '2' });
+      expect(metadata.alternates?.canonical).toBe(`${origin}/categoria/filtros?pagina=2`);
+    });
+
+    it('is noindex with no canonical when opened with a coche, with a tienda (AC 10)', async () => {
+      const { one } = await shopCategory();
+      const { slug } = await insertVehicle();
+      const metadata = await metadataFor('filtros', { tienda: one }, { 'x-car-slug': slug });
+      expect(metadata.robots).toEqual({ index: false });
+      expect(metadata.alternates).toBeUndefined();
+    });
+
+    it('writes no tienda in the sitemap index, the page sitemap or the product sitemap (AC 10)', async () => {
+      await shopCategory();
+      const { GET: getSitemapIndex } = await import('../../src/app/(public)/sitemap.xml/route');
+      const { GET: getSitemapFile } = await import('../../src/app/(public)/sitemaps/[file]/route');
+      const bodies = [await (await getSitemapIndex()).text()];
+      for (const file of ['paginas.xml', 'productos-1.xml']) {
+        const response = await getSitemapFile(new Request(`http://127.0.0.1:3000/sitemaps/${file}`), { params: Promise.resolve({ file }) });
+        expect(response.status, file).toBe(200);
+        bodies.push(await response.text());
+      }
+      for (const body of bodies) expect(body).not.toContain('tienda=');
+      expect(bodies[1]).toContain('/categoria/filtros</loc>');
+    });
+
+    it('stays noindex with no canonical on a demo-only category with a tienda (AC 10)', async () => {
+      const category = await insertCategory({ slug: 'filtros' });
+      const shop = await insertShop({ name: 'Demo' });
+      const demoFeed = await insertFeed(shop.id, { isDemo: true });
+      await listBranded({ slug: 'a', categoryId: category.id, brand: 'Bosch', feedId: demoFeed });
+      const metadata = await metadataFor('filtros', { tienda: shop.slug });
+      expect(metadata.robots).toEqual({ index: false });
+      expect(metadata.alternates).toBeUndefined();
+    });
   });
 
   it('does not change the title or the description under a filter', async () => {

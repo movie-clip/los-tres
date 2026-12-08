@@ -9,10 +9,14 @@ import {
   brandSlug,
   categoryPageArgs,
   categorySorts,
+  MAX_SHOP_VALUES,
   parseAceaParam,
   parseBrandParam,
   parseCategoryListingQuery,
+  parseShopParam,
   parseSortParam,
+  shopsArg,
+  shopsFromArg,
   parseViscosityParam,
   parseVolumeParam,
   sortParamValue,
@@ -352,6 +356,7 @@ describe('parseCategoryListingQuery', () => {
       brand: null,
       sort: DEFAULT_CATEGORY_SORT,
       attributes: { viscosity: null, volumeMl: null, acea: null },
+      shops: [],
     });
   });
 
@@ -370,6 +375,7 @@ describe('parseCategoryListingQuery', () => {
       brand: 'castrol',
       sort: 'name',
       attributes: { viscosity: '5W-30', volumeMl: 4500, acea: 'A3/B4' },
+      shops: [],
     });
   });
 
@@ -391,13 +397,13 @@ describe('parseCategoryListingQuery', () => {
 });
 
 describe('categoryPageArgs', () => {
-  it('is always the eight positional arguments of the loader, nulls explicit, so every caller shares one cache key', () => {
+  it('is always the nine positional arguments of the loader, nulls explicit, so every caller shares one cache key', () => {
     const none = categoryPageArgs('aceite-de-motor', parseCategoryListingQuery({}), null);
-    expect(none).toHaveLength(8);
-    expect(none).toEqual(['aceite-de-motor', 1, null, 'price-asc', null, null, null, null]);
+    expect(none).toHaveLength(9);
+    expect(none).toEqual(['aceite-de-motor', 1, null, 'price-asc', null, null, null, null, null]);
   });
 
-  it('puts the page, brand, sort, vehicle and the three selections in the loader order', () => {
+  it('puts the page, brand, sort, vehicle, the three selections and the shops key in the loader order', () => {
     const query = parseCategoryListingQuery({
       pagina: '2',
       marca: 'mobil',
@@ -405,6 +411,7 @@ describe('categoryPageArgs', () => {
       viscosidad: '10w-40',
       volumen: '5000',
       acea: 'c3',
+      tienda: ['norauto', 'autodoc'],
     });
     expect(categoryPageArgs('aceite-de-motor', query, 7)).toEqual([
       'aceite-de-motor',
@@ -415,7 +422,16 @@ describe('categoryPageArgs', () => {
       '10W-40',
       5000,
       'C3',
+      'autodoc,norauto',
     ]);
+  });
+
+  it('gives one shops key for the same shops in any order, repeated or not (S19.12 AC 4)', () => {
+    const key = (tienda: string | string[]) => categoryPageArgs('filtros', parseCategoryListingQuery({ tienda }), null)[8];
+    expect(key(['b', 'a'])).toBe('a,b');
+    expect(key(['a', 'b', 'a'])).toBe('a,b');
+    expect(key('a')).toBe('a');
+    expect(key(['!!', 'A'])).toBeNull();
   });
 
   it('gives the same tuple for a malformed parameter as for an absent one (AC 30)', () => {
@@ -426,5 +442,50 @@ describe('categoryPageArgs', () => {
       null,
     );
     expect(dirty).toEqual(clean);
+  });
+});
+
+// S19.12 TT-5 (AC 1, 2, 4): `?tienda` names shops by slug, one or repeated; the parse is bounded and canonical.
+describe('parseShopParam, shopsArg and shopsFromArg (S19.12)', () => {
+  it('reads one value or a repeated one, and nothing from an absent one', () => {
+    expect(parseShopParam(undefined)).toEqual([]);
+    expect(parseShopParam('autodoc')).toEqual(['autodoc']);
+    expect(parseShopParam(['norauto', 'autodoc'])).toEqual(['autodoc', 'norauto']);
+  });
+
+  it('counts a repeated value once and sorts by code unit, so any order gives one list (AC 4)', () => {
+    expect(parseShopParam(['b-2', 'a', 'b-2', 'a1', 'a'])).toEqual(['a', 'a1', 'b-2']);
+    expect(parseShopParam(['a1', 'b-2', 'a'])).toEqual(parseShopParam(['a', 'b-2', 'a1']));
+  });
+
+  it('drops a malformed value and keeps the others (the shop slug rule)', () => {
+    const tooLong = 'a'.repeat(65);
+    expect(parseShopParam(['', 'Autodoc', 'auto doc', 'auto--doc', '-auto', 'auto-', 'tienda_1', tooLong, 'ok-1'])).toEqual(['ok-1']);
+    expect(parseShopParam('a'.repeat(64))).toEqual(['a'.repeat(64)]);
+  });
+
+  it('keeps at most MAX_SHOP_VALUES, the alphabetically first, applying the cap after the sort', () => {
+    expect(MAX_SHOP_VALUES).toBe(32);
+    const many = Array.from({ length: 40 }, (_, index) => `t${String(index).padStart(2, '0')}`).reverse();
+    const read = parseShopParam(many);
+    expect(read).toHaveLength(32);
+    expect(read[0]).toBe('t00');
+    expect(read[31]).toBe('t31');
+  });
+
+  it('joins the slugs into one stable key and reads it back', () => {
+    expect(shopsArg([])).toBeNull();
+    expect(shopsArg(['a'])).toBe('a');
+    expect(shopsArg(['a', 'b-2'])).toBe('a,b-2');
+    expect(shopsFromArg(null)).toEqual([]);
+    expect(shopsFromArg('')).toEqual([]);
+    for (const slugs of [['a'], ['a', 'b-2'], parseShopParam(['z', 'y', 'x'])]) {
+      expect(shopsFromArg(shopsArg(slugs))).toEqual([...slugs]);
+    }
+  });
+
+  it('is part of the one parse of a category query', () => {
+    expect(parseCategoryListingQuery({ tienda: ['b', 'a', '!!'] }).shops).toEqual(['a', 'b']);
+    expect(parseCategoryListingQuery({}).shops).toEqual([]);
   });
 });

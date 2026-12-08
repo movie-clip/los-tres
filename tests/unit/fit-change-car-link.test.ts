@@ -83,6 +83,7 @@ function allLeftOutCategory(brand: string | null): PublicCategoryPage {
     indexable: true,
     attributeFilter: null,
     withoutVolumeCount: null,
+    shops: [],
   };
 }
 
