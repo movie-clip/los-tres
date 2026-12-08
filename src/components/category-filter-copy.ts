@@ -3,6 +3,7 @@ import { LOCALE } from '@/i18n/locale';
 import type { CategoryBrand } from '@/server/catalogue/category-page';
 import type { AttributeSelection } from '@/server/catalogue/category-query';
 import type { CategoryAttributeFilter } from '@/server/catalogue/filter-groups';
+import type { CategoryShop } from '@/server/catalogue/shop-strip';
 import type { FilterAttributeKey } from '@/server/category-attributes';
 
 import {
@@ -14,6 +15,7 @@ import {
   type FilterGroupView,
   type FilterRemoveView,
 } from './CategoryFilters';
+import { chosenShops, toggledShops } from './shop-strip-copy';
 
 /** The Category messages the panel reads, as the page's `getTranslations('Category')` gives them. */
 export type FilterTranslator = (
@@ -27,6 +29,10 @@ export type FilterTranslator = (
     | 'brandChipLabel'
     | 'brandChipSelectedLabel'
     | 'brandMore'
+    | 'shopGroupLabel'
+    | 'shopChipLabel'
+    | 'shopChipSelectedLabel'
+    | 'shopMore'
     | `filterGroup.${FilterAttributeKey}`
     | `filterGroupName.${FilterAttributeKey}`
     | `filterDataName.${FilterAttributeKey}`
@@ -60,7 +66,8 @@ export function filterLeftOutText(
 
 /**
  * The one view model of the panel (S17.1, S19.5), which FilterSheet, FilterColumn
- * and FilterStrip all render: the brand group first, then the attribute groups.
+ * and FilterStrip all render: the Tienda group first when it draws (S19.12), then
+ * the brand group, then the attribute groups.
  * Every string is finished here. Every href comes from the page, built with
  * categoryListingPath and withCar, so the other selections, the sort and the car
  * are kept and the page number is dropped. Every count, visible or in a name, is
@@ -76,6 +83,11 @@ export function filtersView(
     selectedBrand: CategoryBrand | null;
     /** The loader's attribute filter; null unless the category has the engine-oil filter set. */
     attributes: CategoryAttributeFilter | null;
+    /**
+     * S19.12: the loader's shops in the Tienda group's order, and the listing with a given set of chosen
+     * shops (brand, attributes, sort and car kept, page dropped). Omitted: no Tienda group and no shop counted.
+     */
+    shops?: { list: readonly CategoryShop[]; href: (slugs: readonly string[]) => string };
   },
   links: {
     /** Listing with this brand (null: no brand); attributes, sort and car kept, page dropped. */
@@ -156,10 +168,42 @@ export function filtersView(
     };
   });
 
-  const groups = [...brandGroup, ...attributeGroups];
+  // The Tienda group (S19.12, D10): with two shops of the list or more, or a chosen shop. Every shop is a chip,
+  // a chosen one at 0 included so it can be removed; each chip toggles its shop (D11). Six in both renders.
+  const shopList = input.shops?.list ?? [];
+  const chosenCount = chosenShops(shopList).length;
+  const listedShops = shopList.filter((shop) => shop.productCount > 0).length;
+  const shopOptions = shopList.map((shop) => {
+    const values = { shop: shop.name, ...countArgs(shop.productCount) };
+    return {
+      key: shop.slug,
+      href: input.shops === undefined ? '' : input.shops.href(toggledShops(shopList, shop.slug)),
+      label: shop.name,
+      count: formatCount(shop.productCount),
+      ariaLabel: shop.chosen ? t('shopChipSelectedLabel', values) : t('shopChipLabel', values),
+      selected: shop.chosen,
+    };
+  });
+  const shopMore = t('shopMore', { count: splitOverflow(shopOptions, VISIBLE_BRAND_OPTIONS).more.length });
+  const shopGroup: FilterGroupView[] =
+    listedShops >= 2 || chosenCount > 0
+      ? [
+          {
+            key: 'shop',
+            label: t('shopGroupLabel'),
+            options: shopOptions,
+            noOptions: null,
+            visible: { sheet: VISIBLE_BRAND_OPTIONS, column: VISIBLE_BRAND_OPTIONS },
+            moreLabels: { sheet: shopMore, column: shopMore },
+          },
+        ]
+      : [];
+
+  const groups = [...shopGroup, ...brandGroup, ...attributeGroups];
   if (groups.length === 0) return null;
 
-  // One remove chip per selection: brand first, then the attribute groups in group order.
+  // One remove chip per selection: brand first, then the attribute groups in group order. A chosen shop has none:
+  // its card, its chip and the bar undo it (S19.12 AC 7, F-1).
   const brandChip: FilterRemoveView[] =
     selectedBrand === null
       ? []
@@ -190,7 +234,8 @@ export function filtersView(
         ],
   );
   const removeChips = [...brandChip, ...attributeChips];
-  const selectedCount = (selectedBrand === null ? 0 : 1) + (attributes?.activeKeys.length ?? 0);
+  // Each chosen shop is one selection (S19.12 AC 7, D12).
+  const selectedCount = (selectedBrand === null ? 0 : 1) + (attributes?.activeKeys.length ?? 0) + chosenCount;
 
   // Every "Borrar filtros" is the same link and the same words (D-3 A3).
   const clear = { href: removeAllHref, label: t('filterRemoveAll') };

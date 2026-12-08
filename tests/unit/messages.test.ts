@@ -549,6 +549,69 @@ describe('messages/es-ES.json Category filtered card keys (S19.12, AC 52)', () =
   });
 });
 
+// S19.12 T19.12.5, TT-17 strip keys (AC 46, 52; story § Copy, 03-ux § 6): the strip, the shop card, the Tienda
+// group, the bar and the shop no-match card. The owner's strings are kept as written; the placeholders are the ones
+// the views pass; four-digit counts print grouped; no shipping, stock, rating or discount word. None starts with
+// "filter", so the exact filter-key set below does not move.
+describe('messages/es-ES.json Category shop strip keys (S19.12, AC 46, 52)', () => {
+  const STRIP_KEYS: [string, string][] = [
+    ['shopStripTitleOil', '{count, plural, one {# tienda vende estos aceites} other {{countText} tiendas venden estos aceites}}'],
+    ['shopStripTitle', '{count, plural, one {# tienda vende estos productos} other {{countText} tiendas venden estos productos}}'],
+    ['shopStripHint', 'Toca una para ver solo sus precios'],
+    ['shopCardProducts', '{count, plural, one {# producto} other {{countText} productos}}'],
+    ['shopCardWins', 'Más barata en {countText}'],
+    ['shopCardLabel', '{shop}: {products}.{wins, plural, =0 {} one { Más barata en # producto.} other { Más barata en {winsText} productos.}} Pulsa para ver solo sus precios'],
+    ['shopCardSelectedLabel', '{shop}: {products}.{wins, plural, =0 {} one { Más barata en # producto.} other { Más barata en {winsText} productos.}} Seleccionada, pulsa para quitar el filtro'],
+    ['shopGroupLabel', 'Tienda'],
+    ['shopChipLabel', '{shop}: {count, plural, one {# producto} other {{countText} productos}}'],
+    ['shopChipSelectedLabel', '{shop}: {count, plural, one {# producto} other {{countText} productos}}. Seleccionada, pulsa para quitar el filtro'],
+    ['shopMore', 'Más tiendas ({count})'],
+    ['shopBar', 'Solo precios de {shops}'],
+    ['shopBarRest', '{count} más'],
+    ['shopBarClear', 'Ver todas las tiendas'],
+    ['shopNoMatchHeading', 'Ninguna tienda tiene estos productos con esos filtros.'],
+    ['shopNoMatchBody', 'Prueba con otras tiendas o borra los filtros para ver todos los productos.'],
+  ];
+
+  it.each(STRIP_KEYS)('writes Category.%s as the story gives it', (key, text) => {
+    expect(lookup(`Category.${key}`)).toBe(text);
+  });
+
+  it('fills the placeholders the views pass, singular and plural, four digits grouped (AC 46)', () => {
+    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
+    expect(t('shopStripTitleOil', { count: 1, countText: '1' })).toBe('1 tienda vende estos aceites');
+    expect(t('shopStripTitleOil', { count: 6, countText: '6' })).toBe('6 tiendas venden estos aceites');
+    expect(t('shopStripTitle', { count: 1291, countText: '1.291' })).toBe('1.291 tiendas venden estos productos');
+    expect(t('shopCardProducts', { count: 1, countText: '1' })).toBe('1 producto');
+    expect(t('shopCardProducts', { count: 1291, countText: '1.291' })).toBe('1.291 productos');
+    expect(t('shopCardWins', { countText: '1.291' })).toBe('Más barata en 1.291');
+    expect(t('shopCardLabel', { shop: 'Norauto', products: '3 productos', wins: 0, winsText: '0' })).toBe(
+      'Norauto: 3 productos. Pulsa para ver solo sus precios',
+    );
+    expect(t('shopCardSelectedLabel', { shop: 'Amazon', products: '6 productos', wins: 1, winsText: '1' })).toBe(
+      'Amazon: 6 productos. Más barata en 1 producto. Seleccionada, pulsa para quitar el filtro',
+    );
+    expect(t('shopCardLabel', { shop: 'Autodoc', products: '7 productos', wins: 1291, winsText: '1.291' })).toBe(
+      'Autodoc: 7 productos. Más barata en 1.291 productos. Pulsa para ver solo sus precios',
+    );
+    expect(t('shopChipSelectedLabel', { shop: 'Autodoc', count: 7, countText: '7' })).toBe(
+      'Autodoc: 7 productos. Seleccionada, pulsa para quitar el filtro',
+    );
+    expect(t('shopMore', { count: 3 })).toBe('Más tiendas (3)');
+    expect(t('shopBar', { shops: 'Amazon y Autodoc' })).toBe('Solo precios de Amazon y Autodoc');
+    expect(t('shopBarRest', { count: '2' })).toBe('2 más');
+  });
+
+  it('says no shipping, delivery, stock, rating, review or discount in the new keys', () => {
+    const text = STRIP_KEYS.map(([key]) => lookup(`Category.${key}`) as string).join(' | ');
+    expect(text).not.toMatch(/env[ií]o|entrega|stock|existencias|valoraci|opini|reseña|descuento|oferta/i);
+  });
+
+  it('starts no new key with "filter" (03-ux § 6)', () => {
+    expect(STRIP_KEYS.filter(([key]) => key.startsWith('filter'))).toEqual([]);
+  });
+});
+
 // S15.5 (04-ux § Copy) and D-1 of the 2026-11-29 run: the filter copy of the Category namespace. The component and
 // view tests read these strings from the file, so a key renamed in both places would pass there; this pins the keys.
 describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {

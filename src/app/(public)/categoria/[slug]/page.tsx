@@ -28,6 +28,9 @@ import { groupCopy } from '@/components/listing-group-copy';
 import type { OilRowFormat } from '@/components/oil-row-copy';
 import { ListingNote } from '@/components/ListingNote';
 import { Pagination, type PaginationLink } from '@/components/Pagination';
+import { ShopBar } from '@/components/ShopBar';
+import { ShopStrip } from '@/components/ShopStrip';
+import { chosenShops, shopBarView, shopStripView } from '@/components/shop-strip-copy';
 import { SubcategoryLinks } from '@/components/SubcategoryLinks';
 import { getPublicOrigin, getSiteName } from '@/config/site';
 import { countArgs, formatCount } from '@/i18n/count';
@@ -53,7 +56,7 @@ import {
   withCar,
 } from '@/server/catalogue/paths';
 import { pageSeo } from '@/server/catalogue/seo';
-import { buildCardShopsView } from '@/server/catalogue/shop-lines';
+import { buildCardShopsView, shopInitials } from '@/server/catalogue/shop-lines';
 import { formatVolumeMl } from '@/server/category-attributes';
 import { goPath } from '@/server/clicks/go-path';
 import { formatEuroCents } from '@/server/money';
@@ -204,10 +207,13 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const filter = category.attributeFilter;
   const attributes = filter?.selection ?? NO_ATTRIBUTE_SELECTION;
   const attributesActive = (filter?.activeKeys.length ?? 0) > 0;
-  // Every link keeps the sort, the brand and the attributes it does not change. A page below 2 is the clean path.
+  // The chosen shops (S19.12): the valid ones the loader kept, as slugs; every link but the clearing ones keeps
+  // them (D11). The listing builder sorts them.
+  const shops = chosenShops(category.shops);
+  // Every link keeps the sort, the brand, the attributes and the shops it does not change. A page below 2 is the clean path.
   const pageHref = (page: number) =>
     withCar(
-      categoryListingPath(category.slug, { brand: selectedBrandSlug, sort, page, attributes }),
+      categoryListingPath(category.slug, { brand: selectedBrandSlug, sort, page, attributes, shops }),
       carSlug,
     );
   const counts = {
@@ -235,7 +241,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       options={category.sorts.map((option) => ({
         key: sortParamValue(option),
         href: withCar(
-          categoryListingPath(category.slug, { brand: selectedBrandSlug, sort: option, attributes }),
+          categoryListingPath(category.slug, { brand: selectedBrandSlug, sort: option, attributes, shops }),
           carSlug,
         ),
         label: t(SORT_LABEL_KEYS[option]),
@@ -276,19 +282,31 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     label: attributesActive ? t('filterNoMatchAction') : t('noMatchAction'),
   };
 
-  // The panel: one view, brand first, drawn as the popover sheet below 64rem and the column from 64rem,
+  // The panel: one view, the Tienda group first when it draws, then the brand, drawn as the popover sheet below 64rem and the column from 64rem,
   // and its strip above the toolbar. Null when no group draws: no panel, no strip, no button (AC 3).
   // Every link keeps the selections it does not change, the sort and the car, and drops the page.
   const brandHref = (brandSlug: string | null) =>
-    withCar(categoryListingPath(category.slug, { brand: brandSlug, sort, attributes }), carSlug);
+    withCar(categoryListingPath(category.slug, { brand: brandSlug, sort, attributes, shops }), carSlug);
   const attributeHref = (selection: AttributeSelection) =>
     withCar(
-      categoryListingPath(category.slug, { brand: selectedBrandSlug, sort, attributes: selection }),
+      categoryListingPath(category.slug, { brand: selectedBrandSlug, sort, attributes: selection, shops }),
+      carSlug,
+    );
+  // The listing with these chosen shops (S19.12, D11): a strip card's and a Tienda chip's toggle, and with none
+  // "Ver todas las tiendas"; the brand, the attributes, the sort and the car kept, the page dropped.
+  const shopsHref = (slugs: readonly string[]) =>
+    withCar(
+      categoryListingPath(category.slug, { brand: selectedBrandSlug, sort, attributes, shops: slugs }),
       carSlug,
     );
   const panel = filtersView(
     t,
-    { brands: category.brands, selectedBrand: category.selectedBrand, attributes: filter },
+    {
+      brands: category.brands,
+      selectedBrand: category.selectedBrand,
+      attributes: filter,
+      shops: { list: category.shops, href: shopsHref },
+    },
     {
       brandHref,
       attributeHref,
@@ -317,6 +335,16 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     ...listingCardProps(product, buildCardShopsView(product), cardCopy),
   });
 
+  // The shop strip and the bar (S19.12, D10): from the one shop list, so their names and counts agree. The strip
+  // title names the engine-oil products when the category has that filter set, which is when the loader gives
+  // it an attribute filter; never by its address.
+  const shopStrip = shopStripView(t, category.shops, {
+    oil: filter !== null,
+    initials: shopInitials,
+    shopsHref,
+  });
+  const shopBar = shopBarView(t, category.shops, shopsHref([]));
+
   let listing;
   if (category.state === 'no-match') {
     // No-match is reached only with an attribute selection (S17.5, #518).
@@ -325,6 +353,16 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
         heading={t('filterNoMatchHeading')}
         body={t('filterNoMatchBody')}
         action={removeFilter}
+      />
+    );
+  } else if (category.state === 'shop-no-match') {
+    // The list holds products, but none sold by a chosen shop (S19.12 AC 42): the strip, the bar and the panel
+    // stay so each choice can be undone; the way out clears every selection.
+    listing = (
+      <CategoryEmpty
+        heading={t('shopNoMatchHeading')}
+        body={t('shopNoMatchBody')}
+        action={{ href: clearedHref, label: t('filterNoMatchAction') }}
       />
     );
   } else if (category.state === 'all-left-out' && carFit !== null) {
@@ -371,10 +409,12 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     listing = <ListingCards cards={category.products.map(toCard)} />;
   }
 
-  // Strip, toolbar, the sheet (the toolbar's next sibling, D7b), the car counts line, the sort note, the left-out
+  // The shop strip and the shop bar (S19.12, 03-ux § 4), the filter strip, the toolbar, the sheet (the toolbar's next sibling, D7b), the car counts line, the sort note, the left-out
   // note, the listing and the pagination (D8a): beside the panel's column when one is drawn, else full width.
   const results = (
     <>
+      {shopStrip === null ? null : <ShopStrip view={shopStrip} />}
+      {shopBar === null ? null : <ShopBar view={shopBar} />}
       {panel === null ? null : <FilterStrip view={panel} />}
       <CategoryToolbar
         filters={panel === null ? null : <FilterSheetButton view={panel} />}

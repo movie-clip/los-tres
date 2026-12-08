@@ -13,6 +13,7 @@ import type { CategoryBrand } from '../../src/server/catalogue/category-page';
 import { NO_ATTRIBUTE_SELECTION, type AttributeSelection } from '../../src/server/catalogue/category-query';
 import { buildFilterGroups, type AttributeFacets } from '../../src/server/catalogue/filter-groups';
 import { categoryListingPath } from '../../src/server/catalogue/paths';
+import type { CategoryShop } from '../../src/server/catalogue/shop-strip';
 
 // S15.5 and S17.1 (03-ux § Copy, AC 1 to 3, 6, 13 to 17, 20, 23 to 26, 28, 39, 46): the text that is logic. The
 // note's plural and its list of what the products lack, and the one view model the sheet, the column and the strip
@@ -98,15 +99,30 @@ type World = {
   selection?: AttributeSelection;
   /** null: a category with no attribute filter (the page passes `attributeFilter: null`). */
   facets?: AttributeFacets | null;
+  /** S19.12: the loader's shops; omitted, the view is built without the shop filter, as before. */
+  shops?: readonly CategoryShop[];
 };
 
 /** The view of a world as the page builds it: links through the real listing builder, the way page.tsx does. */
 function view(world: World = {}): CategoryFiltersView | null {
-  const { brands = [CASTROL, MOBIL], selectedBrand = null, selection = NO_ATTRIBUTE_SELECTION, facets = FACETS } = world;
+  const { brands = [CASTROL, MOBIL], selectedBrand = null, selection = NO_ATTRIBUTE_SELECTION, facets = FACETS, shops } = world;
   const selectedSlug = selectedBrand?.slug ?? null;
   return filtersView(
     t,
-    { brands, selectedBrand, attributes: facets === null ? null : buildFilterGroups(facets, selection) },
+    {
+      brands,
+      selectedBrand,
+      attributes: facets === null ? null : buildFilterGroups(facets, selection),
+      ...(shops === undefined
+        ? {}
+        : {
+            shops: {
+              list: shops,
+              href: (slugs: readonly string[]) =>
+                categoryListingPath(OIL, { brand: selectedSlug, sort: 'name', attributes: selection, shops: slugs }),
+            },
+          }),
+    },
     {
       brandHref: (slug) => categoryListingPath(OIL, { brand: slug, attributes: selection }),
       attributeHref: (next) => categoryListingPath(OIL, { brand: selectedSlug, attributes: next }),
@@ -658,5 +674,101 @@ describe('filtersView: the group with no option (D-1)', () => {
     const acea = groupOf(drawn({ selection: select({ viscosity: '5W-30' }), facets: EMPTY_ACEA }), 'acea');
     expect(acea.label).toBe(messages.Category.filterGroup.acea);
     expect(acea.moreLabels.sheet).toBe('Más normas (0)');
+  });
+});
+
+// S19.12 TT-15 (AC 5, 7, 22 to 24; 05-design D10 to D12): the Tienda group of the panel. It draws first, with two
+// shops of the list or more, or with a chosen shop; its chips are the strip's shops in the reader's order, counted by
+// productCount, and each toggles its shop. A chosen shop counts one selection and has no remove chip.
+const shopOf = (slug: string, name: string, productCount: number, chosen = false): CategoryShop => ({
+  slug,
+  name,
+  productCount,
+  cheapestCount: 0,
+  cheapestTag: null,
+  chosen,
+});
+const AUTODOC = shopOf('autodoc', 'Autodoc', 7);
+const AMAZON = shopOf('amazon', 'Amazon', 6);
+const LEJOS = shopOf('lejos', 'Lejos', 0, true);
+const chosen = (entry: CategoryShop): CategoryShop => ({ ...entry, chosen: true });
+const tiendaOf = (href: string) => new URL(href, 'http://h.invalid').searchParams.getAll('tienda');
+
+describe('filtersView: the Tienda group (S19.12 AC 22 to 24; D10)', () => {
+  it('is the first group, key shop and label "Tienda", before the brand and the attribute groups', () => {
+    const built = drawn({ shops: [AUTODOC, AMAZON] });
+    expect(built.groups.map((group) => group.key)).toEqual(['shop', 'brand', 'viscosity', 'volume', 'acea']);
+    expect(groupOf(built, 'shop').label).toBe('Tienda');
+  });
+
+  it('draws with two shops of the list, and not with one or none when nothing is chosen', () => {
+    expect(drawn({ shops: [AUTODOC, AMAZON] }).groups[0].key).toBe('shop');
+    expect(drawn({ shops: [AUTODOC] }).groups.map((group) => group.key)).not.toContain('shop');
+    expect(drawn({ shops: [] }).groups.map((group) => group.key)).not.toContain('shop');
+  });
+
+  it('draws with one shop when it is chosen, and keeps a chosen shop at 0 as a chip at 0 (AC 22, A6)', () => {
+    expect(groupOf(drawn({ shops: [chosen(AUTODOC)] }), 'shop').options.map((option) => option.key)).toEqual(['autodoc']);
+    const group = groupOf(drawn({ shops: [AUTODOC, LEJOS] }), 'shop');
+    expect(group.options.map((option) => [option.key, option.count, option.selected])).toEqual([
+      ['autodoc', '7', false],
+      ['lejos', '0', true],
+    ]);
+  });
+
+  it('draws the panel and its button with the Tienda group alone (AC 24, D-11)', () => {
+    const built = view({ brands: [CASTROL], facets: null, shops: [AUTODOC, AMAZON] });
+    expect(built?.groups.map((group) => group.key)).toEqual(['shop']);
+    expect(built?.button).toEqual({ text: 'Filtros', label: null });
+    expect(view({ brands: [CASTROL], facets: null, shops: [AUTODOC] })).toBeNull();
+  });
+
+  it('gives each chip the shop name, its product count and a name that says what a press does', () => {
+    const group = groupOf(drawn({ shops: [AUTODOC, chosen(AMAZON)] }), 'shop');
+    expect(group.options.map((option) => [option.label, option.count])).toEqual([['Autodoc', '7'], ['Amazon', '6']]);
+    expect(group.options[0].ariaLabel).toBe('Autodoc: 7 productos');
+    expect(group.options[1].ariaLabel).toBe('Amazon: 6 productos. Seleccionada, pulsa para quitar el filtro');
+    expect(groupOf(drawn({ shops: [shopOf('a', 'A', 1), shopOf('b', 'B', 1291)] }), 'shop').options.map((o) => o.count)).toEqual(['1', '1.291']);
+  });
+
+  it('shows six chips in both renders before "Más tiendas (n)"', () => {
+    const many = Array.from({ length: 9 }, (_, i) => shopOf(`s${i}`, `Tienda ${i}`, 9 - i));
+    const group = groupOf(drawn({ shops: many }), 'shop');
+    expect(group.visible).toEqual({ sheet: VISIBLE_BRAND_OPTIONS, column: VISIBLE_BRAND_OPTIONS });
+    expect(group.moreLabels).toEqual({ sheet: 'Más tiendas (3)', column: 'Más tiendas (3)' });
+    expect(group.noOptions).toBeNull();
+  });
+
+  it('links an unchosen chip to the chosen shops with it and a chosen chip to them without it, the rest kept (AC 5)', () => {
+    const built = drawn({ shops: [AUTODOC, chosen(AMAZON)], selectedBrand: CASTROL, selection: select({ viscosity: '5W-30' }) });
+    const [autodoc, amazon] = groupOf(built, 'shop').options;
+    expect(tiendaOf(autodoc.href)).toEqual(['amazon', 'autodoc']);
+    expect(tiendaOf(amazon.href)).toEqual([]);
+    expect(autodoc.href).toBe('/categoria/aceite-de-motor?marca=castrol&viscosidad=5w-30&tienda=amazon&tienda=autodoc&orden=nombre');
+  });
+});
+
+describe('filtersView: a chosen shop counts one selection (S19.12 AC 7; D12)', () => {
+  it('counts one chosen shop on the button, offers the panel "Borrar filtros" and draws no remove chip', () => {
+    const built = drawn({ shops: [chosen(AUTODOC), AMAZON] });
+    expect(built.button).toEqual({ text: 'Filtros · 1', label: 'Filtros, 1 seleccionado' });
+    expect(built.clearAll).not.toBeNull();
+    expect(built.removeAll).toBeNull();
+    expect(built.active).toBeNull();
+  });
+
+  it('counts each chosen shop, a chosen shop at 0 included', () => {
+    expect(drawn({ shops: [chosen(AUTODOC), chosen(AMAZON), LEJOS] }).button.text).toBe('Filtros · 3');
+  });
+
+  it('adds the shops to the brand: the strip holds the brand chip alone and its "Borrar filtros" shows at two', () => {
+    const built = drawn({ shops: [chosen(AUTODOC), AMAZON], selectedBrand: CASTROL });
+    expect(built.button.label).toBe('Filtros, 2 seleccionados');
+    expect(built.active?.chips.map((chip) => chip.key)).toEqual(['brand']);
+    expect(built.removeAll).toEqual({ href: categoryListingPath(OIL, {}), label: 'Borrar filtros' });
+  });
+
+  it('counts nothing for shops when none is chosen', () => {
+    expect(drawn({ shops: [AUTODOC, AMAZON] }).button).toEqual({ text: 'Filtros', label: null });
   });
 });

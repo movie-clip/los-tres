@@ -1,0 +1,55 @@
+/* The shop bar (S19.12, U3): a faint amber band with a 1px amber edge, the
+   sentence at the start and "Ver todas las tiendas" at the end; the link wraps
+   under the sentence, at the start, when they do not share a row. No left rule,
+   so it is not the Page notice. 14rem is the sentence's basis, a constant of this
+   component. */
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+  padding: var(--space-0) var(--space-0) var(--space-0) var(--space-2);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-bg);
+}
+
+/* `.page p` (0,1,1) mutes every p in the page; the two-class selector keeps the
+   sentence in the text colour. */
+:global(.page) .text {
+  flex: 1 1 14rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+/* The Catalogue head link's states: underlined, a tap target tall. */
+.clear {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--tap-target);
+  padding: 0 var(--space-1);
+  color: var(--color-link);
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.clear:active {
+  border-radius: var(--radius-sm);
+  background: var(--color-chip-bg);
+}
+
+.clear:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}

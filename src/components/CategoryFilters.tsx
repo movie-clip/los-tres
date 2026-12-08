@@ -19,7 +19,7 @@ export type FilterOptionView = {
 
 /** One drawn group: its label and the options in display order. No "all" option (D-6). */
 export type FilterGroupView = {
-  /** The group key, also the `data-group` value: brand, viscosity, volume or acea. */
+  /** The group key, also the `data-group` value: shop (Tienda, S19.12), brand, viscosity, volume or acea. */
   key: string;
   /** Visible label, for example "Marca" or "Viscosidad SAE". */
   label: string;
@@ -46,7 +46,7 @@ export type FilterClearView = { href: string; label: string };
 export type CategoryFiltersView = {
   /** "Filtros": the column's h2 and the sheet's h2. */
   heading: string;
-  /** Drawn groups, brand first, in group order. Never empty: with no group there is no view. */
+  /** Drawn groups, Tienda first when it draws, then brand, in group order. Never empty: with no group there is no view. */
   groups: FilterGroupView[];
   /** The strip: its label ("Quitar:") and one chip per selection. Null with no selection. */
   active: { label: string; chips: FilterRemoveView[] } | null;
