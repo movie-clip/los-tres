@@ -2184,7 +2184,8 @@ describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread 
   });
 
   it('keeps the line, the block and the approvals control free of client script (AC 44)', () => {
-    for (const file of ['src/components/ProductHero.tsx', BLOCK, 'src/components/ProductAttributes.tsx', 'src/components/ProductGrid.tsx']) {
+    // S19.6 (AC 31): the listing card, its list and its one mapping join the script-free files.
+    for (const file of ['src/components/ProductHero.tsx', BLOCK, 'src/components/ProductAttributes.tsx', 'src/components/ProductGrid.tsx', 'src/components/ListingCard.tsx', 'src/components/ListingCards.tsx', 'src/components/listing-card-copy.ts']) {
       const raw = readFileSync(path.join(root, file), 'utf8');
       expect(raw, file).not.toMatch(/^\s*['"]use client['"]/m);
       expect(codeOf(file), file).not.toMatch(/\b(useState|useEffect|useLayoutEffect|useReducer|onClick|onToggle|addEventListener|dangerouslySetInnerHTML)\b|<script\b/);
@@ -2196,15 +2197,18 @@ describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread 
     expect(codeOf(BLOCK)).not.toMatch(/\bgetDb\b|drizzle-orm/);
   });
 
-  // S17.6 (D-2, D-6) ended the US-17.3 AC 17 divergence on purpose: the category and search rows now count distinct
-  // shops on the chip, from the card's shopCount, as the product page does; "Desde" stays on two offers (offerCount).
-  it('has the category and search rows count shops on the chip and offers for "Desde", from the card fields only (S17.6 AC 24)', () => {
+  // S17.6 (D-2, D-6) counted distinct shops on the card from the card's shopCount, as the product page does. S19.6
+  // (AC 15, D-10, 05-design § Pins) moved the card's mapping out of the two pages into listing-card-copy.ts: its
+  // header counts shops with the product page's key and call, and "Desde" is gone with the chip (D-9 A1).
+  it('has the listing card count shops in its header from the card field only, and the pages keep no figure of their own (S17.6 AC 24, S19.6 AC 15)', () => {
+    const copy = codeOf('src/components/listing-card-copy.ts');
+    expect(copy).toMatch(/tProduct\('shopCount',\s*\{\s*count:\s*product\.shopCount\s*\}\)/);
+    expect(copy).not.toMatch(/count:\s*product\.offerCount|priceFrom/);
     for (const file of ['src/app/(public)/categoria/[slug]/page.tsx', 'src/app/(public)/buscar/page.tsx']) {
       const code = codeOf(file);
-      expect(code, file).toMatch(/shopCount:\s*tProduct\('shopCount',\s*\{\s*count:\s*product\.shopCount\s*\}\)/);
-      expect(code, file).toMatch(/priceFrom:\s*product\.offerCount\s*>=\s*2\s*\?/);
-      expect(code, file).not.toMatch(/count:\s*product\.offerCount/);
-      expect(code, file).not.toMatch(/shop-count|shopSpread|distinctShopCountSql|similar-products/);
+      expect(code, file).toMatch(/\bbuildCardShopsView\(/);
+      expect(code, file).toMatch(/\blistingCardProps\(/);
+      expect(code, file).not.toMatch(/shopSpread|distinctShopCountSql|shop-count|similar-products|priceFrom|savingCents/);
     }
   });
   it('has no prototype folder of this run and no prototype switch under src (AC 55)', () => {
