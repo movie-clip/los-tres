@@ -4,9 +4,12 @@ import { createTranslator } from 'use-intl/core';
 import messages from '../../messages/es-ES.json';
 import { countArgs } from '../../src/i18n/count';
 import { DEMO_CATEGORY_COUNTS, DEMO_CATEGORY_NAMES, DEMO_OIL_BRAND } from '../fixtures/demo';
-import { aria, expectSmoke, PRICE, PRODUCTS, SHOPS } from '../support/smoke';
+import { aria, expectSmoke, PRODUCTS, SHOPS } from '../support/smoke';
 
 const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
+
+// US-19.6: a card lists its shops, each a link named "Ir a la tienda {shop}" (the cheapest) or "Ver {shop}".
+const SHOP_LINK = `(?:${messages.Category.shopLinkBestName.split('{shopName}')[0]}|${messages.Category.shopLinkOtherName.split('{shopName}')[0]})\\S`;
 
 // The engine-oil slug, and what the demo data gives it (US-15.5 § What J14 relies on): 16 public products, four
 // of which hold a viscosity (three at 5W-30, one at 10W-40), so choosing 5W-30 lists three and leaves twelve
@@ -98,7 +101,11 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5)', () => {
             - heading /DEMO Aceite .+/ [level=2]:
               - link /DEMO Aceite .+/:
                 - /url: /^\/producto\/demo-aceite-.+$/
-            - text: /(Ref\. \S+ )?(${messages.Category.priceFrom} )?${PRICE} ${SHOPS}/
+            - paragraph: /^${SHOPS}$/
+            - list /^${SHOPS}$/:
+              - listitem:
+                - link /^${SHOP_LINK}/:
+                  - /url: /^\/go\/\d+$/
       `,
     );
 
