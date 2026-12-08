@@ -203,7 +203,9 @@ describe('ListingCard: the foot (TT-9, AC 23, 23a)', () => {
   });
 
   it('says the same-price sentence when every line has one price', () => {
-    const html = render(card({ lines: [offer(21, 'Amazon', 1049), offer(22, 'Norauto', 1049)], savingCents: 0 }));
+    const html = render(
+      card({ lines: [offer(21, 'Amazon', 1049), offer(22, 'Norauto', 1049)], savingCents: 0, samePrice: true }),
+    );
     const foot = elementOf(html, 'card-foot')!;
     expect(attr(/^<p[^>]*>/.exec(foot)![0], 'data-kind')).toBe('same');
     expect(textOf(foot)).toBe('Todas las tiendas tienen el mismo precio.');
@@ -213,6 +215,79 @@ describe('ListingCard: the foot (TT-9, AC 23, 23a)', () => {
     expect(render(card({ lines: [offer(31, 'Amazon', 1240)], shopCount: 1, savingCents: null }))).not.toContain('card-foot');
     const lines = [offer(41, 'Amazon', 1000, true), offer(42, 'Norauto', 1000, true), offer(43, 'Amazon', 1200)];
     expect(render(card({ lines, shopCount: 2, savingCents: 0 }))).not.toContain('card-foot');
+  });
+});
+
+// S19.12 T19.12.4, TT-14 (AC 28, 29, 32, 33, 35; 03-ux § 3.4, § 6): a card whose shops the filter narrowed. The reader
+// gives the shown lines and the three fields; the strings are the story's copy, written out here.
+describe('ListingCard: a card with shops hidden by the filter (S19.12 TT-14)', () => {
+  // Oscaro (8,90 €) is the product's cheapest and hidden; Amazon and Autodoc are shown; two shops hidden of four.
+  const cheapestHidden = (o: Partial<CategoryProductCard> = {}) =>
+    card({
+      lines: [offer(51, 'Amazon', 1240), offer(52, 'Autodoc', 1310)],
+      lowestPriceCents: 890,
+      shopCount: 4,
+      savingCents: 70,
+      hiddenShopCount: 2,
+      cheapestHidden: { shopName: 'Oscaro', priceCents: 890 },
+      ...o,
+    });
+
+  it('adds the hidden shops to the header after "N tiendas": plural, singular, and nothing when none is hidden', () => {
+    const plural = render(cheapestHidden());
+    expect(textOf(elementOf(plural, 'card-shop-count')!)).toBe('4 tiendas · 2 ocultas por filtros');
+    expect(textOf(elementOf(plural, 'card-hidden')!)).toBe('· 2 ocultas por filtros');
+    const singular = render(cheapestHidden({ shopCount: 3, hiddenShopCount: 1 }));
+    expect(textOf(elementOf(singular, 'card-shop-count')!)).toBe('3 tiendas · 1 oculta por filtros');
+    const none = render(card());
+    expect(none).not.toContain('card-hidden');
+    expect(textOf(elementOf(none, 'card-shop-count')!)).toBe('2 tiendas');
+  });
+
+  it('caps and counts the shown lines: five shown of eight shops give four lines and "Ver 1 más"', () => {
+    const lines = Array.from({ length: 5 }, (_, i) => offer(200 + i, `Tienda ${String.fromCharCode(65 + i)}`, 1000 + i * 10, i === 0));
+    const html = render(card({ lines, shopCount: 8, savingCents: 40, hiddenShopCount: 3 }));
+    const before = html.slice(0, html.indexOf('<details'));
+    expect(countOf(before, 'offer-row')).toBe(4);
+    const more = elementOf(html, 'card-more')!;
+    expect(countOf(more, 'offer-row')).toBe(1);
+    expect(more).toContain('Ver 1 más');
+  });
+
+  it('draws the cheapest-hidden foot with its own kind, naming the shop and the price, and no line as the best', () => {
+    const html = render(cheapestHidden());
+    const foot = elementOf(html, 'card-foot')!;
+    expect(attr(/^<p[^>]*>/.exec(foot)![0], 'data-kind')).toBe('cheapest-hidden');
+    expect(textOf(foot)).toBe('Sin filtros es más barato en Oscaro: 8,90 €');
+    expect(countOf(html, 'card-foot')).toBe(1);
+    expect(html).not.toMatch(/data-emphasis="(best|lowest)"/);
+    expect(html).not.toContain('Más barata');
+    // Each difference is to the product's real lowest price, 8,90 €.
+    const differences = [...html.matchAll(/data-testid="offer-difference"><span aria-hidden="true">([^<]*)</g)].map((m) => m[1]);
+    expect(differences).toEqual(['+3,50 €', '+4,20 €']);
+  });
+
+  it('says the saving over the shown shops with the variant words when the card hides a shop', () => {
+    const html = render(
+      card({
+        lines: [offer(61, 'Amazon', 1040, true), offer(62, 'Autodoc', 1110)],
+        shopCount: 5,
+        savingCents: 70,
+        hiddenShopCount: 3,
+      }),
+    );
+    const foot = elementOf(html, 'card-foot')!;
+    expect(attr(/^<p[^>]*>/.exec(foot)![0], 'data-kind')).toBe('saving');
+    expect(textOf(foot)).toBe('Ahorras 0,70 € frente a la más cara de estas tiendas');
+    expect(html).toMatch(/data-emphasis="best"/);
+  });
+
+  it('keeps every shown line one plain /go anchor and draws no hidden shop', () => {
+    const html = render(cheapestHidden());
+    expect(goAnchorsOf(html).map((a) => attr(a, 'href'))).toEqual(['/go/51', '/go/52']);
+    expect(countOf(html, 'offer-row')).toBe(2);
+    expect(textOf(elementOf(html, 'card-foot')!)).toContain('Oscaro');
+    expect(anchorsOf(html).filter((a) => textOf(a).includes('Oscaro'))).toEqual([]);
   });
 });
 

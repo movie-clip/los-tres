@@ -54,9 +54,15 @@ function spreadOf(savingCents: number | null, lines: readonly ShopLineData[]): S
 /** One offer as both views take it: the product page's PublicOffer or a card's ListingOffer. */
 type OfferLine = Pick<PublicOffer, 'offerId' | 'shopName' | 'priceCents' | 'isBestPrice'>;
 
-/** The one line mapping of both views: the read's order kept, the emphasis from the server flag. */
-function linesOf(offers: readonly OfferLine[]): { lines: ShopLineData[]; lowestCents: number } {
-  const lowestCents = Math.min(...offers.map((offer) => offer.priceCents));
+/**
+ * The one line mapping of both views: the read's order kept, the emphasis from the server flag. `lowestCents` is
+ * the price every difference and the 'lowest' emphasis are measured to: the lines' own minimum by default (the
+ * product page), the product's real lowest public price for a card whose shops are filtered (S19.12 AC 31).
+ */
+function linesOf(
+  offers: readonly OfferLine[],
+  lowestCents: number = Math.min(...offers.map((offer) => offer.priceCents)),
+): { lines: ShopLineData[]; lowestCents: number } {
   const lines: ShopLineData[] = offers.map((offer) => {
     const difference = offer.priceCents - lowestCents;
     return {
@@ -71,12 +77,40 @@ function linesOf(offers: readonly OfferLine[]): { lines: ShopLineData[]; lowestC
   return { lines, lowestCents };
 }
 
-/** A listing card's shops part (S19.6): the product page's lines and spread rule over the card's lines. */
-export type CardShopsView = { lines: ShopLineData[]; lowestCents: number; spread: ShopSpreadLine };
+/**
+ * A listing card's one foot (S19.12 AC 32, 33): the honesty line naming the hidden cheapest shop, the same-price
+ * sentence, the saving over the shown shops (scope 'shown' when the card hides a shop, 'all' when it hides none),
+ * or nothing.
+ */
+export type CardFoot =
+  | { kind: 'cheapest-hidden'; shopName: string; priceCents: number }
+  | { kind: 'same' }
+  | { kind: 'saving'; cents: number; scope: 'all' | 'shown' }
+  | { kind: 'none' };
 
-export function buildCardShopsView(card: Pick<CategoryProductCard, 'lines' | 'savingCents'>): CardShopsView {
-  const { lines, lowestCents } = linesOf(card.lines);
-  return { lines, lowestCents, spread: spreadOf(card.savingCents, lines) };
+/** A listing card's shops part (S19.6, S19.12): the shown lines, measured to the product's lowest, and the foot. */
+export type CardShopsView = { lines: ShopLineData[]; lowestCents: number; hiddenShopCount: number; foot: CardFoot };
+
+type CardShopsInput = Pick<
+  CategoryProductCard,
+  'lines' | 'lowestPriceCents' | 'savingCents' | 'hiddenShopCount' | 'cheapestHidden' | 'samePrice'
+>;
+
+/** The foot in the order of AC 33 (05-design § Card view); with nothing hidden it is spreadOf's choice. */
+function cardFootOf(card: CardShopsInput): CardFoot {
+  if (card.cheapestHidden !== null) {
+    return { kind: 'cheapest-hidden', shopName: card.cheapestHidden.shopName, priceCents: card.cheapestHidden.priceCents };
+  }
+  if (card.samePrice && card.savingCents !== null) return { kind: 'same' };
+  if (card.savingCents !== null && card.savingCents > 0) {
+    return { kind: 'saving', cents: card.savingCents, scope: card.hiddenShopCount > 0 ? 'shown' : 'all' };
+  }
+  return { kind: 'none' };
+}
+
+export function buildCardShopsView(card: CardShopsInput): CardShopsView {
+  const { lines, lowestCents } = linesOf(card.lines, card.lowestPriceCents);
+  return { lines, lowestCents, hiddenShopCount: card.hiddenShopCount, foot: cardFootOf(card) };
 }
 
 export function buildShopsView(product: Pick<PublicProductPage, 'offers' | 'savingCents'>): ShopsView {

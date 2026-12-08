@@ -24,12 +24,17 @@ export type ListingCardTag =
 export type ListingCardShops = {
   /** Product.shopCount: distinct shops, not lines. Names the list. */
   count: string;
-  /** Every line, in display order, each size 'compact'. The component never sorts. */
+  /** "· 2 ocultas por filtros", after the count; null when the shop filter hides no shop (S19.12 AC 28). */
+  hidden: string | null;
+  /** Every shown line, in display order, each size 'compact'. The component never sorts. */
   lines: ShopLineProps[];
   /** The control's two states; null iff there are CARD_LINES_SHOWN lines or fewer. */
   more: { closed: ListingCardLabel; open: ListingCardLabel } | null;
-  /** The saving line, the same-price sentence, or nothing (one shop, or no spread). */
-  foot: { kind: 'saving' | 'same'; text: string } | null;
+  /**
+   * One foot at most (S19.12 AC 33): the hidden cheapest shop and its price, the same-price sentence, the saving,
+   * or nothing.
+   */
+  foot: { kind: 'saving' | 'same' | 'cheapest-hidden'; text: string } | null;
 };
 
 export type ListingCardProps = {
@@ -141,6 +146,12 @@ export function ListingCard({ href, title, brand, spec, illustration, headingLev
       <div className={styles.shops}>
         <p id={countId} className={styles.count} data-testid="card-shop-count">
           {shops.count}
+          {shops.hidden === null ? null : (
+            <>
+              {' '}
+              <span data-testid="card-hidden">{shops.hidden}</span>
+            </>
+          )}
         </p>
         <ol className={styles.lines} aria-labelledby={countId}>
           <ShopRows lines={shown} />

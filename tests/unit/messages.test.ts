@@ -517,6 +517,38 @@ describe('messages/es-ES.json Category listing card keys (S19.6, AC 42, 45)', ()
   });
 });
 
+// S19.12 T19.12.4, TT-17 card keys (AC 52; story § Copy, 03-ux § 6): the three strings of a card whose shops the
+// filter narrowed, their placeholders, and no shipping, delivery, stock, rating or discount word in them. None starts
+// with "filter", so the exact filter-key set below does not move.
+describe('messages/es-ES.json Category filtered card keys (S19.12, AC 52)', () => {
+  it.each([
+    ['Category.cardShopsHidden', '{count, plural, one {· # oculta por filtros} other {· # ocultas por filtros}}'],
+    ['Category.cardCheapestHidden', 'Sin filtros es más barato en {shop}: {price}'],
+    ['Category.cardSavingShown', 'Ahorras {amount} frente a la más cara de estas tiendas'],
+  ])('writes %s as the story gives it', (key, text) => {
+    expect(lookup(key)).toBe(text);
+  });
+
+  it('fills the placeholders the card passes: the singular, the plural, the shop and price, the amount', () => {
+    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
+    expect(t('cardShopsHidden', { count: 1 })).toBe('· 1 oculta por filtros');
+    expect(t('cardShopsHidden', { count: 2 })).toBe('· 2 ocultas por filtros');
+    expect(t('cardCheapestHidden', { shop: 'Oscaro', price: '8,90 €' })).toBe('Sin filtros es más barato en Oscaro: 8,90 €');
+    expect(t('cardSavingShown', { amount: '0,70 €' })).toBe('Ahorras 0,70 € frente a la más cara de estas tiendas');
+  });
+
+  it('keeps cardSaving for a card that hides nothing', () => {
+    expect(lookup('Category.cardSaving')).toBe('Ahorras {amount} frente a la tienda más cara');
+  });
+
+  it('says no shipping, delivery, stock, rating, review or discount in the new keys', () => {
+    const text = ['cardShopsHidden', 'cardCheapestHidden', 'cardSavingShown']
+      .map((key) => lookup(`Category.${key}`) as string)
+      .join(' | ');
+    expect(text).not.toMatch(/env[ií]o|entrega|stock|existencias|valoraci|opini|reseña|descuento|oferta/i);
+  });
+});
+
 // S15.5 (04-ux § Copy) and D-1 of the 2026-11-29 run: the filter copy of the Category namespace. The component and
 // view tests read these strings from the file, so a key renamed in both places would pass there; this pins the keys.
 describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {
