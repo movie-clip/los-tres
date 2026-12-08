@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 import { createTranslator } from 'use-intl/core';
 
@@ -175,5 +178,31 @@ describe('shopBarView (AC 25; 05-design D10, D11)', () => {
 
   it('carries "Ver todas las tiendas" to the href the page gives', () => {
     expect(bar(withChosen(SIX, 'oscaro'))?.clear).toEqual({ href: clear, label: 'Ver todas las tiendas' });
+  });
+});
+
+// CR-1 (12-ux-review F-1, check 14; AC 19, 03-ux § 3.1): a chosen card is the same size as an unchosen one. The
+// check used to sit in the count's flex row and took its width, so on a phone "15 productos" wrapped and the strip
+// row grew 19 px. Pinned as stylesheet text: the check is out of the count's flow, drawn in the gap before it, so
+// the count text has the same width chosen or not, and nothing else in the count's rule changes with a choice.
+describe('the chosen card keeps the unchosen size (CR-1)', () => {
+  const css = readFileSync(path.join(process.cwd(), 'src/components/ShopStrip.module.css'), 'utf8')
+    .replaceAll('\r\n', '\n')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  /** The declarations of every rule whose selector list holds exactly `selector`, joined. */
+  const ruleOf = (selector: string) =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selectors]) => selectors.split(',').map((one) => one.trim()).includes(selector))
+      .map(([, , body]) => body)
+      .join('\n');
+
+  it('draws the check out of the count flow: absolute, inside a positioned count', () => {
+    expect(ruleOf('.count')).toMatch(/position:\s*relative;/);
+    expect(ruleOf('.check')).toMatch(/position:\s*absolute;/);
+    expect(ruleOf('.check')).toMatch(/right:\s*100%;/);
+  });
+
+  it('sets no rule on the count or the text column that depends on the choice', () => {
+    expect(css).not.toMatch(/data-chosen='true'\][^{]*\.(count|name|check)\b/);
   });
 });
