@@ -89,17 +89,30 @@ export type CategoryProductCard = {
    */
   shopCount: number;
   /**
-   * Every visible offer of the product (S19.6 AC 16): the product page's offers
-   * in its order (price, shop name, offer id), with its best flags
-   * (bestPriceFlags). Length offerCount; lines[0].priceCents === lowestPriceCents.
+   * The shown lines (S19.12): every visible offer of the product with no shop
+   * chosen (S19.6 AC 16), else the chosen shops' visible offers only; the product
+   * page's order (price, shop name, offer id). isBestPrice is bestPriceFlags over
+   * every visible offer, decided before the partition, so a filter never moves it
+   * (AC 30). With no shop chosen, length offerCount and lines[0].priceCents ===
+   * lowestPriceCents.
    */
   lines: ListingOffer[];
   /**
-   * shopSpread(lines).savingCents: the dearest shop's lowest price minus the
-   * cheapest shop's (S19.6 AC 23). Integer cents >= 0, a display figure only.
-   * Null exactly when shopCount === 1; 0 when the shops' lowest prices are equal.
+   * shopSpread(shown lines).savingCents: the dearest shown shop's lowest price
+   * minus the cheapest shown shop's (S19.6 AC 23, S19.12 AC 33). Integer cents
+   * >= 0, a display figure only. Null exactly when fewer than two shops are
+   * shown; 0 when their lowest prices are equal. With nothing hidden, today's.
    */
   savingCents: number | null;
+  /** Distinct shops among the hidden lines (S19.12 AC 28); 0 when nothing is hidden. */
+  hiddenShopCount: number;
+  /**
+   * Non-null iff some line is best and no shown line is (AC 32): the first hidden
+   * line, in the lines' order, priced at lowestPriceCents. Null with no shop chosen.
+   */
+  cheapestHidden: { shopName: string; priceCents: number } | null;
+  /** Every visible offer of the product has one price; true for one offer (AC 33). */
+  samePrice: boolean;
   /** categories.slug of the product's own category; never null for a public product. */
   categorySlug: string;
   /** products.part_number as received, trimmed; null when null or blank. */
@@ -579,7 +592,16 @@ async function readCategoryPage(
   const pageCount = Math.max(1, Math.ceil(productCount / CATEGORY_PAGE_SIZE));
   if (page > pageCount) return null;
 
+  // The shop filter of the cards (S19.12 order B): the validated chosen ids, only when a valid shop is
+  // chosen. Inside the reader only; the page never sees an id.
+  const chosenIds = shopsRead.shown === null ? null : shopsRead.chosenIds;
   const lowestPrice = sql<number>`min(${offers.priceCents})::int`;
+  // The price sorts' figure (D5, D-10): the lowest offer among the chosen shops, so a hidden shop's price
+  // never places a product. lowestPrice stays the card's figure, the per-litre figure and the per-litre order.
+  const shownPrice =
+    chosenIds === null
+      ? lowestPrice
+      : sql<number>`min(${offers.priceCents}) filter (where ${inArray(shops.id, chosenIds)})`;
   // Every order ends on products.id, so pages never repeat or skip a product.
   // Name order is the shown title (S7.7) in the ICU root collation: no
   // language, accents and case ignored at the primary level (D-8, D-11). Per
@@ -587,12 +609,14 @@ async function readCategoryPage(
   // (S17.2 § Sort).
   const order =
     sort === 'price-desc'
-      ? [desc(lowestPrice), asc(products.id)]
+      ? [desc(shownPrice), asc(products.id)]
       : sort === 'name'
         ? [textNameOrder(), asc(products.id)]
         : sort === 'price-per-litre'
           ? [...perLitreOrder(lowestPrice), asc(products.id)]
-          : [asc(lowestPrice), asc(products.id)];
+          : [asc(shownPrice), asc(products.id)];
+  // A product with no public offer of a chosen shop is not listed (AC 27).
+  const shownHaving = chosenIds === null ? undefined : sql`${shownPrice} is not null`;
   // Page first, then lines (S19.6 § Statement plan): the grouped card statement is the derived table
   // page_cards, limited and offset as before, with its rank in the same order; the lines subquery runs in
   // the select above it, so once per card of the page and never for a skipped row.
@@ -625,6 +649,7 @@ async function readCategoryPage(
         .innerJoin(textOffer, joinTextOfferSet())
         .where(and(visibleProductWhere(), visibleOfferWhere(), inSubtree(category.id), listedWhere))
         .groupBy(products.id, categories.id, textOffer.id)
+        .having(shownHaving)
         .orderBy(...order)
         .limit(CATEGORY_PAGE_SIZE)
         .offset((page - 1) * CATEGORY_PAGE_SIZE)
@@ -655,6 +680,7 @@ async function readCategoryPage(
           ),
         )
         .groupBy(products.id, categories.id, scope.fit, textOffer.id)
+        .having(shownHaving)
         .orderBy(...carOrder)
         .limit(CATEGORY_PAGE_SIZE)
         .offset((page - 1) * CATEGORY_PAGE_SIZE)
@@ -684,6 +710,7 @@ async function readCategoryPage(
     }));
   }
 
+  const chosenSet = chosenIds === null ? null : new Set(chosenIds);
   return {
     slug: category.slug,
     name: category.name,
@@ -699,7 +726,7 @@ async function readCategoryPage(
       title: row.title,
       brand: row.brand,
       lowestPriceCents: row.lowestPriceCents,
-      ...listingShops(row.lines),
+      ...listingShops(row.lines, chosenSet),
       categorySlug: row.categorySlug,
       partNumber: row.partNumber?.trim() || null,
       fitGroup: row.fitGroup,

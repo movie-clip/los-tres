@@ -12,7 +12,7 @@ import type { ShopChosenRow, ShopStripRow } from './shop-strip';
 // The category page's shop read (S19.12, 05-design § Statement plan, statement S): the only reader of
 // offers by shop for the category page. One statement, under the two visibility builders and nothing
 // else (guardrail 1): it names no flag. It turns the chosen slugs into the shops they validly name and
-// keeps their ids inside the statement: what leaves it is slugs, names and counts. The slugs are bound
+// keeps their ids inside the reader: what leaves the loader is slugs, names and counts. The slugs are bound
 // parameters; nothing is logged here (the loader's catch logs the code only, guardrail 5).
 
 /** The three fit counts of the shown list, as CategoryFitCounts. */
@@ -24,6 +24,11 @@ export type CategoryShopsRead = {
   /** The chosen slugs that name a public shop of the subtree (AC 3), before any product filter. */
   chosen: ShopChosenRow[];
   /**
+   * The internal ids of `chosen`, for the card statement's filter and listingShops' partition inside the
+   * reader (S19.12 order B). Never returned by the loader: the page knows shops by slug only.
+   */
+  chosenIds: number[];
+  /**
    * Null when no chosen shop is valid. Else the shown list: L's products with a public offer of a chosen
    * shop. `productCount` counts the listed ones (with a car, fits + unknown); `fit` is null without a car.
    */
@@ -32,7 +37,7 @@ export type CategoryShopsRead = {
 
 type ShopsRow = {
   strip: ShopStripRow[] | null;
-  chosen: ShopChosenRow[] | null;
+  chosen: (ShopChosenRow & { id: number })[] | null;
   shown: { count: number; fits: number; unknown: number; leftOut: number } | null;
 };
 
@@ -120,7 +125,7 @@ export async function readCategoryShops(
           group by shop_product_shop.shop_id
         ) as counted
         inner join ${shops} on ${shops.id} = counted.shop_id) as strip,
-      ${withChosen ? sql`(select json_agg(json_build_object('slug', shop_chosen.slug, 'name', shop_chosen.name)) from shop_chosen)` : sql`null::json`} as chosen,
+      ${withChosen ? sql`(select json_agg(json_build_object('id', shop_chosen.id, 'slug', shop_chosen.slug, 'name', shop_chosen.name)) from shop_chosen)` : sql`null::json`} as chosen,
       ${shown} as shown
   `);
 
@@ -129,7 +134,8 @@ export async function readCategoryShops(
   const shownRow = row?.shown ?? null;
   return {
     strip: row?.strip ?? [],
-    chosen: chosenRows,
+    chosen: chosenRows.map(({ slug, name }) => ({ slug, name })),
+    chosenIds: chosenRows.map(({ id }) => id),
     shown:
       chosenRows.length === 0 || shownRow === null
         ? null

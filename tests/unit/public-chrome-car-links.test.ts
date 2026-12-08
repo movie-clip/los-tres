@@ -88,6 +88,8 @@ function listed(over: Record<string, unknown> = {}) {
     sort: 'price-asc',
     selectedBrand: null,
     attributeFilter: null,
+    // S19.12: the loader's shop list; categoryOwnPath reads the chosen ones.
+    shops: [],
     ...over,
   };
 }
@@ -163,8 +165,8 @@ describe('the header car links carry the page\'s own address, not the raw query 
       `/mi-coche?marca=seat&modelo=seat-leon-iii&volver=%2Fcategoria%2Faceite-de-motor%3Forden%3Dprecio-desc%26coche%3D${SLUG}`,
     ]);
     expect(linksOf(html, 'car-remove')).toEqual(['/categoria/aceite-de-motor?orden=precio-desc']);
-    // The chrome asked the page's own loader, with the page's own eight arguments (vehicle id 1 is the mocked car).
-    expect(loads.categoryCalls).toEqual([['aceite-de-motor', 1, 'no-existe', 'price-desc', 1, null, null, null]]);
+    // The chrome asked the page's own loader, with the page's own nine arguments (vehicle id 1 is the mocked car).
+    expect(loads.categoryCalls).toEqual([['aceite-de-motor', 1, 'no-existe', 'price-desc', 1, null, null, null, null]]);
   });
 
   it('brings an accepted filtered query back in canonical order', async () => {

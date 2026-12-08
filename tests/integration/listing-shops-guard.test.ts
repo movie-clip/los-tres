@@ -203,3 +203,33 @@ describe('the shop strip counts public offers only (S19.12 TT-1, AC 44, guardrai
     expect(chosen?.shops.find((shop) => shop.chosen)?.name).toBe('Tienda Coleccion');
   });
 });
+
+// S19.12 TT-12 (AC 44, guardrail 1): a filtered card counts public offers only. With Tienda Visible B chosen, A's
+// hidden part is Tienda Visible A alone: no cause offer is a hidden shop, the cheapest hidden or a price of the
+// saving; B, sold by Visible A only, is not listed.
+describe('a filtered card holds public offers only (S19.12 TT-12, AC 44, guardrail 1)', () => {
+  it.each(SHOP_CASES)('flag %s, %s, car %s: hidden count, cheapest hidden and saving are the visible ones', async (mode, where, withCar) => {
+    stubLocalFlag(mode);
+    const page = await getPublicCategoryPage(where === 'leaf' ? LEAF : GROUP, 1, null, 'price-asc', withCar ? carId : null, null, null, null, slugOf['Tienda Visible B']);
+    expect(page?.products.map((card) => card.slug)).toEqual([A]);
+    const a = cardOf(page?.products ?? [], A);
+    expect(a.lines).toEqual([{ offerId: visibleIds[1], shopName: 'Tienda Visible B', priceCents: 3000, isBestPrice: false }]);
+    expect(a).toMatchObject({
+      lowestPriceCents: 2000,
+      offerCount: 2,
+      shopCount: 2,
+      savingCents: null,
+      hiddenShopCount: 1,
+      cheapestHidden: { shopName: 'Tienda Visible A', priceCents: 2000 },
+      samePrice: false,
+    });
+    const json = JSON.stringify({ products: page?.products, views: page?.products.map((card) => buildCardShopsView(card)) });
+    for (const shop of NON_PUBLIC_SHOPS) expect(json, shop).not.toContain(shop);
+  });
+
+  it('non-vacuity: with the flag on beside a loopback origin the collected offer is the cheapest hidden', async () => {
+    stubLocalFlag('on');
+    const page = await getPublicCategoryPage(LEAF, 1, null, 'price-asc', null, null, null, null, slugOf['Tienda Visible B']);
+    expect(cardOf(page?.products ?? [], A)).toMatchObject({ hiddenShopCount: 2, cheapestHidden: { shopName: 'Tienda Coleccion', priceCents: 100 } });
+  });
+});

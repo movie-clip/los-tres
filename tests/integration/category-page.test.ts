@@ -96,6 +96,10 @@ describe('getPublicCategoryPage shape (C-3)', () => {
             { offerId: dearer, shopName: await shopNameOf(dearer), priceCents: 1299, isBestPrice: false },
           ],
           savingCents: 150,
+          // S19.12: no shop chosen, so nothing hidden; two prices.
+          hiddenShopCount: 0,
+          cheapestHidden: null,
+          samePrice: false,
           categorySlug: 'filtros',
           partNumber: null,
           fitGroup: null,

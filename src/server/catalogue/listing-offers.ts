@@ -38,27 +38,56 @@ export function listingOffersSql(productId: AnyColumn | SQL): SQL<ListingOfferRo
   return sql<ListingOfferRow[]>`(${lines})`;
 }
 
+/** The card's lines and figures (listingShops). */
+export type ListingShops = {
+  /** The shown lines: every public offer with no chosen set, else the chosen shops' offers only, in order. */
+  lines: ListingOffer[];
+  /** All public offers of the product, shown or hidden. */
+  offerCount: number;
+  /** All public shops of the product, shown or hidden (the header's "N tiendas", S19.12 AC 28). */
+  shopCount: number;
+  /** shopSpread over the shown lines: null iff fewer than two shops are shown. */
+  savingCents: number | null;
+  /** Distinct shops among the hidden lines; 0 when nothing is hidden. */
+  hiddenShopCount: number;
+  /**
+   * Non-null iff some line is best and no shown line is: the first hidden line (in the lines' order) at the
+   * product's lowest public price (S19.12 AC 32).
+   */
+  cheapestHidden: { shopName: string; priceCents: number } | null;
+  /** Every public offer of the product has one price (true for one offer). */
+  samePrice: boolean;
+};
+
 /**
  * The lines and the figures a card shows, from the lines only: bestPriceFlags and shopSpread, the product
- * page's two rules, never a second one. offerCount = lines.length; savingCents is null iff shopCount < 2.
+ * page's two rules, never a second one. The best flags are decided over every row first, then the rows are
+ * split into shown and hidden by `chosen`, the reader's validated shop ids (S19.12 D6): a filter never moves
+ * a flag. With `chosen` null nothing is hidden and the result is the unfiltered card.
  */
-export function listingShops(rows: readonly ListingOfferRow[]): {
-  lines: ListingOffer[];
-  offerCount: number;
-  shopCount: number;
-  savingCents: number | null;
-} {
+export function listingShops(rows: readonly ListingOfferRow[], chosen: ReadonlySet<number> | null = null): ListingShops {
   const flags = bestPriceFlags(rows.map((row) => row.priceCents));
-  const spread = shopSpread(rows);
+  const all = shopSpread(rows);
+  const flagged = rows.map((row, i) => ({ row, isBestPrice: flags[i] }));
+  const isShown = (row: ListingOfferRow) => chosen === null || chosen.has(row.shopId);
+  const shown = flagged.filter(({ row }) => isShown(row));
+  const hidden = flagged.filter(({ row }) => !isShown(row));
+  const lowest = rows.length === 0 ? null : Math.min(...rows.map((row) => row.priceCents));
+  const bestHidden = flags.some(Boolean) && !shown.some((line) => line.isBestPrice)
+    ? hidden.find(({ row }) => row.priceCents === lowest)
+    : undefined;
   return {
-    lines: rows.map((row, i) => ({
+    lines: shown.map(({ row, isBestPrice }) => ({
       offerId: row.offerId,
       shopName: row.shopName,
       priceCents: row.priceCents,
-      isBestPrice: flags[i],
+      isBestPrice,
     })),
     offerCount: rows.length,
-    shopCount: spread.shopCount,
-    savingCents: spread.savingCents,
+    shopCount: all.shopCount,
+    savingCents: shopSpread(shown.map(({ row }) => row)).savingCents,
+    hiddenShopCount: new Set(hidden.map(({ row }) => row.shopId)).size,
+    cheapestHidden: bestHidden === undefined ? null : { shopName: bestHidden.row.shopName, priceCents: bestHidden.row.priceCents },
+    samePrice: rows.every((row) => row.priceCents === rows[0].priceCents),
   };
 }
