@@ -283,3 +283,124 @@
     text-align: left;
   }
 }
+
+/* Compact (S19.6): a row of the Product card's shops part, not a panel of its own. Its own [data-size] set;
+   the large rules above are untouched. 2.25rem, 8.5rem and 0.75rem are this component's own constants. */
+.line[data-size='compact'] {
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto 8.5rem;
+  grid-template-areas: 'tile shop amount go';
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* The best line is the canvas band: no outline and no amber tile. */
+.line[data-size='compact'][data-emphasis='best'] {
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+}
+
+.line[data-size='compact'] .tile {
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: var(--text-sm);
+}
+
+/* The chip fill on every line, never amber. */
+.line[data-size='compact'][data-emphasis='best'] .tile {
+  border-color: var(--color-border);
+  background: var(--color-chip-bg);
+  color: var(--color-chip-text);
+}
+
+.line[data-size='compact'] .price {
+  font-size: var(--text-lg);
+}
+
+.line[data-size='compact'][data-emphasis='best'] .price {
+  font-size: var(--text-price);
+}
+
+.line[data-size='compact'] .go {
+  padding: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+/* Compact, phone (below 47.49rem): no button; the whole line is the one anchor, whose ::after covers the line
+   and carries the focus ring inside it; every line ends in the chevron; the difference stays. */
+@media (max-width: 47.49rem) {
+  .line[data-size='compact'] {
+    position: relative;
+    grid-template-columns: 2.25rem minmax(0, 1fr) auto 0.75rem;
+  }
+
+  .line[data-size='compact'] .go,
+  .line[data-size='compact'] .go:hover,
+  .line[data-size='compact'] .go:active {
+    min-width: 0.75rem;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-ink);
+  }
+
+  .line[data-size='compact'] .go > span {
+    display: none;
+  }
+
+  .line[data-size='compact'] .go::before {
+    content: '';
+    width: 0.75rem;
+    height: 0.75rem;
+    background: var(--color-ink);
+    clip-path: polygon(0 0, 35% 0, 100% 50%, 35% 100%, 0 100%, 65% 50%);
+  }
+
+  .line[data-size='compact'] .go::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-md);
+  }
+
+  .line[data-size='compact'] .go:focus-visible {
+    outline: none;
+  }
+
+  .line[data-size='compact'] .go:focus-visible::after {
+    outline: var(--focus-ring);
+    outline-offset: -3px;
+  }
+
+  /* Pressed: the canvas fill, the chip fill on the band line, the name underlined. */
+  .line[data-size='compact']:has(.go:active) {
+    background: var(--color-canvas);
+  }
+
+  .line[data-size='compact'][data-emphasis='best']:has(.go:active) {
+    background: var(--color-chip-bg);
+  }
+
+  .line[data-size='compact']:has(.go:active) .name {
+    text-decoration: underline;
+  }
+}
+
+/* Compact, tiny (14rem and below): tile, name and chevron on row 1; price and difference under the name. */
+@media (max-width: 14rem) {
+  .line[data-size='compact'] {
+    grid-template-columns: 2.25rem minmax(0, 1fr) 0.75rem;
+    grid-template-areas:
+      'tile shop go'
+      '. amount .';
+  }
+
+  .line[data-size='compact'] .amount {
+    align-items: flex-start;
+    text-align: left;
+  }
+}
