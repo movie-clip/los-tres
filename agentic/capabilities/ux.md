@@ -113,6 +113,8 @@ To see the configured legal pages export fake `OWNER_NAME`, `OWNER_NIF`, `OWNER_
 Phone (390 wide) and desktop (1280 wide) are the two main viewports; also check 360x740 and 195x422 (a phone at 200% zoom) for reflow. Open every
 image with `Read` before you judge it. A finding names its screenshot file.
 
+The category filter column is sticky with its own scroll (`max-height: 100dvh - 2rem`), so a full-page capture cuts it where the viewport ends; with the Tienda group first on a six-shop list the product groups sit under that cut (S19.12).
+
 A full-page screenshot with script on a phone-width best-line product is about 100 px longer than the no-script one: the bar spacer (6.25rem) sits below the footer as bare canvas; it is covered by the bar whenever the bar is shown at the page end.
 
 To open the nested approvals control click its summary (`[data-testid=product-attributes-more] > summary`), not the details element: the details box is wider than its summary and a centre click misses it.
@@ -285,6 +287,10 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | product page, S19.13: the phone bar | `[data-testid=best-price-bar]` with `data-shown`; it appears once the first best line (`#mejor-precio`) is fully above the window (390x844: scrollY 750 and beyond on the Mobil demo product; 700 still shows an 11 px sliver and the bar stays hidden); it is portaled to body, so a no-script page has no such node |
 | product page, S19.13: approvals (CR-1) | scratch database, set `attr_approvals` of `demo-aceite-repsol-5w-30-sintetico-5-l` to 12 short entries (8 shown, "Mostrar 4 más"); shell 10W-40 gives ten long demo entries |
 | product page, S19.13: the sticky card capped while stuck (CR-2) | the card is capped only while stuck: test it with 8 extra offers on a product whose card is taller than the window, since a list no taller than the card never sticks |
+| S19.12 shop strip | demo `/categoria/aceite-de-motor` has four shops and a tie (Uno and Dos both "Más barata en 4"); typed form `?tienda=tienda-demo-<uno\|dos\|tres\|cuatro>`; test ids `category-shop-strip`, `category-shop-strip-title`, `category-shop-strip-hint`, `category-shop-card[data-shop][data-chosen]`, `category-shop-card-wins[data-top]`, `category-shop-bar`, `category-shop-bar-clear`, `card-hidden`, `card-foot[data-kind=cheapest-hidden]` |
+| S19.12 one shop in the list (no strip) | not producible on the demo; on a scratch database `update offers set is_hidden=true where product_id in (30,34) and feed_id<>1`, then `/categoria/filtros-de-aire?marca=purflux` (add `&tienda=tienda-demo-uno` for one shop left with a choice) |
+| S19.12 Tienda alone in the panel | needs a category with one brand and no attribute group; on a scratch database insert one and move products 38 and 50 (both Hengst) into it |
+| S19.12 "the card is unchanged" with and without a shop filter | do not pixel-diff two card shots: it fails on sub-pixel offsets (the bar adds a fractional height above); compare the card's `innerHTML` |
 
 Filter test ids (S15.5, S17.1, S19.5): `filter-column`, `filter-sheet-button`, `filter-sheet-close`, `filter-clear-all`, `filter-remove-all` (the strip, below 64rem), `filter-group` (`data-group` brand, viscosity, volume or acea), `filter-option`, `filter-more`, `filter-active`, `filter-active-remove`, `filter-note`, `category-fit-line`, `category-car-action`, `category-sort-option`, `breadcrumb`. `filter-bar` and `filter-bar-summary` no longer exist. `filter-active` is the strip; `filter-option-all` no longer exists. Sheet and column are two renders of the groups and one is display none, so scope every query to one container.
 

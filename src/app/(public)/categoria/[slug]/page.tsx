@@ -92,7 +92,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const query = parseCategoryListingQuery(await searchParams);
   const car = await getCarContext();
-  // The same eight arguments as the page, so cache() shares the one read.
+  // The same nine arguments as the page, so cache() shares the one read.
   const category = await loadCategoryPage(...categoryPageArgs(slug, query, selectedVehicleId(car)));
   if (category === null) return {};
   const t = await getTranslations('Category');

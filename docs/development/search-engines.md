@@ -16,7 +16,9 @@ deploy it must be the public https origin**, or all of them point at
 - Canonical keeps only `?pagina=<n>` for n above 1; any other query parameter,
   including any future filter, is dropped from it; `marca` and `orden` on a
   category page (S11.4) are dropped like any other, and so are `viscosidad`,
-  `volumen` and `acea` (S15.5) and `coche` (S5.7).
+  `volumen` and `acea` (S15.5), `tienda` (the shop filter, S19.12, repeated for
+  several shops: a page with `tienda` is indexable like the other filtered views
+  and its canonical is the page without it) and `coche` (S5.7).
 - Every page opened with `coche` (S5.7), whether or not the car is recognised,
   is `noindex` and carries no canonical; `coche` never appears in the sitemap.
 - `/robots.txt` disallows `/go/`, `/api/`, `/mi-coche` (the car picker page,
