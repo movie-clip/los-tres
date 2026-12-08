@@ -654,6 +654,13 @@ const PAIRS: [string, string, number][] = [
   // S19.6 (AC 44): the listing card's saving line on the panel, and a price on the best line's canvas band.
   ['--color-success', '--color-bg', TEXT],
   ['--color-price', '--color-canvas', TEXT],
+  // S19.12 (AC 55, 03-ux § 7.3): the chosen shop card's count and check on its faint amber fill, the shop bar's link
+  // on the same fill, and the chosen card's 2px outline against its own fill and against the page.
+  ['--color-muted', '--color-warning-bg', TEXT],
+  ['--color-link', '--color-warning-bg', TEXT],
+  ['--color-ink', '--color-warning-bg', EDGE],
+  ['--color-accent-edge', '--color-warning-bg', EDGE],
+  ['--color-accent-edge', '--color-canvas', EDGE],
 ];
 
 function rgbOf(hex: string): [number, number, number] {

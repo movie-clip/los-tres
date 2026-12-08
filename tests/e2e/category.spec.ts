@@ -39,8 +39,12 @@ const PER_LITRE_LEADERS = [
 // there because one of its products holds 5W-30, and its count is read from the option and is the number of cards the
 // choice must leave. The browser does not open the phone sheet, the 1023 and 1024 boundary, the one-brand state or
 // the page with script off; those are unit and integration (tests/unit/category-filters-components.test.ts,
-// tests/integration/category-filters.test.ts) and the ux-review screens.
-test.describe('category journey (#339, S15.5, S17.1, S19.5)', () => {
+// tests/integration/category-filters.test.ts) and the ux-review screens. S19.12 (AC 57, D-16 A10): the demo list has
+// several shops, so the shop strip leads the results and the Tienda group leads the column; the journey ends with one
+// press on a strip card, which puts the shop in the address and draws the bar. Every other shop-filter case is a unit
+// or integration test (tests/unit/category-filters-components.test.ts, shop-strip-copy.test.ts,
+// tests/integration/category-shops.test.ts).
+test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12)', () => {
   test('J14: engine oil, the column narrows by a value and a brand, the strip shows them, and Borrar filtros returns to the list', async ({ page }) => {
     const column = page.getByTestId('filter-column');
     const viscosity = column.locator('[data-testid="filter-group"][data-group="viscosity"]');
@@ -54,8 +58,8 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5)', () => {
     const cards = page.getByTestId('category-card');
 
     // The smoke duties on the unfiltered page: 200, the main region and a clean console. The breadcrumb runs from
-    // "Inicio" to the category as the current page; the brand list leads the column, no group has an "all" link, and
-    // the strip has not drawn.
+    // "Inicio" to the category as the current page; the Tienda list leads the column and the brand list follows (S19.12),
+    // no group has an "all" link, the shop strip heads the results, and the filter strip has not drawn.
     await expectSmoke(
       page,
       `/categoria/${SLUG}`,
@@ -74,6 +78,10 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5)', () => {
         - paragraph: ${JSON.stringify(messages.Product.vatIncluded)}
         - complementary "${messages.Category.filtersLabel}":
           - heading "${messages.Category.filtersLabel}" [level=2]
+          - list "${messages.Category.shopGroupLabel}":
+            - listitem:
+              - link /^.+:\s${PRODUCTS}$/:
+                - /url: /^\/categoria\/${SLUG}\?tienda=\S+$/
           - list "${messages.Category.brandGroupLabel}":
             - listitem:
               - link /^.+:\s${PRODUCTS}$/:
@@ -90,6 +98,13 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5)', () => {
             - listitem:
               - link /^.+,\s${messages.Category.filterGroupName.acea}:\s${PRODUCTS}$/:
                 - /url: /^\/categoria\/${SLUG}\?acea=\S+$/
+        - region /^\d+ tiendas venden estos aceites$/:
+          - heading /^\d+ tiendas venden estos aceites$/ [level=2]
+          - paragraph: ${JSON.stringify(messages.Category.shopStripHint)}
+          - list:
+            - listitem:
+              - link /^.+:\s${PRODUCTS}\./:
+                - /url: /^\/categoria\/${SLUG}\?tienda=\S+$/
         - group "${messages.Category.sortLabel}":
           - list:
             - listitem:
@@ -110,13 +125,14 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5)', () => {
     );
 
     // The snapshot is a subset, so the order and the absence are read here: the breadcrumb's last item is the current
-    // page and no link, Marca leads the four groups, no link anywhere offers "all", the column shows no strip and no
+    // page and no link, Tienda leads the five groups (S19.12) and Marca follows, no link anywhere offers "all", the column shows no strip and no
     // "Borrar filtros", and at this width the phone sheet and its button are not displayed (S19.5 AC 37, 41).
     const breadcrumb = page.getByTestId('breadcrumb');
     await expect(breadcrumb.getByRole('link')).toHaveText([messages.Product.breadcrumbHome, DEMO_CATEGORY_NAMES['mantenimiento-del-coche']]);
     await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText(DEMO_CATEGORY_NAMES[SLUG]);
-    await expect(column.getByTestId('filter-group')).toHaveCount(4);
+    await expect(column.getByTestId('filter-group')).toHaveCount(5);
     expect(await column.getByTestId('filter-group').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-group')))).toEqual([
+      'shop',
       'brand',
       'viscosity',
       'volume',
@@ -256,5 +272,23 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5)', () => {
     await expect(sortGroup.locator('[aria-current="true"]')).toHaveText(messages.Category.sortPriceAsc);
     await expect(sortNote).toHaveCount(0);
     await expect(cards).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);
+
+    // S19.12 (AC 5, 25, 57): one press on the first shop card of the strip. The address carries that shop alone, the
+    // card is current, the bar names it and offers "Ver todas las tiendas", and the button counts one selection.
+    const shopCard = page.getByTestId('category-shop-card').first();
+    const shopSlug = (await shopCard.getAttribute('data-shop')) ?? '';
+    const shopName = /^(.+?):\s/u.exec((await shopCard.getAttribute('aria-label')) ?? '')?.[1] ?? '';
+    expect(shopSlug).not.toBe('');
+    expect(shopName).not.toBe('');
+    await expect(page.getByTestId('category-shop-bar')).toHaveCount(0);
+    await shopCard.click();
+    await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?tienda=${shopSlug}$`));
+    const chosenCard = page.locator(`[data-testid="category-shop-card"][data-shop="${shopSlug}"]`);
+    await expect(chosenCard).toHaveAttribute('aria-current', 'true');
+    const bar = page.getByTestId('category-shop-bar');
+    await expect(bar).toBeVisible();
+    await expect(bar.locator('p')).toHaveText(t('shopBar', { shops: shopName }));
+    await expect(bar.getByTestId('category-shop-bar-clear')).toHaveText(messages.Category.shopBarClear);
+    await expect(sheetButton).toHaveText(t('filtersButtonCount', { count: 1 }));
   });
 });

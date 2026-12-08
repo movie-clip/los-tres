@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
@@ -28,17 +29,21 @@ describe('getPublicCategoryPage plan cost (334 follow-ups, point 3)', () => {
     const client = getDb().$client;
     const threshold = Number((await client.query("select current_setting('jit_above_cost') as cost")).rows[0].cost);
     expect(threshold).toBeGreaterThan(0);
+    // S19.12: one chosen shop (the fixture's first) beside none; the shop read is statement S of every call.
+    const [firstShop] = (await getDb().execute<{ slug: string }>(sql`select slug from shops order by id limit 1`)).rows;
     for (const sort of SORTS) {
       for (const car of [null, carId]) {
         for (const brand of [null, FIT_COST_BRAND]) {
-          const label = `${sort}, car ${car}, brand ${brand}`;
-          const { result, queries } = await captureQueries(() => getPublicCategoryPage(slug, 1, brand, sort, car));
-          expect(result?.state, label).toBe('results');
-          for (const query of queries) {
-            const plan = await explainPlan(query);
-            expect(perRowLimitSubplans(plan), `${label}: per-row text pick`).toBe(0);
-            // Above it, PostgreSQL JIT-compiles the statement on every call (06: 420-940 ms).
-            expect(plan['Total Cost'], `${label}: cost on the 5,000 fixture`).toBeLessThan(threshold);
+          for (const shops of sort === 'price-asc' ? [null, firstShop.slug] : [null]) {
+            const label = `${sort}, car ${car}, brand ${brand}, shops ${shops}`;
+            const { result, queries } = await captureQueries(() => getPublicCategoryPage(slug, 1, brand, sort, car, null, null, null, shops));
+            expect(result?.state, label).toBe('results');
+            for (const query of queries) {
+              const plan = await explainPlan(query);
+              expect(perRowLimitSubplans(plan), `${label}: per-row text pick`).toBe(0);
+              // Above it, PostgreSQL JIT-compiles the statement on every call (06: 420-940 ms).
+              expect(plan['Total Cost'], `${label}: cost on the 5,000 fixture`).toBeLessThan(threshold);
+            }
           }
         }
       }

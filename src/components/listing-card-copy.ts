@@ -20,6 +20,9 @@ export type ListingCardCategoryTranslator = (
     | 'shopLinkOther'
     | 'shopLinkOtherName'
     | 'cardSaving'
+    | 'cardSavingShown'
+    | 'cardShopsHidden'
+    | 'cardCheapestHidden'
     | 'cardMore'
     | 'cardMoreName'
     | 'cardLess'
@@ -102,9 +105,30 @@ function tagsOf(product: CategoryProductCard, copy: ListingCardCopy): ListingCar
   return items.length === 0 ? null : { label: t('tagsLabel'), items };
 }
 
+/** The foot's words (S19.12 AC 32, 33): the kind the shops view chose, never a price compared here. */
+function footOf(foot: CardShopsView['foot'], copy: ListingCardCopy): ListingCardContent['shops']['foot'] {
+  const { t, tProduct, format } = copy;
+  switch (foot.kind) {
+    case 'cheapest-hidden':
+      return {
+        kind: 'cheapest-hidden',
+        text: t('cardCheapestHidden', { shop: foot.shopName, price: format.euros(foot.priceCents) }),
+      };
+    case 'same':
+      return { kind: 'same', text: tProduct('samePrice') };
+    case 'saving':
+      return {
+        kind: 'saving',
+        text: t(foot.scope === 'shown' ? 'cardSavingShown' : 'cardSaving', { amount: format.euros(foot.cents) }),
+      };
+    case 'none':
+      return null;
+  }
+}
+
 /**
  * The one mapping of a reader card to the listing card (S19.6), for the category page (leaf and group) and the
- * search page. The emphasis, the differences and the spread come from the shops view; this file never compares
+ * search page. The emphasis, the differences and the foot come from the shops view; this file never compares
  * prices and reads no saving figure of its own.
  */
 export function listingCardProps(
@@ -112,10 +136,9 @@ export function listingCardProps(
   shops: CardShopsView,
   copy: ListingCardCopy,
 ): ListingCardContent {
-  const { t, tProduct, format } = copy;
+  const { t, tProduct } = copy;
   const title = product.title;
   const left = shops.lines.length - CARD_LINES_SHOWN;
-  const spread = shops.spread;
   return {
     href: copy.productHref(product.slug),
     title,
@@ -125,6 +148,7 @@ export function listingCardProps(
     tags: tagsOf(product, copy),
     shops: {
       count: tProduct('shopCount', { count: product.shopCount }),
+      hidden: shops.hiddenShopCount > 0 ? t('cardShopsHidden', { count: shops.hiddenShopCount }) : null,
       lines: shops.lines.map((line) => lineProps(line, copy)),
       more:
         left > 0
@@ -133,12 +157,7 @@ export function listingCardProps(
               open: { text: t('cardLess'), spoken: t('cardLessName', { title }) },
             }
           : null,
-      foot:
-        spread.kind === 'amount'
-          ? { kind: 'saving', text: t('cardSaving', { amount: format.euros(spread.cents) }) }
-          : spread.kind === 'same'
-            ? { kind: 'same', text: tProduct('samePrice') }
-            : null,
+      foot: footOf(shops.foot, copy),
     },
   };
 }

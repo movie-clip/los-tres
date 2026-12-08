@@ -53,6 +53,8 @@ const B = 'aceite-guarda-b';
 
 let visibleIds: number[] = [];
 let carId = 0;
+/** shops.slug by shop name, as insertShop made them. */
+const slugOf: Record<string, string> = {};
 
 beforeAll(async () => {
   await resetDatabase();
@@ -66,12 +68,15 @@ beforeAll(async () => {
   const feedA = await insertFeed(shopA.id);
   const shopB = await insertShop({ name: 'Tienda Visible B' });
   const feedB = await insertFeed(shopB.id);
+  slugOf[shopA.name] = shopA.slug;
+  slugOf[shopB.name] = shopB.slug;
   visibleIds = [
     await insertOffer({ productId: a.id, feedId: feedA, priceCents: 2000 }),
     await insertOffer({ productId: a.id, feedId: feedB, priceCents: 3000 }),
   ];
   for (const cause of CAUSES) {
     const shop = await insertShop({ name: cause.shop, isApproved: 'shopApproved' in cause ? cause.shopApproved : undefined });
+    slugOf[cause.shop] = shop.slug;
     const feedId = await insertFeed(shop.id, {
       isApproved: 'feedApproved' in cause ? cause.feedApproved : undefined,
       sourceType: 'collected' in cause ? 'collected_file' : undefined,
@@ -150,5 +155,81 @@ describe('a listing card holds public offers only (TT-1, AC 34, 37, guardrail 1)
     expect(a.lines.map((line) => line.shopName)).toContain('Tienda Coleccion');
     expect(a.lowestPriceCents).toBe(100);
     expect(a.lines.map((line) => line.shopName)).not.toContain('Tienda Oculta');
+  });
+});
+
+// S19.12 TT-1 (AC 44, guardrail 1): the shop strip and the Tienda chips (`shops`) count public offers only. Each
+// cause shop's only offer is the cheapest of A: had one leaked, it would be a strip shop, cheapest for A, and Tienda
+// Visible A would lose its count. An address naming a cause shop is ignored (AC 3): the page equals the page without
+// it, so nothing tells a non-public shop from a value that names no shop.
+type Listing = 'leaf' | 'group';
+const SHOP_CASES = (['off', ...BACKSTOP_MODES] as LocalFlagMode[]).flatMap((mode) =>
+  (['leaf', 'group'] as Listing[]).flatMap((where) => [false, true].map((withCar) => [mode, where, withCar] as const)),
+);
+
+describe('the shop strip counts public offers only (S19.12 TT-1, AC 44, guardrail 1)', () => {
+  const read = (where: Listing, withCar: boolean, shops: string | null = null) =>
+    getPublicCategoryPage(where === 'leaf' ? LEAF : GROUP, 1, null, 'price-asc', withCar ? carId : null, null, null, null, shops);
+
+  it.each(SHOP_CASES)('flag %s, %s, car %s: only the visible shops, with the visible counts', async (mode, where, withCar) => {
+    stubLocalFlag(mode);
+    const page = await read(where, withCar);
+    expect(page?.shops).toEqual([
+      { slug: slugOf['Tienda Visible A'], name: 'Tienda Visible A', productCount: 2, cheapestCount: 1, cheapestTag: 'top', chosen: false },
+      { slug: slugOf['Tienda Visible B'], name: 'Tienda Visible B', productCount: 1, cheapestCount: 0, cheapestTag: null, chosen: false },
+    ]);
+    const json = JSON.stringify(page?.shops);
+    for (const shop of NON_PUBLIC_SHOPS) {
+      expect(json, shop).not.toContain(shop);
+      expect(json, shop).not.toContain(slugOf[shop]);
+    }
+  });
+
+  it.each(SHOP_CASES)('flag %s, %s, car %s: an address naming a non-public shop is the page without it (AC 3)', async (mode, where, withCar) => {
+    stubLocalFlag(mode);
+    const plain = await read(where, withCar);
+    for (const shop of NON_PUBLIC_SHOPS) expect(await read(where, withCar, slugOf[shop]), shop).toEqual(plain);
+  });
+
+  it.each(['leaf', 'group'] as Listing[])('non-vacuity: with the flag on beside a loopback origin the collected shop is a strip shop, cheapest for A, on %s', async (where) => {
+    stubLocalFlag('on');
+    const page = await read(where, false);
+    expect(page?.shops.map((shop) => [shop.name, shop.productCount, shop.cheapestCount, shop.cheapestTag])).toEqual([
+      ['Tienda Coleccion', 1, 1, 'top'],
+      ['Tienda Visible A', 2, 0, null],
+      ['Tienda Visible B', 1, 0, null],
+    ]);
+    const chosen = await read(where, false, slugOf['Tienda Coleccion']);
+    expect(chosen?.shops.find((shop) => shop.chosen)?.name).toBe('Tienda Coleccion');
+  });
+});
+
+// S19.12 TT-12 (AC 44, guardrail 1): a filtered card counts public offers only. With Tienda Visible B chosen, A's
+// hidden part is Tienda Visible A alone: no cause offer is a hidden shop, the cheapest hidden or a price of the
+// saving; B, sold by Visible A only, is not listed.
+describe('a filtered card holds public offers only (S19.12 TT-12, AC 44, guardrail 1)', () => {
+  it.each(SHOP_CASES)('flag %s, %s, car %s: hidden count, cheapest hidden and saving are the visible ones', async (mode, where, withCar) => {
+    stubLocalFlag(mode);
+    const page = await getPublicCategoryPage(where === 'leaf' ? LEAF : GROUP, 1, null, 'price-asc', withCar ? carId : null, null, null, null, slugOf['Tienda Visible B']);
+    expect(page?.products.map((card) => card.slug)).toEqual([A]);
+    const a = cardOf(page?.products ?? [], A);
+    expect(a.lines).toEqual([{ offerId: visibleIds[1], shopName: 'Tienda Visible B', priceCents: 3000, isBestPrice: false }]);
+    expect(a).toMatchObject({
+      lowestPriceCents: 2000,
+      offerCount: 2,
+      shopCount: 2,
+      savingCents: null,
+      hiddenShopCount: 1,
+      cheapestHidden: { shopName: 'Tienda Visible A', priceCents: 2000 },
+      samePrice: false,
+    });
+    const json = JSON.stringify({ products: page?.products, views: page?.products.map((card) => buildCardShopsView(card)) });
+    for (const shop of NON_PUBLIC_SHOPS) expect(json, shop).not.toContain(shop);
+  });
+
+  it('non-vacuity: with the flag on beside a loopback origin the collected offer is the cheapest hidden', async () => {
+    stubLocalFlag('on');
+    const page = await getPublicCategoryPage(LEAF, 1, null, 'price-asc', null, null, null, null, slugOf['Tienda Visible B']);
+    expect(cardOf(page?.products ?? [], A)).toMatchObject({ hiddenShopCount: 2, cheapestHidden: { shopName: 'Tienda Coleccion', priceCents: 100 } });
   });
 });

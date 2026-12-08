@@ -28,6 +28,7 @@ function category(over: Partial<CategoryInput> = {}): CategoryInput {
     sort: 'price-asc',
     selectedBrand: null,
     attributeFilter: null,
+    shops: [],
     ...over,
   };
 }
@@ -82,6 +83,30 @@ describe('categoryOwnPath (T3)', () => {
 
   it('builds the all-left-out page the same way', () => {
     expect(categoryOwnPath(category({ state: 'all-left-out', selectedBrand: MAHLE }))).toBe('/categoria/filtros?marca=mahle');
+  });
+
+  // S19.12 TT-5 (AC 6): only the shops the loader validated as chosen, by slug, sorted, after acea and before orden.
+  it('carries only the chosen shops of the loader, sorted by slug, never a strip shop that is not chosen', () => {
+    const shop = (slug: string, chosen: boolean) => ({
+      slug,
+      name: slug.toUpperCase(),
+      productCount: chosen ? 0 : 3,
+      cheapestCount: 0,
+      cheapestTag: null,
+      chosen,
+    });
+    expect(
+      categoryOwnPath(
+        category({
+          slug: 'aceite-de-motor',
+          sort: 'name',
+          page: 2,
+          attributeFilter: oilFilter({ viscosity: null, volumeMl: null, acea: 'C3' }),
+          shops: [shop('norauto', true), shop('amazon', false), shop('autodoc', true)],
+        }),
+      ),
+    ).toBe('/categoria/aceite-de-motor?acea=c3&tienda=autodoc&tienda=norauto&orden=nombre&pagina=2');
+    expect(categoryOwnPath(category({ shops: [shop('amazon', false)] }))).toBe('/categoria/filtros');
   });
 });
 
@@ -139,7 +164,7 @@ describe('resolveOwnPath (T4)', () => {
     expect(own).toBe('/buscar?q=filtro&pagina=2');
   });
 
-  it('calls the category reader with exactly the page\'s eight arguments and builds from its result', async () => {
+  it('calls the category reader with exactly the page\'s nine arguments and builds from its result', async () => {
     const fake = readers({
       category: category({
         slug: 'aceite-de-motor',
@@ -155,7 +180,7 @@ describe('resolveOwnPath (T4)', () => {
     );
 
     expect(fake.category).toHaveBeenCalledTimes(1);
-    expect(fake.category).toHaveBeenCalledWith('aceite-de-motor', 1, 'no-existe', 'price-desc', null, '5W-30', null, null);
+    expect(fake.category).toHaveBeenCalledWith('aceite-de-motor', 1, 'no-existe', 'price-desc', null, '5W-30', null, null, null);
     expect(fake.search).not.toHaveBeenCalled();
     expect(own).toBe('/categoria/aceite-de-motor?viscosidad=5w-30&orden=precio-desc');
   });
@@ -163,7 +188,13 @@ describe('resolveOwnPath (T4)', () => {
   it('decodes the slug as the page receives it', async () => {
     const fake = readers();
     await resolveOwnPath('/categoria/filtros%2Daire', {}, 3, fake);
-    expect(fake.category).toHaveBeenCalledWith('filtros-aire', 1, null, 'price-asc', 3, null, null, null);
+    expect(fake.category).toHaveBeenCalledWith('filtros-aire', 1, null, 'price-asc', 3, null, null, null, null);
+  });
+
+  it('passes the parsed shops as the ninth argument, one sorted key (S19.12 AC 4)', async () => {
+    const fake = readers();
+    await resolveOwnPath('/categoria/filtros', { tienda: ['norauto', '!!', 'autodoc', 'norauto'] }, null, fake);
+    expect(fake.category).toHaveBeenCalledWith('filtros', 1, null, 'price-asc', null, null, null, null, 'autodoc,norauto');
   });
 
   it('gives the pathname for an undecodable slug, with no reader called', async () => {

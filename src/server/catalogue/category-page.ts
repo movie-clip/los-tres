@@ -21,9 +21,11 @@ import {
   categorySorts,
   DEFAULT_CATEGORY_SORT,
   NO_ATTRIBUTE_SELECTION,
+  shopsFromArg,
   type AttributeSelection,
   type CategorySort,
 } from './category-query';
+import { readCategoryShops } from './category-shops';
 import { readCategoryTrail, type PublicCategoryCrumb } from './category-trail';
 import { indexableProductWhere } from './demo';
 import {
@@ -39,6 +41,7 @@ import type { FitState } from './fit-state';
 import { listingOffersSql, listingShops, type ListingOffer, type ListingOfferRow } from './listing-offers';
 import { bestPerLitreCents, perLitreRangeFigures, toOilRow, type OilRow } from './oil-row';
 import { joinTextOfferSet, textColumns, textNameOrder, textOffer } from './product-text';
+import { categoryShops, type CategoryShop } from './shop-strip';
 
 export type { ListingGroup } from './fit-listing';
 export type {
@@ -48,6 +51,7 @@ export type {
 } from './filter-groups';
 export type { OilRow } from './oil-row';
 export type { ListingOffer } from './listing-offers';
+export type { CategoryShop } from './shop-strip';
 
 // The backend/frontend contract for the category page (C-3, S11.4, S5.8, S15.5).
 // The page formats; this returns integer cents, never a formatted amount. Every
@@ -85,17 +89,30 @@ export type CategoryProductCard = {
    */
   shopCount: number;
   /**
-   * Every visible offer of the product (S19.6 AC 16): the product page's offers
-   * in its order (price, shop name, offer id), with its best flags
-   * (bestPriceFlags). Length offerCount; lines[0].priceCents === lowestPriceCents.
+   * The shown lines (S19.12): every visible offer of the product with no shop
+   * chosen (S19.6 AC 16), else the chosen shops' visible offers only; the product
+   * page's order (price, shop name, offer id). isBestPrice is bestPriceFlags over
+   * every visible offer, decided before the partition, so a filter never moves it
+   * (AC 30). With no shop chosen, length offerCount and lines[0].priceCents ===
+   * lowestPriceCents.
    */
   lines: ListingOffer[];
   /**
-   * shopSpread(lines).savingCents: the dearest shop's lowest price minus the
-   * cheapest shop's (S19.6 AC 23). Integer cents >= 0, a display figure only.
-   * Null exactly when shopCount === 1; 0 when the shops' lowest prices are equal.
+   * shopSpread(shown lines).savingCents: the dearest shown shop's lowest price
+   * minus the cheapest shown shop's (S19.6 AC 23, S19.12 AC 33). Integer cents
+   * >= 0, a display figure only. Null exactly when fewer than two shops are
+   * shown; 0 when their lowest prices are equal. With nothing hidden, today's.
    */
   savingCents: number | null;
+  /** Distinct shops among the hidden lines (S19.12 AC 28); 0 when nothing is hidden. */
+  hiddenShopCount: number;
+  /**
+   * Non-null iff some line is best and no shown line is (AC 32): the first hidden
+   * line, in the lines' order, priced at lowestPriceCents. Null with no shop chosen.
+   */
+  cheapestHidden: { shopName: string; priceCents: number } | null;
+  /** Every visible offer of the product has one price; true for one offer (AC 33). */
+  samePrice: boolean;
   /** categories.slug of the product's own category; never null for a public product. */
   categorySlug: string;
   /** products.part_number as received, trimmed; null when null or blank. */
@@ -141,9 +158,11 @@ export type CategoryBrand = {
  *   product of the subtree was left out for not fitting the car.
  * no-match: the listed set (after the brand filter and, on a category with the
  *   engine-oil filter set, the attribute selection) is empty.
+ * shop-no-match (S19.12): the listed set is not empty, a valid shop is chosen
+ *   and none of the listed products has a public offer of a chosen shop.
  * results: otherwise.
  */
-export type CategoryListingState = 'results' | 'no-match' | 'all-left-out';
+export type CategoryListingState = 'results' | 'no-match' | 'all-left-out' | 'shop-no-match';
 
 export type CategoryFitCounts = {
   /** Listed set (after the brand filter and the attribute selection), each product once, across all pages. Integers >= 0. */
@@ -231,6 +250,12 @@ export type PublicCategoryPage = {
    * the same whatever the sort.
    */
   withoutVolumeCount: number | null;
+  /**
+   * The public shops of the list (before the shop filter; after brand, attributes and car; all pages), in
+   * the Tienda group's order (categoryShops, shop-strip.ts), then every chosen shop absent from the list at
+   * 0. [] when the list has no public shop and nothing is chosen. The same on every page (S19.12).
+   */
+  shops: CategoryShop[];
 };
 
 /**
@@ -434,6 +459,7 @@ async function readCategoryPage(
   requestedSort: CategorySort,
   vehicleId: number | null,
   requested: AttributeSelection,
+  chosenSlugs: readonly string[],
 ): Promise<PublicCategoryPage | null> {
   const db = getDb();
 
@@ -457,28 +483,38 @@ async function readCategoryPage(
   const selection = filtersAttributes ? requested : NO_ATTRIBUTE_SELECTION;
   const attributeWhere = filtersAttributes ? attributeSelectionWhere(selection) : undefined;
 
-  const [[counted], [indexed], brandGroups, trail] = await Promise.all([
+  // The shop read (S19.12, statement S): the strip over the list, the chosen shops it validates and the
+  // shown counts. It needs the brand's condition, so with a brand argument it waits for the brand groups;
+  // without one it starts with the first batch, so it adds no serial step (05-design § Order of execution).
+  const readShops = (brandWhere: SQL | undefined) =>
+    readCategoryShops(inSubtree(category.id), and(brandWhere, attributeWhere), vehicleId, chosenSlugs);
+  const earlyShops = brand === null ? readShops(undefined) : null;
+
+  const [[counted], brandGroups, trail, earlyShopsRead] = await Promise.all([
     db
       .select({
         productCount: sql<number>`count(*)::int`,
         // "Mejor €/L" over the whole listing for the car, before brand and selection (S19.6 D-4): one InitPlan.
         perLitreRange: perLitreRangeSql(inSubtree(category.id), vehicleId),
+        // A public product with a non-demo offer in the subtree, whatever the brand (S19.12: an uncorrelated
+        // InitPlan here rather than a statement of its own; a count filter cost 28,587 to 87,852 instead).
+        indexable: sql<boolean>`exists (${db
+          .select({ one: sql`1` })
+          .from(products)
+          .where(and(visibleProductWhere(), indexableProductWhere(), inSubtree(category.id)))})`,
       })
       .from(products)
       .where(and(visibleProductWhere(), inSubtree(category.id))),
-    db
-      .select({ indexedCount: sql<number>`count(*)::int` })
-      .from(products)
-      .where(and(visibleProductWhere(), indexableProductWhere(), inSubtree(category.id))),
     readBrandGroups(category.id, vehicleId, attributeWhere),
     readCategoryTrail(category.id),
+    earlyShops,
   ]);
   const categoryProductCount = counted?.productCount ?? 0;
   // S18.1 R6: a category or group whose subtree holds no public product is not
   // found, whatever the page, brand, sort, selection or car. The proxy's
   // missing-page read calls this same loader, so both answer from here.
   if (categoryProductCount === 0) return null;
-  const indexable = (indexed?.indexedCount ?? 0) > 0;
+  const indexable = counted?.indexable === true;
   const bestPerLitre = bestPerLitreCents(perLitreRangeFigures(counted?.perLitreRange ?? null));
   const { brands, values } = mergeBrands(brandGroups);
   const selectedBrand =
@@ -492,41 +528,80 @@ async function readCategoryPage(
       ? undefined
       : inArray(products.brandNormalised, values.get(selectedBrand.slug) ?? []);
 
-  let productCount = categoryProductCount;
-  let fit: CategoryFitCounts | null = null;
-  let attributeFilter: CategoryAttributeFilter | null = null;
-  let withoutVolumeCount: number | null = null;
-  if (filtersAttributes) {
-    // One facets statement: the groups, the narrowed count and, with a car, the
-    // fit counts (05-design D-6).
-    const read = await readAttributeFacets(
-      inSubtree(category.id),
-      brandWhere,
-      selection,
-      vehicleId,
-    );
-    productCount = read.productCount;
-    fit = read.fit;
-    withoutVolumeCount = read.withoutVolumeCount;
-    attributeFilter = buildFilterGroups(read.facets, selection);
-  } else if (vehicleId === null) {
-    if (brandWhere !== undefined) {
+  type ListRead = {
+    productCount: number;
+    fit: CategoryFitCounts | null;
+    attributeFilter: CategoryAttributeFilter | null;
+    withoutVolumeCount: number | null;
+  };
+  const readList = async (): Promise<ListRead> => {
+    if (filtersAttributes) {
+      // One facets statement: the groups, the narrowed count and, with a car, the
+      // fit counts (05-design D-6).
+      const read = await readAttributeFacets(
+        inSubtree(category.id),
+        brandWhere,
+        selection,
+        vehicleId,
+      );
+      return {
+        productCount: read.productCount,
+        fit: read.fit,
+        withoutVolumeCount: read.withoutVolumeCount,
+        attributeFilter: buildFilterGroups(read.facets, selection),
+      };
+    }
+    if (vehicleId === null) {
+      if (brandWhere === undefined) {
+        return { productCount: categoryProductCount, fit: null, attributeFilter: null, withoutVolumeCount: null };
+      }
       const [filtered] = await db
         .select({ productCount: sql<number>`count(*)::int` })
         .from(products)
         .where(and(visibleProductWhere(), inSubtree(category.id), brandWhere));
-      productCount = filtered?.productCount ?? 0;
+      return { productCount: filtered?.productCount ?? 0, fit: null, attributeFilter: null, withoutVolumeCount: null };
     }
-  } else {
     // The listed set under a car: what fits and what is unknown. The left-out
     // ones are counted, never listed.
-    fit = await readFitCounts(category.id, vehicleId, brandWhere);
-    productCount = fit.fitsCount + fit.unknownCount;
+    const counts = await readFitCounts(category.id, vehicleId, brandWhere);
+    return {
+      productCount: counts.fitsCount + counts.unknownCount,
+      fit: counts,
+      attributeFilter: null,
+      withoutVolumeCount: null,
+    };
+  };
+  const [listRead, shopsRead] = await Promise.all([readList(), earlyShopsRead ?? readShops(brandWhere)]);
+  const { attributeFilter, withoutVolumeCount } = listRead;
+
+  // The list before the shop filter decides no-match and all-left-out, as before S19.12 (D-3). With a
+  // valid chosen shop, the counts and the pages describe the shown list (D-4) and an empty one is
+  // shop-no-match.
+  let productCount = listRead.productCount;
+  let fit = listRead.fit;
+  let state: CategoryListingState;
+  if (productCount === 0) {
+    state = fit !== null && fit.leftOutCount > 0 ? 'all-left-out' : 'no-match';
+  } else if (shopsRead.shown !== null) {
+    productCount = shopsRead.shown.productCount;
+    fit = shopsRead.shown.fit;
+    state = productCount === 0 ? 'shop-no-match' : 'results';
+  } else {
+    state = 'results';
   }
   const pageCount = Math.max(1, Math.ceil(productCount / CATEGORY_PAGE_SIZE));
   if (page > pageCount) return null;
 
+  // The shop filter of the cards (S19.12 order B): the validated chosen ids, only when a valid shop is
+  // chosen. Inside the reader only; the page never sees an id.
+  const chosenIds = shopsRead.shown === null ? null : shopsRead.chosenIds;
   const lowestPrice = sql<number>`min(${offers.priceCents})::int`;
+  // The price sorts' figure (D5, D-10): the lowest offer among the chosen shops, so a hidden shop's price
+  // never places a product. lowestPrice stays the card's figure, the per-litre figure and the per-litre order.
+  const shownPrice =
+    chosenIds === null
+      ? lowestPrice
+      : sql<number>`min(${offers.priceCents}) filter (where ${inArray(shops.id, chosenIds)})`;
   // Every order ends on products.id, so pages never repeat or skip a product.
   // Name order is the shown title (S7.7) in the ICU root collation: no
   // language, accents and case ignored at the primary level (D-8, D-11). Per
@@ -534,12 +609,14 @@ async function readCategoryPage(
   // (S17.2 § Sort).
   const order =
     sort === 'price-desc'
-      ? [desc(lowestPrice), asc(products.id)]
+      ? [desc(shownPrice), asc(products.id)]
       : sort === 'name'
         ? [textNameOrder(), asc(products.id)]
         : sort === 'price-per-litre'
           ? [...perLitreOrder(lowestPrice), asc(products.id)]
-          : [asc(lowestPrice), asc(products.id)];
+          : [asc(shownPrice), asc(products.id)];
+  // A product with no public offer of a chosen shop is not listed (AC 27).
+  const shownHaving = chosenIds === null ? undefined : sql`${shownPrice} is not null`;
   // Page first, then lines (S19.6 § Statement plan): the grouped card statement is the derived table
   // page_cards, limited and offset as before, with its rank in the same order; the lines subquery runs in
   // the select above it, so once per card of the page and never for a skipped row.
@@ -572,6 +649,7 @@ async function readCategoryPage(
         .innerJoin(textOffer, joinTextOfferSet())
         .where(and(visibleProductWhere(), visibleOfferWhere(), inSubtree(category.id), listedWhere))
         .groupBy(products.id, categories.id, textOffer.id)
+        .having(shownHaving)
         .orderBy(...order)
         .limit(CATEGORY_PAGE_SIZE)
         .offset((page - 1) * CATEGORY_PAGE_SIZE)
@@ -602,6 +680,7 @@ async function readCategoryPage(
           ),
         )
         .groupBy(products.id, categories.id, scope.fit, textOffer.id)
+        .having(shownHaving)
         .orderBy(...carOrder)
         .limit(CATEGORY_PAGE_SIZE)
         .offset((page - 1) * CATEGORY_PAGE_SIZE)
@@ -631,13 +710,7 @@ async function readCategoryPage(
     }));
   }
 
-  const state: CategoryListingState =
-    productCount === 0
-      ? fit !== null && fit.leftOutCount > 0
-        ? 'all-left-out'
-        : 'no-match'
-      : 'results';
-
+  const chosenSet = chosenIds === null ? null : new Set(chosenIds);
   return {
     slug: category.slug,
     name: category.name,
@@ -653,7 +726,7 @@ async function readCategoryPage(
       title: row.title,
       brand: row.brand,
       lowestPriceCents: row.lowestPriceCents,
-      ...listingShops(row.lines),
+      ...listingShops(row.lines, chosenSet),
       categorySlug: row.categorySlug,
       partNumber: row.partNumber?.trim() || null,
       fitGroup: row.fitGroup,
@@ -667,6 +740,7 @@ async function readCategoryPage(
     indexable,
     attributeFilter,
     withoutVolumeCount,
+    shops: categoryShops(shopsRead.strip, shopsRead.chosen),
   };
 }
 
@@ -685,6 +759,13 @@ async function readCategoryPage(
  * decision, on a category with the engine-oil filter set only (S18.4); on any
  * other category they are ignored and
  * `attributeFilter` is null.
+ *
+ * `shops` is the shop filter (S19.12): shopsArg(parseShopParam(tienda)), the
+ * chosen slugs sorted and joined by ",", or null. Only the slugs that name a
+ * public shop of the subtree count (AC 3); the others are ignored as if absent.
+ * With a valid one, productCount, pageCount and fit describe the list narrowed to
+ * the chosen shops, and the past-the-last decision follows it. `shops` (the strip)
+ * never follows it.
  *
  * `vehicleId` is `selectedVehicleId(car)`: the id of a selected car, else null.
  * With null the listing, the counts and the cards are exactly the no-car ones,
@@ -708,10 +789,11 @@ export async function getPublicCategoryPage(
   viscosity: string | null = null,
   volumeMl: number | null = null,
   acea: string | null = null,
+  shops: string | null = null,
 ): Promise<PublicCategoryPage | null> {
   if (!isWellFormedSlug(slug)) return null;
   try {
-    return await readCategoryPage(slug, page, brand, sort, vehicleId, { viscosity, volumeMl, acea });
+    return await readCategoryPage(slug, page, brand, sort, vehicleId, { viscosity, volumeMl, acea }, shopsFromArg(shops));
   } catch (error) {
     // The Postgres code lives on the cause of Drizzle's wrapper. Never the message.
     console.error(

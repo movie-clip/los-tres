@@ -73,6 +73,9 @@ const card = (fitGroup: CategoryProductCard['fitGroup']): CategoryProductCard =>
     { offerId: 2, shopName: 'Tienda B', priceCents: 1649, isBestPrice: false },
   ],
   savingCents: 500,
+  hiddenShopCount: 0,
+  cheapestHidden: null,
+  samePrice: false,
   categorySlug: CHILDREN[1].slug,
   partNumber: null,
   fitGroup,
@@ -109,6 +112,7 @@ function categoryIn(
     indexable: true,
     attributeFilter: null,
     withoutVolumeCount: null,
+    shops: [],
   };
 }
 

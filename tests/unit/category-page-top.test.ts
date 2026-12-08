@@ -96,6 +96,9 @@ const card = (fitGroup: CategoryProductCard['fitGroup']): CategoryProductCard =>
     { offerId: 2, shopName: 'Tienda B', priceCents: 3499, isBestPrice: false },
   ],
   savingCents: 500,
+  hiddenShopCount: 0,
+  cheapestHidden: null,
+  samePrice: false,
   categorySlug: 'aceite-de-motor',
   partNumber: null,
   fitGroup,
@@ -138,6 +141,7 @@ function category(o: Shape = {}): PublicCategoryPage {
     indexable: true,
     attributeFilter: null,
     withoutVolumeCount: null,
+    shops: [],
   };
 }
 

@@ -22,7 +22,7 @@ import {
 } from '@/components/CategoryFilters';
 import { filtersView, type FilterTranslator } from '@/components/category-filter-copy';
 import type { CarContext } from '@/server/car/state';
-import type { CategoryBrand, CategoryProductCard, PublicCategoryPage } from '@/server/catalogue/category-page';
+import type { CategoryBrand, CategoryProductCard, CategoryShop, PublicCategoryPage } from '@/server/catalogue/category-page';
 import {
   NO_ATTRIBUTE_SELECTION,
   categoryPageArgs,
@@ -254,7 +254,7 @@ describe('FilterSheet and FilterSheetButton (below 64rem)', () => {
     }
   });
 
-  it('draws the brand group first, then the attribute groups, after the head (AC 1, 8)', () => {
+  it('draws the brand group first, then the attribute groups, after the head, with no Tienda group (AC 1, 8; S19.12)', () => {
     const html = draw('sheet', viewOf(NO_ATTRIBUTE_SELECTION));
     expect(tagsOf(html, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['brand', 'viscosity', 'volume', 'acea']);
     expect(html.indexOf('</h2>')).toBeLessThan(html.indexOf('data-testid="filter-group"'));
@@ -314,7 +314,7 @@ describe('FilterColumn (from 64rem)', () => {
     }
   });
 
-  it('draws the brand group first, then the attribute groups, every group open (AC 1, 10)', () => {
+  it('draws the brand group first, then the attribute groups, every group open, with no Tienda group (AC 1, 10; S19.12)', () => {
     const html = draw('column', viewOf(NO_ATTRIBUTE_SELECTION));
     expect(tagsOf(html, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['brand', 'viscosity', 'volume', 'acea']);
     expect(openingTags(html).filter((tag) => tag.startsWith('<details') && !tag.includes('filter-more'))).toHaveLength(0);
@@ -391,7 +391,7 @@ describe('a filter group (AC 1, 13, 14, 40, 60)', () => {
   const html = draw('column', viewOf(select({ viscosity: '5W-30' })));
   const groups = groupsOf(html);
 
-  it('draws one group per drawn group, the brand first, each with its data-group', () => {
+  it('draws one group per drawn group, the brand first with no Tienda group, each with its data-group', () => {
     expect(tagsOf(html, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['brand', 'viscosity', 'volume', 'acea']);
   });
 
@@ -973,6 +973,9 @@ const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): C
     { offerId: 2, shopName: 'Tienda B', priceCents: 2499, isBestPrice: false },
   ],
   savingCents: 500,
+  hiddenShopCount: 0,
+  cheapestHidden: null,
+  samePrice: false,
   categorySlug: OIL,
   partNumber: null,
   fitGroup,
@@ -1005,9 +1008,28 @@ function oilPage(
     indexable: true,
     attributeFilter: buildFilterGroups(facets, selection),
     withoutVolumeCount: 0,
+    shops: [],
     ...rest,
   };
 }
+
+/** S19.12: a list's shops as the reader gives them (Autodoc the top, Amazon and Oscaro cheapest once, Norauto never). */
+const shopRow = (slug: string, name: string, productCount: number, cheapestCount: number, cheapestTag: CategoryShop['cheapestTag'], chosen = false): CategoryShop => ({
+  slug,
+  name,
+  productCount,
+  cheapestCount,
+  cheapestTag,
+  chosen,
+});
+const STRIP_SHOPS: CategoryShop[] = [
+  shopRow('autodoc', 'Autodoc', 7, 6, 'top'),
+  shopRow('amazon', 'Amazon', 6, 1, 'other'),
+  shopRow('oscaro', 'Oscaro', 5, 1, 'other'),
+  shopRow('norauto', 'Norauto', 3, 0, null),
+];
+/** The same list with the named slugs chosen. */
+const chosenIn = (...slugs: string[]) => STRIP_SHOPS.map((shop) => (slugs.includes(shop.slug) ? { ...shop, chosen: true } : shop));
 
 /** The element tree the page returns, before it is rendered: the props it hands to its client components. */
 async function pageElement(
@@ -1070,10 +1092,14 @@ describe('the page with the panel drawn and no selection (AC 1, 4, 8, 22, 47)', 
     expect(tagsOf(html, 'filter-remove-all')).toHaveLength(0);
   });
 
-  it('draws the brand group first in the sheet and in the column, then the three attribute groups (AC 1)', async () => {
-    const { sheet, column } = parts(await renderPage(oilPage()));
-    for (const part of [sheet, column]) {
+  it('draws the Tienda group first when it draws, else the brand group first, then the three attribute groups (AC 1; S19.12 AC 22)', async () => {
+    const plain = parts(await renderPage(oilPage()));
+    for (const part of [plain.sheet, plain.column]) {
       expect(tagsOf(part, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['brand', 'viscosity', 'volume', 'acea']);
+    }
+    const shops = parts(await renderPage(oilPage({ shops: STRIP_SHOPS })));
+    for (const part of [shops.sheet, shops.column]) {
+      expect(tagsOf(part, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['shop', 'brand', 'viscosity', 'volume', 'acea']);
     }
   });
 
@@ -1118,13 +1144,31 @@ describe('the page with the panel drawn and no selection (AC 1, 4, 8, 22, 47)', 
     expect(html).toMatch(/class="_results_/);
   });
 
-  it('passes the parsed selection to the loader as its last three arguments, nulls explicit', async () => {
+  it('passes the parsed selection to the loader as its sixth to eighth arguments and the shops as its ninth, nulls explicit', async () => {
     await renderPage(oilPage(), { viscosidad: '5w-30', volumen: '4500', acea: 'a3-b4', pagina: '2' });
     expect(loaderCalls).toHaveLength(1);
     expect(loaderCalls[0]).toEqual(
       categoryPageArgs(OIL, parseCategoryListingQuery({ viscosidad: '5w-30', volumen: '4500', acea: 'a3-b4', pagina: '2' }), null),
     );
-    expect(loaderCalls[0].slice(5)).toEqual(['5W-30', 4500, 'A3/B4']);
+    expect(loaderCalls[0]).toHaveLength(9);
+    expect(loaderCalls[0].slice(5)).toEqual(['5W-30', 4500, 'A3/B4', null]);
+  });
+
+  // S19.12 TT-6 (AC 4): the page and its metadata read the loader with one 9-argument tuple, the shops one sorted key.
+  it('passes the chosen shops as one sorted key, the same tuple for the page and its metadata', async () => {
+    const query = { tienda: ['norauto', 'autodoc', 'norauto'] };
+    await renderPage(oilPage(), query);
+    const mod = await import('@/app/(public)/categoria/[slug]/page');
+    vi.stubEnv('SITE_NAME', 'Sitio de prueba');
+    try {
+      await mod.generateMetadata({ params: Promise.resolve({ slug: OIL }), searchParams: Promise.resolve(query) });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(loaderCalls).toHaveLength(2);
+    expect(loaderCalls[0]).toEqual(categoryPageArgs(OIL, parseCategoryListingQuery(query), null));
+    expect(loaderCalls[0][8]).toBe('autodoc,norauto');
+    expect(loaderCalls[1]).toEqual(loaderCalls[0]);
   });
 });
 
@@ -1768,7 +1812,7 @@ describe('the empty states (S19.5 TT-11, AC 22)', () => {
 });
 
 describe('the search page draws no filter and carries none of the parameters (AC 7, 44, D-2)', () => {
-  const QUERY = { q: 'aceite', pagina: '2', viscosidad: '5w-30', volumen: '4500', acea: 'a3-b4' };
+  const QUERY = { q: 'aceite', pagina: '2', viscosidad: '5w-30', volumen: '4500', acea: 'a3-b4', tienda: 'autodoc' };
 
   async function renderSearch(): Promise<string> {
     carHolder.current = selectedCar();
@@ -1794,7 +1838,8 @@ describe('the search page draws no filter and carries none of the parameters (AC
 
   it('draws no sheet, no column, no group, no strip, no "Quitar todos" and no note', async () => {
     const html = await renderSearch();
-    for (const testId of ['filter-sheet', 'filter-column', 'filter-group', 'filter-active', 'filter-remove-all', 'filter-note']) {
+    // S19.12 (AC 37, D-8): no shop strip, no shop bar and no hidden-shops text either.
+    for (const testId of ['filter-sheet', 'filter-column', 'filter-group', 'filter-active', 'filter-remove-all', 'filter-note', 'category-shop-strip', 'category-shop-card', 'category-shop-bar', 'card-hidden']) {
       expect(count(html, `data-testid="${testId}"`), testId).toBe(0);
     }
   });
@@ -1807,6 +1852,201 @@ describe('the search page draws no filter and carries none of the parameters (AC
     const names = [...everyHref(html).flatMap(namesOf), ...fields];
     expect(names).toContain('q');
     expect(names).toContain('coche');
-    for (const name of names) expect(['viscosidad', 'volumen', 'acea'], name).not.toContain(name);
+    for (const name of names) expect(['viscosidad', 'volumen', 'acea', 'tienda'], name).not.toContain(name);
+  });
+});
+
+// S19.12 TT-16 (AC 5 to 7, 12, 13, 19, 21 to 25, 36, 37, 42, 47; 03-ux § 3, § 4, § 8; 05-design D10, D11): the shop
+// strip, the shop bar and the Tienda group on the rendered page, with no script. The reader's shops are the fixture;
+// what the page does with them is read from the markup and the hrefs it writes.
+describe('the shop strip, the bar and the Tienda group on the page (S19.12 TT-16)', () => {
+  const sliceFrom = (html: string, testId: string, close: string) => {
+    const at = html.indexOf(`data-testid="${testId}"`);
+    return at === -1 ? '' : html.slice(html.lastIndexOf('<', at), html.indexOf(close, at) + close.length);
+  };
+  const stripOf = (html: string) => sliceFrom(html, 'category-shop-strip', '</section>');
+  const barOf = (html: string) => sliceFrom(html, 'category-shop-bar', '</div>');
+  const cardOf = (html: string, slug: string) => {
+    const at = html.indexOf(`data-shop="${slug}"`);
+    return html.slice(html.lastIndexOf('<a', at), html.indexOf('</a>', at) + '</a>'.length);
+  };
+  const CHOSEN = oilPage({
+    shops: chosenIn('amazon'),
+    selectedBrand: BRAND_CASTROL,
+    selection: select({ viscosity: '5W-30' }),
+    sort: 'name',
+    page: 2,
+    pageCount: 3,
+    productCount: 60,
+  });
+  const CHOSEN_QUERY = { tienda: 'amazon', marca: 'castrol', viscosidad: '5w-30', orden: 'nombre', pagina: '2' };
+  const REST = `marca=castrol&viscosidad=5w-30`;
+
+  it('draws the strip as the first child of the results column, then the bar, the filter strip and the toolbar (AC 12, 25)', async () => {
+    const html = await renderPage(CHOSEN, CHOSEN_QUERY);
+    const results = html.slice(html.indexOf('class="_results_'));
+    const firstId = /data-testid="([^"]+)"/.exec(results)?.[1];
+    expect(firstId).toBe('category-shop-strip');
+    const order = ['category-shop-strip', 'category-shop-bar', 'filter-active', 'category-toolbar'].map((id) =>
+      results.indexOf(`data-testid="${id}"`),
+    );
+    expect(order.every((at) => at > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    for (const part of [parts(html).sheet, parts(html).column]) {
+      expect(count(part, 'category-shop-strip'), 'not in the panel').toBe(0);
+      expect(count(part, 'category-shop-bar'), 'not in the panel').toBe(0);
+    }
+  });
+
+  it('is a section named by its h2 title, with the hint, one card per shop of the list in the reader order (AC 13, 14, 17)', async () => {
+    const strip = stripOf(await renderPage(oilPage({ shops: STRIP_SHOPS })));
+    const [section] = tagsOf(strip, 'category-shop-strip');
+    const [title] = tagsOf(strip, 'category-shop-strip-title');
+    expect(section.startsWith('<section')).toBe(true);
+    expect(title.startsWith('<h2')).toBe(true);
+    expect(attr(section, 'aria-labelledby')).toBe(attr(title, 'id'));
+    expect(text(strip.slice(strip.indexOf('<h2'), strip.indexOf('</h2>')))).toBe('4 tiendas venden estos aceites');
+    expect(text(sliceFrom(strip, 'category-shop-strip-hint', '</p>'))).toBe('Toca una para ver solo sus precios');
+    expect(tagsOf(strip, 'category-shop-card').map((tag) => attr(tag, 'data-shop'))).toEqual(['autodoc', 'amazon', 'oscaro', 'norauto']);
+    expect(tagsOf(strip, 'category-shop-card-wins').map((tag) => attr(tag, 'data-top'))).toEqual(['true', 'false', 'false']);
+    // The tile carries the card lines' initials rule (shopInitials), hidden from assistive technology.
+    expect(text(cardOf(strip, 'autodoc'))).toBe('AU Autodoc 7 productos Más barata en 6');
+  });
+
+  it('says "estos productos" on a category without the engine-oil filter set (AC 13, 21)', async () => {
+    const strip = stripOf(await renderPage(oilPage({ shops: STRIP_SHOPS, attributeFilter: null, sorts: ['price-asc', 'price-desc', 'name'] })));
+    expect(text(strip.slice(strip.indexOf('<h2'), strip.indexOf('</h2>')))).toBe('4 tiendas venden estos productos');
+  });
+
+  it('draws each card as one plain link toggling its shop, the brand, the attributes, the sort and the car kept, the page dropped (AC 5)', async () => {
+    const html = await renderPage(CHOSEN, CHOSEN_QUERY, selectedCar());
+    const expected = [
+      `/categoria/aceite-de-motor?${REST}&tienda=amazon&tienda=autodoc&orden=nombre&coche=${SLUG}`,
+      `/categoria/aceite-de-motor?${REST}&orden=nombre&coche=${SLUG}`,
+      `/categoria/aceite-de-motor?${REST}&tienda=amazon&tienda=oscaro&orden=nombre&coche=${SLUG}`,
+      `/categoria/aceite-de-motor?${REST}&tienda=amazon&tienda=norauto&orden=nombre&coche=${SLUG}`,
+    ];
+    const cards = tagsOf(stripOf(html), 'category-shop-card');
+    expect(cards.every((tag) => tag.startsWith('<a '))).toBe(true);
+    expect(cards.map((tag) => attr(tag, 'href'))).toEqual(expected);
+    // The Tienda chips are the same links, in the same order, in both renders (AC 22).
+    for (const part of [parts(html).sheet, parts(html).column]) {
+      expect(hrefsOf(groupHtml(part, 'shop'), 'filter-option')).toEqual(expected);
+    }
+  });
+
+  it('marks the chosen card as current with the drawn check and a name that says so, and no other card (AC 19)', async () => {
+    const strip = stripOf(await renderPage(CHOSEN, CHOSEN_QUERY));
+    const chosen = tagsOf(strip, 'category-shop-card').filter((tag) => attr(tag, 'aria-current') === 'true');
+    expect(chosen.map((tag) => attr(tag, 'data-shop'))).toEqual(['amazon']);
+    expect(tagsOf(strip, 'category-shop-card').map((tag) => attr(tag, 'data-chosen'))).toEqual(['false', 'true', 'false', 'false']);
+    // The tile and the check are decorative: two hidden marks on the chosen card, one on the others.
+    expect(count(cardOf(strip, 'amazon'), 'aria-hidden="true"')).toBe(2);
+    expect(count(cardOf(strip, 'autodoc'), 'aria-hidden="true"')).toBe(1);
+    expect(attr(chosen[0], 'aria-label')).toBe('Amazon: 6 productos. Más barata en 1 producto. Seleccionada, pulsa para quitar el filtro');
+    expect(attr(tagsOf(strip, 'category-shop-card')[0], 'aria-label')).toBe(
+      'Autodoc: 7 productos. Más barata en 6 productos. Pulsa para ver solo sus precios',
+    );
+  });
+
+  it('draws the bar naming the chosen shops, its link dropping every shop and keeping the rest (AC 25)', async () => {
+    const bar = barOf(await renderPage(CHOSEN, CHOSEN_QUERY, selectedCar()));
+    expect(text(bar.slice(bar.indexOf('<p'), bar.indexOf('</p>')))).toBe('Solo precios de Amazon');
+    const [clear] = tagsOf(bar, 'category-shop-bar-clear');
+    expect(clear.startsWith('<a ')).toBe(true);
+    expect(attr(clear, 'href')).toBe(`/categoria/aceite-de-motor?${REST}&orden=nombre&coche=${SLUG}`);
+    expect(text(sliceFrom(bar, 'category-shop-bar-clear', '</a>'))).toBe('Ver todas las tiendas');
+    expect(barOf(await renderPage(oilPage({ shops: STRIP_SHOPS })))).toBe('');
+  });
+
+  it('keeps the chosen shops in the pagination, the sort, the brand and attribute links, and drops them in every "Borrar filtros" (AC 6, 7; D11)', async () => {
+    const html = await renderPage(CHOSEN, CHOSEN_QUERY);
+    const kept = [
+      ...hrefsOf(html, 'pagination-prev'),
+      ...hrefsOf(html, 'pagination-next'),
+      ...hrefsOf(html, 'category-sort-option'),
+      ...hrefsOf(groupHtml(parts(html).column, 'brand'), 'filter-option'),
+      ...hrefsOf(groupHtml(parts(html).column, 'viscosity'), 'filter-option'),
+      ...hrefsOf(html, 'filter-active-remove'),
+    ];
+    expect(kept.length).toBeGreaterThan(8);
+    for (const href of kept) expect(new URL(href, 'http://h.invalid').searchParams.getAll('tienda'), href).toEqual(['amazon']);
+    const cleared = [...hrefsOf(html, 'filter-clear-all'), ...hrefsOf(html, 'filter-remove-all')];
+    expect(cleared.length).toBeGreaterThan(0);
+    for (const href of cleared) expect(href).toBe('/categoria/aceite-de-motor?orden=nombre');
+  });
+
+  it('counts a chosen shop on the "Filtros" button, offers "Borrar filtros" and draws no remove chip for it (AC 7)', async () => {
+    const html = await renderPage(oilPage({ shops: chosenIn('amazon', 'oscaro') }), { tienda: ['amazon', 'oscaro'] });
+    const [button] = tagsOf(html, 'filter-sheet-button');
+    expect(attr(button, 'aria-label')).toBe('Filtros, 2 seleccionados');
+    expect(text(sliceFrom(html, 'filter-sheet-button', '</button>'))).toBe('Filtros · 2');
+    expect(tagsOf(html, 'filter-active')).toHaveLength(0);
+    expect(tagsOf(html, 'filter-clear-all')).toHaveLength(2);
+  });
+
+  it('draws no strip, no bar and no Tienda group with one shop in the list (AC 12, 43)', async () => {
+    const html = await renderPage(oilPage({ shops: [STRIP_SHOPS[0]] }));
+    for (const testId of ['category-shop-strip', 'category-shop-bar']) expect(count(html, testId), testId).toBe(0);
+    expect(Object.keys(groupsOf(parts(html).column))).not.toContain('shop');
+  });
+
+  it('keeps the bar and the Tienda group with the one chosen shop when the list is down to it, and no strip (AC 12, A6)', async () => {
+    const html = await renderPage(oilPage({ shops: [{ ...STRIP_SHOPS[0], chosen: true }] }), { tienda: 'autodoc' });
+    expect(count(html, 'category-shop-strip')).toBe(0);
+    expect(text(barOf(html))).toContain('Solo precios de Autodoc');
+    expect(hrefsOf(groupHtml(parts(html).column, 'shop'), 'filter-option')).toEqual(['/categoria/aceite-de-motor']);
+  });
+
+  it('draws the panel and its button with the Tienda group alone (AC 24, D-11)', async () => {
+    const html = await renderPage(oilPage({ shops: STRIP_SHOPS, attributeFilter: null, brands: [BRAND_CASTROL] }));
+    expect(tagsOf(html, 'filter-column')).toHaveLength(1);
+    expect(tagsOf(html, 'filter-sheet-button')).toHaveLength(1);
+    expect(tagsOf(parts(html).sheet, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['shop']);
+  });
+
+  it('draws the shop no-match card, with the strip, the bar and the panel kept and no count or card (AC 42)', async () => {
+    const html = await renderPage(
+      oilPage({ state: 'shop-no-match', productCount: 0, pageCount: 0, products: [], shops: chosenIn('norauto') }),
+      { tienda: 'norauto' },
+    );
+    const card = sliceFrom(html, 'category-empty', '</section>');
+    expect(text(card.slice(card.indexOf('<h2'), card.indexOf('</h2>')))).toBe('Ninguna tienda tiene estos productos con esos filtros.');
+    expect(text(card)).toContain('Prueba con otras tiendas o borra los filtros para ver todos los productos.');
+    const [action] = tagsOf(card, 'category-empty-action');
+    expect(attr(action, 'href')).toBe('/categoria/aceite-de-motor');
+    expect(text(sliceFrom(card, 'category-empty-action', '</a>'))).toBe('Borrar filtros');
+    for (const testId of ['category-shop-strip', 'category-shop-bar', 'filter-column', 'filter-sheet']) {
+      expect(count(html, `data-testid="${testId}"`), testId).toBe(1);
+    }
+    for (const testId of ['category-summary', 'category-card', 'category-sort', 'pagination-next']) {
+      expect(count(html, `data-testid="${testId}"`), testId).toBe(0);
+    }
+  });
+
+  it('draws the strip and the bar with links only: no button, form, field or script (AC 1, 20, 47)', async () => {
+    const html = await renderPage(CHOSEN, CHOSEN_QUERY);
+    for (const part of [stripOf(html), barOf(html)]) {
+      expect(part).not.toMatch(/<button\b|<input\b|<select\b|<form\b|<script\b|\son[a-z]+=/);
+    }
+  });
+
+  it('draws the strip on a group page with a car as on a leaf, the listing groups kept (AC 21, 36, 38)', async () => {
+    const group = oilPage({
+      slug: 'mantenimiento-del-coche',
+      name: 'Mantenimiento del coche',
+      ancestors: [],
+      attributeFilter: null,
+      sorts: ['price-asc', 'price-desc', 'name'],
+      fit: { fitsCount: 1, unknownCount: 1, leftOutCount: 0 },
+      products: [card('uno', 'fits'), card('dos', 'unknown')],
+      shops: chosenIn('autodoc'),
+    });
+    const html = await renderPage(group, { tienda: 'autodoc' }, selectedCar());
+    const strip = stripOf(html);
+    expect(text(strip.slice(strip.indexOf('<h2'), strip.indexOf('</h2>')))).toBe('4 tiendas venden estos productos');
+    expect(attr(tagsOf(strip, 'category-shop-card')[1], 'href')).toBe(`/categoria/mantenimiento-del-coche?tienda=amazon&tienda=autodoc&coche=${SLUG}`);
+    expect(text(barOf(html))).toContain('Solo precios de Autodoc');
+    expect(tagsOf(html, 'listing-group').map((tag) => attr(tag, 'data-group'))).toEqual(['fits', 'unknown']);
   });
 });

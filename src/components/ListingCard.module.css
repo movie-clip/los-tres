@@ -245,8 +245,9 @@
   clip-path: polygon(0 100%, 0 65%, 50% 0, 100% 65%, 100% 100%, 50% 35%);
 }
 
-/* The foot: the saving line in green, or the muted same-price sentence. Two classes
-   beat the .page p rule whatever the sheet order. */
+/* The foot: the saving line in green, the muted same-price sentence, or the ink line
+   naming the hidden cheapest shop (S19.12: not good news, so not green; read, so not
+   muted). Two classes beat the .page p rule whatever the sheet order. */
 .shops .foot {
   margin: var(--space-1) 0 0;
   padding: 0 var(--space-1);
@@ -262,6 +263,11 @@
 
 .shops .foot[data-kind='same'] {
   color: var(--color-muted);
+}
+
+.shops .foot[data-kind='cheapest-hidden'] {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
 }
 
 /* Visually hidden, not removed: the spoken twins. */

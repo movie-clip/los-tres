@@ -1,0 +1,197 @@
+/* The shop strip (S19.12, 03-ux section 4): a head of title and hint, then a row
+   of cards that scrolls sideways inside itself. 11rem and 9.5rem are the card
+   widths, 2.25rem and 2rem the tile sides and 0.875rem the check: constants of
+   this component, not tokens. Nothing moves; the scroll is the browser's. */
+
+.strip {
+  margin-bottom: var(--space-2);
+}
+
+/* Title and hint on one baseline row, the hint at the end; a column below 40rem. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: var(--space-1);
+}
+
+.title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+/* `.page p` mutes it already; the two-class selector keeps the size and colour
+   here whatever the sheet order. */
+:global(.page) .hint {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* The row: the padding and the equal negative margin keep the focus ring of the
+   first and last card inside the scroller (the Toolbar's rule). */
+.list {
+  display: flex;
+  gap: var(--space-1);
+  align-items: stretch;
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  overflow-x: auto;
+  list-style: none;
+}
+
+/* Cards never grow or shrink; a long name makes the row taller, never wider. */
+.item {
+  display: flex;
+  flex: 0 0 11rem;
+  min-width: 0;
+}
+
+/* One card is one link: tile beside name and count, the tag under both. */
+.card {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-1);
+  align-content: start;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--tap-target);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.card:hover {
+  border-color: var(--color-ink);
+}
+
+.card:hover .name {
+  text-decoration: underline;
+}
+
+.card:active {
+  background: var(--color-canvas);
+}
+
+.card:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* Chosen (U2): the faint amber fill, a 2px edge that reaches 3:1 on the page and
+   on the fill, and the ink check. The padding gives back the extra pixel, so the
+   card keeps its outer size. Hover and press keep the look. */
+.card[data-chosen='true'],
+.card[data-chosen='true']:hover,
+.card[data-chosen='true']:active {
+  padding: calc(var(--space-1) - 1px);
+  border: 2px solid var(--color-accent-edge);
+  background: var(--color-warning-bg);
+}
+
+/* The compact Shop tile: chip fill, never amber. */
+.tile {
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  box-sizing: border-box;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-chip-bg);
+  color: var(--color-chip-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+
+.name {
+  min-width: 0;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+/* Positioned, so the chosen card's check is drawn before it without taking its
+   width: the text wraps the same chosen or not, and the card keeps its size
+   (CR-1). */
+.count {
+  position: relative;
+  min-width: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+/* A filled shape clipped from an empty box: decorative, no text. Out of the
+   flow, in the column gap before the count, centred on its first line; it may
+   cross the tile's edge, above it. */
+.check {
+  position: absolute;
+  top: calc((var(--text-sm) * var(--leading-snug) - 0.875rem) / 2);
+  right: 100%;
+  margin-right: calc(var(--space-0) / 2);
+  width: 0.875rem;
+  height: 0.875rem;
+  background: var(--color-ink);
+  clip-path: polygon(0 55%, 15% 40%, 38% 62%, 85% 10%, 100% 25%, 38% 92%);
+}
+
+/* The tag: one box for both fills, under the tile and the text. Grey by default;
+   amber (U1) for the top count, with its edge so it stands out on the chosen
+   fill. The letters are ink on amber, never amber text. */
+.wins {
+  grid-column: 1 / -1;
+  justify-self: start;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: var(--space-1);
+  padding: var(--space-0) var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-chip-bg);
+  color: var(--color-chip-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.wins[data-top='true'] {
+  border-color: var(--color-accent-edge);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+@media (max-width: 39.99rem) {
+  .head {
+    flex-direction: column;
+    gap: var(--space-0);
+    align-items: flex-start;
+  }
+
+  .item {
+    flex-basis: 9.5rem;
+  }
+
+  .tile {
+    width: 2rem;
+    height: 2rem;
+  }
+}

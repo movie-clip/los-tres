@@ -341,7 +341,7 @@ performance at 10k products (S10.1), feed URL encryption (S10.3), the
 TOTP second factor (S2.2), Search Console, payee registration and network
 review requirements. Also deferred on 2026-10-26: the admin import button
 and reports (S3.2), per-shop link patterns (S3.6), the matching review queue
-(S7.2), brand aliases (S7.3), price and shop filters (S5.3; brand filter and sort shipped in S11.4), product images (S8.1),
+(S7.2), brand aliases (S7.3), price and shop filters (S5.3; brand filter and sort shipped in S11.4, and the shop filter on the category page in S19.12), product images (S8.1),
 price history (S8.3), the no-offers page (S8.4), feed attributes beyond engine oil (S8.6) and
 click counts (S1.3).
 

@@ -447,6 +447,10 @@ describe('the card (AC 16, 20)', () => {
         { offerId: dearest, shopName: await shopNameOf(dearest), priceCents: 3500, isBestPrice: false },
       ],
       savingCents: 1001,
+      // S19.12: the search passes no chosen shop, so nothing is hidden.
+      hiddenShopCount: 0,
+      cheapestHidden: null,
+      samePrice: false,
       categorySlug: 'aceites',
       fitGroup: null,
       oil: null,
@@ -896,6 +900,10 @@ describe('without a car the shape is unchanged (S5.8, AC 30)', () => {
           // S19.6: one line, not flagged (one price); one shop, so no saving.
           lines: [{ offerId: only, shopName: await shopNameOf(only), priceCents: 1200, isBestPrice: false }],
           savingCents: null,
+          // S19.12: nothing hidden; one offer is one price.
+          hiddenShopCount: 0,
+          cheapestHidden: null,
+          samePrice: true,
           categorySlug: expect.any(String),
           fitGroup: null,
           oil: null,

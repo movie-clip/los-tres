@@ -73,6 +73,9 @@ const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): C
     { offerId: 2, shopName: 'Tienda B', priceCents: 2499, isBestPrice: false },
   ],
   savingCents: 500,
+  hiddenShopCount: 0,
+  cheapestHidden: null,
+  samePrice: false,
   categorySlug: OIL,
   partNumber: null,
   fitGroup,
@@ -100,6 +103,7 @@ function oilPage(over: Partial<PublicCategoryPage> = {}): PublicCategoryPage {
     indexable: true,
     attributeFilter: null,
     withoutVolumeCount: 0,
+    shops: [],
     ...over,
   };
 }
