@@ -2493,10 +2493,54 @@ describe('seams (S19.7 the compare island: script-free card, picks kept in the t
     for (const file of COMPARE_FILES) expect(codeOfFile(file).length, file).toBeGreaterThan(100);
   });
 
-  it('lets ListingCard.tsx import exactly one client module, ./CompareTick (AC 10)', () => {
-    expect(clientImports(codeOfFile('src/components/ListingCard.tsx'))).toEqual(['./CompareTick']);
+  // CR-1 (08-integration § Finding (b)): the card once imported ./CompareTick, which pulled the whole island into
+  // /buscar's client chunks. The truth now: the card imports no client module and takes the tick as a slot; only
+  // the category page places CompareTick; and no compare client module is reachable from the search page.
+  it('lets ListingCard.tsx import no client module and no compare module: the tick is a slot (AC 10, CR-1)', () => {
+    expect(clientImports(codeOfFile('src/components/ListingCard.tsx'))).toEqual([]);
+    expect(codeOfFile('src/components/ListingCard.tsx')).not.toMatch(/from\s+['"][^'"]*[Cc]ompare/);
     // The detector is not blind: the provider imports client modules of its own.
     expect(clientImports(codeOfFile('src/components/CompareProvider.tsx'))).toContain('./CompareTray');
+  });
+
+  it('imports CompareTick only in the category page (CR-1)', () => {
+    expect(offenders(/from\s+['"][^'"]*\/CompareTick['"]/, (file) => file === 'src/app/(public)/categoria/[slug]/page.tsx')).toEqual([]);
+    expect(codeOfFile('src/app/(public)/categoria/[slug]/page.tsx')).toMatch(/from\s+['"]@\/components\/CompareTick['"]/);
+  });
+
+  /** Every src file reachable from `entry` through relative and `@/` imports, resolved like the bundler does. */
+  const reachable = (entry: string): Set<string> => {
+    const seen = new Set<string>();
+    const code = new Map(sources().map((source) => [source.file, source.code]));
+    const resolve =(from: string, spec: string): string | null => {
+      const base = spec.startsWith('@/') ? path.join(root, 'src', spec.slice(2)) : path.join(root, path.dirname(from), spec);
+      const hit = ['.tsx', '.ts', '/index.tsx', '/index.ts'].map((ext) => base + ext).find((candidate) => existsSync(candidate));
+      return hit === undefined ? null : path.relative(root, hit).split(path.sep).join('/');
+    };
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      for (const match of (code.get(file) ?? '').matchAll(/(?:from|import)\s+['"]((?:\.{1,2}\/|@\/)[^'"]+)['"]/g)) {
+        const next = resolve(file, match[1]);
+        if (next !== null) visit(next);
+      }
+    };
+    visit(entry);
+    return seen;
+  };
+  const compareClient = (files: Set<string>) =>
+    [...files].filter((file) => /\/(Compare\w*|compare-[\w-]+)\.tsx?$/.test(file) && /^\s*['"]use client['"]/.test(readFileSync(path.join(root, file), 'utf8')));
+
+  it('reaches no compare client module from the search page, so /buscar ships none (AC 49, CR-1)', () => {
+    expect(compareClient(reachable('src/app/(public)/buscar/page.tsx'))).toEqual([]);
+    // Not vacuous: the walk reaches the card from search, and the island from the category page.
+    expect(reachable('src/app/(public)/buscar/page.tsx').has('src/components/ListingCard.tsx')).toBe(true);
+    expect(compareClient(reachable('src/app/(public)/categoria/[slug]/page.tsx')).sort()).toEqual([
+      'src/components/CompareProvider.tsx',
+      'src/components/CompareTick.tsx',
+      'src/components/CompareTray.tsx',
+      'src/components/CompareView.tsx',
+    ]);
   });
 
   it('names no compare module in the search page (AC 7)', () => {

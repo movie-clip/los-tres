@@ -1,7 +1,6 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 
 import { CategoryIllustration, type IllustrationKey } from './CategoryIllustration';
-import { CompareTick } from './CompareTick';
 import { FitMark, type FitMarkKind } from './FitMark';
 import styles from './ListingCard.module.css';
 import { ShopLine, type ShopLineProps } from './ShopLine';
@@ -54,10 +53,10 @@ export type ListingCardProps = {
   tags: { label: string; items: ListingCardTag[] } | null;
   shops: ListingCardShops;
   /**
-   * S19.7: the product's compare tick, placed as the last row of the product part. Only the category page passes
-   * it; the group and search pages pass nothing. The tick renders nothing on the server (AC 9, 10).
+   * S19.7: the last row of the product part, the compare tick. Only the category page passes it, built there, so
+   * this file imports no client module and the group and search routes carry no compare script (AC 9, 10; CR-1).
    */
-  compare?: { productSlug: string };
+  compareTick?: ReactNode;
 };
 
 function Twin({ label }: { label: ListingCardLabel }) {
@@ -92,7 +91,7 @@ export function ListingCard({
   headingLevel,
   tags,
   shops,
-  compare,
+  compareTick,
 }: ListingCardProps) {
   const countId = useId();
   const markId = useId();
@@ -158,7 +157,7 @@ export function ListingCard({
             ))}
           </ul>
         )}
-        {compare === undefined ? null : <CompareTick productSlug={compare.productSlug} />}
+        {compareTick ?? null}
       </div>
       <div className={styles.shops}>
         <p id={countId} className={styles.count} data-testid="card-shop-count">

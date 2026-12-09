@@ -19,6 +19,7 @@ import { CategorySort } from '@/components/CategorySort';
 import { CategorySortScroll } from '@/components/CategorySortScroll';
 import { CATEGORY_TOOLBAR_ID, CategoryToolbar } from '@/components/CategoryToolbar';
 import { CompareProvider } from '@/components/CompareProvider';
+import { CompareTick } from '@/components/CompareTick';
 import { CountsLine } from '@/components/CountsLine';
 import { DemoNotice } from '@/components/DemoNotice';
 import { ListingCards } from '@/components/ListingCards';
@@ -340,7 +341,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     key: product.slug,
     headingLevel: product.fitGroup === null ? (2 as const) : (3 as const),
     ...listingCardProps(product, buildCardShopsView(product), cardCopy),
-    ...(compare === null ? {} : { compare: { productSlug: product.slug } }),
+    ...(compare === null ? {} : { compareTick: <CompareTick productSlug={product.slug} /> }),
   });
 
   // The shop strip and the bar (S19.12, D10): from the one shop list, so their names and counts agree. The strip

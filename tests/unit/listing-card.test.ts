@@ -6,6 +6,7 @@ import { createTranslator } from 'use-intl/core';
 import { describe, expect, it } from 'vitest';
 
 import { CompareProvider } from '@/components/CompareProvider';
+import { CompareTick } from '@/components/CompareTick';
 import { compareStrings, type CompareTranslator } from '@/components/compare-copy';
 import { CARD_LINES_SHOWN, ListingCard } from '@/components/ListingCard';
 import { listingCardProps, type ListingCardCopy } from '@/components/listing-card-copy';
@@ -387,14 +388,18 @@ describe('ListingCard: the name link height and the tiny layout (CR-1, CR-2)', (
 });
 
 // S19.7 test target 10 (04-design § Client and server split, AC 9, 10): the tick is a client piece that renders
-// nothing on the server, so a card with `compare` is today's static markup, and the provider is only its children.
+// nothing on the server, so a card given the tick slot (CR-1) is today's static markup, and the provider is only its children.
 describe('ListingCard: the compare tick adds no server markup (S19.7 AC 9, 10)', () => {
   it('renders the same static markup with and without compare', () => {
     const product = card({ oil: OIL });
     const props = listingCardProps(product, buildCardShopsView(product), COPY);
     const without = renderToStaticMarkup(createElement(ListingCard, { ...props, headingLevel: 2 }));
     const withTick = renderToStaticMarkup(
-      createElement(ListingCard, { ...props, headingLevel: 2, compare: { productSlug: product.slug } }),
+      createElement(ListingCard, {
+        ...props,
+        headingLevel: 2,
+        compareTick: createElement(CompareTick, { productSlug: product.slug }),
+      }),
     );
     expect(withTick).toBe(without);
     expect(withTick).not.toMatch(/compare|Comparar|checkbox/);
