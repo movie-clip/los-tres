@@ -84,7 +84,7 @@ const SELECTED: CarContext = {
   path: null,
 };
 
-const card = (fitGroup: CategoryProductCard['fitGroup']): CategoryProductCard => ({
+const card = (fitGroup: CategoryProductCard['fitGroup']): PublicCategoryPage['products'][number] => ({
   slug: 'aceite-uno',
   title: 'Aceite uno 5W-30',
   brand: 'Castrol',
@@ -103,6 +103,7 @@ const card = (fitGroup: CategoryProductCard['fitGroup']): CategoryProductCard =>
   partNumber: null,
   fitGroup,
   oil: null,
+  compare: { lowestOffer: { offerId: 1, shopName: 'Tienda A' }, oilDetail: null },
 });
 
 type Shape = {

@@ -233,3 +233,35 @@ describe('a filtered card holds public offers only (S19.12 TT-12, AC 44, guardra
     expect(cardOf(page?.products ?? [], A)).toMatchObject({ hiddenShopCount: 2, cheapestHidden: { shopName: 'Tienda Coleccion', priceCents: 100 } });
   });
 });
+
+// S19.7 test target 2 (AC 38, 50, guardrail 1): the compare facts of a card name a public offer only. Each cause
+// offer is A's cheapest: had one leaked, it would be compare.lowestOffer and move lowestPriceCents and shopCount.
+// With Tienda Visible B chosen, the record still holds A's real lowest public offer, Tienda Visible A's.
+describe('the compare facts hold public offers only (S19.7 test target 2, guardrail 1)', () => {
+  const read = async (where: Listing, withCar: boolean, shops: string | null = null) => {
+    const page = await getPublicCategoryPage(where === 'leaf' ? LEAF : GROUP, 1, null, 'price-asc', withCar ? carId : null, null, null, null, shops);
+    if (page === null) throw new Error(`${where} has no page`);
+    return page.products;
+  };
+  const SHOWN = [null, 'Tienda Visible B'] as const;
+  const COMPARE_CASES = SHOP_CASES.flatMap((entry) => SHOWN.map((shop) => [...entry, shop] as const));
+
+  it.each(COMPARE_CASES)('flag %s, %s, car %s, shop %s: lowestOffer is Tienda Visible A\'s offer, the figures the visible ones', async (mode, where, withCar, shop) => {
+    stubLocalFlag(mode);
+    const list = await read(where, withCar, shop === null ? null : slugOf[shop]);
+    const a = list.find((card) => card.slug === A);
+    if (a === undefined) throw new Error('A is not listed');
+    expect(a.compare.lowestOffer).toEqual({ offerId: visibleIds[0], shopName: 'Tienda Visible A' });
+    expect(a).toMatchObject({ lowestPriceCents: 2000, shopCount: 2 });
+    const json = JSON.stringify(list.map((card) => card.compare));
+    for (const cause of NON_PUBLIC_SHOPS) expect(json, cause).not.toContain(cause);
+  });
+
+  it('non-vacuity: with the flag on beside a loopback origin the collected offer is the lowest, filter or not', async () => {
+    stubLocalFlag('on');
+    for (const shop of [null, slugOf['Tienda Visible B']]) {
+      const a = (await read('leaf', false, shop)).find((card) => card.slug === A);
+      expect(a?.compare.lowestOffer.shopName).toBe('Tienda Coleccion');
+    }
+  });
+});

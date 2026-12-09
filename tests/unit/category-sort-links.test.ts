@@ -61,7 +61,7 @@ const SELECTED: CarContext = {
   path: null,
 };
 
-const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): CategoryProductCard => ({
+const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): PublicCategoryPage['products'][number] => ({
   slug,
   title: `Aceite ${slug}`,
   brand: 'Castrol',
@@ -80,6 +80,7 @@ const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): C
   partNumber: null,
   fitGroup,
   oil: { viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null, isBestPerLitre: false },
+  compare: { lowestOffer: { offerId: 1, shopName: 'Tienda A' }, oilDetail: { oilType: null, approvals: null } },
 });
 
 /** A page of aceite-de-motor as the loader returns it: four sorts, no selection, one page, no car. */

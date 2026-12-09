@@ -189,6 +189,11 @@ export function isViscosityGrade(value: string): value is ViscosityGrade {
   return (VISCOSITY_GRADES as readonly string[]).includes(value);
 }
 
+/** True for a key of the closed set, OIL_TYPES. */
+export function isOilType(value: string): value is OilType {
+  return (OIL_TYPES as readonly string[]).includes(value);
+}
+
 /** True for a token of the closed set, ACEA_SEQUENCES. */
 export function isAceaSequence(value: string): value is AceaSequence {
   return ACEA_SEQUENCES.some((sequence) => sequence.token === value);

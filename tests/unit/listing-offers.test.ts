@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { listingShops, type ListingOfferRow } from '@/server/catalogue/listing-offers';
+import { listingShops, lowestPublicOffer, type ListingOfferRow } from '@/server/catalogue/listing-offers';
 
 // S19.12 TT-9 (AC 28, 30, 32 to 34; 05-design D6, D7): a card's lines and figures with a chosen shop set. "Más
 // barata" is decided over every public offer before the partition, so a shown line keeps exactly its unfiltered
@@ -111,5 +111,40 @@ describe('listingShops with a chosen shop set (TT-9)', () => {
     });
     expect(listingShops(rows, null)).toEqual(plain);
     expect(shown(rows, [A, B, C])).toEqual(plain);
+  });
+});
+
+// S19.7 test target 1 (AC 38, 50): the compare record's offer is the product's real lowest public offer, whatever
+// the shop filter. Among lines at that price the first shown one wins; with none shown, the first line at it.
+describe('lowestPublicOffer (S19.7 test target 1)', () => {
+  const pick = (entry: ListingOfferRow) => ({ offerId: entry.offerId, shopName: entry.shopName });
+
+  it('with no filter is the first line', () => {
+    const rows = [row(A, 500), row(B, 700), row(C, 900)];
+    expect(lowestPublicOffer(rows, null)).toEqual(pick(rows[0]));
+  });
+
+  it('with a filter hiding the cheapest is still the cheapest, hidden, line', () => {
+    const rows = [row(A, 500), row(B, 700), row(C, 900)];
+    expect(lowestPublicOffer(rows, new Set([B, C]))).toEqual({ offerId: rows[0].offerId, shopName: 'Alfa' });
+  });
+
+  it('with every price equal under a filter names the first shown line', () => {
+    const rows = [row(A, 500), row(B, 500), row(C, 500)];
+    expect(lowestPublicOffer(rows, new Set([C, B]))).toEqual({ offerId: rows[1].offerId, shopName: 'Beta' });
+  });
+
+  it('with a shown and a hidden line tied at the lowest names the shown one', () => {
+    const rows = [row(A, 500), row(B, 500), row(C, 900)];
+    expect(lowestPublicOffer(rows, new Set([B]))).toEqual({ offerId: rows[1].offerId, shopName: 'Beta' });
+    // A shown line above the lowest price never wins over a hidden one at it.
+    expect(lowestPublicOffer(rows, new Set([C]))).toEqual({ offerId: rows[0].offerId, shopName: 'Alfa' });
+  });
+
+  it('with one offer is that offer, shown or hidden, and null with none', () => {
+    const rows = [row(A, 500)];
+    expect(lowestPublicOffer(rows, null)).toEqual(pick(rows[0]));
+    expect(lowestPublicOffer(rows, new Set([B]))).toEqual(pick(rows[0]));
+    expect(lowestPublicOffer([], null)).toBeNull();
   });
 });

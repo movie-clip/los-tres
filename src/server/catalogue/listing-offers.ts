@@ -38,6 +38,22 @@ export function listingOffersSql(productId: AnyColumn | SQL): SQL<ListingOfferRo
   return sql<ListingOfferRow[]>`(${lines})`;
 }
 
+/**
+ * The product's lowest public offer whatever the shop filter (S19.7 AC 38, 50): the first shown line at the
+ * lowest price when one exists, else the first line at it (hidden by the filter). With `chosen` null, rows[0].
+ * Null for no rows. The rows are listingOffersSql's, in its order; nothing is read beyond them (guardrail 1).
+ */
+export function lowestPublicOffer(
+  rows: readonly ListingOfferRow[],
+  chosen: ReadonlySet<number> | null,
+): { offerId: number; shopName: string } | null {
+  if (rows.length === 0) return null;
+  const lowest = Math.min(...rows.map((row) => row.priceCents));
+  const atLowest = rows.filter((row) => row.priceCents === lowest);
+  const found = atLowest.find((row) => chosen === null || chosen.has(row.shopId)) ?? atLowest[0];
+  return { offerId: found.offerId, shopName: found.shopName };
+}
+
 /** The card's lines and figures (listingShops). */
 export type ListingShops = {
   /** The shown lines: every public offer with no chosen set, else the chosen shops' offers only, in order. */

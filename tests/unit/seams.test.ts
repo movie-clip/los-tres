@@ -1919,6 +1919,39 @@ describe('seams (guardrails 1, 2 and 3, S15.3 attribute store)', () => {
   });
 });
 
+// S19.7 test target 4 (D-3 Q4): the compare facts ride on the category reader only. Search and similar products
+// select nothing new: only category-page.ts spreads compareOilColumns and calls lowestPublicOffer.
+describe('seams (S19.7 the compare facts are the category reader\'s only)', () => {
+  const CATEGORY_READER = 'src/server/catalogue/category-page.ts';
+  const spreadsCompare = /\.\.\.\s*compareOilColumns\b/;
+  const namesCompare = /\bcompareOilColumns\b/;
+  const callsLowest = /(?<!function\s)\blowestPublicOffer\s*\(/;
+  const namesLowest = /\blowestPublicOffer\b/;
+
+  it('spreads compareOilColumns and calls lowestPublicOffer in category-page.ts only', () => {
+    expect(offenders(spreadsCompare, (file) => file === CATEGORY_READER)).toEqual([]);
+    expect(offenders(callsLowest, (file) => file === CATEGORY_READER)).toEqual([]);
+    const reader = sources().find((entry) => entry.file === CATEGORY_READER)?.code ?? '';
+    expect(reader).toMatch(spreadsCompare);
+    expect(reader).toMatch(callsLowest);
+  });
+
+  it('keeps search and similar products from naming either', () => {
+    for (const file of ['src/server/catalogue/search-page.ts', 'src/server/catalogue/similar-products.ts']) {
+      const code = sources().find((entry) => entry.file === file)?.code ?? '';
+      expect(code.length, file).toBeGreaterThan(0);
+      expect(code, file).not.toMatch(namesCompare);
+      expect(code, file).not.toMatch(namesLowest);
+    }
+  });
+
+  it('can fail: the patterns catch a spread and a call, and not the definition', () => {
+    expect(spreadsCompare.test('select({ ...compareOilColumns })')).toBe(true);
+    expect(callsLowest.test('lowestPublicOffer(row.lines, null)')).toBe(true);
+    expect(callsLowest.test('export function lowestPublicOffer(rows')).toBe(false);
+  });
+});
+
 // S17.4 (guardrails 1 and 2; ACs 35, 54, 56; 06-design § Lanes item 3): the home's shops figure. The shops count
 // is the one definition of "a number of shops" and is read under the one visibility scope the product page uses,
 // so a future cause of hiding reaches it with no change to it. The home's catalogue call holds no SQL of its own.

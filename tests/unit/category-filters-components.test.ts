@@ -961,7 +961,7 @@ function selectedCar(): CarContext {
 }
 const NO_CAR: CarContext = { state: 'none', path: null };
 
-const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): CategoryProductCard => ({
+const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): PublicCategoryPage['products'][number] => ({
   slug,
   title: `Aceite ${slug}`,
   brand: 'Castrol',
@@ -981,6 +981,7 @@ const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): C
   fitGroup,
   // An oil row holding none of the three: no tag and no per-litre line (S17.2 AC 5).
   oil: { viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null, isBestPerLitre: false },
+  compare: { lowestOffer: { offerId: 1, shopName: 'Tienda A' }, oilDetail: { oilType: null, approvals: null } },
 });
 
 /** A page of `aceite-de-motor` as the loader returns it; every field is a default a test overrides. */
