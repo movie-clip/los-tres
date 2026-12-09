@@ -1,7 +1,8 @@
 /* "Cara a cara" (S19.7, 02-ux § 4.3, § 7): a native modal dialog filling the window at
    every width, on the canvas. The head is the car picker's; the body scrolls down, the
-   table region scrolls sideways with a sticky label column. 7rem, 9rem, 11rem, 5.5rem,
-   7.5rem and 10rem are this component's own sizes. */
+   table region scrolls sideways with a sticky label column. 8rem, 10rem, 11rem, 5.5rem,
+   7.5rem and 10rem are this component's own sizes: on a phone the label column holds
+   "Homologaciones" whole and a product column a bold "homologaciones" (CR-3, CR-4). */
 .dialog {
   box-sizing: border-box;
   width: 100%;
@@ -95,8 +96,18 @@
   margin-bottom: var(--space-2);
 }
 
+/* The Left-out note look, neutral (CR-5): the category page's own left-out note tint.
+   Two classes win over the composed tint whatever the sheet order. */
+.body .note {
+  border-left-color: var(--color-border-strong);
+  background: var(--color-chip-bg);
+}
+
 .scroll {
   overflow-x: auto;
+  /* A control scrolled into view stops right of the sticky label column, so its ring
+     shows (CR-2); the same width as the column. */
+  scroll-padding-left: 8rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-bg);
@@ -117,7 +128,7 @@
 .label {
   position: sticky;
   left: 0;
-  width: 7rem;
+  width: 8rem;
   border-right: 1px solid var(--color-border);
   background: var(--color-bg);
 }
@@ -135,8 +146,8 @@
 
 .head,
 .cell {
-  width: 9rem;
-  min-width: 9rem;
+  width: 10rem;
+  min-width: 10rem;
   border-left: 1px solid var(--color-border);
 }
 
@@ -219,6 +230,7 @@
 }
 
 .label {
+  overflow-wrap: normal;
   color: var(--color-muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
@@ -248,6 +260,11 @@
 
 .cell[data-winner='true'] .count {
   font-weight: var(--weight-bold);
+}
+
+/* A count is words, never broken inside one (CR-4); a long approval name still wraps anywhere. */
+.count {
+  overflow-wrap: normal;
 }
 
 .list {
@@ -286,6 +303,10 @@
 }
 
 @media (min-width: 40rem) {
+  .scroll {
+    scroll-padding-left: 11rem;
+  }
+
   .corner,
   .label {
     width: 11rem;
