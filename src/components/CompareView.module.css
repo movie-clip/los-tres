@@ -1,0 +1,313 @@
+/* "Cara a cara" (S19.7, 02-ux § 4.3, § 7): a native modal dialog filling the window at
+   every width, on the canvas. The head is the car picker's; the body scrolls down, the
+   table region scrolls sideways with a sticky label column. 7rem, 9rem, 11rem, 5.5rem,
+   7.5rem and 10rem are this component's own sizes. */
+.dialog {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--color-canvas);
+  color: var(--color-text);
+  overflow: hidden;
+}
+
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.dialog::backdrop {
+  background: var(--color-scrim);
+}
+
+.top {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--card-padding);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
+.title {
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-title);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+.title:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* "Cerrar": the Secondary button with a drawn cross after the label. */
+.close {
+  composes: home from './CategoryEmpty.module.css';
+  flex: none;
+  gap: var(--space-0);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.cross {
+  width: 0.75rem;
+  height: 0.75rem;
+  background: currentColor;
+  clip-path: polygon(20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%, 0 20%);
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--card-padding);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.body > * {
+  max-width: var(--content-width);
+  margin-inline: auto;
+}
+
+/* Two classes: the .page p rule of globals.css reaches into the dialog. */
+.body .meta {
+  margin-top: 0;
+  margin-bottom: var(--space-2);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.note {
+  composes: note from './ListingNote.module.css';
+  margin-bottom: var(--space-2);
+}
+
+.scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+}
+
+.scroll:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.corner,
+.label {
+  position: sticky;
+  left: 0;
+  width: 7rem;
+  border-right: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
+.head,
+.label,
+.cell,
+.corner {
+  box-sizing: border-box;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.head,
+.cell {
+  width: 9rem;
+  min-width: 9rem;
+  border-left: 1px solid var(--color-border);
+}
+
+.table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.head {
+  font-weight: var(--weight-regular);
+}
+
+.well {
+  display: flex;
+  box-sizing: border-box;
+  width: 5.5rem;
+  height: 5.5rem;
+  margin-bottom: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-chip-bg);
+}
+
+.well > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.brand,
+.size,
+.sub,
+.missing {
+  display: block;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.brand {
+  font-weight: var(--weight-medium);
+}
+
+.name {
+  display: block;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.name:hover,
+.name:focus-visible {
+  text-decoration: underline;
+}
+
+.name:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* "Ir ↗": the Primary button, the column's width on a phone and at most 10rem from 40rem. */
+.go {
+  composes: go from './BestPriceBar.module.css';
+  display: flex;
+  width: 100%;
+  max-width: none;
+  margin-top: var(--space-1);
+}
+
+.remove {
+  composes: home from './CategoryEmpty.module.css';
+  width: 100%;
+  margin-top: var(--space-1);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.label {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+}
+
+.cell {
+  color: var(--color-text);
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+/* A winner (amendment U2): the faint tint behind the cell; its words and, on counts, a
+   bold number carry the meaning. */
+.cell[data-winner='true'] {
+  background: var(--color-warning-bg);
+}
+
+.price {
+  display: block;
+  color: var(--color-price);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+}
+
+.cell[data-winner='true'] .count {
+  font-weight: var(--weight-bold);
+}
+
+.list {
+  margin: var(--space-0) 0 0;
+  padding: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.win {
+  display: block;
+  margin-top: var(--space-0);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.body .priceNote {
+  max-width: 42rem;
+  margin-top: var(--space-2);
+  margin-bottom: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (min-width: 40rem) {
+  .corner,
+  .label {
+    width: 11rem;
+  }
+
+  .head,
+  .cell {
+    width: auto;
+    min-width: 11rem;
+  }
+
+  .well {
+    width: 7.5rem;
+    height: 7.5rem;
+  }
+
+  .go {
+    width: auto;
+    max-width: 10rem;
+  }
+
+  .remove {
+    width: auto;
+  }
+}

@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createTranslator } from 'use-intl/core';
 import { describe, expect, it } from 'vitest';
 
+import { CompareProvider } from '@/components/CompareProvider';
+import { compareStrings, type CompareTranslator } from '@/components/compare-copy';
 import { CARD_LINES_SHOWN, ListingCard } from '@/components/ListingCard';
 import { listingCardProps, type ListingCardCopy } from '@/components/listing-card-copy';
 import type { CategoryProductCard, ListingOffer, OilRow } from '@/server/catalogue/category-page';
@@ -381,5 +383,32 @@ describe('ListingCard: the name link height and the tiny layout (CR-1, CR-2)', (
     expect(line).toMatch(/@media \(max-width: 17rem\)\s*\{\s*\.line\[data-size='compact'\]\s*\{[^}]*'tile shop go'/);
     expect(line).not.toMatch(/@media \(max-width: 14rem\)\s*\{\s*\.line\[data-size='compact'\]/);
     expect(line).toMatch(/@media \(max-width: 14rem\)\s*\{\s*\.line\[data-size='large'\]|@media \(max-width: 14rem\)\s*\{[^@]*\.line\[data-size='large'\]/);
+  });
+});
+
+// S19.7 test target 10 (04-design § Client and server split, AC 9, 10): the tick is a client piece that renders
+// nothing on the server, so a card with `compare` is today's static markup, and the provider is only its children.
+describe('ListingCard: the compare tick adds no server markup (S19.7 AC 9, 10)', () => {
+  it('renders the same static markup with and without compare', () => {
+    const product = card({ oil: OIL });
+    const props = listingCardProps(product, buildCardShopsView(product), COPY);
+    const without = renderToStaticMarkup(createElement(ListingCard, { ...props, headingLevel: 2 }));
+    const withTick = renderToStaticMarkup(
+      createElement(ListingCard, { ...props, headingLevel: 2, compare: { productSlug: product.slug } }),
+    );
+    expect(withTick).toBe(without);
+    expect(withTick).not.toMatch(/compare|Comparar|checkbox/);
+  });
+
+  it('renders CompareProvider on the server as its children only', () => {
+    const child = createElement('ul', { 'data-testid': 'child' }, 'x');
+    const html = renderToStaticMarkup(
+      createElement(CompareProvider, {
+        page: { categorySlug: 'aceite-de-motor', attributes: true, shopFilterOn: false, filterColumn: true, productHref: '/producto/{slug}' },
+        records: [],
+        strings: compareStrings(createTranslator({ locale: 'es-ES', messages, namespace: 'Compare' }) as unknown as CompareTranslator),
+      }, child),
+    );
+    expect(html).toBe('<ul data-testid="child">x</ul>');
   });
 });

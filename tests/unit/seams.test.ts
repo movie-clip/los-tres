@@ -2219,7 +2219,8 @@ describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread 
   it('keeps the line, the block and the approvals control free of client script (AC 44)', () => {
     // S19.6 (AC 31): the listing card, its list and its one mapping join the script-free files.
     // S19.12 (AC 20, 35, 47): the shop strip, the shop bar and their one view module join them.
-    for (const file of ['src/components/ProductHero.tsx', BLOCK, 'src/components/ProductAttributes.tsx', 'src/components/ProductGrid.tsx', 'src/components/ListingCard.tsx', 'src/components/ListingCards.tsx', 'src/components/listing-card-copy.ts', 'src/components/ShopStrip.tsx', 'src/components/ShopBar.tsx', 'src/components/shop-strip-copy.ts']) {
+    // S19.7 (AC 10): the compare record's server builder joins them; the card stays here and places one client tick.
+    for (const file of ['src/components/ProductHero.tsx', BLOCK, 'src/components/ProductAttributes.tsx', 'src/components/ProductGrid.tsx', 'src/components/ListingCard.tsx', 'src/components/ListingCards.tsx', 'src/components/listing-card-copy.ts', 'src/components/ShopStrip.tsx', 'src/components/ShopBar.tsx', 'src/components/shop-strip-copy.ts', 'src/components/compare-copy.ts']) {
       const raw = readFileSync(path.join(root, file), 'utf8');
       expect(raw, file).not.toMatch(/^\s*['"]use client['"]/m);
       expect(codeOf(file), file).not.toMatch(/\b(useState|useEffect|useLayoutEffect|useReducer|onClick|onToggle|addEventListener|dangerouslySetInnerHTML)\b|<script\b/);
@@ -2462,5 +2463,59 @@ describe('seams (guardrail 5, S19.4 the panel route reads q only)', () => {
       expect(readsRequest.test(text), text).toBe(true);
     }
     expect(readsRequest.test("new URL(request.url).searchParams.getAll('q')")).toBe(false);
+  });
+});
+
+// S19.7 test targets 10 and 11 (04-design § Client and server split, § Pick store; AC 9 to 11, guardrail 5): the
+// card's server part stays script-free and places one client tick; the search page names no compare module; the
+// picks never leave the tab: no request, no other storage, no cookie, no log, no address change.
+describe('seams (S19.7 the compare island: script-free card, picks kept in the tab)', () => {
+  const COMPARE_FILES = [
+    'src/components/compare-view.ts',
+    'src/components/compare-picks.ts',
+    'src/components/compare-copy.ts',
+    'src/components/CompareProvider.tsx',
+    'src/components/CompareTick.tsx',
+    'src/components/CompareTray.tsx',
+    'src/components/CompareView.tsx',
+  ];
+  const codeOfFile = (file: string) => sources().find((source) => source.file === file)?.code ?? '';
+  const clientImports = (code: string) =>
+    [...code.matchAll(/from\s+['"](\.\/[\w-]+)['"]/g)]
+      .map((match) => match[1])
+      .filter((spec) => {
+        const base = path.join(root, 'src/components', spec);
+        const file = ['.tsx', '.ts'].map((ext) => base + ext).find((candidate) => existsSync(candidate));
+        return file !== undefined && /^\s*['"]use client['"]/.test(readFileSync(file, 'utf8'));
+      });
+
+  it('finds every compare file, so the scans below are not vacuous', () => {
+    for (const file of COMPARE_FILES) expect(codeOfFile(file).length, file).toBeGreaterThan(100);
+  });
+
+  it('lets ListingCard.tsx import exactly one client module, ./CompareTick (AC 10)', () => {
+    expect(clientImports(codeOfFile('src/components/ListingCard.tsx'))).toEqual(['./CompareTick']);
+    // The detector is not blind: the provider imports client modules of its own.
+    expect(clientImports(codeOfFile('src/components/CompareProvider.tsx'))).toContain('./CompareTray');
+  });
+
+  it('names no compare module in the search page (AC 7)', () => {
+    const code = codeOfFile('src/app/(public)/buscar/page.tsx');
+    expect(code.length).toBeGreaterThan(100);
+    expect(code).not.toMatch(/compare|Compare/);
+  });
+
+  const LEAK = /(^|[^.\w$])fetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|\blocalStorage\b|cookie|indexedDB|\bconsole\.|\blocation\b|\bhistory\b|useRouter|next\/navigation|next\/link/;
+
+  it('makes no request and writes no cookie, localStorage, log, history or address in any compare file (AC 11)', () => {
+    for (const text of ['fetch(url)', 'navigator.sendBeacon(x)', 'document.cookie = 1', 'window.localStorage', 'console.log(x)', 'window.location.href', 'history.pushState()', "import { useRouter } from 'next/navigation'"]) {
+      expect(LEAK.test(text), text).toBe(true);
+    }
+    for (const file of COMPARE_FILES) expect(codeOfFile(file), file).not.toMatch(LEAK);
+  });
+
+  it('names sessionStorage in src only in CompareProvider.tsx (AC 11, 12)', () => {
+    expect(offenders(/\bsessionStorage\b/, (file) => file === 'src/components/CompareProvider.tsx')).toEqual([]);
+    expect(codeOfFile('src/components/CompareProvider.tsx')).toMatch(/\bwindow\.sessionStorage\b/);
   });
 });

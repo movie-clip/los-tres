@@ -1,6 +1,7 @@
 import { useId } from 'react';
 
 import { CategoryIllustration, type IllustrationKey } from './CategoryIllustration';
+import { CompareTick } from './CompareTick';
 import { FitMark, type FitMarkKind } from './FitMark';
 import styles from './ListingCard.module.css';
 import { ShopLine, type ShopLineProps } from './ShopLine';
@@ -52,6 +53,11 @@ export type ListingCardProps = {
   /** The tag list named by `label`; null draws no list and no gap. */
   tags: { label: string; items: ListingCardTag[] } | null;
   shops: ListingCardShops;
+  /**
+   * S19.7: the product's compare tick, placed as the last row of the product part. Only the category page passes
+   * it; the group and search pages pass nothing. The tick renders nothing on the server (AC 9, 10).
+   */
+  compare?: { productSlug: string };
 };
 
 function Twin({ label }: { label: ListingCardLabel }) {
@@ -77,7 +83,17 @@ function ShopRows({ lines }: { lines: ShopLineProps[] }) {
  * no stretched link, no hover fill and no client script: "Ver N más" is a native details. Display strings only;
  * the optional parts are sibling conditionals at fixed places.
  */
-export function ListingCard({ href, title, brand, spec, illustration, headingLevel, tags, shops }: ListingCardProps) {
+export function ListingCard({
+  href,
+  title,
+  brand,
+  spec,
+  illustration,
+  headingLevel,
+  tags,
+  shops,
+  compare,
+}: ListingCardProps) {
   const countId = useId();
   const markId = useId();
   const Heading = headingLevel === 3 ? 'h3' : 'h2';
@@ -142,6 +158,7 @@ export function ListingCard({ href, title, brand, spec, illustration, headingLev
             ))}
           </ul>
         )}
+        {compare === undefined ? null : <CompareTick productSlug={compare.productSlug} />}
       </div>
       <div className={styles.shops}>
         <p id={countId} className={styles.count} data-testid="card-shop-count">

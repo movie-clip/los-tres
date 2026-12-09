@@ -779,3 +779,29 @@ describe('#398 contrast floors, both schemes', () => {
     expect(contrastProblems(set, [['--color-muted', '--color-bg', TEXT]])).toEqual([]);
   });
 });
+
+// S19.7 (AC 30, 63; amendment U1): the compare modules are inside the scans above, and the tray is an ordinary
+// fixed element: no module of the island sets a z-index, so the top layer (the sheet, the picker, the view) lies
+// over it.
+describe('S19.7 the compare modules', () => {
+  const COMPARE_MODULES = [
+    'src/components/CompareTick.module.css',
+    'src/components/CompareTray.module.css',
+    'src/components/CompareView.module.css',
+  ];
+
+  it('are scanned by the rules above and set no z-index', () => {
+    const files = srcCss();
+    for (const file of COMPARE_MODULES) {
+      const found = files.find((f) => f.file === file);
+      expect(found, file).toBeDefined();
+      expect(blankComments(found?.text ?? ''), file).not.toMatch(/z-index/);
+    }
+  });
+
+  it('fixes the tray to the window and draws its amber rule', () => {
+    const tray = blankComments(readFileSync(path.join(root, 'src/components/CompareTray.module.css'), 'utf8'));
+    expect(tray).toMatch(/\.tray\s*\{[^}]*position:\s*fixed;/);
+    expect(tray).toMatch(/border-top:\s*3px solid var\(--color-accent\)/);
+  });
+});

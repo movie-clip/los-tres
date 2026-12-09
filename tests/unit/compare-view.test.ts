@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest';
+
+import { compareLines, fillSlots, lineWinners, type CompareOil, type CompareRecord } from '@/components/compare-view';
+
+// S19.7 test targets 6 and 7 (04-design § Test targets, § Decisions): the winner rule over integers and the
+// table's lines. Expected values are the story's (AC 37, 56, 57), written out here.
+
+const OIL: CompareOil = {
+  volumeText: '4 L',
+  perLitreCents: 649,
+  perLitreText: { text: '6,49 €/L', spoken: '6,49 € por litro' },
+  viscosity: '5W-30',
+  aceaText: 'A3/B4',
+  oilTypeText: 'Sintético',
+  approvals: ['VW 502.00', 'MB 229.5'],
+  approvalsCountText: '2 homologaciones',
+};
+
+function pick(slug: string, o: Partial<CompareRecord> = {}): CompareRecord {
+  return {
+    slug,
+    title: `Producto ${slug}`,
+    brand: 'Castrol',
+    illustration: 'aceite-de-motor',
+    priceCents: 2595,
+    priceText: '25,95 €',
+    shopName: 'Uno',
+    goHref: '/go/1',
+    shopCount: 2,
+    shopCountText: '2 tiendas',
+    oil: OIL,
+    ...o,
+  };
+}
+
+describe('lineWinners (S19.7 test target 6, AC 57)', () => {
+  it('marks the lowest when lower wins and the highest when higher wins', () => {
+    expect(lineWinners([2990, 3150, 3300], 'lower')).toEqual([true, false, false]);
+    expect(lineWinners([4, 2, 3], 'higher')).toEqual([true, false, false]);
+    expect(lineWinners([3150, 2990], 'lower')).toEqual([false, true]);
+  });
+
+  it('marks every value tied at the best', () => {
+    expect(lineWinners([2990, 2990, 3300], 'lower')).toEqual([true, true, false]);
+    expect(lineWinners([5, 2, 5], 'higher')).toEqual([true, false, true]);
+  });
+
+  it('marks nothing when all values are equal', () => {
+    expect(lineWinners([2990, 2990], 'lower')).toEqual([false, false]);
+    expect(lineWinners([3, 3, 3], 'higher')).toEqual([false, false, false]);
+  });
+
+  it('marks nothing when any value is missing, with two and with three picks', () => {
+    expect(lineWinners([649, null], 'lower')).toEqual([false, false]);
+    expect(lineWinners([649, 700, null], 'lower')).toEqual([false, false, false]);
+    expect(lineWinners([null, 1, 2], 'higher')).toEqual([false, false, false]);
+  });
+
+  it('marks nothing with fewer than two values', () => {
+    expect(lineWinners([5], 'higher')).toEqual([false]);
+    expect(lineWinners([], 'lower')).toEqual([]);
+  });
+
+  it('compares integers, never text: 999 is lower than 1000', () => {
+    expect(lineWinners([1000, 999], 'lower')).toEqual([false, true]);
+    expect(lineWinners([10, 9], 'higher')).toEqual([true, false]);
+  });
+});
+
+const keys = (lines: ReturnType<typeof compareLines>) => lines.map((line) => line.key);
+
+describe('compareLines (S19.7 test target 7, AC 35 to 37, 41, 57)', () => {
+  it('draws the seven lines in order on an engine-oil category', () => {
+    expect(keys(compareLines([pick('a'), pick('b')], true))).toEqual([
+      'best-price',
+      'per-litre',
+      'shops',
+      'viscosity',
+      'acea',
+      'type',
+      'approvals',
+    ]);
+  });
+
+  it('draws Mejor precio and Tiendas only on a category without a filter set', () => {
+    expect(keys(compareLines([pick('a', { oil: null }), pick('b', { oil: null })], false))).toEqual([
+      'best-price',
+      'shops',
+    ]);
+  });
+
+  it('does not draw a line no pick holds, and marks Sin dato cells with no winner where some lack it', () => {
+    const lines = compareLines(
+      [
+        pick('a', { oil: { ...OIL, oilTypeText: null, approvals: null, approvalsCountText: null, perLitreCents: 649 } }),
+        pick('b', { oil: { ...OIL, oilTypeText: null, perLitreCents: null, perLitreText: null } }),
+      ],
+      true,
+    );
+    expect(keys(lines)).not.toContain('type');
+    const perLitre = lines.find((line) => line.key === 'per-litre');
+    expect(perLitre?.cells).toEqual([
+      { held: true, winner: false },
+      { held: false, winner: false },
+    ]);
+    const approvals = lines.find((line) => line.key === 'approvals');
+    expect(approvals?.cells).toEqual([
+      { held: false, winner: false },
+      { held: true, winner: false },
+    ]);
+  });
+
+  it('scores price lower, shops higher and approvals by count higher', () => {
+    const lines = compareLines(
+      [
+        pick('a', { priceCents: 1000, shopCount: 2, oil: { ...OIL, approvals: ['x', 'y', 'z'] } }),
+        pick('b', { priceCents: 999, shopCount: 4, oil: { ...OIL, approvals: ['zzzzzzzzzzzzzzzzzzzz'] } }),
+      ],
+      true,
+    );
+    const winners = (key: string) => lines.find((line) => line.key === key)?.cells.map((cell) => cell.winner);
+    expect(winners('best-price')).toEqual([false, true]);
+    expect(winners('shops')).toEqual([false, true]);
+    expect(winners('approvals')).toEqual([true, false]);
+  });
+
+  it('never marks Viscosidad, ACEA or Tipo, even when they differ', () => {
+    const lines = compareLines(
+      [pick('a'), pick('b', { oil: { ...OIL, viscosity: '10W-40', aceaText: 'C3', oilTypeText: 'Mineral' } })],
+      true,
+    );
+    for (const key of ['viscosity', 'acea', 'type']) {
+      expect(lines.find((line) => line.key === key)?.cells.map((cell) => cell.winner), key).toEqual([false, false]);
+    }
+  });
+});
+
+describe('fillSlots (S19.7 test target 7)', () => {
+  it('fills {title}, {shop} and {slug}', () => {
+    expect(fillSlots('Ir a {shop}', { shop: 'Uno' })).toBe('Ir a Uno');
+    expect(fillSlots('/producto/{slug}?coche=x', { slug: 'castrol' })).toBe('/producto/castrol?coche=x');
+  });
+
+  it('fills in one pass: a title holding {shop} is not expanded', () => {
+    expect(fillSlots('Quitar {title} en {shop}', { title: 'Raro {shop}', shop: 'Uno' })).toBe('Quitar Raro {shop} en Uno');
+  });
+
+  it('leaves a placeholder with no value and any other brace text as it is', () => {
+    expect(fillSlots('{title} {count}', {})).toBe('{title} {count}');
+  });
+});
