@@ -132,6 +132,20 @@ describe('compareLines (S19.7 test target 7, AC 35 to 37, 41, 57)', () => {
     expect(winners('approvals')).toEqual([true, false]);
   });
 
+  it('gives no approvals winner to two picks with the same number of approvals, whatever the lists', () => {
+    const lines = compareLines(
+      [
+        pick('a', { oil: { ...OIL, approvals: ['VW 502.00', 'MB 229.5'] } }),
+        pick('b', { oil: { ...OIL, approvals: ['BMW LL-04', 'Ford WSS-M2C948-B'] } }),
+      ],
+      true,
+    );
+    expect(lines.find((line) => line.key === 'approvals')?.cells).toEqual([
+      { held: true, winner: false },
+      { held: true, winner: false },
+    ]);
+  });
+
   it('scores Precio / litro lower (CR-9)', () => {
     const lines = compareLines(
       [pick('a', { oil: { ...OIL, perLitreCents: 712 } }), pick('b', { oil: { ...OIL, perLitreCents: 649 } })],

@@ -17,14 +17,27 @@ function walk(dir: string): string[] {
   });
 }
 
-/** Source files under src/, as posix paths relative to the repo root, with code stripped of comments. */
-function sources(): { file: string; code: string }[] {
-  return walk(path.join(root, 'src'))
-    .filter((full) => SOURCE_FILE.test(full))
-    .map((full) => ({
-      file: path.relative(root, full).split(path.sep).join('/'),
-      code: stripComments(readFileSync(full, 'utf8')),
-    }));
+type SourceEntry = { file: string; code: string };
+
+let sourceTree: SourceEntry[] | undefined;
+
+/**
+ * Source files under src/, as posix paths relative to the repo root, with code stripped of comments. The tree is
+ * read and stripped once per run (owner ruling D-2) and every call returns that one frozen copy, so a test that
+ * mutated it would throw instead of changing what the later tests read.
+ */
+function sources(): SourceEntry[] {
+  sourceTree ??= Object.freeze(
+    walk(path.join(root, 'src'))
+      .filter((full) => SOURCE_FILE.test(full))
+      .map((full) =>
+        Object.freeze({
+          file: path.relative(root, full).split(path.sep).join('/'),
+          code: stripComments(readFileSync(full, 'utf8')),
+        }),
+      ),
+  ) as SourceEntry[];
+  return sourceTree;
 }
 
 /** Drops block comments and line comments (not a `//` that follows a colon, as in a URL). */

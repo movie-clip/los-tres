@@ -80,7 +80,8 @@ test.describe('home smoke and journey (#339)', () => {
     expect(await countIn('home-department-count')).toBe(n);
 
     // "Ver todo" opens the one group's page, which counts the same products (invariant I-1). The root lists
-    // more than one page, so its summary goes on with the page indicator after " · ".
+    // more than one page, but the summary is the toolbar count ("N productos · IVA incl."), not the page indicator,
+    // which is a separate span: the match stops at " ·" or at the end.
     await page.getByTestId('home-all-link').click();
     await expect(page).toHaveURL(new RegExp(`/categoria/${ROOT}$`));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(DEMO_CATEGORY_NAMES[ROOT]);

@@ -30,17 +30,3 @@ export function icuPlural(message: string, count: number): string {
     .replace(/\{countText\}/g, new Intl.NumberFormat('es-ES', { useGrouping: 'always' }).format(count))
     .replace(/#/g, new Intl.NumberFormat('es-ES').format(count));
 }
-
-/**
- * A regular expression for a message with one `{date, date, medium}`
- * placeholder, for example "Precio actualizado el 17 oct 2026". The date
- * itself changes per run, so only its shape is pinned.
- */
-export function dateMessagePattern(message: string): RegExp {
-  const [before, after] = message.split(/\{date, date, medium\}/);
-  if (before === undefined || after === undefined) {
-    throw new Error('message has no {date, date, medium} placeholder');
-  }
-  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^${escape(before)}\\d{1,2} [\\p{L}]{3,5}\\.? \\d{4}${escape(after)}$`, 'u');
-}

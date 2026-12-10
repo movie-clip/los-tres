@@ -198,7 +198,7 @@ describe('categoryListingParams and categoryListingPath with a selection (S15.5)
   });
 });
 
-// S17.1 (AC 39): the links of the one filter panel, its strip and "Quitar todos" are built by these same functions, so
+// S17.1 (AC 39): the links of the one filter panel, its strip and "Borrar filtros" are built by these same functions, so
 // the URL contract is the one above: no new parameter, the order marca, viscosidad, volumen, acea, orden, pagina, then
 // coche last and once; a change of choice never carries pagina. The page wiring is in
 // tests/unit/category-filters-components.test.ts, which reads the hrefs a rendered page writes.
@@ -219,7 +219,7 @@ describe('the links of the filter panel (S17.1, AC 39)', () => {
     );
   });
 
-  it('is the listing with no brand and no attribute for "Quitar todos", keeping the sort and the car (AC 24, D-3)', () => {
+  it('is the listing with no brand and no attribute for "Borrar filtros", keeping the sort and the car (AC 24, D-3)', () => {
     expect(categoryListingPath(CAT, { sort: 'name' })).toBe('/categoria/aceite-de-motor?orden=nombre');
     expect(withCar(categoryListingPath(CAT, { sort: 'name' }), CAR)).toBe('/categoria/aceite-de-motor?orden=nombre&coche=seat-leon');
     expect(withCar(categoryListingPath(CAT, { sort: 'price-asc' }), CAR)).toBe('/categoria/aceite-de-motor?coche=seat-leon');
