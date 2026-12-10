@@ -15,8 +15,11 @@ export type TreeOrigin =
   | { form: 'create-category'; groupId: number }
   | { form: 'rename' | 'reorder' | 'move' | 'remove' | 'filter-set'; id: number };
 
-/** The last answer of the screen, with the form that asked for it. */
-export type TreeShown = { origin: TreeOrigin | null; result: TreeActionState };
+/** What the admin typed in a name field, by form key, kept after any answer but a success (#562). */
+export type TreeKept = Readonly<Record<string, string>>;
+
+/** The last answer of the screen, with the form that asked for it, and the names kept per form. */
+export type TreeShown = { origin: TreeOrigin | null; result: TreeActionState; kept: TreeKept };
 
 export const PAGE_SLOT = 'page';
 export const nodeSlot = (id: number): string => `node-${id}`;
@@ -27,6 +30,33 @@ export const createCategoryForm = (groupId: number): string => `create-category-
 export const renameForm = (id: number): string => `rename-${id}`;
 export const moveForm = (id: number): string => `move-${id}`;
 export const filterSetForm = (id: number): string => `filter-set-${id}`;
+
+/** The key of the name field a form carries, or null for a form with no name field. */
+function nameFormKey(origin: TreeOrigin | null): string | null {
+  if (origin === null) return null;
+  if (origin.form === 'create-group') return CREATE_GROUP_FORM;
+  if (origin.form === 'create-category') return createCategoryForm(origin.groupId);
+  if (origin.form === 'rename') return renameForm(origin.id);
+  return null;
+}
+
+/**
+ * The kept names after an answer (#562, 02-ux § State table). For the form that was sent: a success clears its
+ * entry; any other answer (a refused name, a failure, gone, a result that is not an answer) keeps the submitted
+ * name exactly, untrimmed. Every other form's entry is left as it is; a form with no name sets nothing.
+ */
+export function nextKept(previous: TreeKept, origin: TreeOrigin | null, name: string | null, result: TreeActionState | null): TreeKept {
+  const key = nameFormKey(origin);
+  if (key === null || name === null) return previous;
+  const status = result?.status;
+  const success = origin?.form === 'rename' ? status === 'renamed' || status === 'unchanged' : status === 'created';
+  if (success) {
+    const rest: Record<string, string> = { ...previous };
+    delete rest[key];
+    return rest;
+  }
+  return { ...previous, [key]: name };
+}
 
 /** One of the two: a slot that holds the answer, or the form whose field holds it. */
 export type TreePlacement = { slot: string; field: null } | { slot: null; field: string };

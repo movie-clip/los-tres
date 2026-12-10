@@ -17,6 +17,7 @@ import {
   nodeSlot,
   renameForm,
   type TreeAnswer,
+  type TreeKept,
 } from './CategoryTreeSlot';
 import { FieldHint } from './FieldHint';
 import { ValueLine } from './ValueLine';
@@ -27,6 +28,8 @@ export type TreeNodeContext = {
   formAction: (form: FormData) => void;
   busy: boolean;
   answer: TreeAnswer;
+  /** What the admin typed per name field, kept after any answer but a success (#562); read even while an action runs. */
+  kept: TreeKept;
   /** Every group, in order, for the move select. */
   groups: { id: number; name: string }[];
   /** The one list of filter sets, in the select's order (S18.4). */
@@ -175,7 +178,7 @@ function NodeControls({ kind, id, name, nameId, previousId, nextId, groupId, fil
             id={`${fieldId}-name`}
             label={t('nameLabel')}
             labelledBy={nameId}
-            defaultValue={renameRefused ? (answer.typed ?? name) : name}
+            defaultValue={ctx.kept[renameKey] ?? name}
             error={renameRefused ? answer.fieldError : null}
             testId="tree-name-field"
           />
@@ -347,7 +350,7 @@ export function CategoryTreeGroup({ group, previousId, nextId, ctx }: CategoryTr
             <CategoryTreeNameField
               id={`${baseId}-add`}
               label={t('categoryNameLabel', { group: group.name })}
-              defaultValue={addRefused ? (answer.typed ?? '') : ''}
+              defaultValue={ctx.kept[addKey] ?? ''}
               error={addRefused ? answer.fieldError : null}
               hintId={hintId}
               testId="tree-add-category-name"
