@@ -66,8 +66,8 @@ export function filterLeftOutText(
 
 /**
  * The one view model of the panel (S17.1, S19.5), which FilterSheet, FilterColumn
- * and FilterStrip all render: the Tienda group first when it draws (S19.12), then
- * the brand group, then the attribute groups.
+ * and FilterStrip all render: the brand group, then the attribute groups, then
+ * the Tienda group last when it draws (S19.12; #601 D-8).
  * Every string is finished here. Every href comes from the page, built with
  * categoryListingPath and withCar, so the other selections, the sort and the car
  * are kept and the page number is dropped. Every count, visible or in a name, is
@@ -199,7 +199,7 @@ export function filtersView(
         ]
       : [];
 
-  const groups = [...shopGroup, ...brandGroup, ...attributeGroups];
+  const groups = [...brandGroup, ...attributeGroups, ...shopGroup];
   if (groups.length === 0) return null;
 
   // One remove chip per selection: brand first, then the attribute groups in group order. A chosen shop has none:

@@ -172,6 +172,9 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   // The fit line (S19.5, 05-design C4): fits or none with a selected car, choose with no car or an
   // unrecognised one, nothing when the vehicle list is unavailable. Its action is the header picker's
   // own no-script link, returning to this listing (D4b).
+  // The chosen shops (S19.12): the valid ones the loader kept, as slugs; every link but the clearing ones keeps
+  // them (D11). The listing builder sorts them. The no-fit line names them when there is one (#601 D-6).
+  const shops = chosenShops(category.shops);
   let fitLine = null;
   if (carProps !== null) {
     const links = carLinks(car, categoryOwnPath(category));
@@ -197,7 +200,15 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
               action={action}
             />
           ) : (
-            <CategoryFitLine state="none" lead={t('fitLineNone', { car: car.vehicle.name })} action={action} />
+            <CategoryFitLine
+              state="none"
+              lead={
+                shops.length > 0
+                  ? t('fitLineNoneShops', { car: car.vehicle.name, count: shops.length })
+                  : t('fitLineNone', { car: car.vehicle.name })
+              }
+              action={action}
+            />
           );
       }
     } else {
@@ -211,9 +222,6 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const filter = category.attributeFilter;
   const attributes = filter?.selection ?? NO_ATTRIBUTE_SELECTION;
   const attributesActive = (filter?.activeKeys.length ?? 0) > 0;
-  // The chosen shops (S19.12): the valid ones the loader kept, as slugs; every link but the clearing ones keeps
-  // them (D11). The listing builder sorts them.
-  const shops = chosenShops(category.shops);
   // Every link keeps the sort, the brand, the attributes and the shops it does not change. A page below 2 is the clean path.
   const pageHref = (page: number) =>
     withCar(
@@ -286,7 +294,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     label: attributesActive ? t('filterNoMatchAction') : t('noMatchAction'),
   };
 
-  // The panel: one view, the Tienda group first when it draws, then the brand, drawn as the popover sheet below 64rem and the column from 64rem,
+  // The panel: one view, the brand, the attributes, then the Tienda group last when it draws (#601 D-8), drawn as the popover sheet below 64rem and the column from 64rem,
   // and its strip above the toolbar. Null when no group draws: no panel, no strip, no button (AC 3).
   // Every link keeps the selections it does not change, the sort and the car, and drops the page.
   const brandHref = (brandSlug: string | null) =>

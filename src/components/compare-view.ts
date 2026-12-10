@@ -112,6 +112,35 @@ export function compareLines(picks: readonly CompareRecord[], attributes: boolea
   });
 }
 
+/**
+ * #640: the air left between a focused control and the sticky labels or the region's right edge, in px. It equals
+ * --space-1 (0.5rem); a named constant, not a token read, because it is a scroll offset and reading the token would
+ * cost a getComputedStyle on every focus.
+ */
+export const REVEAL_CLEARANCE_PX = 8;
+
+export type RevealGeometry = {
+  /** The right edge of the sticky label column. */
+  labelRight: number;
+  /** The region's inner right edge, without its vertical scrollbar. */
+  regionRight: number;
+  targetLeft: number;
+  targetRight: number;
+};
+
+/**
+ * #640 S6: the scrollLeft change that brings a focused control clear of the labels (negative) or of the right edge
+ * (positive), 0 when it is in view. A control wider than the gap keeps its left edge clear of the labels.
+ */
+export function revealScrollDelta({ labelRight, regionRight, targetLeft, targetRight }: RevealGeometry): number {
+  if (targetLeft < labelRight) return targetLeft - labelRight - REVEAL_CLEARANCE_PX;
+  if (targetRight > regionRight) {
+    const toRight = targetRight - regionRight + REVEAL_CLEARANCE_PX;
+    return Math.min(toRight, Math.max(0, targetLeft - labelRight - REVEAL_CLEARANCE_PX));
+  }
+  return 0;
+}
+
 export type SlotValues = Partial<Record<'title' | 'shop' | 'slug', string>>;
 
 /**

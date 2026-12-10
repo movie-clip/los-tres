@@ -695,14 +695,14 @@ const chosen = (entry: CategoryShop): CategoryShop => ({ ...entry, chosen: true 
 const tiendaOf = (href: string) => new URL(href, 'http://h.invalid').searchParams.getAll('tienda');
 
 describe('filtersView: the Tienda group (S19.12 AC 22 to 24; D10)', () => {
-  it('is the first group, key shop and label "Tienda", before the brand and the attribute groups', () => {
+  it('is the last group, key shop and label "Tienda", after the brand and the attribute groups (#601 7c, D-8)', () => {
     const built = drawn({ shops: [AUTODOC, AMAZON] });
-    expect(built.groups.map((group) => group.key)).toEqual(['shop', 'brand', 'viscosity', 'volume', 'acea']);
+    expect(built.groups.map((group) => group.key)).toEqual(['brand', 'viscosity', 'volume', 'acea', 'shop']);
     expect(groupOf(built, 'shop').label).toBe('Tienda');
   });
 
   it('draws with two shops of the list, and not with one or none when nothing is chosen', () => {
-    expect(drawn({ shops: [AUTODOC, AMAZON] }).groups[0].key).toBe('shop');
+    expect(drawn({ shops: [AUTODOC, AMAZON] }).groups.at(-1)?.key).toBe('shop');
     expect(drawn({ shops: [AUTODOC] }).groups.map((group) => group.key)).not.toContain('shop');
     expect(drawn({ shops: [] }).groups.map((group) => group.key)).not.toContain('shop');
   });

@@ -1,20 +1,21 @@
-"use client";
+'use client';
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from 'react';
 
-import { CategoryIllustration } from "./CategoryIllustration";
-import type { CompareStrings } from "./compare-copy";
+import { CategoryIllustration } from './CategoryIllustration';
+import type { CompareStrings } from './compare-copy';
 import {
   compareLines,
   fillSlots,
+  revealScrollDelta,
   type CompareLineKey,
   type ComparePage,
   type CompareRecord,
-} from "./compare-view";
-import { GoLink } from "./GoLink";
-import styles from "./CompareView.module.css";
+} from './compare-view';
+import { GoLink } from './GoLink';
+import styles from './CompareView.module.css';
 
-type ViewStrings = CompareStrings["view"];
+type ViewStrings = CompareStrings['view'];
 
 export type CompareColumnHeadProps = {
   record: CompareRecord;
@@ -77,8 +78,8 @@ export function CompareColumnHead({
 }
 
 const WIN_KEYS = {
-  "best-price": true,
-  "per-litre": true,
+  'best-price': true,
+  'per-litre': true,
   shops: true,
   approvals: true,
 } as const;
@@ -94,7 +95,7 @@ function CellValue({
 }) {
   const oil = pick.oil;
   switch (line) {
-    case "best-price":
+    case 'best-price':
       return (
         <>
           <span className={styles.price}>{pick.priceText}</span>
@@ -103,22 +104,22 @@ function CellValue({
           </span>
         </>
       );
-    case "per-litre":
+    case 'per-litre':
       return oil?.perLitreText == null ? null : (
         <span className={styles.price}>
           <span aria-hidden="true">{oil.perLitreText.text}</span>
           <span className={styles.hidden}>{oil.perLitreText.spoken}</span>
         </span>
       );
-    case "shops":
+    case 'shops':
       return <span className={styles.count}>{pick.shopCountText}</span>;
-    case "viscosity":
+    case 'viscosity':
       return <span>{oil?.viscosity}</span>;
-    case "acea":
+    case 'acea':
       return <span>{oil?.aceaText}</span>;
-    case "type":
+    case 'type':
       return <span>{oil?.oilTypeText}</span>;
-    case "approvals":
+    case 'approvals':
       return oil?.approvals == null ? null : (
         <>
           <span className={styles.count}>{oil.approvalsCountText}</span>
@@ -135,16 +136,22 @@ function CellValue({
 /**
  * CR-8: a control focused in a product column is scrolled clear of the sticky label column. Chromium's own focus
  * scroll leaves a partly visible control where it is (Shift+Tab), so scroll-padding alone does not cure it.
+ * #640 S6: the right edge too; the rule is revealScrollDelta, this only measures and applies.
  * Layout only: no request, no storage, no log.
  */
 function revealBesideLabels(region: HTMLElement, target: EventTarget) {
   if (!(target instanceof HTMLElement) || target === region) return;
-  const corner = region.querySelector("th");
+  const corner = region.querySelector('th');
   if (corner === null) return;
-  const labelRight = corner.getBoundingClientRect().right;
-  const left = target.getBoundingClientRect().left;
-  if (left >= labelRight) return;
-  region.scrollLeft -= labelRight - left + 8;
+  const box = region.getBoundingClientRect();
+  const control = target.getBoundingClientRect();
+  const delta = revealScrollDelta({
+    labelRight: corner.getBoundingClientRect().right,
+    regionRight: box.left + region.clientLeft + region.clientWidth,
+    targetLeft: control.left,
+    targetRight: control.right,
+  });
+  if (delta !== 0) region.scrollLeft += delta;
 }
 
 export type CompareViewProps = {
@@ -171,7 +178,7 @@ export function CompareView({
 }: CompareViewProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const [removed, setRemoved] = useState("");
+  const [removed, setRemoved] = useState('');
 
   // The cleanup does not call close(): the element is leaving the document, and a close event would reach onClose.
   useEffect(() => {
@@ -180,7 +187,7 @@ export function CompareView({
     if (!dialog.open) dialog.showModal();
     titleRef.current?.focus();
     const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = previous;
     };
@@ -278,7 +285,7 @@ export function CompareView({
                       key={picks[index].slug}
                       className={styles.cell}
                       data-testid="compare-cell"
-                      data-winner={cell.winner ? "true" : "false"}
+                      data-winner={cell.winner ? 'true' : 'false'}
                     >
                       {cell.held ? (
                         <CellValue

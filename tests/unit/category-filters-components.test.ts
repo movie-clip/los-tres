@@ -1102,14 +1102,14 @@ describe('the page with the panel drawn and no selection (AC 1, 4, 8, 22, 47)', 
     expect(tagsOf(html, 'filter-remove-all')).toHaveLength(0);
   });
 
-  it('draws the Tienda group first when it draws, else the brand group first, then the three attribute groups (AC 1; S19.12 AC 22)', async () => {
+  it('draws the brand group first, then the three attribute groups, then the Tienda group last when it draws (AC 1; S19.12 AC 22; #601 D-8)', async () => {
     const plain = parts(await renderPage(oilPage()));
     for (const part of [plain.sheet, plain.column]) {
       expect(tagsOf(part, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['brand', 'viscosity', 'volume', 'acea']);
     }
     const shops = parts(await renderPage(oilPage({ shops: STRIP_SHOPS })));
     for (const part of [shops.sheet, shops.column]) {
-      expect(tagsOf(part, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['shop', 'brand', 'viscosity', 'volume', 'acea']);
+      expect(tagsOf(part, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['brand', 'viscosity', 'volume', 'acea', 'shop']);
     }
   });
 

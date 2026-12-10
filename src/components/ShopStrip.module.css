@@ -126,7 +126,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Positioned, so the chosen card's check is drawn before it without taking its
+/* Positioned, so the chosen card's check is drawn at its end without taking its
    width: the text wraps the same chosen or not, and the card keeps its size
    (CR-1). */
 .count {
@@ -140,13 +140,13 @@
 }
 
 /* A filled shape clipped from an empty box: decorative, no text. Out of the
-   flow, in the column gap before the count, centred on its first line; it may
-   cross the tile's edge, above it. */
+   flow, at the end of the count's first line, reaching into the chosen card's
+   padding (its inner edge), beside the short count text, so it stays clear of
+   the tile (issue 601 section 7). */
 .check {
   position: absolute;
   top: calc((var(--text-sm) * var(--leading-snug) - 0.875rem) / 2);
-  right: 100%;
-  margin-right: calc(var(--space-0) / 2);
+  right: calc(1px - var(--space-1));
   width: 0.875rem;
   height: 0.875rem;
   background: var(--color-ink);

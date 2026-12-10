@@ -183,7 +183,7 @@ describe('shopBarView (AC 25; 05-design D10, D11)', () => {
 
 // CR-1 (12-ux-review F-1, check 14; AC 19, 03-ux § 3.1): a chosen card is the same size as an unchosen one. The
 // check used to sit in the count's flex row and took its width, so on a phone "15 productos" wrapped and the strip
-// row grew 19 px. Pinned as stylesheet text: the check is out of the count's flow, drawn in the gap before it, so
+// row grew 19 px. Pinned as stylesheet text: the check is out of the count's flow, drawn at its end, so
 // the count text has the same width chosen or not, and nothing else in the count's rule changes with a choice.
 describe('the chosen card keeps the unchosen size (CR-1)', () => {
   const css = readFileSync(path.join(process.cwd(), 'src/components/ShopStrip.module.css'), 'utf8')
@@ -199,7 +199,8 @@ describe('the chosen card keeps the unchosen size (CR-1)', () => {
   it('draws the check out of the count flow: absolute, inside a positioned count', () => {
     expect(ruleOf('.count')).toMatch(/position:\s*relative;/);
     expect(ruleOf('.check')).toMatch(/position:\s*absolute;/);
-    expect(ruleOf('.check')).toMatch(/right:\s*100%;/);
+    // #601 section 7: at the end of the count line, clear of the tile.
+    expect(ruleOf('.check')).toMatch(/right:\s*calc\(1px - var\(--space-1\)\);/);
   });
 
   it('sets no rule on the count or the text column that depends on the choice', () => {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { compareLines, fillSlots, lineWinners, type CompareOil, type CompareRecord } from '@/components/compare-view';
+import {
+  compareLines,
+  fillSlots,
+  lineWinners,
+  REVEAL_CLEARANCE_PX,
+  revealScrollDelta,
+  type CompareOil,
+  type CompareRecord,
+} from '@/components/compare-view';
 
 // S19.7 test targets 6 and 7 (04-design § Test targets, § Decisions): the winner rule over integers and the
 // table's lines. Expected values are the story's (AC 37, 56, 57), written out here.
@@ -155,5 +163,35 @@ describe('fillSlots (S19.7 test target 7)', () => {
 
   it('leaves a placeholder with no value and any other brace text as it is', () => {
     expect(fillSlots('{title} {count}', {})).toBe('{title} {count}');
+  });
+});
+
+// #640 S6 (601 run, test target T2-c): a control focused in a product column is scrolled clear of the sticky labels
+// on the left and of the region's right edge, by the 8 px clearance (--space-1). Figures are px, worked by hand.
+describe('revealScrollDelta (#640 S6, T2-c)', () => {
+  const region = { labelRight: 128, regionRight: 300 };
+
+  it('keeps the clearance at 8 px, the size of --space-1', () => {
+    expect(REVEAL_CLEARANCE_PX).toBe(8);
+  });
+
+  it('scrolls back (negative) when the control is hidden under the labels', () => {
+    expect(revealScrollDelta({ ...region, targetLeft: 100, targetRight: 200 })).toBe(-36);
+  });
+
+  it('scrolls on (positive) when the control is cut by the right edge', () => {
+    expect(revealScrollDelta({ ...region, targetLeft: 250, targetRight: 330 })).toBe(38);
+  });
+
+  it('does not scroll when the control is in view, edges included', () => {
+    expect(revealScrollDelta({ ...region, targetLeft: 150, targetRight: 250 })).toBe(0);
+    expect(revealScrollDelta({ ...region, targetLeft: 128, targetRight: 300 })).toBe(0);
+  });
+
+  it('never moves the left edge under the labels when the control is wider than the gap', () => {
+    // Right-edge rule alone would be 68 and put the left edge at 82, under the labels; it stops at 136.
+    expect(revealScrollDelta({ labelRight: 128, regionRight: 200, targetLeft: 150, targetRight: 260 })).toBe(14);
+    // Hidden on both sides: the left edge wins.
+    expect(revealScrollDelta({ labelRight: 128, regionRight: 200, targetLeft: 100, targetRight: 260 })).toBe(-36);
   });
 });

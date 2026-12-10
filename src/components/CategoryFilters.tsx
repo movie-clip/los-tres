@@ -46,7 +46,7 @@ export type FilterClearView = { href: string; label: string };
 export type CategoryFiltersView = {
   /** "Filtros": the column's h2 and the sheet's h2. */
   heading: string;
-  /** Drawn groups, Tienda first when it draws, then brand, in group order. Never empty: with no group there is no view. */
+  /** Drawn groups, brand, then the attributes, then Tienda last when it draws, in group order. Never empty: with no group there is no view. */
   groups: FilterGroupView[];
   /** The strip: its label ("Quitar:") and one chip per selection. Null with no selection. */
   active: { label: string; chips: FilterRemoveView[] } | null;

@@ -59,7 +59,7 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7)', () 
     const cards = page.getByTestId('category-card');
 
     // The smoke duties on the unfiltered page: 200, the main region and a clean console. The breadcrumb runs from
-    // "Inicio" to the category as the current page; the Tienda list leads the column and the brand list follows (S19.12),
+    // "Inicio" to the category as the current page; the brand list leads the column and the Tienda list comes last (#601 D-8),
     // no group has an "all" link, the shop strip heads the results, and the filter strip has not drawn.
     await expectSmoke(
       page,
@@ -79,10 +79,6 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7)', () 
         - paragraph: ${JSON.stringify(messages.Product.vatIncluded)}
         - complementary "${messages.Category.filtersLabel}":
           - heading "${messages.Category.filtersLabel}" [level=2]
-          - list "${messages.Category.shopGroupLabel}":
-            - listitem:
-              - link /^.+:\s${PRODUCTS}$/:
-                - /url: /^\/categoria\/${SLUG}\?tienda=\S+$/
           - list "${messages.Category.brandGroupLabel}":
             - listitem:
               - link /^.+:\s${PRODUCTS}$/:
@@ -99,6 +95,10 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7)', () 
             - listitem:
               - link /^.+,\s${messages.Category.filterGroupName.acea}:\s${PRODUCTS}$/:
                 - /url: /^\/categoria\/${SLUG}\?acea=\S+$/
+          - list "${messages.Category.shopGroupLabel}":
+            - listitem:
+              - link /^.+:\s${PRODUCTS}$/:
+                - /url: /^\/categoria\/${SLUG}\?tienda=\S+$/
         - region /^\d+ tiendas venden estos aceites$/:
           - heading /^\d+ tiendas venden estos aceites$/ [level=2]
           - paragraph: ${JSON.stringify(messages.Category.shopStripHint)}
@@ -126,18 +126,18 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7)', () 
     );
 
     // The snapshot is a subset, so the order and the absence are read here: the breadcrumb's last item is the current
-    // page and no link, Tienda leads the five groups (S19.12) and Marca follows, no link anywhere offers "all", the column shows no strip and no
+    // page and no link, Marca leads the five groups and Tienda is last (#601 D-8), no link anywhere offers "all", the column shows no strip and no
     // "Borrar filtros", and at this width the phone sheet and its button are not displayed (S19.5 AC 37, 41).
     const breadcrumb = page.getByTestId('breadcrumb');
     await expect(breadcrumb.getByRole('link')).toHaveText([messages.Product.breadcrumbHome, DEMO_CATEGORY_NAMES['mantenimiento-del-coche']]);
     await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText(DEMO_CATEGORY_NAMES[SLUG]);
     await expect(column.getByTestId('filter-group')).toHaveCount(5);
     expect(await column.getByTestId('filter-group').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-group')))).toEqual([
-      'shop',
       'brand',
       'viscosity',
       'volume',
       'acea',
+      'shop',
     ]);
     await expect(page.getByRole('link', { name: /Todas las marcas|Cualquier/u })).toHaveCount(0);
     await expect(column.getByTestId('filter-remove-all')).toHaveCount(0);

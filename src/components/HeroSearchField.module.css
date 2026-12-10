@@ -204,12 +204,18 @@ input:not(:placeholder-shown) ~ .keyCap {
 }
 
 /* Below 22rem the hero row has no border and the button wraps under the field: the panel hangs
-   from the row's own edges, and the price sits under the text, left aligned. */
+   from the field (its 3rem height, SearchForm) and covers the wrapped button, so nothing sits
+   between the field and its results (issue 601 F-1); its minimum grows by the button and its gap, so
+   it still covers the car line. The price sits under the text, left aligned. */
 @media (max-width: 21.99rem) {
   .panel {
-    top: calc(100% + var(--space-1));
+    top: calc(3rem + var(--space-1));
     right: 0;
     left: 0;
+    min-height: calc(
+      var(--space-1) + var(--text-sm) * var(--leading-snug) + var(--space-2) + var(--tap-target) + var(--space-1) +
+        2 * var(--text-md) * var(--leading-snug) + 3rem + var(--space-1)
+    );
   }
 
   .option {

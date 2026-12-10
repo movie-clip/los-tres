@@ -296,11 +296,19 @@
   background: none;
 }
 
-/* The best line is the canvas band: no outline and no amber tile. */
+/* The best line is the canvas band with a 1px strong edge drawn inside it (issue 601 D-3): the band alone is
+   about 1.09:1 on the panel, the edge reaches 3:1. No amber tile. */
 .line[data-size='compact'][data-emphasis='best'] {
   border: 0;
   border-radius: var(--radius-md);
   background: var(--color-canvas);
+  outline: 1px solid var(--color-border-strong);
+  outline-offset: -1px;
+}
+
+/* The tag stays on one line in the compact size (issue 601 section 6); the name wraps instead. */
+.line[data-size='compact'] .tag {
+  white-space: nowrap;
 }
 
 .line[data-size='compact'] .tile {
@@ -390,10 +398,10 @@
   }
 }
 
-/* Compact, tiny (17rem and below): tile, name and chevron on row 1; price and difference under the name.
-   17rem, not the large size's 14rem: from 225 to about 270 px a price beside the name left the name a column
-   too narrow for a word (CR-2). */
-@media (max-width: 17rem) {
+/* Compact, tiny (19rem and below): tile, name and chevron on row 1; price and difference under the name.
+   19rem, not the large size's 14rem nor the card head's 17rem: up to about 304 px a price beside the name left
+   the name a column too narrow for a word (CR-2; issue 601 D-5). */
+@media (max-width: 19rem) {
   .line[data-size='compact'] {
     grid-template-columns: 2.25rem minmax(0, 1fr) 0.75rem;
     grid-template-areas:
