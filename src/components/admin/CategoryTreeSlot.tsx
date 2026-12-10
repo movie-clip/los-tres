@@ -120,11 +120,9 @@ export type TreeAnswer = {
   content: SlotContent | null;
   /** The message under the field named by `field`. */
   fieldError: string | null;
-  /** What the admin typed, kept in the refused name field. */
-  typed: string | null;
 };
 
-export const NO_ANSWER: TreeAnswer = { slot: null, field: null, content: null, fieldError: null, typed: null };
+export const NO_ANSWER: TreeAnswer = { slot: null, field: null, content: null, fieldError: null };
 
 export type AnswerCopy = {
   /** `Admin.CategoryTree`. */
@@ -216,10 +214,9 @@ export function treeAnswer(shown: TreeShown | null, tree: AdminCategoryTree, cop
   if (shown === null || shown.result.status === 'idle') return NO_ANSWER;
   const placement = placeResult(shown, tree);
   if (placement.field !== null) {
-    const typed = shown.result.status === 'refused_name' ? shown.result.typed : null;
-    return { slot: null, field: placement.field, content: null, fieldError: fieldMessage(shown.result, copy), typed };
+    return { slot: null, field: placement.field, content: null, fieldError: fieldMessage(shown.result, copy) };
   }
-  return { slot: placement.slot, field: null, content: slotContent(shown.result, copy), fieldError: null, typed: null };
+  return { slot: placement.slot, field: null, content: slotContent(shown.result, copy), fieldError: null };
 }
 
 export type CategoryTreeSlotProps = {
