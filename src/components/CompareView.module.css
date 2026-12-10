@@ -27,15 +27,21 @@
 }
 
 .top {
-  display: flex;
   flex: none;
+  padding: var(--card-padding);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
+/* The head's content sits in the table's column (CR-6). */
+.topRow {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-1) var(--space-2);
-  padding: var(--card-padding);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-bg);
+  max-width: var(--content-width);
+  margin-inline: auto;
 }
 
 .title {
@@ -76,6 +82,8 @@
   padding: var(--card-padding);
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* A classic scrollbar takes both edges, so the column centres as the head's does (CR-6). */
+  scrollbar-gutter: stable both-edges;
 }
 
 .body > * {
@@ -287,6 +295,9 @@
   max-width: 42rem;
   margin-top: var(--space-2);
   margin-bottom: 0;
+  /* Starts where the table starts, not centred (CR-7). */
+  margin-left: max(0px, calc((100% - var(--content-width)) / 2));
+  margin-right: auto;
   color: var(--color-muted);
   font-size: var(--text-sm);
 }
