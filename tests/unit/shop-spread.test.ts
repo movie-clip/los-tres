@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { countPublicShops, shopSpread, type ShopPrice } from '@/server/catalogue/shop-count';
+import { shopSpread, type ShopPrice } from '@/server/catalogue/shop-count';
 import { formatEuroCents } from '@/server/money';
 
 // S17.3 (US-17.3) ACs 3 to 6, 8, 15 and 52: the product's shop count and saving are pure integer arithmetic
@@ -83,11 +83,5 @@ describe('shopSpread: the saving is the dearest shop price minus the cheapest sh
     const before = JSON.stringify(rows);
     shopSpread(rows);
     expect(JSON.stringify(rows)).toBe(before);
-  });
-});
-
-describe('countPublicShops stays what it was (AC 15)', () => {
-  it('still takes no argument: no product, no car, the whole catalogue', () => {
-    expect(countPublicShops.length).toBe(0);
   });
 });

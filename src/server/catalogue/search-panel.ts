@@ -4,7 +4,7 @@ import { asc, sql } from 'drizzle-orm';
 
 import { getDb } from '../../db/client';
 import { categories, feeds, offers, products, shops } from '../../db/schema';
-import { LOCALE } from '../../i18n/locale';
+import { countArgs } from '../../i18n/count';
 import { errorCode } from '../error-code';
 import { formatEuroCents } from '../money';
 import { isWellFormedSlug } from '../slug';
@@ -95,9 +95,6 @@ export type SearchPanelTranslator = (
   values: Record<string, string | number>,
 ) => string;
 
-// The home page's own count rule (page.tsx): es-ES leaves 1234 ungrouped by default.
-const countFormat = new Intl.NumberFormat(LOCALE, { useGrouping: 'always' });
-
 /** The wire answer for `term` (parseSearchTerm output) from the data read for it. Pure. */
 export function buildSearchPanelAnswer(
   t: SearchPanelTranslator,
@@ -110,7 +107,7 @@ export function buildSearchPanelAnswer(
       slug: row.slug,
       name: row.name,
       productCount: row.productCount,
-      countText: t('productCount', { count: row.productCount, countText: countFormat.format(row.productCount) }),
+      countText: t('productCount', countArgs(row.productCount)),
       lowestPriceCents: row.lowestPriceCents,
       priceText: formatEuroCents(row.lowestPriceCents),
     }),

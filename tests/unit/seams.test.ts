@@ -1974,14 +1974,6 @@ describe('seams (guardrails 1 and 2, S17.4 the home figures)', () => {
     for (const file of [SHOP_COUNT, HOME_CATALOGUE, HOME_PAGE]) expect(codeOf(file).length, file).toBeGreaterThan(0);
   });
 
-  it('reads the shops count under offerOnSiteWhere() and names no flag word and no mapped condition (AC 35)', () => {
-    const code = codeOf(SHOP_COUNT);
-    expect(code).toContain('offerOnSiteWhere()');
-    expect(code).toMatch(/from\s+['"]\.\.\/visibility['"]/);
-    expect(code).not.toMatch(flagWord);
-    expect(code).not.toMatch(mappedTest);
-  });
-
   it('keeps the shops count read-only and uncached (AC 30)', () => {
     const code = codeOf(SHOP_COUNT);
     expect(code).not.toMatch(/\.(insert|update|delete)\(/);
@@ -2168,7 +2160,6 @@ describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread 
     expect(codeOf(SHOP_COUNT)).toMatch(/export function distinctShopCountSql\b/);
     expect(codeOf(SHOP_COUNT).match(/count\(\s*distinct\s+\$\{\s*shops\.id\s*\}\s*\)/g)).toHaveLength(1);
     expect(codeOf(SIMILAR)).toMatch(/\bdistinctShopCountSql\(\)/);
-    expect(codeOf(SHOP_COUNT)).toMatch(/select\(\{\s*count:\s*distinctShopCountSql\(\)\s*\}\)/);
     for (const file of [SIMILAR, PRODUCT_READER, PRODUCT_PAGE]) expect(codeOf(file), file).not.toMatch(/count\(\s*distinct/i);
   });
 

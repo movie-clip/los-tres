@@ -106,7 +106,7 @@ export type CategoryProductCard = {
    * The shown lines (S19.12): every visible offer of the product with no shop
    * chosen (S19.6 AC 16), else the chosen shops' visible offers only; the product
    * page's order (price, shop name, offer id). isBestPrice is bestPriceFlags over
-   * every visible offer, decided before the partition, so a filter never moves it
+   * every visible offer (price and shop; D-4: never for one shop), decided before the partition, so a filter never moves it
    * (AC 30). With no shop chosen, length offerCount and lines[0].priceCents ===
    * lowestPriceCents.
    */

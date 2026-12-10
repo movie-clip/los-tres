@@ -18,7 +18,7 @@ import { shopSpread } from './shop-count';
 /** One public offer of a listed product: the product page's PublicOffer without its date (S19.6). */
 export type ListingOffer = Pick<PublicOffer, 'offerId' | 'shopName' | 'priceCents' | 'isBestPrice'>;
 
-/** One element of the lines column as the database returns it; shopId feeds shopSpread only and is not returned. */
+/** One element of the lines column as the database returns it; shopId feeds shopSpread and bestPriceFlags only and is not returned. */
 export type ListingOfferRow = { offerId: number; shopId: number; shopName: string; priceCents: number };
 
 /**
@@ -82,7 +82,7 @@ export type ListingShops = {
  * a flag. With `chosen` null nothing is hidden and the result is the unfiltered card.
  */
 export function listingShops(rows: readonly ListingOfferRow[], chosen: ReadonlySet<number> | null = null): ListingShops {
-  const flags = bestPriceFlags(rows.map((row) => row.priceCents));
+  const flags = bestPriceFlags(rows);
   const all = shopSpread(rows);
   const flagged = rows.map((row, i) => ({ row, isBestPrice: flags[i] }));
   const isShown = (row: ListingOfferRow) => chosen === null || chosen.has(row.shopId);

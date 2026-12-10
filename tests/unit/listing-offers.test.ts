@@ -27,6 +27,7 @@ const SHAPES: Shape[] = [
   { label: 'all equal', rows: [row(A, 500), row(B, 500)] },
   { label: 'one line', rows: [row(A, 500)] },
   { label: 'a shop with two offers', rows: [row(A, 500), row(A, 600), row(B, 700)] },
+  { label: 'one shop, two prices', rows: [row(A, 500), row(A, 600)] },
 ];
 
 describe('listingShops with a chosen shop set (TT-9)', () => {
@@ -75,6 +76,16 @@ describe('listingShops with a chosen shop set (TT-9)', () => {
     const onlyB = shown(rows, [B]);
     expect(flagsOf(onlyB)).toEqual([['Beta', 700, false]]);
     expect(onlyB).toMatchObject({ hiddenShopCount: 1, cheapestHidden: { shopName: 'Alfa', priceCents: 500 }, samePrice: false });
+  });
+
+  it('gives a product sold by one shop no best line and no cheapest-hidden, whatever is chosen (D-4)', () => {
+    const rows = SHAPES[5].rows;
+    for (const chosen of [null, new Set([A]), new Set([B]), new Set([A, B])]) {
+      const result = listingShops(rows, chosen);
+      expect(result.lines.some((line) => line.isBestPrice), `${chosen && [...chosen]}`).toBe(false);
+      expect(result.cheapestHidden, `${chosen && [...chosen]}`).toBeNull();
+    }
+    expect(flagsOf(listingShops(rows))).toEqual([['Alfa', 500, false], ['Alfa', 600, false]]);
   });
 
   it('never changes a shown line\'s flag from its unfiltered one, for every shape and every chosen set (AC 30)', () => {

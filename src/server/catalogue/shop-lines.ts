@@ -8,7 +8,7 @@ import type { PublicOffer, PublicProductPage } from './product-page';
 export type ShopLineEmphasis = 'best' | 'lowest' | 'regular';
 
 export type ShopLineData = {
-  /** goPath(offerId); the React key is String(offerId). */
+  /** goPath(offerId). Lines are keyed by their link address (line.link.href), not by this id. */
   offerId: number;
   shopName: string;
   /** shopInitials(shopName). */
