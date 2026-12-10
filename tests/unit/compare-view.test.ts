@@ -124,6 +124,14 @@ describe('compareLines (S19.7 test target 7, AC 35 to 37, 41, 57)', () => {
     expect(winners('approvals')).toEqual([true, false]);
   });
 
+  it('scores Precio / litro lower (CR-9)', () => {
+    const lines = compareLines(
+      [pick('a', { oil: { ...OIL, perLitreCents: 712 } }), pick('b', { oil: { ...OIL, perLitreCents: 649 } })],
+      true,
+    );
+    expect(lines.find((line) => line.key === 'per-litre')?.cells.map((cell) => cell.winner)).toEqual([false, true]);
+  });
+
   it('never marks Viscosidad, ACEA or Tipo, even when they differ', () => {
     const lines = compareLines(
       [pick('a'), pick('b', { oil: { ...OIL, viscosity: '10W-40', aceaText: 'C3', oilTypeText: 'Mineral' } })],
