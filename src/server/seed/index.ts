@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 
 import type { Database } from '../../db/client';
 import { categories, feedCategoryMappings, feeds, networks, shops } from '../../db/schema';
@@ -85,9 +85,10 @@ export async function seedDemoData(db: Database): Promise<SeedReport> {
       const [category] = await tx
         .select({ id: categories.id })
         .from(categories)
-        .where(eq(categories.slug, mapping.categorySlug));
+        .where(and(eq(categories.slug, mapping.categorySlug), isNotNull(categories.parentId)));
       // A category an admin removed is skipped and not counted (S18.1 D-9), so
-      // a demo container still starts after the tree was edited.
+      // a demo container still starts after the tree was edited. A group that
+      // holds the address is no category: a mapping lands on a category only (#562).
       if (!feed || !category) continue;
       report.categoryMappings += (
         await tx
