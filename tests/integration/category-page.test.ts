@@ -104,6 +104,8 @@ describe('getPublicCategoryPage shape (C-3)', () => {
           partNumber: null,
           fitGroup: null,
           oil: null,
+          // S19.7: the lowest public offer for the compare record; no filter set, so no oil detail.
+          compare: { lowestOffer: { offerId: cheaper, shopName: await shopNameOf(cheaper) }, oilDetail: null },
         },
       ],
       // The fixture sets no brand_normalised, so the product has no chip.

@@ -61,7 +61,7 @@ const SELECTED_CAR: CarContext = {
 
 type Request = { marca?: string; orden?: string; pagina?: string };
 
-const card = (fitGroup: CategoryProductCard['fitGroup']): CategoryProductCard => ({
+const card = (fitGroup: CategoryProductCard['fitGroup']): PublicCategoryPage['products'][number] => ({
   slug: 'producto-uno',
   title: 'Filtro uno',
   brand: 'Mahle',
@@ -80,6 +80,7 @@ const card = (fitGroup: CategoryProductCard['fitGroup']): CategoryProductCard =>
   partNumber: null,
   fitGroup,
   oil: null,
+  compare: { lowestOffer: { offerId: 1, shopName: 'Tienda A' }, oilDetail: null },
 });
 
 /** A root or a child in the given state, shaped as the loader returns it. */

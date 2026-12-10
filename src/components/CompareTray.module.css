@@ -1,0 +1,171 @@
+/* The compare tray (S19.7, amendment U1): an ordinary fixed element at the bottom of
+   the window, with no z-index, no shadow and no motion. Below 40rem it is full width
+   and flush with the bottom edge, as the best-price bar; from 40rem a panel at most
+   32rem wide, centred in the window, or over the results column from 64rem when the
+   filter column is drawn (16rem and the column gap, the page grid's own sizes). The
+   2.75rem slot and the 1rem badge are constants of this component. */
+.tray {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--gutter) calc(var(--space-2) + env(safe-area-inset-bottom));
+  border-top: 3px solid var(--color-accent);
+  background: var(--color-bg);
+}
+
+@media (min-width: 40rem) {
+  .tray {
+    right: var(--gutter);
+    bottom: var(--space-2);
+    left: var(--gutter);
+    max-width: 32rem;
+    margin-inline: auto;
+    padding: var(--space-2);
+    border: 1px solid var(--color-border-strong);
+    border-top: 3px solid var(--color-accent);
+    border-radius: var(--radius-lg);
+  }
+}
+
+@media (min-width: 64rem) {
+  .tray[data-column='true'] {
+    right: calc(max(0px, (100% - var(--content-width)) / 2) + var(--gutter));
+    left: calc(max(0px, (100% - var(--content-width)) / 2) + var(--gutter) + 16rem + var(--space-3));
+  }
+}
+
+/* Two classes: the .page p rule of globals.css would otherwise win on the colour. */
+.tray .caption {
+  margin: 0 0 var(--space-0);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.slots {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place {
+  display: flex;
+}
+
+.slot,
+.empty {
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-md);
+}
+
+.slot {
+  position: relative;
+  display: flex;
+  padding: var(--space-0);
+  border: 1px solid var(--color-border);
+  background: var(--color-chip-bg);
+  cursor: pointer;
+}
+
+.slot:hover {
+  border-color: var(--color-ink);
+}
+
+.slot:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.drawing {
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+
+.drawing > svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* The remove badge: an ink disc at the top right with an on-ink cross. */
+.badge {
+  position: absolute;
+  top: calc(-1 * var(--space-0));
+  right: calc(-1 * var(--space-0));
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--color-ink);
+}
+
+.badge::after {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--color-on-ink);
+  clip-path: polygon(20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%, 0 20%);
+  content: '';
+}
+
+.empty {
+  border: 1px dashed var(--color-border-strong);
+}
+
+/* "Comparar →": the Primary button with two picks or more, grey and inactive with one. */
+.open {
+  composes: go from './BestPriceBar.module.css';
+  flex: 1 0 auto;
+  max-width: none;
+  font: inherit;
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+@media (min-width: 40rem) {
+  .open {
+    flex: 0 0 auto;
+  }
+}
+
+.open[aria-disabled='true'],
+.open[aria-disabled='true']:hover,
+.open[aria-disabled='true']:active {
+  border-color: var(--color-border);
+  background: var(--color-disabled-bg);
+  color: var(--color-disabled-text);
+  cursor: default;
+}
+
+/* The page room after the footer while the tray is drawn: its tallest one-line height
+   and the safe-area inset, a constant of this module, not a measure. */
+.spacer {
+  height: calc(6.25rem + var(--space-2) + env(safe-area-inset-bottom));
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

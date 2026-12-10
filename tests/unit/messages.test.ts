@@ -1124,3 +1124,87 @@ describe('messages/es-ES.json Theme namespace (#398)', () => {
     expect(lookup('Theme.toggleLabel')).not.toMatch(/[{}<>]/);
   });
 });
+
+// S19.7 (AC 62; 02-ux § 6, story § Copy): the Compare namespace holds exactly these keys, worded as the spec gives
+// them, its plurals real and its placeholders the ones the copy builder passes.
+describe('messages/es-ES.json Compare namespace (S19.7, AC 62)', () => {
+  const COMPARE: [string, string][] = [
+    ['tickLabel', 'Comparar'],
+    ['tickLabelOn', 'En comparación'],
+    ['tickLabelFull', 'Máximo 3'],
+    ['tickName', 'Comparar {title}'],
+    ['tickNameOn', 'En comparación: {title}'],
+    ['tickNameFull', 'Máximo 3 productos en comparación. Para añadir {title}, quita otro antes'],
+    ['trayName', 'Productos para comparar'],
+    ['trayOne', 'Elige otro para comparar'],
+    ['trayCount', '{count} de 3'],
+    ['trayOffList', '{count} fuera de esta lista'],
+    ['trayJoin', '{first} · {second}'],
+    ['traySlotRemove', 'Quitar {title} de la comparación'],
+    ['trayOpen', 'Comparar'],
+    ['trayOpenName', 'Comparar {count, plural, one {# producto} other {# productos}}'],
+    ['trayStatus', '{count} de 3 productos en comparación'],
+    ['viewTitle', 'Cara a cara'],
+    ['viewName', 'Cara a cara: comparación de {count, plural, one {# producto} other {# productos}}'],
+    ['viewCount', '{count, plural, one {# producto} other {# productos}} · IVA incl.'],
+    ['viewClose', 'Cerrar'],
+    ['viewCloseName', 'Cerrar la comparación'],
+    ['viewTableName', 'Comparación de productos'],
+    ['viewCornerHead', 'Característica'],
+    ['viewGo', 'Ir'],
+    ['viewGoName', 'Ir a {shop}'],
+    ['viewRemove', 'Quitar'],
+    ['viewRemoveName', 'Quitar {title} de la comparación'],
+    ['viewRemoved', 'Quitado: {title}. Quedan {count} productos.'],
+    ['viewShopFilterNote', 'La comparación usa los precios de todas las tiendas, aunque tengas un filtro de tienda.'],
+    ['viewNote', 'Precios con IVA incluido, tal como los viste en la lista. Si compras tras pulsar un enlace, la tienda puede pagarnos una comisión. A ti no te cuesta nada más.'],
+    ['lineBestPrice', 'Mejor precio'],
+    ['linePerLitre', 'Precio / litro'],
+    ['lineShops', 'Tiendas'],
+    ['lineViscosity', 'Viscosidad'],
+    ['lineAcea', 'ACEA'],
+    ['lineType', 'Tipo'],
+    ['lineApprovals', 'Homologaciones'],
+    ['valueAtShop', 'en {shop}'],
+    ['valueAcea', '{tokens}'],
+    ['valueApprovalsCount', '{count, plural, one {# homologación} other {# homologaciones}}'],
+    ['valueMissing', 'Sin dato'],
+    ['winPrice', 'Más barato'],
+    ['winPerLitre', 'Más barato por litro'],
+    ['winShops', 'Con más tiendas'],
+    ['winApprovals', 'Con más homologaciones'],
+  ];
+
+  it('holds exactly these keys, so an added or dropped one is a decision made here', () => {
+    expect(Object.keys((messages as Record<string, object>).Compare).sort()).toEqual(COMPARE.map(([key]) => key).sort());
+  });
+
+  it.each(COMPARE)('writes Compare.%s as the spec gives it', (key, text) => {
+    expect(lookup(`Compare.${key}`)).toBe(text);
+  });
+
+  it('reads its plurals in the one and the other branch', () => {
+    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Compare' });
+    expect(t('trayOpenName', { count: 2 })).toBe('Comparar 2 productos');
+    expect(t('viewCount', { count: 3 })).toBe('3 productos · IVA incl.');
+    expect(t('viewName', { count: 2 })).toBe('Cara a cara: comparación de 2 productos');
+    expect(t('valueApprovalsCount', { count: 1 })).toBe('1 homologación');
+    expect(t('valueApprovalsCount', { count: 5 })).toBe('5 homologaciones');
+  });
+
+  it('starts every accessible name with its visible words (02-ux § 6)', () => {
+    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Compare' });
+    expect(t('tickName', { title: 'X' }).startsWith(t('tickLabel'))).toBe(true);
+    expect(t('tickNameOn', { title: 'X' }).startsWith(t('tickLabelOn'))).toBe(true);
+    expect(t('tickNameFull', { title: 'X' }).startsWith(t('tickLabelFull'))).toBe(true);
+    expect(t('trayOpenName', { count: 2 }).startsWith(t('trayOpen'))).toBe(true);
+    expect(t('viewName', { count: 2 }).startsWith(t('viewTitle'))).toBe(true);
+    expect(t('viewGoName', { shop: 'Uno' }).startsWith(t('viewGo'))).toBe(true);
+    expect(t('viewCloseName').startsWith(t('viewClose'))).toBe(true);
+  });
+
+  it('says no shipping, delivery, stock, rating, review or discount, and names no site', () => {
+    const text = COMPARE.map(([, value]) => value).join(' | ');
+    expect(text).not.toMatch(/env[ií]o|entrega|stock|existencias|valoraci|opini|reseña|descuento|oferta|\{siteName\}/i);
+  });
+});

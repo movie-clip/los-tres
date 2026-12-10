@@ -1919,6 +1919,39 @@ describe('seams (guardrails 1, 2 and 3, S15.3 attribute store)', () => {
   });
 });
 
+// S19.7 test target 4 (D-3 Q4): the compare facts ride on the category reader only. Search and similar products
+// select nothing new: only category-page.ts spreads compareOilColumns and calls lowestPublicOffer.
+describe('seams (S19.7 the compare facts are the category reader\'s only)', () => {
+  const CATEGORY_READER = 'src/server/catalogue/category-page.ts';
+  const spreadsCompare = /\.\.\.\s*compareOilColumns\b/;
+  const namesCompare = /\bcompareOilColumns\b/;
+  const callsLowest = /(?<!function\s)\blowestPublicOffer\s*\(/;
+  const namesLowest = /\blowestPublicOffer\b/;
+
+  it('spreads compareOilColumns and calls lowestPublicOffer in category-page.ts only', () => {
+    expect(offenders(spreadsCompare, (file) => file === CATEGORY_READER)).toEqual([]);
+    expect(offenders(callsLowest, (file) => file === CATEGORY_READER)).toEqual([]);
+    const reader = sources().find((entry) => entry.file === CATEGORY_READER)?.code ?? '';
+    expect(reader).toMatch(spreadsCompare);
+    expect(reader).toMatch(callsLowest);
+  });
+
+  it('keeps search and similar products from naming either', () => {
+    for (const file of ['src/server/catalogue/search-page.ts', 'src/server/catalogue/similar-products.ts']) {
+      const code = sources().find((entry) => entry.file === file)?.code ?? '';
+      expect(code.length, file).toBeGreaterThan(0);
+      expect(code, file).not.toMatch(namesCompare);
+      expect(code, file).not.toMatch(namesLowest);
+    }
+  });
+
+  it('can fail: the patterns catch a spread and a call, and not the definition', () => {
+    expect(spreadsCompare.test('select({ ...compareOilColumns })')).toBe(true);
+    expect(callsLowest.test('lowestPublicOffer(row.lines, null)')).toBe(true);
+    expect(callsLowest.test('export function lowestPublicOffer(rows')).toBe(false);
+  });
+});
+
 // S17.4 (guardrails 1 and 2; ACs 35, 54, 56; 06-design § Lanes item 3): the home's shops figure. The shops count
 // is the one definition of "a number of shops" and is read under the one visibility scope the product page uses,
 // so a future cause of hiding reaches it with no change to it. The home's catalogue call holds no SQL of its own.
@@ -2186,7 +2219,8 @@ describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread 
   it('keeps the line, the block and the approvals control free of client script (AC 44)', () => {
     // S19.6 (AC 31): the listing card, its list and its one mapping join the script-free files.
     // S19.12 (AC 20, 35, 47): the shop strip, the shop bar and their one view module join them.
-    for (const file of ['src/components/ProductHero.tsx', BLOCK, 'src/components/ProductAttributes.tsx', 'src/components/ProductGrid.tsx', 'src/components/ListingCard.tsx', 'src/components/ListingCards.tsx', 'src/components/listing-card-copy.ts', 'src/components/ShopStrip.tsx', 'src/components/ShopBar.tsx', 'src/components/shop-strip-copy.ts']) {
+    // S19.7 (AC 10): the compare record's server builder joins them; the card stays here and places one client tick.
+    for (const file of ['src/components/ProductHero.tsx', BLOCK, 'src/components/ProductAttributes.tsx', 'src/components/ProductGrid.tsx', 'src/components/ListingCard.tsx', 'src/components/ListingCards.tsx', 'src/components/listing-card-copy.ts', 'src/components/ShopStrip.tsx', 'src/components/ShopBar.tsx', 'src/components/shop-strip-copy.ts', 'src/components/compare-copy.ts']) {
       const raw = readFileSync(path.join(root, file), 'utf8');
       expect(raw, file).not.toMatch(/^\s*['"]use client['"]/m);
       expect(codeOf(file), file).not.toMatch(/\b(useState|useEffect|useLayoutEffect|useReducer|onClick|onToggle|addEventListener|dangerouslySetInnerHTML)\b|<script\b/);
@@ -2429,5 +2463,103 @@ describe('seams (guardrail 5, S19.4 the panel route reads q only)', () => {
       expect(readsRequest.test(text), text).toBe(true);
     }
     expect(readsRequest.test("new URL(request.url).searchParams.getAll('q')")).toBe(false);
+  });
+});
+
+// S19.7 test targets 10 and 11 (04-design § Client and server split, § Pick store; AC 9 to 11, guardrail 5): the
+// card's server part stays script-free and places one client tick; the search page names no compare module; the
+// picks never leave the tab: no request, no other storage, no cookie, no log, no address change.
+describe('seams (S19.7 the compare island: script-free card, picks kept in the tab)', () => {
+  const COMPARE_FILES = [
+    'src/components/compare-view.ts',
+    'src/components/compare-picks.ts',
+    'src/components/compare-copy.ts',
+    'src/components/CompareProvider.tsx',
+    'src/components/CompareTick.tsx',
+    'src/components/CompareTray.tsx',
+    'src/components/CompareView.tsx',
+  ];
+  const codeOfFile = (file: string) => sources().find((source) => source.file === file)?.code ?? '';
+  const clientImports = (code: string) =>
+    [...code.matchAll(/from\s+['"](\.\/[\w-]+)['"]/g)]
+      .map((match) => match[1])
+      .filter((spec) => {
+        const base = path.join(root, 'src/components', spec);
+        const file = ['.tsx', '.ts'].map((ext) => base + ext).find((candidate) => existsSync(candidate));
+        return file !== undefined && /^\s*['"]use client['"]/.test(readFileSync(file, 'utf8'));
+      });
+
+  it('finds every compare file, so the scans below are not vacuous', () => {
+    for (const file of COMPARE_FILES) expect(codeOfFile(file).length, file).toBeGreaterThan(100);
+  });
+
+  // CR-1 (08-integration § Finding (b)): the card once imported ./CompareTick, which pulled the whole island into
+  // /buscar's client chunks. The truth now: the card imports no client module and takes the tick as a slot; only
+  // the category page places CompareTick; and no compare client module is reachable from the search page.
+  it('lets ListingCard.tsx import no client module and no compare module: the tick is a slot (AC 10, CR-1)', () => {
+    expect(clientImports(codeOfFile('src/components/ListingCard.tsx'))).toEqual([]);
+    expect(codeOfFile('src/components/ListingCard.tsx')).not.toMatch(/from\s+['"][^'"]*[Cc]ompare/);
+    // The detector is not blind: the provider imports client modules of its own.
+    expect(clientImports(codeOfFile('src/components/CompareProvider.tsx'))).toContain('./CompareTray');
+  });
+
+  it('imports CompareTick only in the category page (CR-1)', () => {
+    expect(offenders(/from\s+['"][^'"]*\/CompareTick['"]/, (file) => file === 'src/app/(public)/categoria/[slug]/page.tsx')).toEqual([]);
+    expect(codeOfFile('src/app/(public)/categoria/[slug]/page.tsx')).toMatch(/from\s+['"]@\/components\/CompareTick['"]/);
+  });
+
+  /** Every src file reachable from `entry` through relative and `@/` imports, resolved like the bundler does. */
+  const reachable = (entry: string): Set<string> => {
+    const seen = new Set<string>();
+    const code = new Map(sources().map((source) => [source.file, source.code]));
+    const resolve =(from: string, spec: string): string | null => {
+      const base = spec.startsWith('@/') ? path.join(root, 'src', spec.slice(2)) : path.join(root, path.dirname(from), spec);
+      const hit = ['.tsx', '.ts', '/index.tsx', '/index.ts'].map((ext) => base + ext).find((candidate) => existsSync(candidate));
+      return hit === undefined ? null : path.relative(root, hit).split(path.sep).join('/');
+    };
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      for (const match of (code.get(file) ?? '').matchAll(/(?:from|import)\s+['"]((?:\.{1,2}\/|@\/)[^'"]+)['"]/g)) {
+        const next = resolve(file, match[1]);
+        if (next !== null) visit(next);
+      }
+    };
+    visit(entry);
+    return seen;
+  };
+  const compareClient = (files: Set<string>) =>
+    [...files].filter((file) => /\/(Compare\w*|compare-[\w-]+)\.tsx?$/.test(file) && /^\s*['"]use client['"]/.test(readFileSync(path.join(root, file), 'utf8')));
+
+  it('reaches no compare client module from the search page, so /buscar ships none (AC 49, CR-1)', () => {
+    expect(compareClient(reachable('src/app/(public)/buscar/page.tsx'))).toEqual([]);
+    // Not vacuous: the walk reaches the card from search, and the island from the category page.
+    expect(reachable('src/app/(public)/buscar/page.tsx').has('src/components/ListingCard.tsx')).toBe(true);
+    expect(compareClient(reachable('src/app/(public)/categoria/[slug]/page.tsx')).sort()).toEqual([
+      'src/components/CompareProvider.tsx',
+      'src/components/CompareTick.tsx',
+      'src/components/CompareTray.tsx',
+      'src/components/CompareView.tsx',
+    ]);
+  });
+
+  it('names no compare module in the search page (AC 7)', () => {
+    const code = codeOfFile('src/app/(public)/buscar/page.tsx');
+    expect(code.length).toBeGreaterThan(100);
+    expect(code).not.toMatch(/compare|Compare/);
+  });
+
+  const LEAK = /(^|[^.\w$])fetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|\blocalStorage\b|cookie|indexedDB|\bconsole\.|\blocation\b|\bhistory\b|useRouter|next\/navigation|next\/link/;
+
+  it('makes no request and writes no cookie, localStorage, log, history or address in any compare file (AC 11)', () => {
+    for (const text of ['fetch(url)', 'navigator.sendBeacon(x)', 'document.cookie = 1', 'window.localStorage', 'console.log(x)', 'window.location.href', 'history.pushState()', "import { useRouter } from 'next/navigation'"]) {
+      expect(LEAK.test(text), text).toBe(true);
+    }
+    for (const file of COMPARE_FILES) expect(codeOfFile(file), file).not.toMatch(LEAK);
+  });
+
+  it('names sessionStorage in src only in CompareProvider.tsx (AC 11, 12)', () => {
+    expect(offenders(/\bsessionStorage\b/, (file) => file === 'src/components/CompareProvider.tsx')).toEqual([]);
+    expect(codeOfFile('src/components/CompareProvider.tsx')).toMatch(/\bwindow\.sessionStorage\b/);
   });
 });

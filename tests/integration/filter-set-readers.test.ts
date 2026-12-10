@@ -30,7 +30,7 @@ const GROUP = 'grupo-de-lubricantes';
 const OIL = 'lubricantes-con-filtros';
 const PLAIN = 'lubricantes-sin-filtros';
 
-type Attrs = { viscosity: string | null; volumeMl: number | null; acea: string[] | null };
+type Attrs = { viscosity: string | null; volumeMl: number | null; acea: string[] | null; oilType?: string; approvals?: string[] };
 
 async function product(categoryId: number, slug: string, price: number, attrs: Attrs, brand: string | null = null) {
   return insertListedProduct({
@@ -44,6 +44,8 @@ async function product(categoryId: number, slug: string, price: number, attrs: A
       attrViscosity: attrs.viscosity,
       attrVolumeMl: attrs.volumeMl,
       attrAcea: attrs.acea,
+      attrOilType: attrs.oilType ?? null,
+      attrApprovals: attrs.approvals ?? null,
     },
   });
 }
@@ -57,7 +59,7 @@ async function world() {
     [oil.id, 'con'],
     [plain.id, 'sin'],
   ] as const) {
-    await product(category, `${prefix}-a`, 2000, { viscosity: '5W-30', volumeMl: 4000, acea: ['C3'] }, 'Marca');
+    await product(category, `${prefix}-a`, 2000, { viscosity: '5W-30', volumeMl: 4000, acea: ['C3'], oilType: 'synthetic', approvals: ['VW 504 00', 'MB 229.51'] }, 'Marca');
     await product(category, `${prefix}-b`, 1000, { viscosity: '10W-40', volumeMl: 1000, acea: ['A3/B4'] }, null);
     await product(category, `${prefix}-c`, 1500, { viscosity: '5W-30', volumeMl: null, acea: null }, null);
     await product(category, `${prefix}-d`, 1200, { viscosity: '0W-20', volumeMl: 5000, acea: null }, 'Marca');
@@ -89,6 +91,10 @@ describe('the category page follows the filter set (AC 12, 13, 18)', () => {
     expect(read.products.every((row) => row.oil !== null)).toBe(true);
     // S19.6: con-d holds the lowest figure (1200 c for 5 L, 240 c/L), so con-a carries no "Mejor €/L".
     expect(oilBySlug(read.products)['con-a']).toEqual({ viscosity: '5W-30', volumeMl: 4000, acea: ['C3'], pricePerLitreCents: 500, isBestPerLitre: false });
+    // S19.7 test target 3: Tipo and Homologaciones as held, absent ones null.
+    const detail = Object.fromEntries(read.products.map((row) => [row.slug, row.compare.oilDetail]));
+    expect(detail['con-a']).toEqual({ oilType: 'synthetic', approvals: ['VW 504 00', 'MB 229.51'] });
+    expect(detail['con-b']).toEqual({ oilType: null, approvals: null });
 
     const selected = await page(OIL, 'price-asc', '5W-30');
     expect(selected.products.map((row) => row.slug).sort()).toEqual(['con-a', 'con-c']);
@@ -106,6 +112,8 @@ describe('the category page follows the filter set (AC 12, 13, 18)', () => {
     expect(read.withoutVolumeCount).toBeNull();
     expect(read.sorts).toEqual(['price-asc', 'price-desc', 'name']);
     expect(read.products.map((row) => row.oil)).toEqual([null, null, null, null]);
+    // S19.7 test target 3: sin-a holds a type and approvals, and still carries no oil detail.
+    expect(read.products.map((row) => row.compare.oilDetail)).toEqual([null, null, null, null]);
 
     expect(await page(PLAIN, 'price-asc', '5W-30')).toEqual(read);
     const perLitre = await page(PLAIN, 'price-per-litre');

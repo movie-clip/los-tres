@@ -18,11 +18,14 @@ import {
 import { CategorySort } from '@/components/CategorySort';
 import { CategorySortScroll } from '@/components/CategorySortScroll';
 import { CATEGORY_TOOLBAR_ID, CategoryToolbar } from '@/components/CategoryToolbar';
+import { CompareProvider } from '@/components/CompareProvider';
+import { CompareTick } from '@/components/CompareTick';
 import { CountsLine } from '@/components/CountsLine';
 import { DemoNotice } from '@/components/DemoNotice';
 import { ListingCards } from '@/components/ListingCards';
 import { ListingGroup, groupRuns } from '@/components/ListingGroup';
 import { filterLeftOutText, filtersView } from '@/components/category-filter-copy';
+import { comparePage, compareRecord, compareStrings, type CompareCopy } from '@/components/compare-copy';
 import { listingCardProps, type ListingCardCopy } from '@/components/listing-card-copy';
 import { groupCopy } from '@/components/listing-group-copy';
 import type { OilRowFormat } from '@/components/oil-row-copy';
@@ -120,12 +123,13 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   // The fit line's car action reads the header's one build of the car props (the home's precedent):
   // none when the vehicle list is unavailable, since that state draws no line.
   const drawsFitLine = car.state !== 'unavailable';
-  const [t, tFit, tProduct, tDemo, tCar, subcategories, carProps] = await Promise.all([
+  const [t, tFit, tProduct, tDemo, tCar, tCompare, subcategories, carProps] = await Promise.all([
     getTranslations('Category'),
     getTranslations('Fit'),
     getTranslations('Product'),
     getTranslations('DemoNotice'),
     getTranslations('Car'),
+    getTranslations('Compare'),
     showsSubcategories ? getPublicSubcategories(category.slug) : Promise.resolve([]),
     drawsFitLine ? getCarControlProps() : Promise.resolve(null),
   ]);
@@ -329,10 +333,15 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     goHref: goPath,
     productHref: (productSlug) => withCar(productPath(productSlug), carSlug),
   };
+  // S19.7: the compare island, on a category page only (a group page gets null, D-3 Q5). One record per card, once
+  // for the page; the tick receives only the product's slug (AC 48).
+  const compare = comparePage(category, cardCopy.productHref, panel !== null);
+  const compareCopy: CompareCopy = { t: tCompare, tCategory: t, tProduct, format: OIL_FORMAT, goHref: goPath };
   const toCard = (product: (typeof category.products)[number]) => ({
     key: product.slug,
     headingLevel: product.fitGroup === null ? (2 as const) : (3 as const),
     ...listingCardProps(product, buildCardShopsView(product), cardCopy),
+    ...(compare === null ? {} : { compareTick: <CompareTick productSlug={product.slug} /> }),
   });
 
   // The shop strip and the bar (S19.12, D10): from the one shop list, so their names and counts agree. The strip
@@ -426,7 +435,17 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       {carCountsLine}
       {sortNote}
       {note}
-      {listing}
+      {compare === null ? (
+        listing
+      ) : (
+        <CompareProvider
+          page={compare}
+          records={category.products.map((product) => compareRecord(product, compareCopy))}
+          strings={compareStrings(tCompare)}
+        >
+          {listing}
+        </CompareProvider>
+      )}
       {category.state === 'results' && category.pageCount > 1 ? (
         <Pagination
           navLabel={t('paginationLabel')}

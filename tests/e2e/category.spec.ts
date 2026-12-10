@@ -7,6 +7,7 @@ import { DEMO_CATEGORY_COUNTS, DEMO_CATEGORY_NAMES, DEMO_OIL_BRAND } from '../fi
 import { aria, expectSmoke, PRODUCTS, SHOPS } from '../support/smoke';
 
 const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
+const tc = createTranslator({ locale: 'es-ES', messages, namespace: 'Compare' });
 
 // US-19.6: a card lists its shops, each a link named "Ir a la tienda {shop}" (the cheapest) or "Ver {shop}".
 const SHOP_LINK = `(?:${messages.Category.shopLinkBestName.split('{shopName}')[0]}|${messages.Category.shopLinkOtherName.split('{shopName}')[0]})\\S`;
@@ -44,7 +45,7 @@ const PER_LITRE_LEADERS = [
 // press on a strip card, which puts the shop in the address and draws the bar. Every other shop-filter case is a unit
 // or integration test (tests/unit/category-filters-components.test.ts, shop-strip-copy.test.ts,
 // tests/integration/category-shops.test.ts).
-test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12)', () => {
+test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7)', () => {
   test('J14: engine oil, the column narrows by a value and a brand, the strip shows them, and Borrar filtros returns to the list', async ({ page }) => {
     const column = page.getByTestId('filter-column');
     const viscosity = column.locator('[data-testid="filter-group"][data-group="viscosity"]');
@@ -154,6 +155,39 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12)', () => {
     await expect(clearAll).toHaveCount(0);
     await expect(sheetButton).toHaveText(messages.Category.filtersLabel);
 
+    // S19.7 (AC 1, 11, 22, 32, 59): with script, every card has a tick. Two ticks draw the tray, "2 de 3"; "Comparar"
+    // opens "Cara a cara" with the focus on its title; Escape closes it and the focus is back on "Comparar". Nothing in
+    // that window makes a request: the facts are in the page.
+    const ticks = page.getByTestId('compare-tick');
+    await expect(ticks).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);
+    const tray = page.getByTestId('compare-tray');
+    const caption = page.getByTestId('compare-tray-caption');
+    await expect(tray).toHaveCount(0);
+    const requests: string[] = [];
+    const onRequest = (request: { url: () => string }) => requests.push(request.url());
+    page.on('request', onRequest);
+    const pickedSlugs: string[] = [];
+    for (const index of [0, 1]) {
+      const box = cards.nth(index).getByRole('checkbox');
+      pickedSlugs.push((await box.getAttribute('data-compare-tick')) ?? '');
+      await box.check();
+      await expect(cards.nth(index).getByTestId('compare-tick')).toHaveText(messages.Compare.tickLabelOn);
+    }
+    await expect(tray).toBeVisible();
+    await expect(tray).toHaveAccessibleName(messages.Compare.trayName);
+    await expect(caption).toHaveText(tc('trayCount', { count: 2 }));
+    const openView = page.getByTestId('compare-open');
+    await openView.click();
+    const view = page.getByTestId('compare-view');
+    await expect(view).toBeVisible();
+    await expect(page.getByTestId('compare-view-title')).toBeFocused();
+    await expect(view.getByTestId('compare-go')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(view).toHaveCount(0);
+    await expect(openView).toBeFocused();
+    page.off('request', onRequest);
+    expect(requests).toEqual([]);
+
     // Choose 5W-30: the URL carries that one choice, three products are listed, and the note counts what was left out.
     await viscosity.getByRole('link', { name: /^5W-30, /u }).click();
     await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?viscosidad=5w-30$`));
@@ -179,6 +213,27 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12)', () => {
     await expect(chips).toHaveCount(1);
     await expect(chips).toHaveAccessibleName(t('filterRemoveLabel', { group: messages.Category.filterGroupName.viscosity, value: '5W-30' }));
     await expect(removeAll).toHaveCount(0);
+
+    // S19.7 (AC 13, 16, 22): the filter link was a new page, and the picks came back: a picked card on this page is
+    // ticked, the others count as off this list. Pressing every slot empties the tray (AC 24), so the steps below
+    // run on the page as it was.
+    let offList = 0;
+    for (const slug of pickedSlugs) {
+      const box = page.locator(`input[data-compare-tick="${slug}"]`);
+      if ((await box.count()) === 0) offList += 1;
+      else await expect(box).toBeChecked();
+    }
+    await expect(tray).toBeVisible();
+    await expect(caption).toHaveText(
+      offList === 0
+        ? tc('trayCount', { count: 2 })
+        : tc('trayJoin', { first: tc('trayCount', { count: 2 }), second: tc('trayOffList', { count: offList }) }),
+    );
+    const slots = page.getByTestId('compare-slot');
+    await expect(slots).toHaveCount(2);
+    await slots.first().click();
+    await slots.first().click();
+    await expect(tray).toHaveCount(0);
 
     // Choose the fixture's brand from the same panel: the group now offers the brands that still hold a 5W-30
     // product, and the demo brand is one of them, so its option is there and its count is what the listing must show.

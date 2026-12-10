@@ -13,6 +13,14 @@
   overflow: hidden;
 }
 
+/* S19.7: a card whose compare tick is checked takes a 2px ink line on its edge, inside
+   its box, so it keeps its size (amendment U3). The tick is the card's one client piece;
+   this rule needs no script of the card's own. */
+.card:has(input[data-compare-tick]:checked) {
+  outline: 2px solid var(--color-ink);
+  outline-offset: -2px;
+}
+
 /* The product part: image beside brand, name and Ref, then the tags across the part. */
 .product {
   min-width: 0;

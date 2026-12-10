@@ -7,8 +7,10 @@ import type { FilterSet } from '../../db/filter-sets';
 import {
   hasEngineOilFilters,
   isAceaSequence,
+  isOilType,
   isViscosityGrade,
   type AceaSequence,
+  type OilType,
   type ViscosityGrade,
 } from '../category-attributes';
 import { pricePerLitreCents } from '../money';
@@ -70,6 +72,26 @@ export type HeldOilAttributes = {
   volumeMl: number | null;
   acea: string[] | null;
 };
+
+/** Tipo and Homologaciones of a compare record (S19.7 AC 41, 49). Category page reader only. */
+export type OilDetail = {
+  /** A key of OIL_TYPES; a stored value outside it is null. */
+  oilType: OilType | null;
+  /** As held (never empty); null when none. */
+  approvals: readonly string[] | null;
+};
+
+/** What the category reader selects through compareOilColumns (category-filters.ts). */
+export type HeldOilDetail = { oilType: string | null; approvals: string[] | null };
+
+/** Null exactly off the engine-oil filter set (S18.4), whatever is stored; else the held values, absent ones null. */
+export function toOilDetail(filterSet: FilterSet, held: HeldOilDetail): OilDetail | null {
+  if (!hasEngineOilFilters(filterSet)) return null;
+  return {
+    oilType: held.oilType !== null && isOilType(held.oilType) ? held.oilType : null,
+    approvals: held.approvals !== null && held.approvals.length > 0 ? held.approvals : null,
+  };
+}
 
 /**
  * The oil data of one row. Null exactly when the row's own category does not

@@ -11,6 +11,7 @@ import { isWellFormedSlug } from '../slug';
 import { visibleOfferWhere, visibleProductWhere } from '../visibility';
 import {
   attributeSelectionWhere,
+  compareOilColumns,
   oilRowColumns,
   perLitreOrder,
   perLitreRangeSql,
@@ -38,8 +39,21 @@ import {
 } from './fit-listing';
 import { buildFilterGroups, type CategoryAttributeFilter } from './filter-groups';
 import type { FitState } from './fit-state';
-import { listingOffersSql, listingShops, type ListingOffer, type ListingOfferRow } from './listing-offers';
-import { bestPerLitreCents, perLitreRangeFigures, toOilRow, type OilRow } from './oil-row';
+import {
+  listingOffersSql,
+  listingShops,
+  lowestPublicOffer,
+  type ListingOffer,
+  type ListingOfferRow,
+} from './listing-offers';
+import {
+  bestPerLitreCents,
+  perLitreRangeFigures,
+  toOilDetail,
+  toOilRow,
+  type OilDetail,
+  type OilRow,
+} from './oil-row';
 import { joinTextOfferSet, textColumns, textNameOrder, textOffer } from './product-text';
 import { categoryShops, type CategoryShop } from './shop-strip';
 
@@ -49,7 +63,7 @@ export type {
   CategoryFilterGroup,
   CategoryFilterOption,
 } from './filter-groups';
-export type { OilRow } from './oil-row';
+export type { OilDetail, OilRow } from './oil-row';
 export type { ListingOffer } from './listing-offers';
 export type { CategoryShop } from './shop-strip';
 
@@ -172,6 +186,20 @@ export type CategoryFitCounts = {
   leftOutCount: number;
 };
 
+/** S19.7: what the compare record needs beyond the card. Category page reader only. */
+export type CardCompareFacts = {
+  /**
+   * The product's lowest public offer whatever the shop filter (AC 38, 50): the first SHOWN line priced at
+   * lowestPriceCents when one exists, else the first line (all public offers, the lines' order: price, shop
+   * name, offer id) at that price, which is then hidden by the filter. With no shop chosen: lines[0].
+   * Never null for a listed product (the reader throws 'category: card without an offer' otherwise).
+   */
+  lowestOffer: { offerId: number; shopName: string };
+  /** Tipo and Homologaciones (AC 41, 49). Null exactly when `oil` is null (S18.4). */
+  oilDetail: OilDetail | null;
+};
+export type CategoryPageCard = CategoryProductCard & { compare: CardCompareFacts };
+
 export type PublicCategoryPage = {
   /** categories.slug */
   slug: string;
@@ -207,7 +235,7 @@ export type PublicCategoryPage = {
    * Length 0..CATEGORY_PAGE_SIZE; 0 only when state is not 'results'. With a
    * car, the cards that fit first, then the unknown ones, each in the chosen sort.
    */
-  products: CategoryProductCard[];
+  products: CategoryPageCard[];
   /**
    * The brands of the whole subtree, independent of the selected brand and the
    * sort: productCount desc, then label, then slug. Empty for an empty category.
@@ -342,6 +370,13 @@ function mergeBrands(groups: BrandGroup[]): {
   return { brands, values };
 }
 
+/** S19.7: a listed product always has a public offer; one without is a reader fault, not a card. */
+function cardLowestOffer(lines: readonly ListingOfferRow[], chosen: ReadonlySet<number> | null) {
+  const found = lowestPublicOffer(lines, chosen);
+  if (found === null) throw new Error('category: card without an offer');
+  return found;
+}
+
 type CardRow = {
   slug: string;
   title: string;
@@ -357,6 +392,8 @@ type CardRow = {
   viscosity: string | null;
   volumeMl: number | null;
   acea: string[] | null;
+  oilType: string | null;
+  approvals: string[] | null;
 };
 
 /**
@@ -632,6 +669,8 @@ async function readCategoryPage(
     categoryFilterSet: categories.filterSet,
     allDemo: sql<boolean>`bool_and(${feeds.isDemo})`.as('all_demo'),
     ...oilRowColumns,
+    // S19.7: Tipo and Homologaciones for the compare record, on the same statement.
+    ...compareOilColumns,
   };
   const rankOf = (terms: SQL[]) => sql<number>`row_number() over (order by ${sql.join(terms, sql`, `)})`.as('card_rank');
   const listedWhere = and(brandWhere, attributeWhere);
@@ -699,6 +738,8 @@ async function readCategoryPage(
         viscosity: pageCards.viscosity,
         volumeMl: pageCards.volumeMl,
         acea: pageCards.acea,
+        oilType: pageCards.oilType,
+        approvals: pageCards.approvals,
         fit: pageCards.fit,
         lines: listingOffersSql(pageCards.id),
       })
@@ -731,6 +772,10 @@ async function readCategoryPage(
       partNumber: row.partNumber?.trim() || null,
       fitGroup: row.fitGroup,
       oil: toOilRow(row.categoryFilterSet, row.lowestPriceCents, row, bestPerLitre),
+      compare: {
+        lowestOffer: cardLowestOffer(row.lines, chosenSet),
+        oilDetail: toOilDetail(row.categoryFilterSet, row),
+      },
     })),
     brands,
     selectedBrand,

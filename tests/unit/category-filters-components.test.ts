@@ -885,6 +885,15 @@ describe('the panel needs no script (AC 9, 38)', () => {
     expect(clientModules).toEqual(['CategoryCarAction.tsx', 'CategorySortScroll.tsx']);
   });
 
+  // S19.7 (AC 9, 10): the compare tick, tray and view are the category page's other client pieces. They sit outside
+  // the controls scan above (Compare*), each renders nothing before hydration, and the page itself holds no hook.
+  it('keeps the compare client modules exactly the provider, the tick, the tray and the view (S19.7 AC 10)', () => {
+    const compare = readdirSync(path.join(process.cwd(), 'src/components')).filter((name) => /^(Compare|compare-).+\.tsx?$/.test(name));
+    const clientModules = compare.filter((name) => /^\s*['"]use client['"]/m.test(read(`src/components/${name}`)));
+    expect(clientModules).toEqual(['CompareProvider.tsx', 'CompareTick.tsx', 'CompareTray.tsx', 'CompareView.tsx']);
+    expect(compare.filter((name) => !clientModules.includes(name)).sort()).toEqual(['compare-copy.ts', 'compare-picks.ts', 'compare-view.ts']);
+  });
+
   it('retires the scripted sort: no sort-commit module, and the sort is no form (S19.5 AC 29)', () => {
     const names = readdirSync(path.join(process.cwd(), 'src/components'));
     expect(names).not.toContain('sort-commit.ts');
@@ -961,7 +970,7 @@ function selectedCar(): CarContext {
 }
 const NO_CAR: CarContext = { state: 'none', path: null };
 
-const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): CategoryProductCard => ({
+const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): PublicCategoryPage['products'][number] => ({
   slug,
   title: `Aceite ${slug}`,
   brand: 'Castrol',
@@ -981,6 +990,7 @@ const card = (slug: string, fitGroup: CategoryProductCard['fitGroup'] = null): C
   fitGroup,
   // An oil row holding none of the three: no tag and no per-litre line (S17.2 AC 5).
   oil: { viscosity: null, volumeMl: null, acea: null, pricePerLitreCents: null, isBestPerLitre: false },
+  compare: { lowestOffer: { offerId: 1, shopName: 'Tienda A' }, oilDetail: { oilType: null, approvals: null } },
 });
 
 /** A page of `aceite-de-motor` as the loader returns it; every field is a default a test overrides. */

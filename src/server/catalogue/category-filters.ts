@@ -34,6 +34,15 @@ export const oilRowColumns = {
 };
 
 /**
+ * Tipo and Homologaciones of the compare record (S19.7), aliased to non-attr keys. Only the category reader
+ * spreads it (seams): search and similar products select nothing new. toOilDetail (oil-row.ts) reads them.
+ */
+export const compareOilColumns = {
+  oilType: products.attrOilType,
+  approvals: products.attrApprovals,
+};
+
+/**
  * ORDER BY terms of the per-litre sort (S17.2 § Sort), before the products.id
  * tie-break the caller appends. First the rows holding a volume (AC 33); among
  * them the exact ratio p / v as the integer quotient `div(p · K, v)`, K above
