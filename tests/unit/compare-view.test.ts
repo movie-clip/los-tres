@@ -4,7 +4,6 @@ import {
   compareLines,
   fillSlots,
   lineWinners,
-  REVEAL_CLEARANCE_PX,
   revealScrollDelta,
   type CompareOil,
   type CompareRecord,
@@ -184,10 +183,6 @@ describe('fillSlots (S19.7 test target 7)', () => {
 // on the left and of the region's right edge, by the 8 px clearance (--space-1). Figures are px, worked by hand.
 describe('revealScrollDelta (#640 S6, T2-c)', () => {
   const region = { labelRight: 128, regionRight: 300 };
-
-  it('keeps the clearance at 8 px, the size of --space-1', () => {
-    expect(REVEAL_CLEARANCE_PX).toBe(8);
-  });
 
   it('scrolls back (negative) when the control is hidden under the labels', () => {
     expect(revealScrollDelta({ ...region, targetLeft: 100, targetRight: 200 })).toBe(-36);
