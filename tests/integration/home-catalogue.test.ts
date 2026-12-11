@@ -184,7 +184,7 @@ const CAUSES: Cause[] = [
 ];
 
 describe('what no figure counts (S17.4 AC 24, S19.3 AC 11, guardrail 1)', () => {
-  it.each(CAUSES)('does not count a shop, or its product, reached only through $name', async ({ apply }) => {
+  it.each(CAUSES)('does not count a product reached only through $name', async ({ apply }) => {
     const root = await rootCategory();
     await listing('producto-a', root.id);
     const b = await listing('producto-b', root.id);
@@ -192,12 +192,11 @@ describe('what no figure counts (S17.4 AC 24, S19.3 AC 11, guardrail 1)', () => 
 
     await apply(b);
 
-    expect((await figures())?.products).toBe(1);
     expect(await figures()).toEqual({ products: 1, groups: 1 });
   });
 
   it.each(CAUSES.filter(({ level }) => level === 'offer'))(
-    'does not count a shop whose offer is $name although its product is public through another shop',
+    'keeps counting a product whose offer at one shop is $name while another shop still lists it',
     async ({ apply }) => {
       const root = await rootCategory();
       const a = await listing('compartido', root.id);
