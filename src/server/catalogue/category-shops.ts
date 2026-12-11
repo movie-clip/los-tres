@@ -47,9 +47,11 @@ type ShopsRow = {
  * product (no-fit ones included, for the shown left-out count; the strip counts the listed ones only).
  *
  * The cheapest count is bestPriceFlags per product: a shop is cheapest for a product when its lowest
- * offer equals the product's lowest public offer and the product has a higher one too (D-4: a tie gives
- * the product to every tied shop, one or all-equal prices give it to none). No LIMIT inside, so no per-row
- * subplan.
+ * offer equals the product's lowest public offer, the product has a higher one too, and at least two
+ * shops sell it (shop_count, one row per product and shop in shop_product_shop; owner ruling D-4 of #601).
+ * A tie gives the product to every tied shop; one price, all-equal prices or one shop give it to none. The
+ * counts run over the list before any shop filter, so a filter never moves a win. No LIMIT inside, so no
+ * per-row subplan.
  */
 export async function readCategoryShops(
   subtree: SQL,
@@ -110,14 +112,14 @@ export async function readCategoryShops(
     with shop_list as (${list}),
     shop_product_shop as (${productShop}),
     shop_product_range as (
-      select product_id, min(shop_low) as lo, max(shop_high) as hi from shop_product_shop group by product_id
+      select product_id, min(shop_low) as lo, max(shop_high) as hi, count(*) as shop_count from shop_product_shop group by product_id
     )${chosen}
     select
       (select json_agg(json_build_object('slug', ${shops.slug}, 'name', ${shops.name}, 'productCount', counted.sold, 'cheapestCount', counted.cheapest))
         from (
           select shop_product_shop.shop_id,
             count(*)::int as sold,
-            count(*) filter (where shop_product_shop.shop_low = shop_product_range.lo and shop_product_range.hi > shop_product_range.lo)::int as cheapest
+            count(*) filter (where shop_product_shop.shop_low = shop_product_range.lo and shop_product_range.hi > shop_product_range.lo and shop_product_range.shop_count > 1)::int as cheapest
           from shop_product_shop
           inner join shop_product_range on shop_product_range.product_id = shop_product_shop.product_id
           inner join shop_list on shop_list.id = shop_product_shop.product_id

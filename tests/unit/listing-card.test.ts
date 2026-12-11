@@ -380,8 +380,8 @@ describe('ListingCard: the name link height and the tiny layout (CR-1, CR-2)', (
     expect(card).not.toContain('max-width: 14rem');
   });
 
-  it('starts the compact line\'s tiny layout at 17rem and leaves the large one at 14rem', () => {
-    expect(line).toMatch(/@media \(max-width: 17rem\)\s*\{\s*\.line\[data-size='compact'\]\s*\{[^}]*'tile shop go'/);
+  it('starts the compact line\'s tiny layout at 19rem (#601 D-5) and leaves the large one at 14rem', () => {
+    expect(line).toMatch(/@media \(max-width: 19rem\)\s*\{\s*\.line\[data-size='compact'\]\s*\{[^}]*'tile shop go'/);
     expect(line).not.toMatch(/@media \(max-width: 14rem\)\s*\{\s*\.line\[data-size='compact'\]/);
     expect(line).toMatch(/@media \(max-width: 14rem\)\s*\{\s*\.line\[data-size='large'\]|@media \(max-width: 14rem\)\s*\{[^@]*\.line\[data-size='large'\]/);
   });

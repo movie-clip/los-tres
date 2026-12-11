@@ -82,8 +82,6 @@
   padding: var(--card-padding);
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* A classic scrollbar takes both edges, so the column centres as the head's does (CR-6). */
-  scrollbar-gutter: stable both-edges;
 }
 
 .body > * {
@@ -313,7 +311,29 @@
   white-space: nowrap;
 }
 
+/* 17rem and below (200 percent zoom on a phone, issue 640 S4): the label column narrows to
+   7.5rem with --space-0 inline padding, the least that keeps "Homologaciones" (about
+   107 px) whole, so more of a product column shows. */
+@media (max-width: 17rem) {
+  .scroll {
+    scroll-padding-left: 7.5rem;
+  }
+
+  .corner,
+  .label {
+    width: 7.5rem;
+    padding-inline: var(--space-0);
+  }
+}
+
 @media (min-width: 40rem) {
+  /* A classic scrollbar takes both edges, so the column centres as the head's does (CR-6).
+     From 40rem only: below it the second edge would cost a phone a product column's view
+     (issue 640 S5). */
+  .body {
+    scrollbar-gutter: stable both-edges;
+  }
+
   .scroll {
     scroll-padding-left: 11rem;
   }

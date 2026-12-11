@@ -9,7 +9,7 @@ import { HomeSteps } from '@/components/HomeSteps';
 import { SearchForm } from '@/components/SearchForm';
 import { getCarControlProps } from '@/app/PublicChrome';
 import { getPublicOrigin } from '@/config/site';
-import { LOCALE } from '@/i18n/locale';
+import { countArgs, formatCount } from '@/i18n/count';
 import { getCarContext, openedWithCoche, selectedSlug } from '@/server/car/context';
 import { selectedModelLabel } from '@/server/car/picker';
 import { getHomeCatalogue } from '@/server/catalogue/home-catalogue';
@@ -19,10 +19,6 @@ import { pageSeo } from '@/server/catalogue/seo';
 import styles from './page.module.css';
 
 export const dynamic = 'force-dynamic';
-
-// es-ES writes four digits with no separator unless grouping is forced ("2.166", not "2166"). One format for
-// the subline, the cards and "Ver todo", so they cannot disagree (S19.3 C4).
-const countFormat = new Intl.NumberFormat(LOCALE, { useGrouping: 'always' });
 
 // The id of the catalogue heading, which names the card list. The page has one catalogue.
 const EXPLORE_HEADING_ID = 'home-explore-heading';
@@ -50,20 +46,21 @@ export default async function HomePage() {
   const root = tree[0];
   // What every internal link carries: the selected car, else nothing (D11).
   const slug = selectedSlug(car);
-  // The raw count picks the plural; the grouped text is what prints.
-  const productCount = (count: number) => t('productCount', { count, countText: countFormat.format(count) });
+  // The raw count picks the plural; the grouped text is what prints. One writer (src/i18n/count.ts) for the subline,
+  // the cards and "Ver todo", so they cannot disagree (S19.3 C4).
+  const productCount = (count: number) => t('productCount', countArgs(count));
   // The headline names the selected car's model and generation, only with a catalogue (S19.3 C3).
   const modelLabel = root === undefined ? null : selectedModelLabel(carProps.options, carProps.car);
 
   let subline = t('tagline');
   if (figures !== null && figures.groups === 1) {
-    subline = t('sublineOne', { products: figures.products, productsText: countFormat.format(figures.products) });
+    subline = t('sublineOne', { products: figures.products, productsText: formatCount(figures.products) });
   } else if (figures !== null) {
     subline = t('subline', {
       products: figures.products,
-      productsText: countFormat.format(figures.products),
+      productsText: formatCount(figures.products),
       groups: figures.groups,
-      groupsText: countFormat.format(figures.groups),
+      groupsText: formatCount(figures.groups),
     });
   }
 

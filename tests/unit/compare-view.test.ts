@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { compareLines, fillSlots, lineWinners, type CompareOil, type CompareRecord } from '@/components/compare-view';
+import {
+  compareLines,
+  fillSlots,
+  lineWinners,
+  revealScrollDelta,
+  type CompareOil,
+  type CompareRecord,
+} from '@/components/compare-view';
 
 // S19.7 test targets 6 and 7 (04-design § Test targets, § Decisions): the winner rule over integers and the
 // table's lines. Expected values are the story's (AC 37, 56, 57), written out here.
@@ -124,6 +131,20 @@ describe('compareLines (S19.7 test target 7, AC 35 to 37, 41, 57)', () => {
     expect(winners('approvals')).toEqual([true, false]);
   });
 
+  it('gives no approvals winner to two picks with the same number of approvals, whatever the lists', () => {
+    const lines = compareLines(
+      [
+        pick('a', { oil: { ...OIL, approvals: ['VW 502.00', 'MB 229.5'] } }),
+        pick('b', { oil: { ...OIL, approvals: ['BMW LL-04', 'Ford WSS-M2C948-B'] } }),
+      ],
+      true,
+    );
+    expect(lines.find((line) => line.key === 'approvals')?.cells).toEqual([
+      { held: true, winner: false },
+      { held: true, winner: false },
+    ]);
+  });
+
   it('scores Precio / litro lower (CR-9)', () => {
     const lines = compareLines(
       [pick('a', { oil: { ...OIL, perLitreCents: 712 } }), pick('b', { oil: { ...OIL, perLitreCents: 649 } })],
@@ -155,5 +176,31 @@ describe('fillSlots (S19.7 test target 7)', () => {
 
   it('leaves a placeholder with no value and any other brace text as it is', () => {
     expect(fillSlots('{title} {count}', {})).toBe('{title} {count}');
+  });
+});
+
+// #640 S6 (601 run, test target T2-c): a control focused in a product column is scrolled clear of the sticky labels
+// on the left and of the region's right edge, by the 8 px clearance (--space-1). Figures are px, worked by hand.
+describe('revealScrollDelta (#640 S6, T2-c)', () => {
+  const region = { labelRight: 128, regionRight: 300 };
+
+  it('scrolls back (negative) when the control is hidden under the labels', () => {
+    expect(revealScrollDelta({ ...region, targetLeft: 100, targetRight: 200 })).toBe(-36);
+  });
+
+  it('scrolls on (positive) when the control is cut by the right edge', () => {
+    expect(revealScrollDelta({ ...region, targetLeft: 250, targetRight: 330 })).toBe(38);
+  });
+
+  it('does not scroll when the control is in view, edges included', () => {
+    expect(revealScrollDelta({ ...region, targetLeft: 150, targetRight: 250 })).toBe(0);
+    expect(revealScrollDelta({ ...region, targetLeft: 128, targetRight: 300 })).toBe(0);
+  });
+
+  it('never moves the left edge under the labels when the control is wider than the gap', () => {
+    // Right-edge rule alone would be 68 and put the left edge at 82, under the labels; it stops at 136.
+    expect(revealScrollDelta({ labelRight: 128, regionRight: 200, targetLeft: 150, targetRight: 260 })).toBe(14);
+    // Hidden on both sides: the left edge wins.
+    expect(revealScrollDelta({ labelRight: 128, regionRight: 200, targetLeft: 100, targetRight: 260 })).toBe(-36);
   });
 });

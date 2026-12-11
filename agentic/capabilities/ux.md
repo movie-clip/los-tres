@@ -113,7 +113,7 @@ To see the configured legal pages export fake `OWNER_NAME`, `OWNER_NIF`, `OWNER_
 Phone (390 wide) and desktop (1280 wide) are the two main viewports; also check 360x740 and 195x422 (a phone at 200% zoom) for reflow. Open every
 image with `Read` before you judge it. A finding names its screenshot file.
 
-The category filter column is sticky with its own scroll (`max-height: 100dvh - 2rem`), so a full-page capture cuts it where the viewport ends; with the Tienda group first on a six-shop list the product groups sit under that cut (S19.12).
+The category filter column is sticky with its own scroll (`max-height: 100dvh - 2rem`), so a full-page capture cuts it where the viewport ends; the Tienda group is last since D-8 (#601), so on a seven-shop list the four product groups sit in the first 800 px and the shop chips are what the cut hides (S19.12).
 
 A full-page screenshot with script on a phone-width best-line product is about 100 px longer than the no-script one: the bar spacer (6.25rem) sits below the footer as bare canvas; it is covered by the bar whenever the bar is shown at the page end.
 
@@ -160,7 +160,12 @@ The CLI cannot press Tab, so keyboard focus is not visible in a screenshot. A sh
 | panel, reflow and no script | viewport 195 and 225 wide; `javaScriptEnabled: false` (no key cap, no panel markup) |
 | panel, empty catalogue | `update feeds set is_approved=false` on a scratch database: no hero box, no key cap, "/" does nothing |
 | panel, highlight, Escape, Tab, "/" | a node script with `page.keyboard.press`, screenshotting after each; dark by `--color-scheme=dark` or the `tema=oscuro` init script |
-| panel, heights | measured on the demo (px, 390 / 1280): both groups 623 / 490, eight rows (`filtro`) 684 / 551, one category row 93 / 93, `castrol` 299 / 215, no match or failed 70.5 / 50.3, taken before the CR-3 minimum height (a short panel is now at least that minimum); 684 at 360, 989 at 225, 979 at 195 |
+| panel, heights | measured on main 5d1c953 with the minimum height, px at 1280 / 390 (360 equals 390): one category row 92.9 / 133.4, no match 84.9 / 133.4, failed 84.9 / 133.4, `castrol` (3 product rows) 214.9 / 298.8 (317.7 at 360), both groups 490 / 623 and eight rows (`filtro`) 551 / 684 unchanged; the short ones are the minimum height (84.9 from 40rem, 133.4 below it); 989 at 225, 979 at 195 are from before the minimum height (#601) |
+| category filters, no popover support (synthetic) | a context route that rewrites `@supports not selector(:popover-open)` to `@supports (display:block)` in every `*.css` response, plus an init script that removes `popover` attributes as nodes are added; the "Filtros" button is then display none and the panel is drawn inline under the toolbar; labelled synthetic (#601) |
+| home, fifteen groups | scratch database, 14 inserted root categories each with one child, 14 products moved with `update products set category_id`; the home reads "50 productos en 15 departamentos" and is 3,426 px tall at 390, 1,707 at 1280; no "Ver todo" link with more than one group (by design, `page.tsx`) (#601) |
+| category, six or more shops | scratch database, four invented approved shops with feeds and cloned offers on the oil products; 8 shops gives six Tienda chips and "Más tiendas (2)"; 7 shops gives seven chips with no control (`splitOverflow` draws a lone seventh in the row) (#601) |
+| category strip, three-digit count | scratch database, 120 cloned products (slug `clone-fc-N`, category 5, one Tienda Demo Uno offer each, three also with a Dos offer); `/categoria/filtros-de-combustible?tienda=tienda-demo-uno` reads "120 productos" and the check touches the final "s" at 390 (open item D-11, accepted; revisit when a real shop passes 99 products in one category) |
+| D-4, one shop with two offers | scratch SQL: insert a second Tienda Demo Uno offer (`external_id` `UNO-223-b`, 1350 cents) for product 27; the card and the product page show no tag, no band, no phone bar, and the strip reads Uno "Más barata en 3" (the old rule gave 4) |
 | home, no category has products | producible on a scratch database: `update feeds set is_approved=false` (S19.3 home: neutral h1, the tagline as subline, the empty card; the header search box shows because the hero form is absent) |
 | category, three pages | `/categoria/mantenimiento-del-coche` (the root, 50 products on 3 pages: 24, 24, 2) |
 | category, last page | `/categoria/mantenimiento-del-coche?pagina=3` (2 cards) |

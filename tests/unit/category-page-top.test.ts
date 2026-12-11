@@ -114,6 +114,7 @@ type Shape = {
   fit?: PublicCategoryPage['fit'];
   brand?: boolean;
   sort?: PublicCategoryPage['sort'];
+  shops?: PublicCategoryPage['shops'];
 };
 
 /** A category as the loader returns it; `fit` only matters with a selected car. */
@@ -142,9 +143,19 @@ function category(o: Shape = {}): PublicCategoryPage {
     indexable: true,
     attributeFilter: null,
     withoutVolumeCount: null,
-    shops: [],
+    shops: o.shops ?? [],
   };
 }
+
+/** An invented shop of the strip, as the loader returns it. */
+const shop = (slug: string, chosen: boolean): PublicCategoryPage['shops'][number] => ({
+  slug,
+  name: `Tienda ${slug}`,
+  productCount: 1,
+  cheapestCount: 0,
+  cheapestTag: null,
+  chosen,
+});
 
 const FITS = { fitsCount: 1, unknownCount: 1, leftOutCount: 1 };
 const NO_FIT = { fitsCount: 0, unknownCount: 2, leftOutCount: 1 };
@@ -287,6 +298,30 @@ describe('the h1 and the fit line by car state (TT-3)', () => {
     expect(textOf(line)).toBe(`Sin productos compatibles con ${CAR_NAME}Cambiar`);
     expect(line).not.toContain('✓');
     expect(line).not.toContain('Compatible');
+  });
+
+  it('with a car, no fit and one chosen shop: "…en la tienda elegida" (#601 7a, D-6)', async () => {
+    const html = await render(category({ fit: NO_FIT, shops: [shop('uno', true), shop('dos', false)] }), SELECTED);
+
+    const line = byTestId(html, 'category-fit-line') ?? '';
+    expect(attr(line, 'data-fit')).toBe('none');
+    expect(textOf(line)).toBe(`Sin productos compatibles con ${CAR_NAME} en la tienda elegidaCambiar`);
+  });
+
+  it('with a car, no fit and two chosen shops: "…en las tiendas elegidas" (#601 7a, D-6)', async () => {
+    const html = await render(
+      category({ fit: NO_FIT, shops: [shop('uno', true), shop('dos', true), shop('tres', false)] }),
+      SELECTED,
+    );
+
+    const line = byTestId(html, 'category-fit-line') ?? '';
+    expect(textOf(line)).toBe(`Sin productos compatibles con ${CAR_NAME} en las tiendas elegidasCambiar`);
+  });
+
+  it('with a car, no fit and shops none of which is chosen: the line without a shop filter (D-6)', async () => {
+    const html = await render(category({ fit: NO_FIT, shops: [shop('uno', false), shop('dos', false)] }), SELECTED);
+
+    expect(textOf(byTestId(html, 'category-fit-line') ?? '')).toBe(`Sin productos compatibles con ${CAR_NAME}Cambiar`);
   });
 
   it('with a car and every product left out: the no-fit line (AC 7)', async () => {

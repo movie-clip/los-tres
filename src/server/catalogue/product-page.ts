@@ -9,8 +9,8 @@ import {
   formatVolumeMl,
   hasEngineOilFilters,
   isAceaSequence,
+  isOilType,
   isViscosityGrade,
-  OIL_TYPES,
   type AceaSequence,
   type OilType,
   type ViscosityGrade,
@@ -39,7 +39,7 @@ export type PublicOffer = {
   priceCents: number;
   /** offers.price_updated_at */
   priceUpdatedAt: Date;
-  /** bestPriceFlags (best-price.ts) over the visible offers' priceCents. */
+  /** bestPriceFlags (best-price.ts) over the visible offers (price and shop). */
   isBestPrice: boolean;
 };
 
@@ -126,10 +126,6 @@ type HeldAttributes = {
   approvals: string[] | null;
 };
 
-function isOilType(value: string): value is OilType {
-  return (OIL_TYPES as readonly string[]).includes(value);
-}
-
 function nonEmpty<T>(values: readonly T[] | null): readonly T[] | null {
   return values && values.length > 0 ? values : null;
 }
@@ -200,7 +196,7 @@ export async function getPublicProductBySlug(slug: string): Promise<PublicProduc
   // The inner join and visibleProductWhere() guarantee a category; the guard narrows the type.
   if (first.categoryId === null) return null;
   const categoryTrail = await readCategoryTrail(first.categoryId);
-  const flags = bestPriceFlags(rows.map((row) => row.priceCents));
+  const flags = bestPriceFlags(rows);
   // The offer list's own rows, so the count and the saving read exactly what it shows (AC 12).
   const spread = shopSpread(rows);
   return {

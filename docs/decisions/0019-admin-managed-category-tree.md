@@ -105,7 +105,9 @@ ten rulings of 2026-12-04 on issue #542 (story S18.1, epic #546). The story is
   protection above.
 - After S18.1 a second group can exist. The home page reads the first group
   only, until #544 changes it; the home page is correct for several groups only
-  after #544.
+  after #544. *Amended 2026-12-10 (#601): the home page shows every group since
+  #544 and #577 (one Department card per group that holds a public product);
+  the sentences above are kept as the record of 2026-12-04.*
 - An existing category with no public product, such as the demo category
   `filtros-de-combustible`, changes from a normal page to not found. No
   address changes and no redirect is added.

@@ -112,7 +112,7 @@ describe('the shop strip, its validity and the shown counts on a leaf and its gr
     const p2 = await product('p2', 'Bosch', [['Alfa', 900], ['Alfa', 900], ['Beta', 1500], ['Escondida', 50, { isHidden: true }]]);
     // P3: Beta and Gamma tie at the lowest price: both take it.
     const p3 = await product('p3', 'Mahle', [['Beta', 800], ['Gamma', 800], ['Alfa', 1000]]);
-    // P4: all equal: no shop. P5: one line: no shop. P6: one shop with two prices: Delta.
+    // P4: all equal: no shop. P5: one line: no shop. P6: one shop with two prices: no shop (D-4).
     await product('p4', 'Mahle', [['Gamma', 700], ['Delta', 700]]);
     await product('p5', 'Mahle', [['Delta', 500]]);
     await product('p6', 'Mahle', [['Delta', 600], ['Delta', 650]]);
@@ -129,8 +129,8 @@ describe('the shop strip, its validity and the shown counts on a leaf and its gr
   const ALL_NO_CAR: Row[] = [
     strip('Alfa', 3, 2, 'top'),
     strip('Beta', 3, 1, 'other'),
-    strip('Delta', 3, 1, 'other'),
     strip('Gamma', 2, 1, 'other'),
+    strip('Delta', 3, 0, null),
   ];
 
   it.each([LEAF, GROUP])('counts the public shops of the list on %s: sold once per product, ties to every tied shop (TT-3)', async (slug) => {
@@ -139,7 +139,7 @@ describe('the shop strip, its validity and the shown counts on a leaf and its gr
 
   it('writes each shop by its slug and never an id', async () => {
     const page = await getPublicCategoryPage(LEAF, 1, null, 'price-asc');
-    expect(page?.shops.map((shop) => shop.slug)).toEqual(['Alfa', 'Beta', 'Delta', 'Gamma'].map((name) => slugOf[name]));
+    expect(page?.shops.map((shop) => shop.slug)).toEqual(['Alfa', 'Beta', 'Gamma', 'Delta'].map((name) => slugOf[name]));
     for (const shop of page?.shops ?? []) expect(Object.keys(shop).sort()).toEqual(['cheapestCount', 'cheapestTag', 'chosen', 'name', 'productCount', 'slug']);
   });
 
@@ -147,7 +147,7 @@ describe('the shop strip, its validity and the shown counts on a leaf and its gr
     expect(rowsOf(await getPublicCategoryPage(LEAF, 1, 'bosch', 'price-asc'))).toEqual([strip('Alfa', 2, 2, 'top'), strip('Beta', 2, 0, null)]);
     expect(rowsOf(await getPublicCategoryPage(LEAF, 1, null, 'price-asc', carId))).toEqual([
       strip('Alfa', 2, 2, 'top'),
-      strip('Delta', 3, 1, 'other'),
+      strip('Delta', 3, 0, null),
       strip('Beta', 2, 0, null),
       strip('Gamma', 1, 0, null),
     ]);
@@ -172,8 +172,8 @@ describe('the shop strip, its validity and the shown counts on a leaf and its gr
     expect(rowsOf(chosen)).toEqual([
       strip('Alfa', 3, 2, 'top'),
       strip('Beta', 3, 1, 'other'),
-      strip('Delta', 3, 1, 'other', true),
       strip('Gamma', 2, 1, 'other', true),
+      strip('Delta', 3, 0, null, true),
     ]);
   });
 
@@ -259,7 +259,7 @@ describe('the shop strip, its validity and the shown counts on a leaf and its gr
     expect(Object.keys(two).sort()).toEqual(['p3', 'p4', 'p5', 'p6']);
     // P4: every price equal: the same-price input, and the saving over the two shown shops is 0.
     expect(two.p4).toMatchObject({ samePrice: true, savingCents: 0, hiddenShopCount: 0, cheapestHidden: null });
-    expect(linesOf(two.p6)).toEqual([['Delta', 600, true], ['Delta', 650, false]]);
+    expect(linesOf(two.p6)).toEqual([['Delta', 600, false], ['Delta', 650, false]]);
   });
 
   it.each([

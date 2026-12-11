@@ -107,6 +107,7 @@
     "titleCar": "{category} para tu {model} {generation}",
     "fitLineFits": "Compatible con {car} {power} CV",
     "fitLineNone": "Sin productos compatibles con {car}",
+    "fitLineNoneShops": "{count, plural, one {Sin productos compatibles con {car} en la tienda elegida} other {Sin productos compatibles con {car} en las tiendas elegidas}}",
     "fitLineNoCar": "Elige tu coche para ver primero lo compatible",
     "fitChoose": "Elegir",
     "fitChooseLabel": "Elegir mi coche",

@@ -702,7 +702,10 @@ describe('getPublicProductBySlug shop count and saving (S17.3, AC 3 to 6, 8, 12,
       { shop: 'a', price: 3500 },
     ]);
     expect(await figures('una-tienda')).toEqual({ shopCount: 1, savingCents: null });
-    expect((await getPublicProductBySlug('una-tienda'))?.offers).toHaveLength(2);
+    const offers = (await getPublicProductBySlug('una-tienda'))?.offers;
+    expect(offers).toHaveLength(2);
+    // D-4: one shop is never "Más barata" against itself.
+    expect(offers?.map((offer) => offer.isBestPrice)).toEqual([false, false]);
   });
 
   it('counts a shop of two offers once and never lets its second offer make the saving: 2000 and 9000 against 2500 is 500 (AC 3, 4)', async () => {

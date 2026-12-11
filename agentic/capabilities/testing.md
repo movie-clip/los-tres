@@ -308,7 +308,13 @@ The default e2e host port is 3020 (`E2E_APP_PORT`, with the next three ports use
 
 Home e2e selects `home-panel`, `home-subline`, `home-search`, `home-search-input`, `home-search-button`, `home-car-action`, `home-car-select`, `home-car-change`, `home-all-link`, `home-catalogue`, `home-department`, `home-department-link`, `home-department-count`, `home-department-chip`, `home-steps`, `home-funding-link` and `site-header-link` (S19.3; N is read from `home-subline` and compared to `home-all-link` and `home-department-count`); the home count message takes the grouped number as `countText` beside the raw `count`. Demo state is one department card with four chips (the empty fuel category has none, in position order); the several-group states are unit renders.
 
-The demo root category page is paged: its summary reads "50 productos · Página 1 de 3", so match it with `^<summary>(?: ·|$)`, never an exact text.
+The category summary reads "50 productos · IVA incl." (`Category.toolbarCount`); "Página 1 de 3" is the Pagination indicator, a separate element; match the summary with `icuPlural(messages.Category.toolbarCount, n)`, never an exact text.
+
+The product page's shops note ends in a relative age that follows the clock: a byte comparison of its HTML uses `withoutShopsNoteText` (`tests/support/page-checks.ts`), which empties that one element's text.
+
+A shop link on the product page is found by `messages.Product.goToShop` with a shop in place of `{shopName}`, never a literal name.
+
+The `serial` project depends on `chromium`: a red chromium test hides every serial spec (they report `did not run`).
 
 `search-privacy.spec.ts` runs in project `chromium` and reads the e2e stack through `tests/support/e2e-stack.ts`: app logs by `serviceLogs`, the failing server is the `app-no-db` service (a database address that cannot be reached), and the `pg_dump --data-only` goes through `execIn('db', ...)`. It starts no container.
 
@@ -423,7 +429,7 @@ Under next dev the HMR websocket writes a console error, so expectSmoke fails th
 
 ## Guardrail sweeps
 
-- `seams.test.ts` `reachable(entry)` walks the relative and `@/` imports from a page, so a client import reached through a shared component is seen; build the sources map once, since reading with `codeOfFile` per file timed out at 5 s (S19.7).
+- `seams.test.ts` `reachable(entry)` walks the relative and `@/` imports from a page, so a client import reached through a shared component is seen; read the sources through `sources()`, since reading with `codeOfFile` per file timed out at 5 s (S19.7). `sources()` in `seams.test.ts` caches the stripped src tree once per run and returns one frozen array (D-2, #644): a test must not mutate it, and a write under src/ in a test would not be seen by later tests.
 - AC 20 lives in `seams.test.ts` describe 'S5.5 vehicle fitment': fitments are written only in `src/server/importer/fitments.ts`; S3.9 adds `src/server/admin/sources.ts` as a delete-only writer of fitments, offers and feed category mappings; the non-vacuity test checks the regexes on in-memory violations.
 - The seams 'source tables' rule is `deleteRuleOffenders` (S3.9): any `.delete(shops|networks)` or raw `delete from shops|networks|feeds` fails everywhere; `.delete(feeds)` passes only in sources.ts.
 - `text-source-sweep.test.ts` (S7.7) reads every public reader of a product's text in one `readers()` call (page, generateMetadata, JSON-LD, category price and name sort, search, similar); markers are capitalised words so a lower-case slug never matches them.

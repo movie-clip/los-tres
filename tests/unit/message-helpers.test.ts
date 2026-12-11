@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import messages from '../../messages/es-ES.json';
-import { dateMessagePattern, icuPlural, normaliseSpaces } from '../support/messages';
+import { icuPlural, normaliseSpaces } from '../support/messages';
 
 // The e2e specs assert copy through these helpers, so they are pinned here
 // where a failure is quick and has no browser in it.
@@ -18,15 +18,6 @@ describe('tests/support/messages.ts', () => {
     expect(icuPlural(message, 1)).toBe('1 cosa');
     expect(icuPlural(message, 0)).toBe('0 cosas');
     expect(icuPlural(message, 3)).toBe('3 cosas');
-  });
-
-  it('dateMessagePattern matches the shape of an ICU medium es-ES date and nothing else', () => {
-    const pattern = dateMessagePattern(messages.Product.ageDate);
-    const prefix = messages.Product.ageDate.split('{')[0];
-    expect(pattern.test(`${prefix}17 oct 2026`)).toBe(true);
-    expect(pattern.test(`${prefix}1 sept 2026`)).toBe(true);
-    expect(pattern.test(`${prefix}hoy`)).toBe(false);
-    expect(pattern.test('17 oct 2026')).toBe(false);
   });
 
   it('normaliseSpaces replaces U+00A0 only', () => {

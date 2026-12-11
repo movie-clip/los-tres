@@ -10,7 +10,6 @@ import { CAR_HEADER, PATH_HEADER } from '@/server/car/request';
 import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 import { getPublicCategoryTree } from '@/server/catalogue/category-tree';
 import { getHomeCatalogue } from '@/server/catalogue/home-catalogue';
-import { countPublicShops } from '@/server/catalogue/shop-count';
 
 import {
   insertCategory,
@@ -33,8 +32,7 @@ import { captureQueries } from '../support/query-count';
 // database. The products figure is the sum of every group of the category tree (S18.3 ACs 19 to 23; with the
 // fixed tree alone that is the root's count) and the groups figure is the number of groups the tree draws, one
 // card each (S19.3 C1). The figures sentence and its shops figure are gone (S19.3 AC 41), so the home read is
-// the tree read alone; `countPublicShops()`, the number of distinct shops with an offer on the site now (S17.4
-// D-2), still exists and keeps its own cases here. Every case builds its own small world under the fixed
+// the tree read alone. Every case builds its own small world under the fixed
 // category tree's root, so an expected number is read off the world and never off the demo. The cases that
 // break something (a hidden offer, an unapproved shop, ...) first assert the unbroken world, so none can pass
 // because the world was empty to begin with.
@@ -104,12 +102,6 @@ async function figures() {
   return (await getHomeCatalogue()).figures;
 }
 
-/** The products figure beside the shops count, which the home no longer reads but which still exists (D-5 A2). */
-async function numbers() {
-  const home = await getHomeCatalogue();
-  return { products: home.figures?.products ?? 0, shops: await countPublicShops() };
-}
-
 /**
  * The invented groups of S18.3 (D-16), inserted straight into the database beside the fixed tree: a
  * second group with one new category under it, and a third group that stays empty. Positions after the
@@ -143,54 +135,9 @@ async function drawn() {
 
 type Drawn = Awaited<ReturnType<typeof drawn>>;
 
-describe('the shops count: distinct shops, never offers (ACs 23, 24)', () => {
-  it('is zero on an empty catalogue, and the home then has no figures and no tree (AC 33)', async () => {
-    expect(await countPublicShops()).toBe(0);
+describe('an empty catalogue (AC 33)', () => {
+  it('has no figures and no tree', async () => {
     expect(await getHomeCatalogue()).toEqual({ tree: [], figures: null });
-  });
-
-  it('counts a shop with two offers of two products once', async () => {
-    const root = await rootCategory();
-    const first = await listing('producto-uno', root.id);
-    const second = await insertProduct({ slug: 'producto-dos', categoryId: root.id });
-    await insertOffer({ productId: second.id, feedId: first.feedId });
-    expect(await numbers()).toEqual({ products: 2, shops: 1 });
-  });
-
-  it('counts a shop with two offers of one product once', async () => {
-    const root = await rootCategory();
-    const first = await listing('producto-uno', root.id);
-    await insertOffer({ productId: first.productId, feedId: first.feedId });
-    expect(await numbers()).toEqual({ products: 1, shops: 1 });
-  });
-
-  it('counts a shop with two feeds once', async () => {
-    const root = await rootCategory();
-    const first = await listing('producto-uno', root.id);
-    const secondFeed = await insertFeed(first.shopId);
-    const second = await insertProduct({ slug: 'producto-dos', categoryId: root.id });
-    await insertOffer({ productId: second.id, feedId: secondFeed });
-    expect(await numbers()).toEqual({ products: 2, shops: 1 });
-  });
-
-  it('counts each shop once whatever its offers, so the shops are fewer than the offers', async () => {
-    const root = await rootCategory();
-    const one = await listing('producto-uno', root.id);
-    await insertOffer({ productId: one.productId, feedId: one.feedId });
-    await insertOffer({ productId: one.productId, feedId: one.feedId });
-    await secondShopOn(one.productId);
-    await listing('producto-dos', root.id);
-    expect(await numbers()).toEqual({ products: 2, shops: 3 });
-    const offerRows = await getDb().select({ id: offers.id }).from(offers);
-    expect(offerRows).toHaveLength(5);
-  });
-
-  it('counts a shop reached by a visible offer although another offer of it is hidden', async () => {
-    const root = await rootCategory();
-    const one = await listing('producto-uno', root.id);
-    const hidden = await insertProduct({ slug: 'producto-dos', categoryId: root.id });
-    await insertOffer({ productId: hidden.id, feedId: one.feedId, isHidden: true });
-    expect(await numbers()).toEqual({ products: 1, shops: 1 });
   });
 });
 
@@ -237,7 +184,7 @@ const CAUSES: Cause[] = [
 ];
 
 describe('what no figure counts (S17.4 AC 24, S19.3 AC 11, guardrail 1)', () => {
-  it.each(CAUSES)('does not count a shop, or its product, reached only through $name', async ({ apply }) => {
+  it.each(CAUSES)('does not count a product reached only through $name', async ({ apply }) => {
     const root = await rootCategory();
     await listing('producto-a', root.id);
     const b = await listing('producto-b', root.id);
@@ -245,21 +192,20 @@ describe('what no figure counts (S17.4 AC 24, S19.3 AC 11, guardrail 1)', () => 
 
     await apply(b);
 
-    expect(await numbers()).toEqual({ products: 1, shops: 1 });
     expect(await figures()).toEqual({ products: 1, groups: 1 });
   });
 
   it.each(CAUSES.filter(({ level }) => level === 'offer'))(
-    'does not count a shop whose offer is $name although its product is public through another shop',
+    'keeps counting a product whose offer at one shop is $name while another shop still lists it',
     async ({ apply }) => {
       const root = await rootCategory();
       const a = await listing('compartido', root.id);
       const b = await secondShopOn(a.productId);
-      expect(await numbers()).toEqual({ products: 1, shops: 2 });
+      expect((await figures())?.products).toBe(1);
 
       await apply(b);
 
-      expect(await numbers()).toEqual({ products: 1, shops: 1 });
+      expect((await figures())?.products).toBe(1);
     },
   );
 });
@@ -289,7 +235,7 @@ describe('a second group: what no block and no figure counts (S18.3 AC 21, guard
     await apply(b);
 
     expect(await drawn()).toEqual(ROOT_ONLY);
-    expect(await numbers()).toEqual({ products: 1, shops: 1 });
+    expect((await figures())?.products).toBe(1);
   });
 
   it.each(CAUSES)('draws no block for a product of the group itself reached only through $name', async ({ apply }) => {
@@ -355,19 +301,16 @@ describe('collected rows and the local flag (AC 25, guardrail 2)', () => {
     await insertOffer({ productId: m.id, feedId: c.feedId });
   }
 
-  const EXPECTED: [LocalFlagMode, { products: number; shops: number }][] = [
-    ['off', { products: 2, shops: 1 }],
-    ['on', { products: 3, shops: 3 }],
-    ...BACKSTOP_MODES.map((mode): [LocalFlagMode, { products: number; shops: number }] => [
-      mode,
-      { products: 2, shops: 1 },
-    ]),
+  const EXPECTED: [LocalFlagMode, number][] = [
+    ['off', 2],
+    ['on', 3],
+    ...BACKSTOP_MODES.map((mode): [LocalFlagMode, number] => [mode, 2]),
   ];
 
-  it.each(EXPECTED)('counts, with the flag in mode %s, the collected shops and product as %o', async (mode, expected) => {
+  it.each(EXPECTED)('counts, with the flag in mode %s, the collected product as %o', async (mode, expected) => {
     await collectedWorld();
     stubLocalFlag(mode);
-    expect(await numbers()).toEqual(expected);
+    expect((await figures())?.products).toBe(expected);
   });
 
   it('draws the figures of the same mode, from the tree only', async () => {
@@ -556,7 +499,6 @@ describe('the figures are the whole catalogue, whatever car is selected (ACs 29,
 
   it('takes no argument, so no car can reach it', () => {
     expect(getHomeCatalogue.length).toBe(0);
-    expect(countPublicShops.length).toBe(0);
   });
 
   it('reads the same before and after a car has fitments, while the listing for that car narrows', async () => {
@@ -687,7 +629,6 @@ describe('the cost of the figures (S17.4 AC 34, D-16; S19.3 AC 51, Q-14)', () =>
     const { nueva } = await moreGroups();
     await insertListedProduct({ slug: 'uno', prices: [100, 200], categoryId: root.id });
     await insertListedProduct({ slug: 'dos', prices: [300], categoryId: nueva.id });
-    expect(await countPublicShops()).toBeGreaterThanOrEqual(2);
 
     const tree = await captureQueries(getPublicCategoryTree);
     const home = await captureQueries(getHomeCatalogue);
@@ -696,14 +637,6 @@ describe('the cost of the figures (S17.4 AC 34, D-16; S19.3 AC 51, Q-14)', () =>
     expect(home.queries).toHaveLength(tree.queries.length);
     expect(home.result.tree).toEqual(tree.result);
     expect(home.result.figures).toEqual({ products: 2, groups: 2 });
-  });
-
-  it('is exactly one read for the shops count', async () => {
-    const root = await rootCategory();
-    await insertListedProduct({ slug: 'uno', prices: [100, 200], categoryId: root.id });
-    const shopsRead = await captureQueries(countPublicShops);
-    expect(shopsRead.queries).toHaveLength(1);
-    expect(shopsRead.result).toBe(2);
   });
 });
 
