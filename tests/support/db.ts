@@ -34,7 +34,7 @@ export const FIXTURE_SCHEMA = 'test_fixture';
 
 /**
  * Run once on the migrated template, after `runMigrations`: copies the rows the
- * real `ensureFixedCategoryTree` and `ensureVehicleCatalogue` wrote, so the
+ * real `ensureStartingCategoryTree` and `ensureVehicleCatalogue` wrote, so the
  * reset restores them with one insert instead of 57 upserts (S3, #337).
  */
 export const SNAPSHOT_SQL = `

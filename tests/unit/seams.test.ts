@@ -445,10 +445,12 @@ describe('seams (guardrail 1, S5.1 mapped products)', () => {
     expect(found).toEqual(['src/server/admin/category-mappings.ts']);
   });
 
-  it('has the admin read go through the shared visibility scope and tests no mapped condition of its own (S2.4, AC 10)', () => {
+  it('has the admin read go through the shared visibility scope and tests no mapped condition of its own (S2.4, AC 10; #382)', () => {
     const code = codeOf(HIDER);
     expect(code).toContain('visibleProductWhere()');
-    expect(code).toContain('visibleOfferWhere()');
+    // #382: an offer's "on the site now" is the one condition of the visibility scope, never composed here.
+    expect(code).toContain('offerOnSiteWhere()');
+    expect(code).not.toContain('visibleOfferWhere()');
     expect(code).not.toMatch(/isNotNull\(\s*products\.categoryId\s*\)/);
   });
 
@@ -1612,7 +1614,7 @@ describe('seams (guardrail 1, US-2.5 the not-public reason)', () => {
     expect(code).toMatch(/\bproductNotPublicReasonSql\(\)/);
     // The reason is read, never rebuilt: the public scope calls stay, and nothing builds a reason here.
     expect(code).toMatch(/\bvisibleProductWhere\(\)/);
-    expect(code).toMatch(/\bvisibleOfferWhere\(\)/);
+    expect(code).toMatch(/\bofferOnSiteWhere\(\)/);
   });
 
   it('keeps every SQL case of a reason out of the admin files, and sees one planted there', () => {

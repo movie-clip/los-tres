@@ -9,7 +9,7 @@ export type CategoryTreeNameFieldProps = {
   label: string;
   /** The id of the node's name element: the field is then named by its label and that name, so no two share a name. */
   labelledBy?: string;
-  /** An uncontrolled field: the stored name, '' for a new node, or what the admin typed after a refusal. */
+  /** An uncontrolled field: the stored name, '' for a new node, or what the admin typed, kept after any answer but a success (#562). */
   defaultValue: string;
   /** The field message, already translated. Its presence marks the field invalid. */
   error: string | null;
