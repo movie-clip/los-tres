@@ -28,12 +28,13 @@ export function hrefWithCar(slug: string): string {
 }
 
 /**
- * A car chosen in the picker dialog: store the slug under the one key, put the car in the
- * address (with the focus key in the history entry) and reload, so the header and the page
- * are rendered again with the car. A full document load, never a soft navigation.
+ * A car chosen in the picker dialog: put it first in the stored recent cars (pruned by
+ * `known` when given), put the car in the address (with the focus key in the history entry)
+ * and reload, so the header and the page are rendered again with the car. A full document
+ * load, never a soft navigation.
  */
-export function pickCar(slug: string): void {
-  storeCar(slug);
+export function pickCar(slug: string, known?: ReadonlySet<string>): void {
+  storeCar(slug, known);
   const state = window.history.state as Record<string, unknown> | null;
   window.history.replaceState({ ...state, [FOCUS_KEY]: 'car' }, '', hrefWithCar(slug));
   window.location.reload();

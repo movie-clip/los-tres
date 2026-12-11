@@ -8,6 +8,7 @@ import { FOCUS_KEY, hrefWithCar, pickCar } from '@/components/car-pick';
 // `window` is stubbed in node; the browser round trip is journeys J4 and J6 of the e2e.
 
 const SLUG = 'seat-leon-iii-2012-2020-1-6-tdi-105cv';
+const OTHER = 'marca-b-modelo-2-motor-2';
 
 type Stub = {
   store: Map<string, string>;
@@ -17,9 +18,9 @@ type Stub = {
 };
 
 /** A window at `url` with working storage and a history whose `replaceState` and `reload` are recorded in call order. */
-function stubWindow(url: string, state: unknown = null, throwingStorage = false): Stub {
+function stubWindow(url: string, state: unknown = null, throwingStorage = false, initial: Record<string, string> = {}): Stub {
   const location = new URL(url, 'http://site.invalid');
-  const store = new Map<string, string>();
+  const store = new Map<string, string>(Object.entries(initial));
   const calls: string[] = [];
   const replaceState = vi.fn(() => void calls.push('replaceState'));
   const reload = vi.fn(() => void calls.push('reload'));
@@ -85,6 +86,19 @@ describe('pickCar', () => {
     const win = stubWindow('/', null);
     pickCar(SLUG);
     expect(win.replaceState).toHaveBeenCalledWith({ [FOCUS_KEY]: 'car' }, '', `/?coche=${SLUG}`);
+  });
+
+  it('over a stored car, stores the picked car first and keeps the other second (S19.9 row 6)', () => {
+    const win = stubWindow('/', null, false, { [CAR_STORAGE_KEY]: OTHER });
+    pickCar(SLUG);
+    expect([...win.store]).toEqual([[CAR_STORAGE_KEY, `${SLUG},${OTHER}`]]);
+    expect(win.calls).toEqual(['setItem', 'replaceState', 'reload']);
+  });
+
+  it('passes known through: a stored car outside it is dropped (S19.9 row 6)', () => {
+    const win = stubWindow('/', null, false, { [CAR_STORAGE_KEY]: OTHER });
+    pickCar(SLUG, new Set([SLUG]));
+    expect([...win.store]).toEqual([[CAR_STORAGE_KEY, SLUG]]);
   });
 
   it('still puts the car in the address and reloads when the browser refuses storage', () => {

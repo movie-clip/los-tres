@@ -661,6 +661,8 @@ const PAIRS: [string, string, number][] = [
   ['--color-ink', '--color-warning-bg', EDGE],
   ['--color-accent-edge', '--color-warning-bg', EDGE],
   ['--color-accent-edge', '--color-canvas', EDGE],
+  // S19.9 (AC 43, 04-ux § Design system): the selected recent car chip's ink edge against the page.
+  ['--color-ink', '--color-canvas', EDGE],
 ];
 
 function rgbOf(hex: string): [number, number, number] {

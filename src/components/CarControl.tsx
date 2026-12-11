@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import type { PickerMake } from '@/server/car/picker';
 
 import { FOCUS_KEY, hrefWithCar, pickCar } from './car-pick';
 import styles from './CarControl.module.css';
-import { clearStoredCar, readStoredCar } from './car-storage';
+import { forgetCar, forgetSelectedCar, readStoredCar, readStoredCars } from './car-storage';
 import { CarPickerDialog, type CarDialogStrings } from './CarPickerDialog';
+import { knownCarSlugs } from './recent-cars';
 
 const PICKER_PATH = '/mi-coche';
 
@@ -50,8 +51,10 @@ const subscribeNever = () => () => {};
  * Without script the actions are links: to the picker page, and to this page without
  * `coche`. With script the first two become buttons that open the picker dialog; every
  * car change is a full document load, because the shared header is not re-rendered on a
- * soft navigation (a stale car would show). Storage is touched only by the picker (write),
- * "Quitar" (clear) and the unknown-car clear; opening a URL with `coche` never writes it.
+ * soft navigation (a stale car would show). Storage holds the list of recent cars and is
+ * touched only by the picker (a pick goes first), "Quitar" (forgets the car, none selected
+ * after) and the unknown-car clear (forgets that car only); opening a URL with `coche` never
+ * writes it. Every write prunes slugs the picker tree no longer holds.
  */
 export function CarControl({ car, unrecognised, cochePresent, options, links, strings }: CarControlProps) {
   // False on the server and while hydrating, true after: the actions swap from link to button.
@@ -63,9 +66,10 @@ export function CarControl({ car, unrecognised, cochePresent, options, links, st
   const [dialog, setDialog] = useState<DialogOpen | null>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const known = useMemo(() => knownCarSlugs(options), [options]);
 
   // Restore the stored car once on a page opened without `coche`, with no history entry;
-  // clear the stored value when it is the very value the server did not recognise.
+  // forget the stored car the server did not recognise, and that car only.
   useEffect(() => {
     if (window.location.pathname === PICKER_PATH) return;
     if (!cochePresent) {
@@ -75,8 +79,8 @@ export function CarControl({ car, unrecognised, cochePresent, options, links, st
       if (stored !== null) window.location.replace(hrefWithCar(stored));
       return;
     }
-    if (unrecognised !== null && readStoredCar() === unrecognised) clearStoredCar();
-  }, [cochePresent, unrecognised]);
+    if (unrecognised !== null && readStoredCars().cars.includes(unrecognised)) forgetCar(unrecognised, known);
+  }, [cochePresent, unrecognised, known]);
 
   // After a dialog selection the page reloads: put focus on the car label, once.
   useEffect(() => {
@@ -160,7 +164,7 @@ export function CarControl({ car, unrecognised, cochePresent, options, links, st
                 className={`${styles.button} ${styles.compact}`}
                 aria-label={strings.removeLabel}
                 data-testid="car-remove"
-                onClick={() => clearStoredCar()}
+                onClick={() => forgetSelectedCar(car.slug, known)}
               >
                 {strings.remove}
               </a>
@@ -176,7 +180,7 @@ export function CarControl({ car, unrecognised, cochePresent, options, links, st
           startAtCar={dialog.startAtCar}
           strings={strings.dialog}
           onClose={closeDialog}
-          onPick={pickCar}
+          onPick={(slug) => pickCar(slug, known)}
         />
       )}
     </>

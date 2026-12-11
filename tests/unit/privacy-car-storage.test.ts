@@ -20,13 +20,19 @@ const OWNER: OwnerIdentity = {
   registry: null,
 };
 
-// The ruled wording, typed out: the message file is not the oracle for itself.
+// The ruled wording, typed out: the message file is not the oracle for itself. S19.9 D-13 (option B) replaced
+// the D-18 text with the recent cars and the compare picks (US-19.9 § Privacy text).
 const D18 =
   `${SITE} no instala cookies en el navegador de los visitantes, por eso no verás ningún aviso de cookies. ` +
   'Guardamos solo dos cosas en tu propio navegador (almacenamiento local), y solo cuando las eliges: ' +
-  'el coche, para filtrar los productos, y el tema claro u oscuro, para mostrarte el sitio como lo prefieres. ' +
+  'tus coches, hasta cuatro, para filtrar los productos y cambiar de coche con un toque, ' +
+  'y el tema claro u oscuro, para mostrarte el sitio como lo prefieres. ' +
+  'De cada coche guardamos solo su identificador en nuestra lista de vehículos, nunca la matrícula ni nada que escribas. ' +
   'Ninguna de las dos se envía a nuestros servidores ni se guarda en ellos. ' +
-  'Puedes quitar el coche cuando quieras desde el selector de coche, y el tema, borrando los datos del sitio en tu navegador.';
+  'Mientras la pestaña sigue abierta, también recordamos los productos que marcas para comparar, ' +
+  'y tampoco se envían a nuestros servidores. ' +
+  'Puedes olvidar un coche cuando quieras con la × de su ficha o con «Quitar» en el selector de coche, ' +
+  'y el tema, borrando los datos del sitio en tu navegador.';
 
 // D-22: the heading names both topics, so on its own it does not read as "nothing is stored".
 const HEADING = 'Cookies y almacenamiento local';
