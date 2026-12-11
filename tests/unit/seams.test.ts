@@ -1635,6 +1635,24 @@ describe('seams (guardrail 1, US-2.5 the not-public reason)', () => {
   });
 });
 
+describe('seams (guardrail 5, S19.9 recent cars)', () => {
+  // The recent cars live in this browser only, under the one key `mi-coche`; car-storage.ts is the one
+  // file that names it, so no second store can grow (06-design.md § Test targets row 7).
+  const CAR_STORAGE = 'src/components/car-storage.ts';
+  const CAR_KEY = /['"`]mi-coche['"`]/;
+
+  it("names the key 'mi-coche' in car-storage.ts and in no other file under src", () => {
+    expect(sources().find(({ file }) => file === CAR_STORAGE)?.code ?? '').toMatch(CAR_KEY);
+    expect(offenders(CAR_KEY, (file) => file === CAR_STORAGE)).toEqual([]);
+  });
+
+  it('sees the key planted in a file, and not the picker path', () => {
+    expect(CAR_KEY.test("localStorage.getItem('mi-coche')")).toBe(true);
+    expect(CAR_KEY.test('const KEY = "mi-coche";')).toBe(true);
+    expect(CAR_KEY.test("const PICKER_PATH = '/mi-coche';")).toBe(false);
+  });
+});
+
 describe('seams (guardrail 5, #398 theme choice)', () => {
   // The visitor's theme lives in this browser only: `localStorage` key `tema`, read by the head script and
   // written by the switch, both client side. It is never a cookie, never a request, and the server never
