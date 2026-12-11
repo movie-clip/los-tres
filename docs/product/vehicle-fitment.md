@@ -109,31 +109,49 @@ that device until they change or remove it.
      `coche`.
    - An unknown or retired slug is ignored: the page renders unfiltered with a
      short notice "No reconocemos ese coche". The browser clears the stored
-     value only when it is that very slug; a different stored car stays.
-   - A `coche` in the URL never writes the stored car: only the picker writes
-     it, and "Quitar" clears it. A shared link with `coche` therefore shows
-     that car for that visit and leaves the visitor's own saved car alone.
+     car only when it is that very slug (that one car is forgotten from the
+     list); the other stored cars stay.
+   - A `coche` in the URL never writes the stored cars: only a pick in the
+     picker writes them, and "Quitar" and the chip's "×" forget one car. A
+     shared link with `coche` therefore shows that car for that visit and
+     leaves the visitor's own saved cars alone (S19.9, 0016 amendment 2026-12-11).
    - SEO: canonical already drops every parameter but `pagina` (S6.2), so
      `coche` is dropped. Every page opened with `coche`, valid or not, carries
      `noindex`. `coche` never appears in the sitemap.
-5. **Remembered on the device.** When a visitor selects a vehicle, the browser
-   stores its slug, and only the slug, in `localStorage` under `mi-coche` (no
-   expiry; the key names no site, because a visitor can read it in devtools).
-   On a page opened without `coche`, a small script reads it and replaces the
+5. **Remembered on the device.** When a visitor picks a vehicle, the browser
+   stores its slug, and only the slug, in `localStorage` under the one key
+   `mi-coche` (no expiry; the key names no site, because a visitor can read it
+   in devtools), written only by `src/components/car-storage.ts` (S19.9). The
+   value holds up to four recent cars as slugs joined by commas, newest first
+   (`RECENT_CARS_MAX` is 4), each held once; a fifth distinct pick drops the
+   car that came last. The first slug is the selected car, the one restored;
+   a leading comma (`,a,b`) means the list is held with no car selected. A bare
+   slug, the form every browser held before S19.9, is still valid and reads as
+   one selected car, with no rewrite. A value in neither form (an empty value, a
+   doubled comma, a repeated slug, more than four slugs, anything not
+   slug-shaped) is cleared on read and never reaches an address. A slug the
+   vehicle list no longer has gets no chip and is dropped at the next write of
+   the list, but not when the picker tree is empty. Nothing but a pick adds a
+   car: a shared link, a product page and a search write nothing.
+   On a page opened without `coche`, a small script reads the selected car and replaces the
    URL with the same URL plus `coche` (no new history entry). The server stores
    nothing about the visitor: no cookie, no session, no log of the selection
    (guardrail 5). It is a preference the visitor asked for, so no consent
    banner is needed.
-   - The privacy page names the local storage of the car: its "Cookies y
-     almacenamiento local" section says the choice is kept only in the
-     visitor's own browser and is not sent to or stored on the servers (done in
-     S5.8, D-18 and D-22; S5.7 had deferred it).
+   - The privacy page names the local storage of the cars: its "Cookies y
+     almacenamiento local" section says the cars, up to four, are kept only in
+     the visitor's own browser and are not sent to or stored on the servers (done
+     in S5.8, D-18 and D-22; S5.7 had deferred it; reworded in S19.9 for the
+     list and the compare picks, `Privacy.cookiesBody`).
    - `/go/<offer>` does not log the vehicle.
 6. **Change and remove.** The header always shows the selection control:
    - none selected: a button "Selecciona tu coche";
    - selected: "Mi coche: Seat León III 1.6 TDI" with "Cambiar" and "Quitar".
-     "Quitar" clears storage and removes `coche` from the URL; "Cambiar" opens
-     the picker pre-filled with the current make and model.
+     "Quitar" forgets the selected car (only that car; the other stored cars
+     stay, with none selected) and removes `coche` from the URL; "Cambiar" opens
+     the picker pre-filled with the current make and model. On the home page
+     with script, up to four recent cars show as chips with a forget "×" and
+     "+ Añadir" (S19.9); the header's control stays one-car.
 7. **Picker.** Three dependent steps: make → model (generation and years) →
    engine (label, fuel, CV). It works without JavaScript as a short sequence
    of GET forms on `/mi-coche` that ends by returning to the page the visitor
