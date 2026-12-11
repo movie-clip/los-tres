@@ -152,6 +152,24 @@ describe('messages/es-ES.json (C-8)', () => {
     expect(messages.Footer.funding).toBe('Cómo nos financiamos');
   });
 
+  it('words the recent car strings, with exactly the placeholders each fills (S19.9 D-21, AC 42)', () => {
+    const car = messages.Car as Record<string, string>;
+    expect(car.recentLabel).toBe('Tus coches recientes');
+    expect(car.recentTitle).toBe('{make} {model}');
+    expect(car.recentName).toBe('{make} {model} {engine}');
+    expect(car.forgetLabel).toBe('Olvidar {car}');
+    expect(car.recentForgotten).toBe('Olvidado: {car}.');
+    expect(car.addVisible).toBe('+ Añadir');
+    expect(car.addLabel).toBe('Añadir coche');
+    const slots = (text: string) => (text.match(/\{[^}]*\}/g) ?? []).sort();
+    expect(slots(car.recentTitle)).toEqual(['{make}', '{model}']);
+    expect(slots(car.recentName)).toEqual(['{engine}', '{make}', '{model}']);
+    expect(slots(car.forgetLabel)).toEqual(['{car}']);
+    expect(slots(car.recentForgotten)).toEqual(['{car}']);
+    for (const key of ['recentLabel', 'addVisible', 'addLabel']) expect(slots(car[key]), key).toEqual([]);
+    expect(car.recentEngine).toBeUndefined();
+  });
+
   it('writes none of the home strings inline in the page or its components (S17.4 AC 51, S19.3 AC 45)', () => {
     const files = ['src/app/(public)/page.tsx', 'src/components/HomeCarAction.tsx', 'src/components/HomeSteps.tsx', 'src/components/HomeDepartments.tsx'];
     // The plain strings of the Home namespace and of the Car and Footer strings the home reuses; the ICU ones carry placeholders.
@@ -164,6 +182,9 @@ describe('messages/es-ES.json (C-8)', () => {
       messages.Car.select,
       messages.Car.change,
       messages.Car.changeLabel,
+      (messages.Car as Record<string, string>).recentLabel,
+      (messages.Car as Record<string, string>).addVisible,
+      (messages.Car as Record<string, string>).addLabel,
       messages.Footer.funding,
     ];
     for (const file of files) {

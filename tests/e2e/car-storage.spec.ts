@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import messages from '../../messages/es-ES.json';
-import { CAR, CAR_STORAGE_KEY, cocheValues, selectedText, storageOf } from '../support/car';
+import { CAR, CAR_STORAGE_KEY, carName, cocheValues, OTHER_MAKE, selectedText, storageOf } from '../support/car';
 
 // US-5.7 ACs 31 to 34 and 37 against the Compose stack, journey J6 of 0006 rule 12: the choice on the device
 // under the localStorage key "mi-coche" (D-21). Written by the picker only, restored on a page opened without
@@ -18,7 +18,11 @@ test.describe('stored car journey (#339)', () => {
   const header = (page: Page) => page.getByRole('banner');
   const startingWith = (text: string): RegExp => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
 
-  test('J6: a link with a car stores nothing, the picker stores the slug only, a later visit restores it with no history entry, and Quitar removes it', async ({
+  // S19.9: the home's recent car chips, found by role and name.
+  const recentRow = (page: Page) => page.getByRole('list', { name: messages.Car.recentLabel });
+  const chip = (page: Page, entry: typeof CAR) => recentRow(page).getByRole('button', { name: carName(entry), exact: true });
+
+  test('J6: a link with a car stores nothing, picks build a list of recent cars switched and forgotten from the home, a later visit restores the selected car with no history entry, and Quitar removes it', async ({
     page,
     context,
   }) => {
@@ -34,6 +38,8 @@ test.describe('stored car journey (#339)', () => {
     await page.keyboard.press('Escape');
     await expect(picker(page)).toHaveCount(0);
     expect(await storageOf(page)).toEqual({});
+    // An empty list keeps today's car line: no chip row (S19.9 D-24, AC 30).
+    await expect(recentRow(page)).toHaveCount(0);
 
     // The picker writes the slug, and only the slug, under the one key.
     await page.goto(ROOT_CATEGORY);
@@ -56,6 +62,46 @@ test.describe('stored car journey (#339)', () => {
     await expect(header(page).getByRole('group', { name: messages.Car.groupLabel })).toContainText(selectedText(CAR));
     expect(await page.evaluate(() => window.history.length)).toBe(entriesBefore + 1);
     expect(await storageOf(page)).toEqual({ [CAR_STORAGE_KEY]: CAR.slug, 'otra-clave': 'valor' });
+
+    // S19.9: the home shows the stored car as a pressed chip; "+ Añadir" picks a second car, which goes first.
+    await page.goto('/');
+    await page.waitForURL((url) => url.searchParams.get('coche') === CAR.slug);
+    await expect(recentRow(page).getByRole('button', { pressed: true })).toHaveCount(1);
+    await expect(chip(page, CAR)).toHaveAttribute('aria-pressed', 'true');
+    await recentRow(page).getByRole('button', { name: messages.Car.addLabel }).click();
+    await picker(page).getByRole('button', { name: OTHER_MAKE.make, exact: true }).click();
+    await picker(page).getByRole('button', { name: startingWith(`${OTHER_MAKE.model} ${OTHER_MAKE.generation}`) }).click();
+    await picker(page).getByRole('button', { name: startingWith(OTHER_MAKE.engine) }).click();
+    await page.waitForURL((url) => url.searchParams.get('coche') === OTHER_MAKE.slug);
+    // Chips in stored order, newest first, then "+ Añadir".
+    const items = recentRow(page).getByRole('listitem');
+    await expect(items).toHaveCount(3);
+    await expect(items.nth(0).getByRole('button').first()).toHaveAccessibleName(carName(OTHER_MAKE));
+    await expect(items.nth(1).getByRole('button').first()).toHaveAccessibleName(carName(CAR));
+    await expect(chip(page, OTHER_MAKE)).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip(page, CAR)).toHaveAttribute('aria-pressed', 'false');
+    expect(await storageOf(page)).toEqual({ [CAR_STORAGE_KEY]: `${OTHER_MAKE.slug},${CAR.slug}`, 'otra-clave': 'valor' });
+
+    // A tap on the second chip switches back to the earlier car (AC 45): it goes first and the page loads with it.
+    await chip(page, CAR).click();
+    await page.waitForURL((url) => url.searchParams.get('coche') === CAR.slug);
+    await expect(chip(page, CAR)).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip(page, OTHER_MAKE)).toHaveAttribute('aria-pressed', 'false');
+    expect(await storageOf(page)).toEqual({ [CAR_STORAGE_KEY]: `${CAR.slug},${OTHER_MAKE.slug}`, 'otra-clave': 'valor' });
+
+    // The x of a car that is not in the address forgets that one car in place, with no page load.
+    await page.evaluate(() => ((window as unknown as { j6: number }).j6 = 1));
+    await recentRow(page).getByRole('button', { name: `${messages.Car.forgetLabel.replace('{car}', carName(OTHER_MAKE))}`, exact: true }).click();
+    await expect(chip(page, OTHER_MAKE)).toHaveCount(0);
+    await expect(chip(page, CAR)).toHaveAttribute('aria-pressed', 'true');
+    expect(cocheValues(page.url())).toEqual([CAR.slug]);
+    expect(await page.evaluate(() => (window as unknown as { j6?: number }).j6)).toBe(1);
+    expect(await storageOf(page)).toEqual({ [CAR_STORAGE_KEY]: CAR.slug, 'otra-clave': 'valor' });
+
+    // Back on the search page opened without a car, the selected car is restored again.
+    await page.goto('/buscar?q=filtro');
+    await page.waitForURL((url) => url.searchParams.get('coche') === CAR.slug);
+    await expect(header(page).getByRole('group', { name: messages.Car.groupLabel })).toContainText(selectedText(CAR));
 
     // Quitar drops the car from the address (the query stays) and from storage (the other key stays).
     await header(page).getByRole('link', { name: messages.Car.removeLabel }).click();

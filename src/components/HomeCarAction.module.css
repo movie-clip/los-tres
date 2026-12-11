@@ -117,3 +117,173 @@
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
+
+/* S19.9: the recent car chips (04-ux § Layout and measurements). A list of 44 px items, centred
+   and wrapping from 40rem; below 40rem one line that scrolls sideways inside the gutter. The
+   selected car's item has an ink edge and an ink tile; nothing moves, nothing is shadowed. */
+.row {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Below 40rem: one line, scrolled inside itself; the padding is the focus ring's room and the
+   negative margin cancels it, so the row keeps its 44 px and the content edge. */
+@media (max-width: 39.99rem) {
+  .row {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    margin: calc(-1 * var(--space-1));
+    padding: var(--space-1);
+  }
+
+  .item {
+    flex: none;
+  }
+}
+
+.item {
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--tap-target);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.item:hover,
+.pressed {
+  border-color: var(--color-ink);
+}
+
+/* The chip covers the item's edge on three sides, so its hit area is the item's full height. */
+.chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: -1px 0 -1px -1px;
+  padding: 0 var(--space-1) 0 calc(var(--space-1) + 1px);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tile {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-chip-bg);
+  color: var(--color-chip-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.pressed .tile {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: var(--leading-snug);
+}
+
+.title {
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.engine {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* The x: a 44 px square over the item's right edge; its hover fill stays inside the edge. */
+.forget {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--tap-target);
+  margin: -1px -1px -1px 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: transparent;
+  background-clip: padding-box;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.forget:hover {
+  background-color: var(--color-chip-bg);
+}
+
+/* "+ Añadir": never shrinks, so its label keeps one line. */
+.addItem {
+  display: flex;
+  flex: none;
+}
+
+.add {
+  box-sizing: border-box;
+  min-height: var(--tap-target);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.add:hover {
+  border-color: var(--color-ink);
+}
+
+.chip:focus-visible,
+.forget:focus-visible,
+.add:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* The status line after a forget in place: spoken, never seen, takes no flex space. */
+.status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

@@ -108,13 +108,23 @@ export default async function HomePage() {
             <HomeCarAction
               car={carProps.car}
               options={carProps.options}
-              links={{ select: carProps.links.select, change: carProps.links.change }}
+              links={{ select: carProps.links.select, change: carProps.links.change, remove: carProps.links.remove }}
               strings={{
                 select: tCar('select'),
                 change: tCar('change'),
                 changeLabel: tCar('changeLabel'),
                 hint: t('carHint'),
                 dialog: carProps.strings.dialog,
+                // S19.9: the per-car strings are templates, filled on the client (the placeholder passed as its own value).
+                recent: {
+                  label: tCar('recentLabel'),
+                  title: tCar('recentTitle', { make: '{make}', model: '{model}' }),
+                  name: tCar('recentName', { make: '{make}', model: '{model}', engine: '{engine}' }),
+                  forget: tCar('forgetLabel', { car: '{car}' }),
+                  forgotten: tCar('recentForgotten', { car: '{car}' }),
+                  add: tCar('addVisible'),
+                  addLabel: tCar('addLabel'),
+                },
               }}
             />
           )}
