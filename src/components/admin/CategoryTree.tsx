@@ -11,6 +11,7 @@ import { CategoryTreeGroup, INTENT, type TreeNodeContext } from './CategoryTreeN
 import {
   CategoryTreeSlot,
   CREATE_GROUP_FORM,
+  nextKept,
   PAGE_SLOT,
   treeAnswer,
   type TreeOrigin,
@@ -42,7 +43,7 @@ export type CategoryTreeProps = {
   filterSets: readonly FilterSet[];
 };
 
-const IDLE: TreeShown = { origin: null, result: { status: 'idle' } };
+const IDLE: TreeShown = { origin: null, result: { status: 'idle' }, kept: {} };
 
 /** Next throws a redirect as an error carrying a NEXT_REDIRECT digest; it is navigation, not a failure. */
 function isNextRedirect(error: unknown): boolean {
@@ -106,13 +107,19 @@ export function CategoryTree({ tree, actions, nameMax, filterSets }: CategoryTre
                   : intent === 'filter-set'
                     ? actions.setFilterSet
                     : null;
-    if (!action) return { origin, result: { status: 'failed' } };
+    // The name the admin sent, exactly as typed, kept per form after any answer but a success (#562).
+    const sent = form.get('name');
+    const name = typeof sent === 'string' ? sent : null;
+    const failed: TreeActionState = { status: 'failed' };
+    if (!action) return { origin, result: failed, kept: nextKept(previous.kept, origin, name, failed) };
     try {
       const result = await action(previous.result, form);
-      return result && typeof result === 'object' ? { origin, result } : previous;
+      return result && typeof result === 'object'
+        ? { origin, result, kept: nextKept(previous.kept, origin, name, result) }
+        : { ...previous, kept: nextKept(previous.kept, origin, name, null) };
     } catch (error) {
       if (isNextRedirect(error)) throw error;
-      return { origin, result: { status: 'failed' } };
+      return { origin, result: failed, kept: nextKept(previous.kept, origin, name, failed) };
     }
   };
   const [state, formAction, pending] = useActionState(guarded, IDLE);
@@ -141,6 +148,7 @@ export function CategoryTree({ tree, actions, nameMax, filterSets }: CategoryTre
     formAction,
     busy: pending,
     answer,
+    kept: state.kept,
     groups: tree.groups.map((group) => ({ id: group.id, name: group.name })),
     filterSets,
   };
@@ -160,7 +168,7 @@ export function CategoryTree({ tree, actions, nameMax, filterSets }: CategoryTre
               <CategoryTreeNameField
                 id={`${baseId}-name`}
                 label={t('groupNameLabel')}
-                defaultValue={addRefused ? (answer.typed ?? '') : ''}
+                defaultValue={state.kept[CREATE_GROUP_FORM] ?? ''}
                 error={addRefused ? answer.fieldError : null}
                 hintId={hintId}
                 testId="tree-add-group-name"

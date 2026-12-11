@@ -32,12 +32,12 @@ writes only the database of a flag variant app is `chromium`. `typecheck` in the
 gate covers both `tsconfig.json` and `tsconfig.cli.json`. Its two cost tests
 (`category-fit-cost`, `sitemap-performance`) assert a query-count ceiling
 instead of a time, and their timings run on demand with `npm run test:timing`,
-which writes them to `timing-results/`. `test:timing` runs five files in
+which writes them to `timing-results/`. `test:timing` runs six files in
 `tests/timing/` (`search-cost` (two tables), `search-panel-cost` (the `/api/buscar` route, S19.4),
 `category-fit-cost` (five tables: the 5,000-product category, the engine-oil category and a
-six-shop table, S19.6, seeded with `seedEngineOilCostCategory({ shopsPerProduct: 6 })`; the default stays two shops; and the two shop-filter tables of S19.12, `category-shop-filter-two-offers-cost` and `category-shop-filter-six-shops-cost`, each with no shop, one shop and three shops chosen, page 1 and last, with and without a car), `sitemap`, and `category-page-weight`, which writes the bytes of one
+six-shop table, S19.6, seeded with `seedEngineOilCostCategory({ shopsPerProduct: 6 })`; the default stays two shops; and the two shop-filter tables of S19.12, `category-shop-filter-two-offers-cost` and `category-shop-filter-six-shops-cost`, each with no shop, one shop and three shops chosen, page 1 and last, with and without a car), `sitemap`, `admin-sources-cost` (`listSourcesForAdmin()`, the two reads of `/admin/tiendas`, at 10,000 and at 50,000 invented offers, #383; it prints a 500 ms threshold and a growth ratio for a person to read, and asserts only the 3,000 ms ceiling and its row counts), and `category-page-weight`, which writes the bytes of one
 category page of 24 cards at two and at six shops per product, with no shop and with one shop chosen (the `shop chosen` and `chosen read` columns), and asserts no size); in the first
-three every measured call is checked against `CEILING_MS` (3,000 ms), and the
+three and in `admin-sources-cost` every measured call is checked against `CEILING_MS` (3,000 ms), and the
 first call at or over it ends that test after the table is written, with every
 row kept and the rows not finished marked `cut short` or `not measured`. The gate has no
 migrate step, and the app container migrates on start. The integration tests

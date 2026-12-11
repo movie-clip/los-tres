@@ -11,10 +11,10 @@ import { normalizePartNumber } from '../matching';
 import {
   OFFER_NOT_PUBLIC_REASONS,
   offerNotPublicReasonSql,
+  offerOnSiteWhere,
   PRODUCT_NOT_PUBLIC_REASONS,
   productNotPublicReasonSql,
   toNotPublicReason,
-  visibleOfferWhere,
   visibleProductWhere,
   type NotPublicReason,
   type OfferNotPublicReason,
@@ -102,9 +102,8 @@ export type HiddenStored = { id: number; hidden: boolean; publicNow: boolean; re
 /** The public product page answers with the product: the shared scope, as a boolean. */
 const productPublicNow = (): SQL<boolean> => sql<boolean>`${visibleProductWhere()}`;
 
-/** The public product page lists the offer: the shared offer scope and the product's, as a boolean. */
-const offerPublicNow = (): SQL<boolean> =>
-  sql<boolean>`(${visibleOfferWhere()}) and (${visibleProductWhere()})`;
+/** The public product page lists the offer: the one "on the site now" condition of the visibility scope, as a boolean (#382). */
+const offerPublicNow = (): SQL<boolean> => sql<boolean>`${offerOnSiteWhere()}`;
 
 function blankToNull(value: string | null): string | null {
   const trimmed = value?.trim() ?? '';

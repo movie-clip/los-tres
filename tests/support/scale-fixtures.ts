@@ -213,6 +213,85 @@ export async function seedSitemapProducts(count: number): Promise<void> {
   await db.execute(sql`vacuum (analyze) offers`);
 }
 
+/** What `seedAdminSourcesCost` stored and what `listSourcesForAdmin()` must therefore count, summed over every feed. */
+export type AdminSourcesCostSeed = {
+  shops: number;
+  feeds: number;
+  /** Every offer row, removed ones included (`offerRowCount`). */
+  offerRowCount: number;
+  /** The offers not removed (`offerCount`). */
+  offerCount: number;
+  /** The offers the public product page lists (`onSiteOfferCount`), the local flag off. */
+  onSiteOfferCount: number;
+};
+
+/**
+ * #383: the catalogue /admin/tiendas lists, at the size a cost table needs. `shops` shops of `feedsPerShop`
+ * feeds each, `products` public products in the starting tree's first category, `offersPerProduct` offers
+ * each, spread over the feeds round robin. Invented rows only, integer-cent prices. The states are disjoint
+ * residue classes of the zero-based offer number `o` (feed `f = o % feeds`, shop `s = floor(f / feedsPerShop)`),
+ * so every total is a closed formula, computed here and returned: a feed is unapproved when `f % 10 = 9`, a
+ * shop when `s % 20 = 19`, an offer is hidden when `o % 10 = 0`, removed when `o % 10 = 1`, in review when
+ * `o % 10 = 2`. Needs the number of feeds to be a multiple of 10, so the classes stay disjoint. The test
+ * database must be this worker's own.
+ */
+export async function seedAdminSourcesCost(o: {
+  shops: number;
+  feedsPerShop: number;
+  products: number;
+  offersPerProduct: number;
+}): Promise<AdminSourcesCostSeed> {
+  await assertTestDatabase();
+  const db = getDb();
+  const feedCount = o.shops * o.feedsPerShop;
+  expect(feedCount % 10).toBe(0);
+  await compactListingTables();
+
+  const feedIds: number[] = [];
+  for (let shop = 0; shop < o.shops; shop += 1) {
+    const inserted = await insertShop({ isApproved: shop % 20 !== 19 });
+    for (let feed = 0; feed < o.feedsPerShop; feed += 1) {
+      const f = shop * o.feedsPerShop + feed;
+      feedIds.push(await insertFeed(inserted.id, { isApproved: f % 10 !== 9 }));
+    }
+  }
+
+  const first = await db.execute<{ id: number }>(
+    sql`select id from categories where parent_id is not null order by id limit 1`,
+  );
+  const categoryId = Number(first.rows[0]?.id);
+  expect(Number.isInteger(categoryId)).toBe(true);
+
+  await db.execute(sql`
+    insert into products (slug, title, category_id)
+    select 'admin-costo-' || g, 'Producto ' || g, ${categoryId}
+    from generate_series(0, ${o.products - 1}) as g
+  `);
+  const feedArray = sql.raw(`array[${feedIds.join(',')}]`);
+  await db.execute(sql`
+    insert into offers (product_id, feed_id, external_id, price_cents, url, price_updated_at, title,
+                        is_hidden, is_removed, in_review)
+    select p.id, (${feedArray})[1 + n % ${feedCount}::int], 'e-' || n, 500 + (n * 37) % 9000,
+           'https://affiliate.example/never-public', now(), p.title,
+           n % 10 = 0, n % 10 = 1, n % 10 = 2
+    from (select id, title, row_number() over (order by id) - 1 as g from products where slug like 'admin-costo-%') p
+    cross join lateral generate_series(p.g * ${o.offersPerProduct}, p.g * ${o.offersPerProduct} + ${o.offersPerProduct - 1}) as n
+  `);
+  await db.execute(sql`vacuum (analyze) products, offers, feeds, shops, categories`);
+
+  const total = o.products * o.offersPerProduct;
+  let offerCount = 0;
+  let onSiteOfferCount = 0;
+  for (let n = 0; n < total; n += 1) {
+    const f = n % feedCount;
+    const removed = n % 10 === 1;
+    const listed = !removed && n % 10 !== 0 && n % 10 !== 2 && f % 10 !== 9 && Math.floor(f / o.feedsPerShop) % 20 !== 19;
+    if (!removed) offerCount += 1;
+    if (listed) onSiteOfferCount += 1;
+  }
+  return { shops: o.shops, feeds: feedCount, offerRowCount: total, offerCount, onSiteOfferCount };
+}
+
 // Plan shape (the plan-cost tests, tests/integration/*-plan-cost.test.ts). A cost
 // and a shape of a statement's plan, never a time: what the machine's speed cannot change.
 

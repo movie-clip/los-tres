@@ -12,6 +12,7 @@ import {
   products,
   shops,
 } from '@/db/schema';
+import { createGroup } from '@/server/admin/category-tree';
 import { assignCategory, markOutsideScope, removeCategoryMapping } from '@/server/admin/category-mappings';
 import { createFeed, createNetwork, createShop, listNetworksForAdmin, listSourcesForAdmin } from '@/server/admin/sources';
 import { seedDemoData } from '@/server/seed';
@@ -110,6 +111,25 @@ describe('seedDemoData (C-18, TD-21, TD-22)', () => {
     });
     expect((await counts()).categoryMappings).toBe(DEMO_COUNTS.categoryMappings - removedMappings);
     expect(await getDb().select().from(categories).orderBy(categories.id)).toEqual(before);
+  });
+
+  it('never maps a feed category to a group holding a demo address: the mapping is skipped uncounted (#562, S18.1)', async () => {
+    await getDb().delete(categories).where(eq(categories.slug, 'filtros-de-aire'));
+    const written = await createGroup(categoryForm({ name: 'Filtros de aire' }));
+    expect(written).toMatchObject({ status: 'created' });
+    const [group] = await getDb().select().from(categories).where(eq(categories.slug, 'filtros-de-aire'));
+    expect(group.parentId).toBeNull();
+
+    const report = await seedDemoData(getDb());
+
+    const groupMappings = demoCategoryMappings.filter((mapping) => mapping.categorySlug === 'filtros-de-aire').length;
+    expect(groupMappings).toBeGreaterThan(0);
+    expect(
+      await getDb().select().from(feedCategoryMappings).where(eq(feedCategoryMappings.categoryId, group.id)),
+    ).toEqual([]);
+    expect(report.categoryMappings).toBe(DEMO_COUNTS.categoryMappings - groupMappings);
+    expect((await counts()).categoryMappings).toBe(DEMO_COUNTS.categoryMappings - groupMappings);
+    expect((await getDb().select().from(categories).where(eq(categories.id, group.id)))[0]).toEqual(group);
   });
 
   it('run twice changes nothing: the second report inserts 0 and the counts are equal', async () => {
