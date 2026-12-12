@@ -63,10 +63,21 @@ const GATE_SCRIPTS = ['test', 'test:unit', 'test:integration', 'check', 'gate'];
 const GATE_ENTRIES = [...GATE_SCRIPTS, 'preinstall', 'install', 'postinstall', 'prepare'];
 const TIMING_TEXT = /test:timing|vitest\.timing|tests\/timing|\.timing\.test/;
 
-/** The script names one script text calls with `npm run <name>`, `npm test`, `npm start` and the like. */
+/** `node scripts/run-parallel.mjs <name>...` (#669): the runner `check` uses to run its steps side by side. */
+const RUNNER_CALL = /^node\s+(?:\.\/)?scripts\/run-parallel\.mjs\s+(.+)$/;
+
+/**
+ * The script names one script text calls with `npm run <name>`, `npm test`, `npm start` and the like, and with the
+ * runner: a segment `node scripts/run-parallel.mjs a b` calls `a` and `b`, so every walk below sees through it.
+ */
 function npmCalls(text: string): string[] {
   const called: string[] = [];
   for (const segment of text.split(/&&|\|\||[;|\n]/)) {
+    const runner = RUNNER_CALL.exec(segment.trim());
+    if (runner) {
+      called.push(...runner[1].trim().split(/\s+/));
+      continue;
+    }
     const words = segment.trim().split(/\s+/);
     const at = words.indexOf('npm');
     if (at < 0) continue;
@@ -213,6 +224,10 @@ describe('the script check is not vacuous', () => {
     ['the timing config written into a step', { ...clean, lint: `eslint . && ${timing}` }],
     ['npm with a flag before run', { ...clean, gate: 'npm --silent run check', check: 'npm run test:timing' }],
     ['an install step', { ...clean, postinstall: 'npm run test:timing' }],
+    [
+      'a script the side-by-side runner calls',
+      { ...clean, check: 'npm run db:up && node scripts/run-parallel.mjs lint timing', timing: 'npm run test:timing' },
+    ],
   ];
 
   it.each(offending)('finds the timing run in %s', (_name, scripts) => {
@@ -250,9 +265,9 @@ function nonNpmSegments(text: string): string[] {
 
 describe('npm run check is the first part of the gate (0006 rule 8, issue #338)', () => {
   const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
-  const checkSteps = ['lint', 'typecheck', 'db:up', 'test'];
+  const checkSteps = ['db:up', 'lint', 'typecheck', 'test'];
 
-  it('runs lint, typecheck, db:up and test, in that order', () => {
+  it('runs db:up, then lint, typecheck and test (side by side, amendment 2026-12-12)', () => {
     expect(steps(scripts, 'check')).toEqual(checkSteps);
   });
 
@@ -288,9 +303,15 @@ describe('npm run check is the first part of the gate (0006 rule 8, issue #338)'
     expect(scripts['test:e2e']).toBe('playwright test');
   });
 
-  it.each(['check', 'gate'])('%s joins its steps with && and nothing else, each an npm call', (name) => {
-    expect(scripts[name], name).toBeDefined();
-    expect(nonNpmSegments(scripts[name])).toEqual([]);
+  it('gate joins its steps with && and nothing else, each an npm call', () => {
+    expect(scripts.gate).toBeDefined();
+    expect(nonNpmSegments(scripts.gate)).toEqual([]);
+  });
+
+  it('check is exactly db:up and then the runner over lint, typecheck and test: its text is pinned, not its shape', () => {
+    // The runner is the one command of the line that is not an npm call, so the exact text stands for the old
+    // "bare npm calls joined by &&" pin: no `;`, `||`, pipe or other command can join the step list.
+    expect(scripts.check).toBe('npm run db:up && node scripts/run-parallel.mjs lint typecheck test');
   });
 });
 
