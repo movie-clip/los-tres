@@ -1,6 +1,8 @@
 # Gate and CI
 
-`npm run gate` is `npm run check` (`lint`, `typecheck`, `db:up`, `test`), then
+`npm run gate` is `npm run check` (`db:up`, then `lint`, `typecheck` and `test`
+side by side through `scripts/run-parallel.mjs`, which prints each step's output
+as one block when the step ends and exits 1 if any step failed), then
 `test:e2e`. It has no `stack:up` step: it neither starts, rebuilds nor leaves up
 the development app, and the development database is not read or written by the
 e2e (`check` still runs `db:up`, so the `db` service is up after it, for the

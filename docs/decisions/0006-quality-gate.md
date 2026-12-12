@@ -12,6 +12,10 @@ project of its own, and the gate is `check` then the e2e run, with no
 the full browser suite is the pull request's gate (rules 8, 13 and 14, and the
 section "Amendment 2026-12-03"). Amended 2026-12-04 (issue #519): tests ride
 with the build lane (rules 8, 10, 13 and 14, and the last section).
+Amended 2026-12-12 (issue #669): what journeys J5, J6 and J7 walk today (the
+section "Amendment 2026-12-12: what journeys J5, J6 and J7 walk").
+Amended 2026-12-12 (issue #669): `check` runs its steps side by side (rule 8, and
+the section "Amendment 2026-12-12: the check runs its steps side by side").
 
 ## Decision
 
@@ -165,9 +169,9 @@ Owner rulings of 2026-11-22 (the body of issue #338), 2026-11-23 (the comment
 "growth control") and 2026-11-23 (the comment "UI test rule"); issue #338. The
 rules continue the numbering of the amendment above.
 
-8. **The fast check.** `npm run check` runs `lint`, `typecheck`, `db:up` and
-   all of Vitest (`npm test`, both projects, every file): no image build, no
-   Playwright, no changed-files subset. While they build, backend, frontend and test lanes run the
+8. **The fast check.** `npm run check` runs `db:up`, then `lint`, `typecheck` and
+   all of Vitest (`npm test`, both projects, every file) side by side (amendment
+   2026-12-12): no image build, no Playwright, no changed-files subset. While they build, backend, frontend and test lanes run the
    tests their change affects: `npm run db:up`, then
    `npx vitest related <every changed or added file> --run`, and any browser spec
    they changed; they run `npm run check` once before they report (amendment
@@ -180,7 +184,7 @@ rules continue the numbering of the amendment above.
    browser suite runs on the pull request, as the `e2e` job of the required
    check `gate` (amendment 2026-12-03). `gate` starts with
    `npm run check`, so the shared steps have one definition. The scripts read:
-   `"check": "npm run lint && npm run typecheck && npm run db:up && npm test"`
+   `"check": "npm run db:up && node scripts/run-parallel.mjs lint typecheck test"`
    and `"gate": "npm run check && npm run test:e2e"`. CI runs the same
    steps as the local gate in three jobs and the same browser tests (#339
    removed `gate:ci` and `test:e2e:ci`). There is no
@@ -304,7 +308,7 @@ no longer starts, refreshes or leaves up the development app.
 
 | Rule | Checked by |
 |---|---|
-| 8 (the steps) | `tests/unit/gate-determinism.test.ts`, pinned: `check` expands to `lint`, `typecheck`, `db:up`, `test` in order; nothing reached from it, hooks included, is `stack:up`, an e2e run, `build`, `dev` or text with `playwright` or `--build`; `scripts.test` is `vitest run`; `gate` expands to the steps of `check` plus `test:e2e`, 5 steps; `check` and `gate` are each bare npm calls joined by `&&`; `gate` does not reach `stack:up` or `stack:down`, and `test:e2e` is `playwright test` and nothing more. A second describe, "CI and the local gate run the same browser tests (#339)", fails on a `grep` or `grepInvert` setting in `playwright.config.ts`, on `@layout` in a spec, on a `gate:ci` or `test:e2e:ci` script, and on either name in a non-comment line of a workflow. The walk of rule 5 now also starts from `check`, so no timing run is reachable from it. A change to the gate's step list updates those literals on purpose. |
+| 8 (the steps) | `tests/unit/gate-determinism.test.ts`, pinned: `check` expands to `db:up`, then `lint`, `typecheck`, `test`; nothing reached from it, hooks included, is `stack:up`, an e2e run, `build`, `dev` or text with `playwright` or `--build`; `scripts.test` is `vitest run`; `gate` expands to the steps of `check` plus `test:e2e`, 5 steps; `gate` is bare npm calls joined by `&&`, and the text of `check` is exact; `gate` does not reach `stack:up` or `stack:down`, and `test:e2e` is `playwright test` and nothing more. A second describe, "CI and the local gate run the same browser tests (#339)", fails on a `grep` or `grepInvert` setting in `playwright.config.ts`, on `@layout` in a spec, on a `gate:ci` or `test:e2e:ci` script, and on either name in a non-comment line of a workflow. The walk of rule 5 now also starts from `check`, so no timing run is reachable from it. A change to the gate's step list updates those literals on purpose. |
 | 7, 8 (the e2e stack, #363) | `tests/unit/gate-determinism.test.ts`, pinned, describe "the e2e run owns its stack: one project, set in the config (#363)", items (a) to (g): `playwright.config.ts` has one `globalSetup` and one `globalTeardown`, both files existing, and assigns `COMPOSE_PROJECT_NAME` once, as the development project's name followed by `-e2e` (so `los-tres-e2e` unless `.env` names the development project; two checkouts that name it differently get two e2e projects), with the default equal to the `name:` of `compose.yaml`, the name read once from the text of the `.env` file with no other line of code naming the variable (a worker runs the config again with the e2e name already in the environment), the validation (lowercase letters and digits joined by single `-` or `_`, not ending in `-e2e`) and its one message line, which never repeats the value, before the assignment, and every `image:` of `tests/e2e/compose.e2e.yaml` equal to `${COMPOSE_PROJECT_NAME}-app`; and `COMPOSE_FILE` naming `compose.yaml` and the override; `tests/support/e2e-stack.ts` refuses a project name that does not end in `-e2e`; no file in `tests/e2e` or `tests/support` assigns those variables, names `E2E_BASE_URL` or passes `-p`, `--project-name`, `-f` or `--file`, and only `tests/support/e2e-stack.ts` reads the project name or spawns `docker`; the files holding a lifecycle command (`run`, `rm`, `create`, `start`, `stop`, `kill`, `restart`, `up`, `down`, `build`, `pause`, `unpause`, or `--network`) are exactly `global-setup.ts` and `global-teardown.ts`, so no spec starts or stops a container; `SERIAL_SPECS` is a literal list of existing spec stems, with every spec that writes the main e2e database in it (a bare `psql(` call, `createAdminWithCommand(`, or `verb(` whose first argument is not the literal `'app-no-db'`, `'app-flag-off'` or `'app-flag-on'`), at least five stems; the projects are exactly `chromium` (`testIgnore: SERIAL`, no `dependencies`, no `workers`) and `serial` (`testMatch: SERIAL`, `dependencies: ['chromium']`, `workers: 1`); `tests/support/isolated-app.ts` does not exist and `createAdminWithCommand(` is called once in the specs, in `admin.spec.ts`. Review, not pinned: that a lifecycle command built from a variable or joined string, or a `compose exec` that changes a container's state, is not seen (the `docker events` check of the integration review covers it). |
 | 8 (what lanes run) | The work orders and the integration review. Nothing machine-checks which command a lane ran. |
 | 9, 10, 11, 12 | The integration review only. Nothing machine-checks the level of a test, its locators or the journey list. |
@@ -449,3 +453,65 @@ every existing test and every budget number.
 | Rule | Checked by |
 |---|---|
 | 8, 10, 13, 14 (as amended) | The work orders, which name the test targets a lane owes, and the integration review, which runs `npm run check` once, reports the wall time of that one check and judges each new test against rules 9 to 11. Nothing is checked by machine: no pin reads which command a lane ran, which behaviour a test covers or how long `check` took. |
+
+## Amendment 2026-12-12: what journeys J5, J6 and J7 walk
+
+Owner approval of 2026-12-12 (issue #669). The rows J5, J6 and J7 of rule 12
+stay as written: they name each journey. Stories have since added steps to the
+same three tests. This section lists what each test walks today.
+
+- **J5** (`car-picker-nojs.spec.ts`), JavaScript off. From `/mi-coche`, opened
+  with a page to return to: make, model and engine as three GET steps, then back
+  on that page with the car in the address and in the header, with no cookie and
+  nothing stored. Since #582: the home opened with the car shows the five part
+  names of the oil-change block, in order.
+- **J6** (`car-storage.spec.ts`). A link with a car stores nothing, and neither
+  does opening and closing the picker from the home. A pick stores the car. A
+  later visit to a page opened without a car restores it, keeps the query and the
+  fragment, and adds no extra history entry. Since #583, on the home: the stored
+  car is a pressed chip, a second car is added and goes first, a press on the
+  other chip switches back, and the x of a car that is not in the address forgets
+  that car with no page load. Then the search page restores the selected car
+  again, and "Quitar" removes it from the address and from storage, also after a
+  reload. Another key of the site's storage is left alone throughout.
+- **J7** (`car-links.spec.ts`). With a car in the address, every internal link of
+  the home, the category page and the product page carries `coche` once and last,
+  except the links the spec's header names. Since #582, on the home: the
+  oil-change block shows its five parts in order, each with an offer, and the
+  card with the sum; its five shop links are `/go/<offer>` with no car. Then the
+  listing to a compatible product with its fit banner, the vehicle list's links
+  each to their own car, and the click-out: one `/go` request with no car, no car
+  in the redirect or in the `Referer` the shop receives, and no cookie.
+
+**What does not change.** The list of rule 12 (14 entries), every row of its
+table, the browser-test ceiling of 76 (rule 16), every test and how any test
+executes. A later story that adds a step to a journey names it in its own story
+file; this section is a dated reading, not a list to keep in step.
+
+**What enforces it.** The integration review only, as for rule 12.
+
+## Amendment 2026-12-12: the check runs its steps side by side
+
+Owner ruling of 2026-12-12 (issue #669). It changes the order in which
+`npm run check` runs its steps. Rule 8 and its enforcement row are edited in
+place to match.
+
+**What changes.** `check` starts the database, then runs `lint`, `typecheck` and
+`npm test` at the same time through `scripts/run-parallel.mjs`. The script prints
+each step's output as one block when the step ends, waits for all three, and
+fails if any failed. A lint or type error no longer stops the tests.
+
+**What does not change.** The steps themselves, `npm run gate` (`check`, then the
+e2e run), `gate.yml`, `gate-repeat.yml`, every test, every budget number and the
+worker counts. Vitest still runs the unit tests and then the integration tests in
+one process, so no more test workers run at once than before.
+
+**The owner's evidence** (measured 2026-12-12, 16 CPUs). `check` took 90.1, 90.7
+and 88.9 s on a quiet machine. In the new order it took 80.1 s on a quiet machine
+and 79.8 to 82.7 s beside other work. Running the unit and integration tests at
+the same time as well took 71.6 to 74.0 s, with up to 23 test workers at once in
+place of 15, and was not chosen.
+
+**What enforces it.** `tests/unit/gate-determinism.test.ts` (the step list and the
+exact text of `check`) and `tests/unit/run-parallel.test.ts` (one failed step
+fails the whole).

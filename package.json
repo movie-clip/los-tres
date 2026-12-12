@@ -27,7 +27,7 @@
     "test:timing": "vitest run --config vitest.timing.config.mts",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
-    "check": "npm run lint && npm run typecheck && npm run db:up && npm test",
+    "check": "npm run db:up && node scripts/run-parallel.mjs lint typecheck test",
     "gate": "npm run check && npm run test:e2e"
   },
   "dependencies": {
