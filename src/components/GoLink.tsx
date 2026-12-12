@@ -1,10 +1,12 @@
+import type { ReactNode } from 'react';
+
 export type GoLinkProps = {
   /** Relative path /go/<id>, from goPath() in the page. Never a shop URL. */
   href: string;
   /** The link's accessible name, "Ir a {shopName}"; it holds the visible words (Q-12). */
   accessibleName: string;
   /** The visible words, the same string as the accessible name today; both are kept for #580. */
-  label: string;
+  label: ReactNode;
   className?: string;
   /** A class for the visible words, so a size or a width can hide them visually. */
   labelClassName?: string;

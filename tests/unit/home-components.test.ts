@@ -5,6 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
 import { GENERIC_ILLUSTRATION } from '@/components/CategoryIllustration';
 import { HomeDepartments, type HomeDepartment } from '@/components/HomeDepartments';
+import {
+  HomeOilChange,
+  type HomeOilChangeCard,
+  type HomeOilChangeOfferCard,
+  type HomeOilChangeProps,
+} from '@/components/HomeOilChange';
 import { SearchForm, type SearchFormProps } from '@/components/SearchForm';
 
 // The home components take finished strings and hrefs only. S19.3 F4 and F6: the department cards
@@ -203,5 +209,117 @@ describe('CategoryEmpty on the home page', () => {
       createElement(CategoryEmpty, { heading: 'h', body: 'b', homeLabel: 'Volver' }),
     );
     expect(html).toMatch(/<a [^>]*href="\/"[^>]*>Volver</);
+  });
+});
+
+// S19.8 target 9: the oil-change block, finished strings in. The page builds the hrefs and the money text.
+const offerCard = (n: number, overrides: Partial<HomeOilChangeOfferCard> = {}): HomeOilChangeCard => ({
+  state: 'offer',
+  key: `part-${n}`,
+  partName: `Pieza ${n}`,
+  illustration: 'filtros-de-aire',
+  product: { href: `/producto/p-${n}?coche=seat-x`, title: `Producto ${n}` },
+  volume: null,
+  shop: { href: `/go/${n}`, accessibleName: `Pieza ${n}: ${n},00 € en Tienda ${n}`, price: `${n},00 €`, shopAt: `en Tienda ${n}` },
+  ...overrides,
+});
+const emptyCard = (n: number, link: boolean): HomeOilChangeCard => ({
+  state: 'empty',
+  key: `part-${n}`,
+  partName: `Pieza ${n}`,
+  illustration: 'filtros-de-combustible',
+  line: 'Sin producto compatible',
+  link: link ? { href: `/categoria/c-${n}?coche=seat-x`, label: 'Ver la categoría', accessibleName: `Ver la categoría: Pieza ${n}` } : null,
+});
+const oilChange = (props: Partial<HomeOilChangeProps> = {}) =>
+  renderToStaticMarkup(
+    createElement(HomeOilChange, {
+      heading: 'Cambio de aceite para tu León III',
+      lead: 'El precio más bajo.',
+      cards: [1, 2, 3, 4, 5].map((n) => offerCard(n)),
+      sum: { state: 'sum', line: 'Suma de las 5 piezas · una unidad de cada una, en 3 tiendas', amount: '15,00 €' },
+      note: 'Precios con IVA, de tiendas distintas; el envío no está incluido.',
+      ...props,
+    }),
+  );
+const partCards = (html: string) => html.split(/(?=<li [^>]*data-testid="oil-change-card")/).slice(1);
+
+describe('HomeOilChange (S19.8 target 9)', () => {
+  it('is a section named by its h2, one list of five part cards then the sum card, in the order given', () => {
+    const html = oilChange();
+    const id = /<h2\b[^>]*\sid="([^"]+)"/.exec(html)?.[1];
+    expect(id).toBeTruthy();
+    expect(/^<section [^>]*>/.exec(html)?.[0]).toContain(`aria-labelledby="${id}"`);
+    expect(/<ul [^>]*>/.exec(html)?.[0]).toContain(`aria-labelledby="${id}"`);
+    expect(count(html, 'data-testid="oil-change-card"')).toBe(5);
+    const order = [1, 2, 3, 4, 5].map((n) => html.indexOf(`>Pieza ${n}</h3>`));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html.indexOf('data-testid="oil-change-sum"')).toBeGreaterThan(order[4]);
+  });
+
+  it('draws an offer card: its drawing, h3, a product link with the car, and a /go anchor without the car (ACs 8, 9)', () => {
+    const [card] = partCards(oilChange());
+    expect(card).toContain('data-state="offer"');
+    expect(card).toMatch(/aria-hidden="true"[^>]*><svg[^>]*data-illustration="filtros-de-aire"/);
+    expect(card).toMatch(/<a [^>]*href="\/producto\/p-1\?coche=seat-x"[^>]*data-testid="oil-change-product-link"[^>]*>[\s\S]*?Producto 1/);
+    const shop = /<a [^>]*data-testid="oil-change-shop-link"[^>]*>/.exec(card)?.[0] ?? '';
+    expect(shop).toContain('href="/go/1"');
+    expect(shop).toContain('rel="sponsored nofollow"');
+    expect(shop).toContain('aria-label="Pieza 1: 1,00 € en Tienda 1"');
+    expect(shop).not.toContain('coche');
+    expect(shop).not.toContain('target=');
+    expect(card).toContain('1,00 €');
+    expect(card).toContain('en Tienda 1');
+  });
+
+  it('draws the volume tag with its spoken prefix only when given', () => {
+    const html = oilChange({
+      cards: [offerCard(1, { volume: { text: '4 L', spoken: 'Volumen: 4 L' } }), ...[2, 3, 4, 5].map((n) => offerCard(n))],
+    });
+    expect(count(html, 'data-testid="oil-change-volume"')).toBe(1);
+    expect(partCards(html)[0]).toContain('Volumen: 4 L');
+    expect(partCards(html)[0]).toContain('>4 L<');
+  });
+
+  it('draws an empty slot with no price and no /go anchor, its link present or absent (ACs 10, 11)', () => {
+    const html = oilChange({
+      cards: [offerCard(1), offerCard(2), offerCard(3), emptyCard(4, true), emptyCard(5, false)],
+      sum: { state: 'missing', line: 'Sin suma: falta alguna pieza compatible con tu coche' },
+    });
+    const [, , , linked, bare] = partCards(html);
+    for (const slot of [linked, bare]) {
+      expect(slot).toContain('data-state="empty"');
+      expect(slot).toContain('Sin producto compatible');
+      expect(slot).not.toContain('/go/');
+      expect(slot).not.toContain('€');
+      expect(slot).not.toContain('oil-change-shop-link');
+    }
+    expect(linked).toMatch(/<a [^>]*href="\/categoria\/c-4\?coche=seat-x"[^>]*aria-label="Ver la categoría: Pieza 4"|<a [^>]*aria-label="Ver la categoría: Pieza 4"[^>]*href="\/categoria\/c-4\?coche=seat-x"/);
+    expect(bare).not.toContain('<a');
+    // The slot keeps its own place: the fourth card.
+    expect(linked).toContain('>Pieza 4</h3>');
+  });
+
+  it('shows the sum and its line in state sum, and only the missing line with no digit otherwise (ACs 13, 15)', () => {
+    const sum = /data-testid="oil-change-sum"[\s\S]*$/.exec(oilChange())?.[0] ?? '';
+    expect(sum).toContain('data-state="sum"');
+    expect(sum).toMatch(/data-testid="oil-change-sum-amount"[^>]*>15,00 €</);
+    expect(sum).toContain('en 3 tiendas');
+    const missing = oilChange({
+      cards: [offerCard(1), emptyCard(2, true), offerCard(3), offerCard(4), offerCard(5)],
+      sum: { state: 'missing', line: 'Sin suma: falta alguna pieza compatible con tu coche' },
+    });
+    const card = /data-testid="oil-change-sum"[\s\S]*?<\/li>/.exec(missing)?.[0] ?? '';
+    expect(card).toContain('data-state="missing"');
+    expect(card).not.toContain('oil-change-sum-amount');
+    expect(card.replace(/<[^>]+>/g, '')).not.toMatch(/\d|€/);
+  });
+
+  it('draws the note once, no button and no "Kit" (ACs 17, 18)', () => {
+    const html = oilChange();
+    expect(count(html, 'data-testid="oil-change-note"')).toBe(1);
+    expect(html.indexOf('data-testid="oil-change-note"')).toBeGreaterThan(html.indexOf('</ul>'));
+    expect(html).not.toContain('<button');
+    expect(html).not.toMatch(/kit/i);
   });
 });

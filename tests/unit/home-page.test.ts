@@ -6,8 +6,11 @@ import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 import { CAR_HEADER, PATH_HEADER } from '@/server/car/request';
 import type { ActiveVehicle } from '@/server/car/vehicles';
 import type { HomeCatalogue } from '@/server/catalogue/home-catalogue';
+import type { OilChangeBlock } from '@/server/catalogue/oil-change-block';
+import { OIL_CHANGE_PARTS, type OilChangePartKey } from '@/server/catalogue/oil-change-parts';
 
 import messages from '../../messages/es-ES.json';
+import { normaliseSpaces } from '../support/messages';
 import { startRequest } from '../support/next-request';
 
 // S19.3 (F1 to F7; S17.4 and S18.3 pins rewritten for the new home): the home page rendered whole, the
@@ -19,9 +22,11 @@ import { startRequest } from '../support/next-request';
 // the dialog (J6), the layout (ux-review), and what the reads count (tests/integration/home-catalogue.test.ts).
 // The new copy is asserted as literals of the approved UX spec (02-ux.md § Copy), not read from the file.
 
-const hoisted = vi.hoisted(() => ({ read: vi.fn(), cookies: vi.fn(), dbOpened: vi.fn() }));
+const hoisted = vi.hoisted(() => ({ read: vi.fn(), oil: vi.fn(), cookies: vi.fn(), dbOpened: vi.fn() }));
 
 vi.mock('@/server/catalogue/home-catalogue', () => ({ getHomeCatalogue: hoisted.read }));
+// S19.8: the oil-change reader is a holder; it resolves null (no block) unless a test gives it a block.
+vi.mock('@/server/catalogue/oil-change', () => ({ getOilChange: hoisted.oil }));
 vi.mock('next/headers', async () => {
   const real = (await import('../support/next-request')).nextHeadersModule;
   return {
@@ -110,6 +115,8 @@ const EMPTY: HomeCatalogue = { tree: [], figures: null };
 beforeEach(() => {
   hoisted.read.mockReset();
   hoisted.read.mockResolvedValue(DEMO);
+  hoisted.oil.mockReset();
+  hoisted.oil.mockResolvedValue(null);
   hoisted.cookies.mockReset();
   hoisted.dbOpened.mockReset();
 });
@@ -481,6 +488,81 @@ describe('the figures sentence is gone (S19.3 AC 41, Q-7)', () => {
     const html = await renderHome(car);
     expect(html).not.toContain('data-testid="home-figures"');
     expect(textOf(html)).not.toMatch(/(^|\D)\d+ tiendas?\b/);
+  });
+});
+
+describe('the oil-change block on the page (S19.8 target 10: ACs 27 to 33)', () => {
+  const product = (n: number, volumeMl: number | null = null) => ({
+    slug: `producto-${n}`,
+    title: `DEMO Producto ${n}`,
+    volumeMl,
+    offer: { offerId: 100 + n, priceCents: 1000 + n, shopName: `Tienda ${n}` },
+  });
+  const block = (missing: OilChangePartKey[] = []): OilChangeBlock => ({
+    parts: OIL_CHANGE_PARTS.map(({ key, categorySlug }, index) => ({
+      key,
+      categorySlug,
+      hasPublicPage: key !== 'cabin-filter',
+      product: missing.includes(key) ? null : product(index + 1, key === 'oil' ? 4000 : null),
+    })),
+    sum: missing.length === 0 ? { state: 'sum', sumCents: 5015, shopCount: 3 } : { state: 'missing' },
+  });
+
+  it.each([
+    ['no car', null],
+    ['an unrecognised car', 'unknown' as const],
+  ] satisfies [string, Car][])('draws no block and never calls the reader with %s', async (_label, car) => {
+    hoisted.oil.mockResolvedValue(block());
+    const html = await renderHome(car);
+    expect(html).not.toContain('data-testid="oil-change"');
+    expect(hoisted.oil).not.toHaveBeenCalled();
+  });
+
+  it('calls the reader with the vehicle id and the home tree for a recognised car', async () => {
+    await renderHome(CAR);
+    expect(hoisted.oil).toHaveBeenCalledTimes(1);
+    expect(hoisted.oil).toHaveBeenCalledWith(1, DEMO.tree);
+  });
+
+  it('draws nothing of the block when the reader resolves null, the rest of the home unchanged', async () => {
+    const html = await renderHome(CAR);
+    expect(html).not.toContain('oil-change');
+    expect(html).toContain('data-testid="home-steps"');
+    expect(textOf(html)).not.toContain(messages.Home.oilChangeNote);
+  });
+
+  it('sits between the catalogue and the steps, its heading naming the model, with the sum and the note', async () => {
+    hoisted.oil.mockResolvedValue(block());
+    const html = await renderHome(CAR);
+    const order = [at(html, 'data-testid="home-catalogue"'), at(html, 'data-testid="oil-change"'), at(html, 'data-testid="home-steps"')];
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html).toMatch(/data-testid="oil-change-heading"[^>]*>Cambio de aceite para tu León III</);
+    const text = normaliseSpaces(textOf(html));
+    expect(text).toContain('Aceite de motor');
+    expect(text).toContain('Filtro de habitáculo');
+    expect(text).toContain('Volumen: 4 L');
+    expect(text).toContain('50,15 €');
+    expect(text).toContain('Suma de las 5 piezas · una unidad de cada una, en 3 tiendas');
+    expect(text).toContain(messages.Home.oilChangeNote);
+    expect(normaliseSpaces(html)).toContain('aria-label="Aceite de motor: 10,01 € en Tienda 1"');
+  });
+
+  it('keeps the car on the product links and leaves it off the /go anchors', async () => {
+    hoisted.oil.mockResolvedValue(block());
+    const html = await renderHome(CAR);
+    const go = anchors(html).filter(({ testId }) => testId === 'oil-change-shop-link');
+    expect(go.map(({ href }) => href)).toEqual(['/go/101', '/go/102', '/go/103', '/go/104', '/go/105']);
+    const products = anchors(html).filter(({ testId }) => testId === 'oil-change-product-link');
+    expect(products[0].href).toBe(`/producto/producto-1?coche=${CAR.slug}`);
+  });
+
+  it('draws an empty slot with its category link only when the category has a page, and the missing line', async () => {
+    hoisted.oil.mockResolvedValue(block(['fuel-filter', 'cabin-filter']));
+    const html = await renderHome(CAR);
+    const slots = anchors(html).filter(({ testId }) => testId === 'oil-change-slot-link');
+    expect(slots.map(({ href }) => href)).toEqual([`/categoria/filtros-de-combustible?coche=${CAR.slug}`]);
+    expect(html).toContain(messages.Home.oilChangeMissing);
+    expect(html).not.toContain('oil-change-sum-amount');
   });
 });
 

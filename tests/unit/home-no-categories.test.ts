@@ -22,7 +22,11 @@ const hoisted = vi.hoisted(() => ({
     strings: { dialog: {} },
   })),
   dbOpened: vi.fn(),
+  oil: vi.fn(async () => null),
 }));
+
+// S19.8 AC 31: with no public category the oil-change reader is never called.
+vi.mock('@/server/catalogue/oil-change', () => ({ getOilChange: hoisted.oil }));
 
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (key: string) => key,
@@ -117,5 +121,17 @@ describe('home page with no public category is exactly the empty page (S17.4 AC 
     expect(hoisted.read).toHaveBeenCalledTimes(1);
     expect(hoisted.carProps).toHaveBeenCalledTimes(1);
     expect(hoisted.dbOpened).not.toHaveBeenCalled();
+  });
+
+  it('draws no oil-change block and never calls its reader, even with a car in the address (S19.8 AC 31)', async () => {
+    const context = await import('@/server/car/context');
+    const car = { state: 'selected', path: '/', vehicle: { id: 7, slug: 'coche-de-prueba' } };
+    const spy = vi.spyOn(context, 'getCarContext').mockResolvedValue(car as never);
+    const { default: HomePage } = await import('@/app/(public)/page');
+    hoisted.oil.mockClear();
+    const html = renderToStaticMarkup(await HomePage());
+    expect(html).not.toContain('oil-change');
+    expect(hoisted.oil).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 });
