@@ -17,6 +17,9 @@ These bind this story and everything built from it.
 - **The feed file is the only source of an EAN.** Offers store none, so there is nothing to backfill from in the database. The next ordinary `import-feeds` re-reads the file and is the backfill (D-1, D-12).
 - **Local-only until S2.2.** This story adds no admin screen, no command, no setting and no migration.
 - **Browser tests stay at 75.** Proof is at unit and integration level. Decision 0006 and its wording are not touched here; they go in the #382 and #383 pull request (D-10, the owner's note).
+
+  > Note 2026-12-12 (#653): the ceiling became 76 by decision 0006 rule 16 (amendment 2026-11-26, #398), the day this story was written; the #382 and #383 pull request (#646) changed no wording of 0006. The line above is the record.
+
 - **No real shop, host or the collector's target is named** in this file, in a fixture, in a test or in a doc this story amends. Fixtures use invented shops and products.
 
 ## Open decisions
@@ -174,6 +177,8 @@ Ordered, contracts before consumers. Phases before the first ticket, dispatched 
 Listed for the docs lane, which reconciles from the actual diff. None is made by this story's drafting.
 
 - Everything named in ACs 27 to 29. Nothing else is expected to change: `docs/product/mvp.md` § Matching ("EAN first, then brand + part number" stays true), decision 0017 (a marked row writes nothing new to an unmarked product) and decision 0006 (out of scope; its 75-test wording goes in the #382 and #383 pull request).
+
+  > Note 2026-12-12 (#653): 0006's count wording was settled by its 2026-11-26 amendment (rule 16, ceiling 76), not by the #382 and #383 pull request (#646).
 - The backend and testing packs, for the conventions this story sets (where the fill is decided; how a known offer's product is read).
 - Not read by the drafting lane, for the design lane to open: the elided lines 8, 30, 64 and 170 of US-7.1, which may state the limit; `messages/es-ES.json` for any EAN copy beyond the two labels; the migration SQL for a hand-added unique index on the EAN (the schema shows none).
 - This story file is not an index and is not edited by the docs lane except for its status.
