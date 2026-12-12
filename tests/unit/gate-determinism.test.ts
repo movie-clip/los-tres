@@ -1613,10 +1613,10 @@ const SERIAL_DEFINITION =
   "const SERIAL = new RegExp(`(^|[\\\\\\\\/])(${SERIAL_SPECS.join('|')})\\\\.spec\\\\.ts$`);";
 /**
  * A spec that writes the main e2e database (#339): a bare `psql(` call (not the `.psql(` method of a variant app,
- * which writes that variant's own database), the create-admin command, or a `verb(` whose first argument is not the
+ * which writes that variant's own database), the create-admin or enrol-admin command, or a `verb(` whose first argument is not the
  * literal `'app-no-db'`, `'app-flag-off'` or `'app-flag-on'` (a verb in the main `app` service reaches its database).
  */
-const DATABASE_WRITER = /(?<![.\w])psql\(|\bcreateAdminWithCommand\(|\bverb\((?!\s*'(?:app-no-db|app-flag-off|app-flag-on)')/;
+const DATABASE_WRITER = /(?<![.\w])psql\(|\b(?:createAdmin|enrol)WithCommand\(|\bverb\((?!\s*'(?:app-no-db|app-flag-off|app-flag-on)')/;
 
 /** The stems in the `SERIAL_SPECS` array literal of the config text, or null when the literal is missing or holds anything but single-quoted stems. */
 function serialSpecsOf(config: string): string[] | null {
@@ -2039,7 +2039,7 @@ describe('the e2e run owns its stack: one project, set in the config (#363)', ()
     expect(serialSpecsOf("const SERIAL_SPECS = ['a', ...MORE];")).toBeNull();
     expect(serialSpecsOf("const SERIAL_SPECS = ['a', /* b */ 'c'];")).toBeNull();
     expect(serialSpecsOf("const SERIAL_SPECS = ['A'];")).toBeNull();
-    for (const source of ['psql("select 1")', "verb('app', ['seed'])", 'verb(service, [])', 'createAdminWithCommand(a, b, c);']) {
+    for (const source of ['psql("select 1")', "verb('app', ['seed'])", 'verb(service, [])', 'createAdminWithCommand(a, b, c);', 'enrolWithCommand(a);']) {
       expect(DATABASE_WRITER.test(source), source).toBe(true);
     }
     for (const source of [

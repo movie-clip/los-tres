@@ -939,6 +939,7 @@ describe('messages/es-ES.json Admin namespace (US-2.1, D-8)', () => {
     SignIn: [
       'heading', 'emailLabel', 'passwordLabel', 'submit', 'submitting', 'signInRequired', 'signedOut',
       'emailRequired', 'emailInvalid', 'passwordRequired', 'errorTitle', 'invalidCredentials', 'unavailable',
+      'codeLabel', 'codeHint', 'codeRequired', 'codeInvalid',
     ],
     Home: ['heading', 'emptyBody'],
     NotFound: ['heading', 'body', 'backHome'],

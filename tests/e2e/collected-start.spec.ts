@@ -112,7 +112,7 @@ test.describe('npm run dev (AC 34)', () => {
 });
 
 test.describe('the other verbs do not refuse because of the flag (AC 38)', () => {
-  test('migrate, seed, import-feeds and create-admin with the flag on beside a public origin each reach their own code: not exit 78, no refusal line', () => {
+  test('migrate, seed, import-feeds, create-admin and enrol-admin with the flag on beside a public origin each reach their own code: not exit 78, no refusal line', () => {
     // In `app-no-db`, where the database is unreachable: a verb that is not refused goes on to its own work and
     // fails there (1), or, with no input, to its own usage line (2). Nothing reaches a database.
     const bad = { LOCAL_COLLECTED_DATA: 'true', SITE_URL: 'https://tienda-publica.example' };
@@ -121,6 +121,7 @@ test.describe('the other verbs do not refuse because of the flag (AC 38)', () =>
       { args: ['seed'], status: 1, own: 'seed: failed' },
       { args: ['import-feeds', '--feed', '999999'], status: 1, own: 'import-feeds: failed' },
       { args: ['create-admin'], status: 2, own: 'usage: create-admin' },
+      { args: ['enrol-admin'], status: 2, own: 'usage: enrol-admin' },
     ];
     for (const { args, status, own } of cases) {
       const result = inNoDb(bad, args);

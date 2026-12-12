@@ -22,6 +22,7 @@ test.describe('app image entrypoint', () => {
       expect(result.status, name).toBe(64);
       expect(result.stderr, name).toContain('usage: docker-entrypoint.sh');
       expect(result.stderr, name).toContain('create-admin');
+      expect(result.stderr, name).toContain('enrol-admin');
     }
   });
 

@@ -27,6 +27,9 @@ test.describe('admin sign-in smoke (#339)', () => {
         - textbox "${copy.SignIn.emailLabel}"
         - text: ${copy.SignIn.passwordLabel}
         - textbox "${copy.SignIn.passwordLabel}"
+        - text: ${copy.SignIn.codeLabel}
+        - textbox "${copy.SignIn.codeLabel}"
+        - text: ${JSON.stringify(copy.SignIn.codeHint)}
         - button "${copy.SignIn.submit}"
       `,
     );

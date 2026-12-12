@@ -2,41 +2,90 @@ import { expect, test, type Page } from '@playwright/test';
 import { createTranslator } from 'use-intl/core';
 
 import messages from '../../messages/es-ES.json';
-import { createAdminWithCommand, signInAsAdmin } from '../support/admin-e2e';
-import { E2E_ADMIN } from '../support/e2e-stack';
+import {
+  codeFor,
+  createAdminWithCommand,
+  enrolWithCommand,
+  signInAs,
+  signInAsAdmin,
+  UNAVAILABLE_HINT,
+  wrongCodeFor,
+} from '../support/admin-e2e';
+import { E2E_ADMIN, E2E_CODE_ADMIN } from '../support/e2e-stack';
 
-// US-2.1 against the e2e stack: the create-admin command, sign in as the e2e admin the global setup
-// created, see the Spanish shell, sign out, and prove the cookie, header and refusal rules (AC 3, 9, 10, 12,
-// 13, 15, 17, 23, 24, 25, 26, 27, 28). The e2e `app` gets SITE_URL from the stack (the address the browser
-// opens, or the Origin check refuses the sign-in by design, D-16) and AUTH_SECRET from .env.
+// US-2.1 and US-2.2 against the e2e stack: the two admin commands, sign in with email, password and code,
+// see the Spanish shell, sign out, and prove the cookie, header and refusal rules (US-2.1 AC 3, 9, 10, 12,
+// 13, 15, 17, 23, 24, 25, 26, 27, 28; US-2.2 AC 10, 24, 27 to 31, 34, 35, 38). The e2e `app` gets SITE_URL
+// from the stack (the address the browser opens, or the Origin check refuses the sign-in by design, D-16)
+// and AUTH_SECRET and DATA_ENCRYPTION_KEY from .env.
 //
-// Serial within the file, and in the `serial` project: the command test writes `users`. Only that one test
-// creates an account (its own email); creating the shared admin again would end its sessions (D-12).
+// Serial within the file, and in the `serial` project: the commands write the admin tables. Only the command
+// test creates an account (its own email). The three other tests that sign in through the form enrol
+// E2E_CODE_ADMIN first: a new key has no used code, so none waits for the next 30 seconds and none depends
+// on another. A key stays in a local variable (the rule is in admin-e2e.ts).
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
 const EMAIL = E2E_ADMIN.email;
-const PASSWORD = E2E_ADMIN.password;
+const CODE_EMAIL = E2E_CODE_ADMIN.email;
+const CODE_PASSWORD = E2E_CODE_ADMIN.password;
 const COOKIE = 'admin.session_token';
-const UNAVAILABLE_HINT =
-  'admin e2e: the stack answered "unavailable". Set AUTH_SECRET (32+ characters) in .env and run the e2e again';
 
 const admin = messages.Admin;
 const signInT = createTranslator({ locale: 'es-ES', messages, namespace: 'Admin.SignIn' });
 
-test.describe('the create-admin command', () => {
-  test('creates an account and prints neither the email nor the password (AC 3, AC 28)', () => {
+test.describe('the admin commands', () => {
+  test('create-admin prints neither the email nor the password, enrol-admin prints one key, and its code signs in once (AC 3, AC 28; US-2.2 AC 1, 5, 10, 38)', async ({
+    page,
+    context,
+  }) => {
     const email = 'e2e-create-admin@example.test';
     const password = 'e2e-create-admin-password-1';
     const out = createAdminWithCommand(email, password, 'admin e2e');
     // The command never echoes what it was given.
     expect(out).not.toContain(email);
     expect(out).not.toContain(password);
+
+    const { key, lines } = enrolWithCommand(email);
+    expect(lines).toEqual([
+      'enrol-admin: enrolled, sessions ended',
+      'enrol-admin: the key below is shown once and cannot be shown again',
+      'enrol-admin: enter it in the authenticator app as a time-based key, 6 digits every 30 seconds',
+      '<key>',
+    ]);
+
+    const code = codeFor(key, new Date());
+    await signInAs(page, email, password, code);
+    await expect(page.getByTestId('admin-identity')).toContainText(email);
+
+    // The same three values again, as someone who saw them typed would send them.
+    await context.clearCookies();
+    await page.goto('/admin/acceso');
+    await fill(page, email, password, code);
+    const refusal = await submitRefused(page, email);
+    expect(refusal).toContain(admin.SignIn.invalidCredentials);
+    expect(await context.cookies()).toEqual([]);
   });
 });
 
-async function fill(page: Page, email: string, password: string): Promise<void> {
+async function fill(page: Page, email: string, password: string, code: string): Promise<void> {
   await page.locator('#admin-email').fill(email);
   await page.locator('#admin-password').fill(password);
+  await page.locator('#admin-code').fill(code);
+}
+
+/**
+ * Submits the filled form, waits for the refusal and returns its text. The emptied fields mark the new
+ * answer: a block from an earlier refusal stays on the page while the next one is on its way.
+ */
+async function submitRefused(page: Page, email: string): Promise<string> {
+  await page.getByTestId('sign-in-submit').click();
+  await expect(page.locator('#admin-password')).toHaveValue('', { timeout: 20_000 });
+  await expect(page.locator('#admin-code')).toHaveValue('');
+  await expect(page.locator('#admin-email')).toHaveValue(email);
+  const block = page.getByTestId('admin-error');
+  await expect(block).toBeVisible();
+  if (await block.getByText(admin.SignIn.unavailable).count()) throw new Error(UNAVAILABLE_HINT);
+  return block.innerText();
 }
 
 test.describe('anonymous visitors', () => {
@@ -124,7 +173,7 @@ test.describe('anonymous visitors', () => {
 });
 
 test.describe('a failed sign-in', () => {
-  test('a wrong password and an unknown email show the same message and start nothing (AC 10, 12)', async ({
+  test('a wrong password, an unknown email and a right password with a wrong code show the same message and start nothing (AC 10, 12; US-2.2 AC 24, 29, 30, 34)', async ({
     page,
     context,
   }) => {
@@ -133,27 +182,20 @@ test.describe('a failed sign-in', () => {
       const value = response.headers()['set-cookie'];
       if (value) setCookies.push(value);
     });
+    const { key } = enrolWithCommand(CODE_EMAIL);
     await page.goto('/admin/acceso');
 
-    await fill(page, EMAIL, 'definitely-wrong');
-    await page.getByTestId('sign-in-submit').click();
-    const block = page.getByTestId('admin-error');
-    await expect(block).toBeVisible({ timeout: 20_000 }).catch(async (error) => {
-      if (await page.getByText(admin.SignIn.unavailable).count()) throw new Error(UNAVAILABLE_HINT);
-      throw error;
-    });
-    const wrongPasswordText = await block.innerText();
+    // After each refusal the email stays, and the password and the code are cleared (submitRefused).
+    await fill(page, CODE_EMAIL, 'definitely-wrong', codeFor(key, new Date()));
+    const wrongPasswordText = await submitRefused(page, CODE_EMAIL);
     expect(wrongPasswordText).toContain(admin.SignIn.errorTitle);
     expect(wrongPasswordText).toContain(admin.SignIn.invalidCredentials);
-    // The email stays, the password is cleared.
-    await expect(page.locator('#admin-email')).toHaveValue(EMAIL);
-    await expect(page.locator('#admin-password')).toHaveValue('');
 
-    await fill(page, 'nobody-here@example.test', 'definitely-wrong');
-    await page.getByTestId('sign-in-submit').click();
-    await expect(page.locator('#admin-email')).toHaveValue('nobody-here@example.test');
-    await expect(block).toBeVisible();
-    expect(await block.innerText()).toBe(wrongPasswordText);
+    await fill(page, 'nobody-here@example.test', 'definitely-wrong', '123456');
+    expect(await submitRefused(page, 'nobody-here@example.test')).toBe(wrongPasswordText);
+
+    await fill(page, CODE_EMAIL, CODE_PASSWORD, wrongCodeFor(key, new Date()));
+    expect(await submitRefused(page, CODE_EMAIL)).toBe(wrongPasswordText);
 
     expect(await context.cookies()).toEqual([]);
     expect(setCookies).toEqual([]);
@@ -165,11 +207,13 @@ test.describe('a failed sign-in', () => {
     await page.getByTestId('sign-in-submit').click();
     await expect(page.locator('#admin-email-error')).toHaveText(admin.SignIn.emailRequired);
     await expect(page.locator('#admin-password-error')).toHaveText(admin.SignIn.passwordRequired);
+    await expect(page.locator('#admin-code-error')).toHaveText(admin.SignIn.codeRequired);
     await expect(page.getByTestId('admin-error')).toHaveCount(0);
 
-    await fill(page, 'no-at-sign', 'x');
+    await fill(page, 'no-at-sign', 'x', '12345');
     await page.getByTestId('sign-in-submit').click();
     await expect(page.locator('#admin-email-error')).toHaveText(admin.SignIn.emailInvalid);
+    await expect(page.locator('#admin-code-error')).toHaveText(admin.SignIn.codeInvalid);
     expect(await context.cookies()).toEqual([]);
   });
 
@@ -188,14 +232,18 @@ test.describe('a failed sign-in', () => {
     }
     expect(Object.keys(hidden).length).toBeGreaterThan(0);
 
-    // A fresh client per post: a cookie kept from the control would sign the
-    // next visitor in and change the answer.
+    // One right code for every post. The control comes last: it shows that the code was still good and not
+    // used, so the Origin alone refused the posts before it.
+    const { key } = enrolWithCommand(CODE_EMAIL);
+    const code = codeFor(key, new Date());
+
+    // A fresh client per post, so no answer depends on a cookie from an earlier one.
     const post = async (origin: string | null) => {
       const client = await playwright.request.newContext({ baseURL });
       try {
         const response = await client.post('/admin/acceso', {
           headers: origin === null ? {} : { origin },
-          multipart: { ...hidden, email: EMAIL, password: PASSWORD },
+          multipart: { ...hidden, email: CODE_EMAIL, password: CODE_PASSWORD, code },
           maxRedirects: 0,
         });
         return { status: response.status(), headers: response.headers(), text: await response.text() };
@@ -204,18 +252,12 @@ test.describe('a failed sign-in', () => {
       }
     };
 
-    // Control: from the site's own origin the same post signs in. Without this
-    // the refusals below would prove nothing.
-    const own = await post(new URL(baseURL ?? 'http://127.0.0.1').origin);
-    if (own.status === 200 && own.text.includes(admin.SignIn.unavailable)) throw new Error(UNAVAILABLE_HINT);
-    expect(own.headers['set-cookie'] ?? '').toContain(COOKIE);
-
-    const own2 = new URL(baseURL ?? 'http://127.0.0.1');
+    const site = new URL(baseURL ?? 'http://127.0.0.1');
     const refused: (string | null)[] = [
       'http://evil.example',
       'null',
-      `${own2.protocol}//${own2.hostname}:1`,
-      `${own2.protocol === 'https:' ? 'http:' : 'https:'}//${own2.host}`,
+      `${site.protocol}//${site.hostname}:1`,
+      `${site.protocol === 'https:' ? 'http:' : 'https:'}//${site.host}`,
       null,
     ];
     for (const origin of refused) {
@@ -223,6 +265,12 @@ test.describe('a failed sign-in', () => {
       expect(response.headers['set-cookie'], String(origin)).toBeUndefined();
       expect(response.headers.location ?? '', String(origin)).not.toMatch(/\/admin\/?$/);
     }
+
+    // Control: from the site's own origin the same post signs in, as a browser with no script would send it.
+    const own = await post(site.origin);
+    if (own.status === 200 && own.text.includes(admin.SignIn.unavailable)) throw new Error(UNAVAILABLE_HINT);
+    expect(own.headers['set-cookie'] ?? '').toContain(COOKIE);
+    expect(own.headers.location ?? '').toMatch(/\/admin\/?$/);
   });
 });
 
@@ -231,13 +279,14 @@ test.describe('signing in and out', () => {
     page,
     context,
   }) => {
-    await signInAsAdmin(page);
+    const { key } = enrolWithCommand(CODE_EMAIL);
+    await signInAs(page, CODE_EMAIL, CODE_PASSWORD, codeFor(key, new Date()));
     await expect(page).toHaveURL(/\/admin\/?$/);
 
     // The shell: header, identity, nav, heading, sign-out.
     await expect(page.getByTestId('admin-header')).toBeVisible();
     await expect(page.getByTestId('admin-identity')).toContainText(admin.Chrome.signedInAs);
-    await expect(page.getByTestId('admin-identity')).toContainText(EMAIL);
+    await expect(page.getByTestId('admin-identity')).toContainText(CODE_EMAIL);
     await expect(page.getByRole('heading', { level: 1, name: admin.Home.heading })).toBeVisible();
     await expect(page.getByText(admin.Home.emptyBody)).toBeVisible();
     await expect(page.getByTestId('admin-sign-out')).toHaveText(admin.Chrome.signOut);
@@ -272,7 +321,7 @@ test.describe('signing in and out', () => {
     const value = decodeURIComponent(cookie.value);
     expect(value).not.toContain('@');
     expect(value.toLowerCase()).not.toContain('example');
-    expect(value).not.toContain(PASSWORD);
+    expect(value).not.toContain(CODE_PASSWORD);
     // Not reachable from script.
     expect(await page.evaluate(() => document.cookie)).toBe('');
   });
