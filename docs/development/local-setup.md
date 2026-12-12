@@ -159,8 +159,8 @@ node -e "const f=require('fs');const t=f.readFileSync('.env','utf8');if(/^DATA_E
 
 Do it in every checkout that runs this code. Keep a copy of the value in the
 password manager, apart from any database backup: with the value, a backup's
-keys decrypt, and if it is lost or changed no stored key opens, every admin
-refuses with the usual message, and each runs `enrol-admin` again (sessions are
+keys decrypt, and if it is lost or changed no stored key opens, every admin's
+sign-in is refused with the usual message, and each runs `enrol-admin` again (sessions are
 unaffected). `SITE_URL` must be exactly the origin the browser uses, so open the
 admin at `127.0.0.1`, not `localhost`; a different origin makes sign-in answer
 "unavailable". Without a setting the admin pages and the sign-in page show the

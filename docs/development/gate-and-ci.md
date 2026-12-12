@@ -13,7 +13,10 @@ starts the e2e Compose project from `compose.yaml` plus
 `tests/e2e/compose.e2e.yaml`: a fresh database on a fresh volume (no host port),
 the app on `127.0.0.1:<E2E_APP_PORT>` and three variant apps on the next three
 ports (no database, local flag off, local flag on). It imports the demo feeds
-into each database that needs them and creates the one e2e admin. The global
+into each database that needs them and creates the two e2e admins (`E2E_ADMIN`
+and `E2E_CODE_ADMIN`). The e2e run needs `AUTH_SECRET` and `DATA_ENCRYPTION_KEY`
+in `.env`, which Compose passes to the app; without either the admin specs fail.
+The global
 teardown writes `test-results/e2e-stack.log`, removes the project with its volume
 (`down --volumes --remove-orphans`) and fails if any container, volume or network
 of the project is left. It runs after a green run, a failed test, a setup that
