@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { GENERIC_ILLUSTRATION, toIllustrationKey } from '@/components/CategoryIllustration';
 import { FIXED_CATEGORY_TREE } from '@/db/category-tree';
+import { OIL_CHANGE_PARTS } from '@/server/catalogue/oil-change-parts';
 
 import { DEMO_CATEGORY_COUNTS, DEMO_CATEGORY_NAMES } from '../fixtures/demo';
 
@@ -46,5 +48,23 @@ describe('FIXED_CATEGORY_TREE (S4.0)', () => {
   it('has a demo root count equal to the sum of its children', () => {
     const sum = FIXED_CATEGORY_TREE.children.reduce((total, child) => total + DEMO_CATEGORY_COUNTS[child.slug], 0);
     expect(DEMO_CATEGORY_COUNTS[FIXED_CATEGORY_TREE.slug]).toBe(sum);
+  });
+});
+
+// S19.8 (ACs 19, 21, D-8): the five oil-change parts are found by the five starting addresses, written out as
+// data in their own constant. This pins the constant to the starting tree, so a renamed address fails here.
+describe('OIL_CHANGE_PARTS (S19.8)', () => {
+  it('names the five starting children, in tree order', () => {
+    expect(OIL_CHANGE_PARTS.map((part) => part.categorySlug)).toEqual(
+      FIXED_CATEGORY_TREE.children.map((child) => child.slug),
+    );
+  });
+
+  it('has five unique keys, in the order of AC 1', () => {
+    expect(OIL_CHANGE_PARTS.map((part) => part.key)).toEqual(['oil', 'oil-filter', 'air-filter', 'fuel-filter', 'cabin-filter']);
+  });
+
+  it('gives every part its own drawing, never the generic one', () => {
+    for (const part of OIL_CHANGE_PARTS) expect(toIllustrationKey(part.categorySlug), part.key).not.toBe(GENERIC_ILLUSTRATION);
   });
 });

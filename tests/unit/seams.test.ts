@@ -2366,7 +2366,9 @@ describe('guard: no code compares a category address with the engine-oil address
   const STARTING_TREE = 'src/db/category-tree.ts';
   const DEMO_DATA = 'src/server/seed/demo-data.ts';
   const DRAWING = 'src/components/CategoryIllustration.tsx';
-  const PLACES = [DRAWING, STARTING_TREE, DEMO_DATA].sort();
+  // S19.8 (D-8, D-17): the five oil-change parts, data only, found by their starting addresses.
+  const OIL_CHANGE_PARTS = 'src/server/catalogue/oil-change-parts.ts';
+  const PLACES = [DRAWING, STARTING_TREE, DEMO_DATA, OIL_CHANGE_PARTS].sort();
   // A line that compares or looks up: equality, a switch case, a membership test, a SQL equality or `in`.
   const COMPARES = /===|!==|==|!=|\bcase\b|\.includes\(|\.has\(|\.startsWith\(|\.endsWith\(|\bin\s|\beq\(/;
   const CONSTANTS = /\b(?:ENGINE_OIL_CATEGORY|UNREMOVABLE_CATEGORY_SLUG)\b/;
@@ -2380,7 +2382,7 @@ describe('guard: no code compares a category address with the engine-oil address
       // 1. The address in code only in the closed list of places.
       if (code.includes(ADDRESS) && !PLACES.includes(file)) found.push(`place: ${file}`);
       // 3. Inside the data places, no line that names the address compares or looks up.
-      if (file === STARTING_TREE || file === DEMO_DATA) {
+      if (file === STARTING_TREE || file === DEMO_DATA || file === OIL_CHANGE_PARTS) {
         for (const line of code.split('\n')) {
           if (line.includes(ADDRESS) && COMPARES.test(line)) found.push(`comparison: ${file}`);
         }
@@ -2430,7 +2432,9 @@ describe('guard: no code compares a category address with the engine-oil address
       { file: 'src/server/catalogue/h.ts', code: 'const oil = FIXED_CATEGORY_TREE.children[0].slug;' },
       { file: DEMO_DATA, code: "export const isOil = (slug: string) => slug === 'aceite-de-motor';" },
       { file: 'src/server/catalogue/i.ts', code: "import { toIllustrationKey } from '@/components/CategoryIllustration';" },
-      // Not reported: the starting-tree data line, a demo mapping line, the drawing map.
+      { file: OIL_CHANGE_PARTS, code: "export const isOil = (slug: string) => slug === 'aceite-de-motor';" },
+      // Not reported: the starting-tree data line, a demo mapping line, the drawing map, the oil-change data line.
+      { file: OIL_CHANGE_PARTS, code: "  { key: 'oil', categorySlug: 'aceite-de-motor' }," },
       { file: STARTING_TREE, code: "    { slug: 'aceite-de-motor', name: 'Aceite de motor', position: 0, filterSet: 'engine_oil' }," },
       { file: DEMO_DATA, code: "  { feedFile: 'tienda-demo-dos.csv', feedCategory: 'Aceites', categorySlug: 'aceite-de-motor' }," },
       { file: DRAWING, code: "  'aceite-de-motor': OilJug," },
@@ -2446,6 +2450,7 @@ describe('guard: no code compares a category address with the engine-oil address
       'starting tree: src/server/catalogue/h.ts',
       `comparison: ${DEMO_DATA}`,
       'drawing: src/server/catalogue/i.ts',
+      `comparison: ${OIL_CHANGE_PARTS}`,
     ]);
     // A place outside the list fails the closed-list check, and a vanished one does too.
     const withExtra = [...PLACES, CATALOGUE].sort();
