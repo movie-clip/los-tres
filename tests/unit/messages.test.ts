@@ -134,10 +134,45 @@ describe('messages/es-ES.json (C-8)', () => {
     );
   });
 
-  it('retires the figures sentence: no Home key names a shops figure (S19.3 AC 41)', () => {
+  it('retires the figures sentence: no Home key names a shops figure but the oil-change sum line (S19.3 AC 41, S19.8 D-6)', () => {
     expect(lookup('Home.figuresBoth')).toBeUndefined();
     expect(lookup('Home.figuresProducts')).toBeUndefined();
-    for (const text of Object.values(messages.Home)) expect(text).not.toMatch(/\{shops\b/);
+    for (const [key, text] of Object.entries(messages.Home)) {
+      if (key !== 'oilChangeSum') expect(text, key).not.toMatch(/\{shops\b/);
+    }
+  });
+
+  // S19.8 AC 37: the 17 approved strings of the oil-change block, exactly as the story's Copy section.
+  it.each([
+    ['oilChangeHeading', 'Cambio de aceite para tu {car}'],
+    ['oilChangeHeadingNoModel', 'Cambio de aceite para tu coche'],
+    ['oilChangeLead', 'El precio más bajo de cada pieza compatible con tu coche.'],
+    ['oilChangePartOil', 'Aceite de motor'],
+    ['oilChangePartOilFilter', 'Filtro de aceite'],
+    ['oilChangePartAirFilter', 'Filtro de aire'],
+    ['oilChangePartFuelFilter', 'Filtro de combustible'],
+    ['oilChangePartCabinFilter', 'Filtro de habitáculo'],
+    ['oilChangeShopAt', 'en {shop}'],
+    ['oilChangeShopLabel', '{part}: {price} en {shop}'],
+    ['oilChangeVolumeSpoken', 'Volumen: {volume}'],
+    ['oilChangeSlotLine', 'Sin producto compatible'],
+    ['oilChangeSlotLink', 'Ver la categoría'],
+    ['oilChangeSlotLinkLabel', 'Ver la categoría: {part}'],
+    ['oilChangeSum', 'Suma de las 5 piezas · una unidad de cada una, en {shops, plural, one {# tienda} other {# tiendas}}'],
+    ['oilChangeMissing', 'Sin suma: falta alguna pieza compatible con tu coche'],
+    ['oilChangeNote', 'Precios con IVA, de tiendas distintas; el envío no está incluido.'],
+  ])('words Home.%s as approved (S19.8 AC 37)', (key, text) => {
+    expect(lookup(`Home.${key}`)).toBe(text);
+    expect(key + text).not.toMatch(/kit/i);
+  });
+
+  it('renders the oil-change sum line in the singular and the plural (S19.8 AC 13, 16)', () => {
+    const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Home' } as never) as unknown as (
+      key: string,
+      values: Record<string, number>,
+    ) => string;
+    expect(t('oilChangeSum', { shops: 1 })).toBe('Suma de las 5 piezas · una unidad de cada una, en 1 tienda');
+    expect(t('oilChangeSum', { shops: 4 })).toBe('Suma de las 5 piezas · una unidad de cada una, en 4 tiendas');
   });
 
   it('reuses the car and footer strings for the home car action and the financing link, with no Home copy of them (S17.4 D-E)', () => {
@@ -171,7 +206,7 @@ describe('messages/es-ES.json (C-8)', () => {
   });
 
   it('writes none of the home strings inline in the page or its components (S17.4 AC 51, S19.3 AC 45)', () => {
-    const files = ['src/app/(public)/page.tsx', 'src/components/HomeCarAction.tsx', 'src/components/HomeSteps.tsx', 'src/components/HomeDepartments.tsx'];
+    const files = ['src/app/(public)/page.tsx', 'src/components/HomeCarAction.tsx', 'src/components/HomeSteps.tsx', 'src/components/HomeDepartments.tsx', 'src/components/HomeOilChange.tsx'];
     // The plain strings of the Home namespace and of the Car and Footer strings the home reuses; the ICU ones carry placeholders.
     // Home.liveShortcut is exempt: its value "/" is in every import path, so a text scan cannot tell it from code (S19.4).
     const strings = [

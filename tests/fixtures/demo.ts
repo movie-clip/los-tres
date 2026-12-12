@@ -166,29 +166,44 @@ export const DEMO_BOSCH = {
   },
 } as const;
 
+/**
+ * S19.8 (D-3, AC 26): the home's oil-change block over the demo. The one fuel-filter row (UNO-236) fits the León
+ * III 1.6 TDI and the Golf VII 1.6 TDI, so those two cars have all five parts; the Corolla and the 208 lack only the
+ * fuel filter; the Passat has no fitment at all. León's five picks were worked out by hand from the files:
+ * 25,95 + 5,49 + 6,90 + 16,80 + 7,45 = 62,59 euros, from four shops. Typed here on purpose: the unit
+ * demo-feeds.test.ts proves the files agree, and the integration demo-categories.test.ts that the reader does.
+ */
+export const DEMO_OIL_CHANGE = {
+  complete: ['seat-leon-iii-2012-2020-1-6-tdi-115cv', 'volkswagen-golf-vii-2012-2020-1-6-tdi-110cv'],
+  missingFuel: ['toyota-corolla-e210-2019-1-8-hybrid-122cv', 'peugeot-208-ii-2019-1-2-puretech-100cv'],
+  none: 'volkswagen-passat-b8-2014-2-0-tdi-150cv',
+  leon: { sumCents: 6259, shopCount: 4 },
+  fuelRow: { externalId: 'UNO-236', ean: '2000000100487', priceCents: 1680 },
+} as const;
+
 /** Public products per category subtree after one import (AC 9, 23). Keys are the fixed tree slugs. */
 export const DEMO_CATEGORY_COUNTS = {
-  'mantenimiento-del-coche': 50,
+  'mantenimiento-del-coche': 51,
   'aceite-de-motor': 16,
   'filtros-de-aceite': 12,
   'filtros-de-aire': 12,
-  'filtros-de-combustible': 0,
+  'filtros-de-combustible': 1,
   'filtros-de-habitaculo': 10,
 } as const;
 
-/** After one import: 54 products and 124 offers, of which 50 products are public. */
+/** After one import: 55 products and 125 offers, of which 51 products are public. */
 export const DEMO_COUNTS = {
-  products: 54,
-  offers: 124,
-  publicProducts: 50,
+  products: 55,
+  offers: 125,
+  publicProducts: 51,
   feeds: 4,
   shops: 4,
-  categoryMappings: 16,
+  categoryMappings: 17,
 } as const;
 
 /** Rows per demo feed file and the products a first import creates from each, in seed order. */
 export const DEMO_FEED_ROWS = {
-  uno: { rows: 39, productsCreated: 39 },
+  uno: { rows: 40, productsCreated: 40 },
   dos: { rows: 35, productsCreated: 5 },
   tres: { rows: 28, productsCreated: 8 },
   cuatro: { rows: 22, productsCreated: 2 },

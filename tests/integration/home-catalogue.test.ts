@@ -3,13 +3,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
-import { feeds, offers, products, shops } from '@/db/schema';
+import { categories, feeds, offers, products, shops } from '@/db/schema';
 import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 import { setOfferHidden, setProductHidden } from '@/server/admin/products';
 import { CAR_HEADER, PATH_HEADER } from '@/server/car/request';
 import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 import { getPublicCategoryTree } from '@/server/catalogue/category-tree';
 import { getHomeCatalogue } from '@/server/catalogue/home-catalogue';
+import { getOilChange } from '@/server/catalogue/oil-change';
+import type { OilChangeBlock } from '@/server/catalogue/oil-change-block';
 
 import {
   insertCategory,
@@ -25,6 +27,7 @@ import {
 import { fiveTargets, ROOT_SLUG, rootCategory } from '../support/categories';
 import { resetDatabase } from '../support/db';
 import { BACKSTOP_MODES, stubLocalFlag, type LocalFlagMode } from '../support/local-flag';
+import { unusedPort } from '../support/net';
 import { startRequest } from '../support/next-request';
 import { captureQueries } from '../support/query-count';
 
@@ -637,6 +640,217 @@ describe('the cost of the figures (S17.4 AC 34, D-16; S19.3 AC 51, Q-14)', () =>
     expect(home.queries).toHaveLength(tree.queries.length);
     expect(home.result.tree).toEqual(tree.result);
     expect(home.result.figures).toEqual({ products: 2, groups: 2 });
+  });
+});
+
+// S19.8 (T19.8.1, ACs 2 to 6, 11, 20, 32): the home's oil-change reader over small worlds of the five starting
+// categories. Every expected pick and price is read off the world by hand; the category page with the car is the
+// independent oracle (its first `fits` card).
+describe('the oil-change reader (S19.8 getOilChange)', () => {
+  const [CAR, OTHER] = VEHICLE_CATALOGUE;
+
+  type Fit = 'car' | 'other' | 'none';
+
+  /** A public product in `categoryId`, one offer per price (own shop each unless `shopNames`), fitting as `fit` says. */
+  async function part(
+    slug: string,
+    categoryId: number,
+    prices: number[],
+    fit: Fit,
+    o: { product?: Partial<typeof products.$inferInsert>; shopNames?: string[] } = {},
+  ) {
+    const product = await insertProduct({ slug, categoryId, ...o.product });
+    const offerIds: number[] = [];
+    let firstFeed = 0;
+    for (const [i, priceCents] of prices.entries()) {
+      const shop = await insertShop(o.shopNames?.[i] === undefined ? {} : { name: o.shopNames[i] });
+      const feedId = await insertFeed(shop.id);
+      if (i === 0) firstFeed = feedId;
+      offerIds.push(await insertOffer({ productId: product.id, feedId, priceCents }));
+    }
+    if (fit !== 'none') await insertFitment(product.id, await vehicleIdBySlug(fit === 'car' ? CAR.slug : OTHER.slug), firstFeed);
+    return { productId: product.id, feedId: firstFeed, offerIds };
+  }
+
+  const tree = async () => (await getHomeCatalogue()).tree;
+  const carId = () => vehicleIdBySlug(CAR.slug);
+  /** What the reader picked, part by part, as [key, slug, priceCents, shopName] or [key, null]. */
+  const picks = (block: OilChangeBlock | null) =>
+    block?.parts.map((p) => (p.product === null ? [p.key, null] : [p.key, p.product.slug, p.product.offer.priceCents, p.product.offer.shopName]));
+
+  /** The oracle: the first card of the part's category page under the car, when it fits. */
+  async function oracle(slug: string, vehicleId: number) {
+    const card = (await getPublicCategoryPage(slug, 1, null, 'price-asc', vehicleId))?.products[0];
+    if (card === undefined || card.fitGroup !== 'fits') return null;
+    return { slug: card.slug, priceCents: card.lowestPriceCents, offerId: card.compare.lowestOffer.offerId };
+  }
+
+  it('picks the cheapest fitting product of each part, under every visibility rule, and sums the five (ACs 2 to 6, 12)', async () => {
+    const [aceite, filtroAceite, aire, combustible, habitaculo] = await fiveTargets();
+    // Oil: a cheaper unknown and a cheaper product for another car are not chosen.
+    await part('o-sin-datos', aceite.id, [100], 'none');
+    await part('o-otro-coche', aceite.id, [150], 'other');
+    await part('o-encaja', aceite.id, [2000], 'car', { product: { attrVolumeMl: 4000 } });
+    await part('o-encaja-cara', aceite.id, [3000], 'car');
+    // Oil filter: a hidden product, a product whose only offer is hidden, one whose only offer is removed; the
+    // pick's own cheaper offer is hidden, so its next lowest offer is the one shown.
+    await part('f-oculto', filtroAceite.id, [100], 'car', { product: { isHidden: true } });
+    const offerHidden = await part('f-oferta-oculta', filtroAceite.id, [200], 'car');
+    await getDb().update(offers).set({ isHidden: true }).where(eq(offers.id, offerHidden.offerIds[0]));
+    const offerRemoved = await part('f-oferta-retirada', filtroAceite.id, [250], 'car');
+    await getDb().update(offers).set({ isRemoved: true }).where(eq(offers.id, offerRemoved.offerIds[0]));
+    const filter = await part('f-encaja', filtroAceite.id, [300, 900], 'car');
+    await getDb().update(offers).set({ isHidden: true }).where(eq(offers.id, filter.offerIds[0]));
+    // Air filter: a product tie goes to the lower id; its offer tie to the shop name. The volume is not read
+    // off the engine-oil filter set.
+    await part('a-primero', aire.id, [500, 500], 'car', { shopNames: ['Tienda Zeta', 'Tienda Alfa'], product: { attrVolumeMl: 1000 } });
+    await part('a-segundo', aire.id, [500], 'car');
+    // Fuel filter: fitments from an unapproved feed, an unapproved shop and a collected feed do not count.
+    const viaFeed = await part('c-feed-no', combustible.id, [100], 'none');
+    const shopOk = await insertShop();
+    const feedNo = await insertFeed(shopOk.id, { isApproved: false });
+    await insertFitment(viaFeed.productId, await carId(), feedNo);
+    const viaShop = await part('c-tienda-no', combustible.id, [110], 'none');
+    const shopNo = await insertShop({ isApproved: false });
+    await insertFitment(viaShop.productId, await carId(), await insertFeed(shopNo.id));
+    const viaCollected = await part('c-recolectado', combustible.id, [120], 'none');
+    await insertFitment(viaCollected.productId, await carId(), (await insertCollectedFeed()).feedId);
+    await part('c-encaja', combustible.id, [800], 'car');
+    // Cabin filter: a collected product, its fitment from its own collected feed, is absent with the flag on and off.
+    const collected = await insertCollectedFeed();
+    const marked = await insertProduct({ slug: 'h-recolectado', categoryId: habitaculo.id, isCollected: true });
+    await insertOffer({ productId: marked.id, feedId: collected.feedId, priceCents: 100 });
+    await insertFitment(marked.id, await carId(), collected.feedId);
+    await part('h-encaja', habitaculo.id, [700], 'car');
+
+    const vehicleId = await carId();
+    const expected = [
+      ['oil', 'o-encaja', 2000, expect.any(String)],
+      ['oil-filter', 'f-encaja', 900, expect.any(String)],
+      ['air-filter', 'a-primero', 500, 'Tienda Alfa'],
+      ['fuel-filter', 'c-encaja', 800, expect.any(String)],
+      ['cabin-filter', 'h-encaja', 700, expect.any(String)],
+    ];
+    for (const mode of ['off', 'on'] as const) {
+      stubLocalFlag(mode);
+      const block = await getOilChange(vehicleId, await tree());
+      expect(picks(block), mode).toEqual(expected);
+      expect(block?.sum, mode).toEqual({ state: 'sum', sumCents: 2000 + 900 + 500 + 800 + 700, shopCount: 5 });
+      expect(block?.parts.map((p) => p.product?.volumeMl ?? null)).toEqual([4000, null, null, null, null]);
+      expect(block?.parts.every((p) => p.hasPublicPage)).toBe(true);
+      for (const p of block?.parts ?? []) {
+        expect(await oracle(p.categorySlug, vehicleId), p.key).toEqual(
+          p.product === null ? null : { slug: p.product.slug, priceCents: p.product.offer.priceCents, offerId: p.product.offer.offerId },
+        );
+      }
+    }
+  });
+
+  it('follows admin edits of the tree, reads the public page from the home tree, and gives missing (ACs 11, 13, 20, D3 to D5)', async () => {
+    const [aceite, filtroAceite, , combustible, habitaculo] = await fiveTargets();
+    const oil = await part('o-encaja', aceite.id, [2500], 'car');
+    await part('f-encaja', filtroAceite.id, [600], 'car');
+    // aire: empty. habitaculo: public, but nothing fits the car.
+    await part('h-otro', habitaculo.id, [700], 'other');
+    const fuel = await part('c-encaja', combustible.id, [800], 'car');
+    const vehicleId = await carId();
+
+    const pageAnswers = async (block: OilChangeBlock | null) => {
+      for (const p of block?.parts ?? []) {
+        expect(p.hasPublicPage, p.key).toBe((await getPublicCategoryPage(p.categorySlug, 1, null, 'price-asc')) !== null);
+      }
+    };
+
+    let block = await getOilChange(vehicleId, await tree());
+    expect(picks(block)).toEqual([
+      ['oil', 'o-encaja', 2500, expect.any(String)],
+      ['oil-filter', 'f-encaja', 600, expect.any(String)],
+      ['air-filter', null],
+      ['fuel-filter', 'c-encaja', 800, expect.any(String)],
+      ['cabin-filter', null],
+    ]);
+    expect(block?.parts.map((p) => p.hasPublicPage)).toEqual([true, true, false, true, true]);
+    expect(block?.sum).toEqual({ state: 'missing' });
+    expect(block?.parts[0].product?.volumeMl).toBeNull();
+    await pageAnswers(block);
+
+    // Volume: held on the engine-oil set, null once the admin sets the oil category's filter set to none.
+    await getDb().update(products).set({ attrVolumeMl: 5000 }).where(eq(products.id, oil.productId));
+    expect((await getOilChange(vehicleId, await tree()))?.parts[0].product?.volumeMl).toBe(5000);
+    await getDb().update(categories).set({ filterSet: 'none' }).where(eq(categories.id, aceite.id));
+    expect((await getOilChange(vehicleId, await tree()))?.parts[0].product?.volumeMl).toBeNull();
+
+    // A renamed category is still read; a removed one leaves its part empty and the other four as they were;
+    // a group the admin gives the removed part's address is not read as the part.
+    await getDb().update(categories).set({ name: 'Otro nombre' }).where(eq(categories.id, filtroAceite.id));
+    await getDb().update(products).set({ categoryId: null }).where(eq(products.id, fuel.productId));
+    await getDb().delete(categories).where(eq(categories.id, combustible.id));
+    const group = await insertCategory({ slug: combustible.slug, name: 'Grupo', parentId: null, position: 5 });
+    await part('g-encaja', group.id, [10], 'car');
+    block = await getOilChange(vehicleId, await tree());
+    expect(picks(block)).toEqual([
+      ['oil', 'o-encaja', 2500, expect.any(String)],
+      ['oil-filter', 'f-encaja', 600, expect.any(String)],
+      ['air-filter', null],
+      ['fuel-filter', null],
+      ['cabin-filter', null],
+    ]);
+    expect(block?.parts.map((p) => p.hasPublicPage)).toEqual([true, true, false, false, true]);
+  });
+
+  // D-41 (guardrail 1): the offer the public may not see decides neither the price nor which product wins its part.
+  it.each(CAUSES.filter(({ name }) => ['a hidden offer', 'an unapproved feed', 'an unapproved shop'].includes(name)))(
+    'does not let a product win its part through $name: the other fitting product is picked, with its own price and shop',
+    async ({ apply }) => {
+      const [, filtroAceite] = await fiveTargets();
+      // The rival's first offer is its visible one, and carries its fitment and its text, so only the cheap offer changes.
+      const rival = await part('f-rival', filtroAceite.id, [900], 'car', { shopNames: ['Tienda Rival'] });
+      const cheap = await secondShopOn(rival.productId, { offer: { priceCents: 100 } });
+      const other = await part('f-elegido', filtroAceite.id, [800], 'car', { shopNames: ['Tienda Elegida'] });
+      const vehicleId = await carId();
+      const filterPart = async () => (await getOilChange(vehicleId, await tree()))?.parts[1].product;
+      // While the cheap offer is public, the rival wins through it.
+      expect(await filterPart()).toMatchObject({ slug: 'f-rival', offer: { offerId: cheap.offerId, priceCents: 100 } });
+
+      await apply(cheap);
+
+      expect(await filterPart()).toMatchObject({
+        slug: 'f-elegido',
+        offer: { offerId: other.offerIds[0], priceCents: 800, shopName: 'Tienda Elegida' },
+      });
+    },
+  );
+
+  it('is null when nothing fits the car', async () => {
+    const [aceite] = await fiveTargets();
+    await part('o-otro', aceite.id, [2500], 'other');
+    await part('o-sin-datos', aceite.id, [2000], 'none');
+    expect(await getOilChange(await carId(), await tree())).toBeNull();
+  });
+
+  it('answers null and one fixed log line when the read fails, naming no car (AC 32, D-28)', async () => {
+    const [aceite] = await fiveTargets();
+    await part('o-encaja', aceite.id, [2500], 'car');
+    const vehicleId = await carId();
+    const groups = await tree();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const port = await unusedPort();
+      await closeDb();
+      vi.stubEnv('DATABASE_URL', `postgres://nobody:pw@127.0.0.1:${port}/nothing`);
+      await expect(getOilChange(vehicleId, groups)).resolves.toBeNull();
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(log.mock.calls[0]).toHaveLength(1);
+      const line = String(log.mock.calls[0][0]);
+      expect(line).toMatch(/^oil-change: failed \([A-Za-z0-9_]+\)$/);
+      expect(line).not.toContain(String(vehicleId));
+      expect(line).not.toMatch(/aceite|nobody|127\.0\.0\.1|postgres/);
+    } finally {
+      log.mockRestore();
+      vi.unstubAllEnvs();
+      await closeDb();
+    }
+    expect(picks(await getOilChange(vehicleId, await tree()))?.[0]).toEqual(['oil', 'o-encaja', 2500, expect.any(String)]);
   });
 });
 
