@@ -311,7 +311,7 @@ describe('what enrol-admin refuses (US-2.2, AC 3, 4)', () => {
     await createAdmin(EMAIL, PASSWORD);
     const result = enrol(email);
     expect(result.status).toBe(2);
-    expect(result.stdout).toBe('');
+    expect(result.stdout.length).toBe(0);
     expect(lines(result.stderr)).toEqual(expected);
     expect(await secondFactors()).toEqual([]);
     expect(await userRows()).toHaveLength(1);
@@ -321,7 +321,7 @@ describe('what enrol-admin refuses (US-2.2, AC 3, 4)', () => {
     await createAdmin(EMAIL, PASSWORD);
     const result = enrol(EMAIL, [EMAIL]);
     expect(result.status).toBe(2);
-    expect(result.stdout).toBe('');
+    expect(result.stdout.length).toBe(0);
     expect(lines(result.stderr)).toEqual([ENROL_USAGE]);
     expect(await secondFactors()).toEqual([]);
   });

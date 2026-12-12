@@ -7,7 +7,7 @@ import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { getDataEncryptionKey, getSiteUrl } from '../../config/auth';
+import { getAuthSecret, getDataEncryptionKey, getSiteUrl } from '../../config/auth';
 import { getDb } from '../../db/client';
 import { driverErrorCode } from '../error-code';
 import { getAuth } from './auth';
@@ -76,7 +76,7 @@ async function forwardCookies(responseHeaders: Headers): Promise<void> {
 
 /**
  * Signs an admin in. Validation first (no lookup for an invalid field), then the
- * Origin check and the key setting, then the password and the code together
+ * Origin check and the two secret settings, then the password and the code together
  * (sign-in.ts). Success sets the session cookie and redirects to `/admin`; a
  * refusal returns a state and sets no cookie.
  */
@@ -102,7 +102,9 @@ export async function signInAction(_previous: SignInState, form: FormData): Prom
       console.error('admin-sign-in: refused (ORIGIN)');
       return { status: 'unavailable', email: typedEmail };
     }
-    // A bad setting is the same for everyone, so it is answered before any lookup.
+    // A bad setting is the same for everyone, so it is answered before any lookup. Without AUTH_SECRET
+    // the cookie cannot be signed, and a right code would be used up for nothing.
+    getAuthSecret();
     getDataEncryptionKey();
     result = await signInWithCode(getDb(), { email: typedEmail, password, code }, new Date());
   } catch (error) {

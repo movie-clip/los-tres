@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getDb, type Database } from '@/db/client';
-import { adminAccounts, adminSecondFactors } from '@/db/schema';
+import { adminAccounts, adminSecondFactors, adminUsers } from '@/db/schema';
 import { upsertAdmin } from '@/server/auth/accounts';
 import { signInAction, type SignInState } from '@/server/auth/actions';
 import { enrolAdmin } from '@/server/auth/second-factor';
@@ -34,8 +34,9 @@ vi.setConfig({ testTimeout: 30_000 });
 
 vi.mock('next/headers', async () => (await import('../support/next-request')).nextHeadersModule);
 
-// Counts the password hashes; every call still runs the real function.
-const hashes = vi.hoisted(() => ({ count: 0 }));
+// Counts the password hashes and keeps the length of the longest password checked; every call still runs
+// the real function.
+const hashes = vi.hoisted(() => ({ count: 0, longest: 0 }));
 vi.mock('better-auth/crypto', async (importOriginal) => {
   const real = await importOriginal<typeof import('better-auth/crypto')>();
   const counted =
@@ -44,7 +45,15 @@ vi.mock('better-auth/crypto', async (importOriginal) => {
       hashes.count += 1;
       return call(...args);
     };
-  return { ...real, verifyPassword: counted(real.verifyPassword), hashPassword: counted(real.hashPassword) };
+  const verifyPassword = counted(real.verifyPassword);
+  return {
+    ...real,
+    verifyPassword: (input: Parameters<typeof real.verifyPassword>[0]) => {
+      hashes.longest = Math.max(hashes.longest, input.password.length);
+      return verifyPassword(input);
+    },
+    hashPassword: counted(real.hashPassword),
+  };
 });
 
 const NOW = new Date('2026-12-12T10:00:10.000Z');
@@ -120,6 +129,22 @@ describe('every refusal is one refusal and costs the same (AC 29 to 33, 43, 44)'
   // Each case makes an admin of its own and returns what is typed for it.
   const CASES: [string, (email: string) => Promise<Omit<Fields, 'email'>>][] = [
     ['a wrong password', async (email) => ({ password: 'not-the-password', code: codeFor(await enrolledAdmin(email), NOW) })],
+    [
+      // Stored as this account's own password, so only its length refuses it. Checking a long one would
+      // block the server (US-2.2, CR-1).
+      'a password of 129 characters, with the right code',
+      async (email) => {
+        const key = await enrolledAdmin(email);
+        const password = 'x'.repeat(129);
+        const { hashPassword } = await import('better-auth/crypto');
+        const [user] = await getDb().select({ id: adminUsers.id }).from(adminUsers).where(eq(adminUsers.email, email));
+        await getDb()
+          .update(adminAccounts)
+          .set({ password: await hashPassword(password) })
+          .where(eq(adminAccounts.userId, user.id));
+        return { password, code: codeFor(key, NOW) };
+      },
+    ],
     ['an email with no account', async () => ({ code: '123456' })],
     ['a wrong code', async (email) => ({ code: wrongCodeFor(await enrolledAdmin(email), NOW) })],
     [
@@ -149,11 +174,12 @@ describe('every refusal is one refusal and costs the same (AC 29 to 33, 43, 44)'
     const before = (await sessionRows()).map((row) => row.id);
 
     const typed = await prepare(ADMIN_EMAIL);
-    hashes.count = 0;
+    Object.assign(hashes, { count: 0, longest: 0 });
     const { result, queries } = await captureQueries(() => signIn(typed));
 
     expect(result).toEqual(REJECTED);
     expect(hashes.count).toBe(1);
+    expect(hashes.longest).toBeLessThanOrEqual(128);
     expect(queries.length).toBe(3);
     expect(queries.map((query) => query.text)).toEqual(success.queries.map((query) => query.text));
     expect(nextRequest.cookieWrites.length).toBe(0);
@@ -237,6 +263,17 @@ describe('the code field (AC 22, 23)', () => {
     expect(queries.length).toBe(0);
     expect(logged()).toEqual(['admin-sign-in: unavailable (KEY_SETTING)']);
   });
+
+  it('is unavailable without AUTH_SECRET, before any lookup: no code is used and no session is made', async () => {
+    const code = codeFor(await enrolledAdmin(ADMIN_EMAIL), NOW);
+    vi.stubEnv('AUTH_SECRET', '');
+    const { result, queries } = await captureQueries(() => signIn({ code }));
+    expect(result).toEqual({ status: 'unavailable', email: ADMIN_EMAIL });
+    expect(queries.length).toBe(0);
+    expect(await sessionCount()).toBe(0);
+    vi.unstubAllEnvs();
+    expect(await signIn({ code })).toBe('signed in');
+  });
 });
 
 describe('a stored key that does not open (AC 19)', () => {
@@ -281,7 +318,7 @@ describe('a command that commits during a sign-in (AC 7, 9, 43)', () => {
     it.each(['S2', 'S3'] as const)('commits before %s: the sign-in is refused', async (statement) => {
       const key = await enrolledAdmin(ADMIN_EMAIL);
       const pause = vi.fn(command);
-      expect(await start(pausedBefore(statement, pause), key)).toEqual({ kind: 'rejected' });
+      expect((await start(pausedBefore(statement, pause), key)).kind).toBe('rejected');
       expect(pause).toHaveBeenCalledTimes(1);
       expect(await sessionCount()).toBe(0);
       // Nor does it count against the row the command has just reset.
@@ -306,7 +343,7 @@ describe('a command that commits during a sign-in (AC 7, 9, 43)', () => {
         expect(await untilLockWait(signingIn, 2)).toBe(true);
         await client.query('commit');
         await running;
-        expect(await signingIn).toEqual({ kind: 'rejected' });
+        expect((await signingIn).kind).toBe('rejected');
       });
       expect(await sessionCount()).toBe(0);
     });

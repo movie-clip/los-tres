@@ -14,7 +14,7 @@ export const SESSION_LIFETIME_SECONDS = SESSION_LIFETIME_HOURS * 60 * 60;
  */
 export const PASSWORD_MIN_LENGTH = 12;
 
-/** The longest admin password Better Auth accepts at sign-in; the command refuses longer ones so no admin is locked out. */
+/** The longest password `create-admin` accepts. Sign-in refuses a longer one as a wrong password and never hashes it. */
 export const PASSWORD_MAX_LENGTH = 128;
 
 /** The only value ever stored in `admin_users.name`: no personal data. */

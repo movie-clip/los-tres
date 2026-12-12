@@ -4,6 +4,7 @@ import { verifyPassword } from 'better-auth/crypto';
 
 import type { Database } from '../../db/client';
 import { checkAdminEmail, normalizeEmail } from './accounts';
+import { PASSWORD_MAX_LENGTH } from './config';
 import { acceptCode, dummySealedKey, openTotpKey, readSignInFacts, reserveCodeCheck } from './second-factor';
 import { matchTotpStep, newTotpKey, totpStep } from './totp';
 
@@ -13,6 +14,9 @@ import { matchTotpStep, newTotpKey, totpStep } from './totp';
 
 /** A hash of the right shape that no password matches, checked when there is no stored one. */
 const NO_PASSWORD_HASH = `${'0'.repeat(32)}:${'0'.repeat(128)}`;
+
+/** Checked in place of a password too long to be anyone's; what it answers is ignored. */
+const STAND_IN_PASSWORD = 'too long';
 
 /** A key nobody holds, checked when the real one may not be. Made once per process and never stored. */
 const DUMMY_KEY = newTotpKey();
@@ -32,10 +36,14 @@ export async function signInWithCode(
 ): Promise<SignInResult> {
   // An address no account can have is looked up as '', which matches nothing, at the same cost.
   const facts = await readSignInFacts(db, checkAdminEmail(input.email) === null ? normalizeEmail(input.email) : '');
-  const passwordRight = await verifyPassword({
+  // The check normalises the password on the thread that serves every request, in time that can grow with
+  // the square of its length, so a long one never reaches it: it is a wrong password, at the usual cost.
+  const tooLong = input.password.length > PASSWORD_MAX_LENGTH;
+  const matches = await verifyPassword({
     hash: facts?.passwordHash ?? NO_PASSWORD_HASH,
-    password: input.password,
+    password: tooLong ? STAND_IN_PASSWORD : input.password,
   });
+  const passwordRight = matches && !tooLong;
 
   const userId = facts?.userId ?? '';
   const opened = await openTotpKey(userId, facts?.sealedKey ?? (await dummySealedKey()));
