@@ -928,8 +928,7 @@
     },
     "Unavailable": {
       "heading": "No podemos comprobar tu sesión",
-      "body": "El servicio no responde ahora mismo. Inténtalo de nuevo en unos minutos.",
-      "retry": "Volver a intentarlo"
+      "body": "Recarga la página en unos minutos. Si sigue igual, el motivo queda en el registro del servidor."
     }
   }
 }
