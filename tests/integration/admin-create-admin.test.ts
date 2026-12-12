@@ -93,7 +93,7 @@ describe('running it again for the same email (AC 4, AC 7, D-12)', () => {
   it('replaces the password, creates no second account and ends the open sessions', async () => {
     expect(run(`${EMAIL}\n${PASSWORD}\n`).status).toBe(0);
     await signInForCookie(EMAIL, PASSWORD);
-    expect(await sessionRows()).toHaveLength(1);
+    expect((await sessionRows()).length).toBe(1);
 
     const again = run(`${EMAIL}\nsecond-password-2\n`);
 
@@ -101,7 +101,7 @@ describe('running it again for the same email (AC 4, AC 7, D-12)', () => {
     expect(again.stdout.trim()).toBe('create-admin: updated, sessions ended');
     expect(await userRows()).toHaveLength(1);
     expect(await accountRows()).toHaveLength(1);
-    expect(await sessionRows()).toEqual([]);
+    expect((await sessionRows()).length).toBe(0);
     await expect(signInForCookie(EMAIL, PASSWORD)).rejects.toThrow();
     await expect(signInForCookie(EMAIL, 'second-password-2')).resolves.toBeDefined();
   });
@@ -141,7 +141,7 @@ describe('what the command refuses (AC 5)', () => {
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('create-admin: the password must have at least 12 characters');
     expect((await accountRows())[0].password).toBe(before.password);
-    expect(await sessionRows()).toHaveLength(1);
+    expect((await sessionRows()).length).toBe(1);
   });
 
   it('refuses any argument, so a password cannot be passed on the command line (AC 3)', async () => {

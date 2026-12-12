@@ -17,8 +17,9 @@ import { COOKIE_PREFIX, SESSION_LIFETIME_SECONDS } from './config';
 // directory (src/server/auth). No HTTP route handler is mounted anywhere, so no
 // sign-up, reset or session endpoint is reachable (guardrail 3, AC 1). The
 // `nextCookies` plugin is not used: it would write the Set-Cookie headers of
-// every call, including `getSession`, to the response. Cookies are forwarded
-// by actions.ts, for sign-in and sign-out only (AC 12, D-15).
+// every call, including `getSession`, to the response. Only actions.ts writes
+// cookies, at sign-in and sign-out (AC 12, D-15). The sign-in itself is ours
+// (sign-in.ts, US-2.2); the framework reads and ends sessions and gives the cookie.
 
 function createAuth(siteUrl: string, secret: string) {
   return betterAuth({
@@ -40,11 +41,8 @@ function createAuth(siteUrl: string, secret: string) {
       cookieCache: { enabled: false },
     },
     verification: { modelName: 'adminVerifications' },
-    emailAndPassword: {
-      enabled: true,
-      disableSignUp: true,
-      autoSignIn: false,
-    },
+    // Off, sign-up included: a password alone must never start a session (US-2.2, AC 45, 46).
+    emailAndPassword: { enabled: false },
     advanced: {
       cookiePrefix: COOKIE_PREFIX,
       defaultCookieAttributes: { sameSite: 'strict' },
@@ -56,14 +54,15 @@ function createAuth(siteUrl: string, secret: string) {
       session: {
         create: {
           // Better Auth stores '' for the IP and the request's user agent;
-          // guardrail 5 wants null for both. The table's check constraint backs this.
+          // guardrail 5 wants null for both. A backstop: our sign-in inserts its own
+          // row, and the table's check constraint holds whatever writes one.
           before: async (session) => ({
             data: { ...session, ipAddress: null, userAgent: null },
           }),
         },
       },
     },
-    // Lockout and rate limits belong to S2.2; there is no IP-keyed store.
+    // The lock is per admin (second-factor.ts); there is no IP-keyed store.
     rateLimit: { enabled: false },
     telemetry: { enabled: false },
     logger: { disabled: true },

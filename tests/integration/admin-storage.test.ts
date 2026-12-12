@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { closeDb, getDb } from '@/db/client';
 import { adminSecondFactors, adminSessions, adminVerifications } from '@/db/schema';
 import { AdminInputError, checkAdminInput, normalizeEmail, upsertAdmin } from '@/server/auth/accounts';
+import { signInAction } from '@/server/auth/actions';
 import { getAuth } from '@/server/auth/auth';
 import { ADMIN_NAME } from '@/server/auth/config';
 import { enrolAdmin, openTotpKey } from '@/server/auth/second-factor';
@@ -11,18 +12,24 @@ import { enrolAdmin, openTotpKey } from '@/server/auth/second-factor';
 import {
   ADMIN_EMAIL,
   ADMIN_PASSWORD,
+  SITE_ORIGIN,
   accountRows,
+  codeFor,
   createAdmin,
+  enrolForTest,
   sessionRows,
   signInForCookie,
   userRows,
 } from '../support/admin';
 import { resetDatabase } from '../support/db';
+import { nextRequest, redirectOf, startRequest } from '../support/next-request';
 import { pgErrorOf } from '../support/pg-error';
 
 // A hang guard set at over ten times the slowest test of this file (0006, rule 4); the Vitest
 // default of 5 s is not.
 vi.setConfig({ testTimeout: 30_000 });
+
+vi.mock('next/headers', async () => (await import('../support/next-request')).nextHeadersModule);
 
 // AC 4-7 and guardrail 5 in the admin tables: what is stored for an account and
 // a session, and what is never stored.
@@ -68,7 +75,7 @@ describe('the stored password (AC 6)', () => {
     await createAdmin();
     await signInForCookie();
     const everything = JSON.stringify([await userRows(), await sessionRows()]);
-    expect(everything).not.toContain(ADMIN_PASSWORD);
+    expect(everything.includes(ADMIN_PASSWORD)).toBe(false);
   });
 });
 
@@ -105,7 +112,7 @@ describe('the stored account (AC 7)', () => {
     await signInForCookie(ADMIN_EMAIL);
     await signInForCookie(ADMIN_EMAIL);
     await signInForCookie('other@tests.example');
-    expect(await sessionRows()).toHaveLength(3);
+    expect((await sessionRows()).length).toBe(3);
 
     await upsertAdmin(getDb(), ADMIN_EMAIL, 'a-new-password-1');
 
@@ -139,7 +146,7 @@ describe('what is refused before anything is written (AC 5)', () => {
     const [before] = await accountRows();
     await expect(upsertAdmin(getDb(), ADMIN_EMAIL, 'abc')).rejects.toBeInstanceOf(AdminInputError);
     expect((await accountRows())[0].password).toBe(before.password);
-    expect(await sessionRows()).toHaveLength(1);
+    expect((await sessionRows()).length).toBe(1);
   });
 
   it('accepts a password of exactly 12 characters and exactly 128, with no composition rule (US-2.2)', () => {
@@ -231,17 +238,31 @@ describe('no sign-up and no reset (AC 1)', () => {
 describe('no IP address and no user agent on a session (guardrail 5)', () => {
   it('stores null for both even when the sign-in request carries them', async () => {
     await createAdmin();
-    const headers = new Headers({
+    const key = await enrolForTest();
+    const now = new Date('2026-12-12T10:00:00.000Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    startRequest({
+      origin: SITE_ORIGIN,
       'user-agent': 'Mozilla/5.0 UA-SENTINEL-61c0',
       'x-forwarded-for': '203.0.113.9',
       'x-real-ip': '203.0.113.9',
     });
-    await getAuth().api.signInEmail({ body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }, headers });
+    const form = new FormData();
+    for (const [name, value] of Object.entries({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD, code: codeFor(key, now) })) {
+      form.set(name, value);
+    }
+    try {
+      expect(await redirectOf(() => signInAction({ status: 'idle' }, form))).toBe('/admin');
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(nextRequest.cookieWrites.length).toBe(1);
 
     const [row] = await sessionRows();
     expect(row.ipAddress).toBeNull();
     expect(row.userAgent).toBeNull();
-    expect(JSON.stringify(row)).not.toMatch(/UA-SENTINEL|203\.0\.113/);
+    expect(/UA-SENTINEL|203\.0\.113/.test(JSON.stringify(row))).toBe(false);
   });
 
   it('stores null for both when the request carries nothing, not an empty string', async () => {

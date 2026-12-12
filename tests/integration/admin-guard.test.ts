@@ -124,7 +124,7 @@ describe('the core check (checkAdminSession)', () => {
     // "Another browser": a second request, no shared state with the first.
     await getAuth().api.signOut({ headers: requestWith(cookie) });
     expect(await checkAdminSession(requestWith(cookie))).toEqual({ kind: 'anonymous' });
-    expect(await sessionRows()).toEqual([]);
+    expect((await sessionRows()).length).toBe(0);
   });
 
   it('checks the row on every call: a session removed on the server is refused at once (AC 20)', async () => {
@@ -180,7 +180,7 @@ describe('the core check (checkAdminSession)', () => {
     const logged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
     expect(logged).toContain('admin-guard: unavailable');
     for (const secret of [token, cookie, ADMIN_EMAIL, ADMIN_PASSWORD, 'nothing']) {
-      expect(logged).not.toContain(secret);
+      expect(logged.includes(secret)).toBe(false);
     }
   });
 });
@@ -275,7 +275,7 @@ describe('a guarded request sets no cookie (AC 12, D-13, D-15)', () => {
       await requireAdminAction();
       await requireAdminPage().catch(() => undefined);
     }
-    expect(nextRequest.cookieWrites).toEqual([]);
+    expect(nextRequest.cookieWrites.length).toBe(0);
   });
 
   it('drops the Max-Age=0 clears the framework answers an expired cookie with', async () => {

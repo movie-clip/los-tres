@@ -13,7 +13,7 @@ import { clearSecondFactorLock } from './second-factor';
 // command (AC 1, AC 2). It imports Drizzle and the password hash only, never
 // `getAuth()`, so the CLI's import graph holds no next/headers.
 
-/** The same address rule Better Auth applies at sign-in (zod's email pattern), so an address accepted here can sign in. */
+/** The address rule of the commands and of the sign-in, which looks any other address up as no address. */
 const EMAIL_PATTERN =
   /^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
 
@@ -64,9 +64,9 @@ export type UpsertAdminResult = {
 /**
  * Creates the admin account for an email, or replaces its password and ends all
  * of that admin's sessions (D-12) and lock (US-2.2). One transaction. The password is hashed with
- * Better Auth's scrypt (salted), so a hash made here signs in through
- * `signInEmail`. The email is stored trimmed and lowercased; two spellings that
- * differ only in case are one account. Throws `AdminInputError` for a pair that
+ * Better Auth's scrypt (salted), the one the sign-in checks with. The email is
+ * stored trimmed and lowercased; two spellings that differ only in case are one
+ * account. Throws `AdminInputError` for a pair that
  * `checkAdminInput` refuses, before touching the database.
  *
  * The row lock and the order of the writes on a re-run are those of `enrolAdmin`,
