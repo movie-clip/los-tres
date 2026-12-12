@@ -9,7 +9,7 @@ export type TextFieldProps = {
   label: string;
   type: 'email' | 'password' | 'text' | 'url';
   autoComplete: string;
-  inputMode?: 'email';
+  inputMode?: 'email' | 'numeric';
   /** The value to start from; an uncontrolled field, so a form reset restores it. */
   defaultValue?: string;
   /** Keeps the value and the focus order while a submit is in flight. */

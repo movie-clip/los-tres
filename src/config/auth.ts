@@ -1,9 +1,25 @@
 import 'server-only';
 
-import { readRequiredEnv } from './env';
+import { readOptionalEnv, readRequiredEnv } from './env';
 
 /** The shortest AUTH_SECRET accepted; `npm run env:init` writes 48 hex characters. */
 const AUTH_SECRET_MIN_LENGTH = 32;
+
+/** The shortest DATA_ENCRYPTION_KEY accepted; `npm run env:init` writes 48 hex characters. */
+const DATA_ENCRYPTION_KEY_MIN_LENGTH = 32;
+
+/**
+ * What is wrong with DATA_ENCRYPTION_KEY. The message is one of three fixed
+ * sentences, so the CLI may print it; it never holds the value.
+ */
+export class KeySettingError extends Error {
+  readonly code = 'KEY_SETTING';
+
+  constructor(problem: 'is not set' | 'is too short' | 'is the same as AUTH_SECRET') {
+    super(`DATA_ENCRYPTION_KEY ${problem}`);
+    this.name = 'KeySettingError';
+  }
+}
 
 /**
  * The secret that signs the admin session cookie (AUTH_SECRET). Read on every
@@ -17,6 +33,20 @@ export function getAuthSecret(): string {
     throw new Error('AUTH_SECRET is too short');
   }
   return secret;
+}
+
+/**
+ * The secret that encrypts the admins' authenticator keys in the database
+ * (DATA_ENCRYPTION_KEY, US-2.2). Read on every call, never at module load. A
+ * value of its own: one that equals AUTH_SECRET is refused, so a leak of one
+ * does not give the other. Throws `KeySettingError`. Never log the value.
+ */
+export function getDataEncryptionKey(): string {
+  const key = readOptionalEnv('DATA_ENCRYPTION_KEY');
+  if (key === undefined) throw new KeySettingError('is not set');
+  if (key.length < DATA_ENCRYPTION_KEY_MIN_LENGTH) throw new KeySettingError('is too short');
+  if (key === readOptionalEnv('AUTH_SECRET')) throw new KeySettingError('is the same as AUTH_SECRET');
+  return key;
 }
 
 /**

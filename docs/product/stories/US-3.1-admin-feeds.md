@@ -11,7 +11,7 @@ Source: the approved delivery brief and the human's rulings D-1 to D-18 of run `
 
 These bind this story and everything built from it.
 
-- **Local-only until S2.2.** The admin area is still password-only (US-2.1 D-4). Nothing built here is deployed to the VPS or reachable from the internet before S2.2 (#23) is done.
+- **Local-only until S2.2.** The admin area is still password-only (US-2.1 D-4). Nothing built here is deployed to the VPS or reachable from the internet before S2.2 (#23) is done. *Note 2026-12-12: S2.2 is built, so sign-in now also asks for an authenticator code; the admin area is still not deployed before the go-live checklist in `docs/product/mvp.md` is done.*
 - **Feed URLs are stored in plain text until S10.3.** A feed URL may hold a network API key. S3.1 does not encrypt it (mvp.md § Prototype phase, issue #26); it is masked on display and never logged (guardrail 5). This is acceptable only because of the local-only rule above.
 - **Registering a feed here does not put a real shop on the site (D-6).** Two other stories stand between an approved real feed and visible offers: S3.5 (the importer reads only canonical column names today) and S4.2 (a feed's categories are mapped only by the seed today, and a product from an unmapped category is not public; **updated 2026-11-19, S4.2 shipped in run `2026-11-19-s4-2-category-mapping`: the admin now maps each feed category at `/admin/categorias`, so only S3.5 and the admin's approvals still stand between a real feed and visible offers**). The owner accepted this order. No text this story adds may promise otherwise (AC 40).
 

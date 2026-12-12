@@ -14,11 +14,15 @@ import styles from './page.module.css';
 export type SignInLabels = {
   emailLabel: string;
   passwordLabel: string;
+  codeLabel: string;
+  codeHint: string;
   submit: string;
   submitting: string;
   emailRequired: string;
   emailInvalid: string;
   passwordRequired: string;
+  codeRequired: string;
+  codeInvalid: string;
   errorTitle: string;
   invalidCredentials: string;
   unavailable: string;
@@ -35,13 +39,15 @@ export function SignInForm({ labels, notice }: { labels: SignInLabels; notice: s
   const [state, formAction, pending] = useActionState(signInAction, IDLE);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
 
   // Focus follows a result, never the first load: the first invalid field, or
   // the password after a refusal (the email if it is somehow empty).
   useEffect(() => {
     if (state.status === 'idle') return;
     if (state.status === 'invalid') {
-      (state.fieldErrors.email ? emailRef : passwordRef).current?.focus();
+      const { email, password } = state.fieldErrors;
+      (email ? emailRef : password ? passwordRef : codeRef).current?.focus();
       return;
     }
     (state.email ? passwordRef : emailRef).current?.focus();
@@ -56,6 +62,12 @@ export function SignInForm({ labels, notice }: { labels: SignInLabels; notice: s
         ? labels.emailInvalid
         : undefined;
   const passwordError = fieldErrors.password ? labels.passwordRequired : undefined;
+  const codeError =
+    fieldErrors.code === 'required'
+      ? labels.codeRequired
+      : fieldErrors.code === 'malformed'
+        ? labels.codeInvalid
+        : undefined;
 
   return (
     <form action={formAction} noValidate className={styles.form} data-testid="sign-in-form">
@@ -87,6 +99,19 @@ export function SignInForm({ labels, notice }: { labels: SignInLabels; notice: s
         readOnly={pending}
         error={passwordError}
         inputRef={passwordRef}
+      />
+      {/* No maxLength: apps show "123 456", and the server drops the spaces. */}
+      <TextField
+        id="admin-code"
+        name="code"
+        label={labels.codeLabel}
+        type="text"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        readOnly={pending}
+        error={codeError}
+        hint={labels.codeHint}
+        inputRef={codeRef}
       />
       <PendingButton
         variant="filled"

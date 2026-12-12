@@ -45,6 +45,7 @@ one lives in code:
 - **Matching** (`src/server/matching.ts`). One matching module implements `docs/decisions/0008`. The importer is its only caller; there is no merge or split in the MVP (mvp.md § Matching). `selectByEan` is step 1's lookup and is shared with the importer's EAN-fill holder check (S7.6), so the holder's visibility is the matcher's own scope; the fill rule is decided in `importer/ean-fill.ts` (`decideEanFill`) and written only by `fillEmptyEan` in `importer/index.ts`.
 - **Role check.** Every server entry point declares whether it is public or
   admin, and admin entry points check the session on the server (guardrail 3). Role check (`src/server/auth/guard.ts`): `requireAdminPage`, `requireAdminAction`, `checkAdminSession`; the only reader of the session cookie.
+- **Second factor** (S2.2): `src/server/auth/second-factor.ts` is the only writer of `admin_second_factors` and the only code in `src` that inserts `admin_sessions`; `totp.ts` is the pure code check; `sign-in.ts` runs one hash and three statements on every attempt, whatever the outcome. The framework's password sign-in is switched off (`seams.test.ts`).
 - **Money** (`src/server/money.ts`). One money helper, in integer cents, which
   every price goes through (guardrail 4).
 - **Click log.** Its row shape has no field for IP, user agent, cookie or referer (guardrail 5). Files and roles:

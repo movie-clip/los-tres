@@ -15,8 +15,14 @@ export type E2EVariant = 'app-flag-off' | 'app-flag-on';
 /** The databases of the variants, created by tests/e2e/db-init/10-e2e-variants.sql; the default is the main e2e database. */
 export type E2EDatabase = 'e2e_flag_off' | 'e2e_flag_on';
 
-/** The one admin, created once by the global setup. No spec creates this email again (that would end its sessions). */
+/** The shared admin, created once by the global setup. No spec creates this email again (that would end its sessions). */
 export const E2E_ADMIN = { email: 'e2e-admin@example.test', password: 'e2e-password-1' } as const;
+
+/**
+ * The admin of the tests that sign in through the form with a code (admin.spec.ts), created once by the global setup
+ * with no authenticator key. Each of those tests enrols it again first, so no test needs a code another one used.
+ */
+export const E2E_CODE_ADMIN = { email: 'e2e-code-admin@example.test', password: 'e2e-code-password-1' } as const;
 
 const VARIANT_DATABASE: Record<E2EVariant, E2EDatabase> = {
   'app-flag-off': 'e2e_flag_off',

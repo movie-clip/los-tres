@@ -1,4 +1,4 @@
-import { compose, E2E_ADMIN, type E2EService, verb } from '../support/e2e-stack';
+import { compose, E2E_ADMIN, E2E_CODE_ADMIN, type E2EService, verb } from '../support/e2e-stack';
 
 import { removeStack } from './global-teardown';
 
@@ -6,7 +6,7 @@ import { removeStack } from './global-teardown';
 // the Compose project named by the development project's name followed by `-e2e` (compose.yaml plus
 // tests/e2e/compose.e2e.yaml; the name, the files and the ports come from playwright.config.ts). This builds the app image, starts the database, the app and
 // the three variant apps on a fresh volume, imports the demo feeds through the real `import-feeds` verb,
-// and creates the one admin. Nothing here touches the development stack. tests/e2e/global-teardown.ts
+// and creates the two admins. Nothing here touches the development stack. tests/e2e/global-teardown.ts
 // removes the project afterwards, on every exit path; the removal at the start of this setup is for a
 // run that was killed before its teardown could run. The import output holds ids, shop names, counts
 // and codes only (never a feed URL), so it is safe to print on failure.
@@ -77,11 +77,13 @@ export default function globalSetup(): void {
   });
 
   phase('admin', () => {
-    const created = verb('app', ['create-admin'], { input: `${E2E_ADMIN.email}\n${E2E_ADMIN.password}\n`, timeout: 80_000 });
-    const out = `${created.stdout}${created.stderr}`;
-    // create-admin never repeats what it was given, so the output is safe to print.
-    if (created.status !== 0 || !/create-admin: created/.test(out)) {
-      throw new Error(`e2e setup: create-admin exited ${created.status ?? 'none'}\n${out.trim()}`);
+    for (const { email, password } of [E2E_ADMIN, E2E_CODE_ADMIN]) {
+      const created = verb('app', ['create-admin'], { input: `${email}\n${password}\n`, timeout: 80_000 });
+      const out = `${created.stdout}${created.stderr}`;
+      // create-admin never repeats what it was given, so the output is safe to print.
+      if (created.status !== 0 || !/create-admin: created/.test(out)) {
+        throw new Error(`e2e setup: create-admin exited ${created.status ?? 'none'}\n${out.trim()}`);
+      }
     }
   });
 

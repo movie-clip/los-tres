@@ -87,7 +87,7 @@ goes in its own folder, never in `catalogue-files/`. The full guide is the
   the container `server` verb, `npm run dev`, `next start` and `node server.js`
   exit 78 and print one line,
   `start refused: LOCAL_COLLECTED_DATA is on and SITE_URL is not a loopback origin`.
-  `migrate`, `seed`, `import-feeds` and `create-admin` do not refuse. As a backstop
+  `migrate`, `seed`, `import-feeds`, `create-admin` and `enrol-admin` do not refuse. As a backstop
   the flag counts as off on every request whenever `SITE_URL` is not loopback.
 - **Not done:** the flag covers collected files only, not hand-written ones.
   Using collected data on a public site needs a new owner decision (0017).
@@ -98,7 +98,7 @@ Added by S3.7 (#303, run `2026-11-20-s3-7-catalogue-file`). This is the owner's 
 
 A catalogue file is a **registered feed** like any other. Writing the file, registering the feed, importing it and mapping its categories each publish nothing by themselves. A product reaches the public pages only when its shop is approved, its feed is approved, the offer is not hidden and the product has a mapped category.
 
-**Local only.** The admin area is password-only until S2.2. Do not deploy this setup or reach it from the internet before then.
+**Local only.** The admin area asks for a password and an authenticator-app code since S2.2, but it is still not deployed. Do not deploy this setup or reach it from the internet before the go-live checklist in `docs/product/mvp.md` is done.
 
 ## Rules that hold for every file
 
@@ -316,7 +316,7 @@ A collected file goes through the same steps as a catalogue file above (columns,
    start refused: LOCAL_COLLECTED_DATA is on and SITE_URL is not a loopback origin
    ```
 
-   In the container the check runs before the migration. `migrate`, `seed`, `import-feeds` and `create-admin` do not refuse. As a second layer, whenever `SITE_URL` is not loopback the flag counts as off on every request, whatever `.env` says. The fix is to set `SITE_URL` back to `http://127.0.0.1:<APP_PORT>` or to remove the flag. Never set both on a deployed site.
+   In the container the check runs before the migration. `migrate`, `seed`, `import-feeds`, `create-admin` and `enrol-admin` do not refuse. As a second layer, whenever `SITE_URL` is not loopback the flag counts as off on every request, whatever `.env` says. The fix is to set `SITE_URL` back to `http://127.0.0.1:<APP_PORT>` or to remove the flag. Never set both on a deployed site.
 7. **Never indexed, never counted.** Collected rows are `noindex`, out of the sitemap and never a counted click, whether the flag is on or off. Their `fitment` never counts toward a car match. A collected row's engine-oil attributes go only on collected products and never fill a hand-written product, and no hand-written row's attributes fill a collected one; the flag only decides what is shown, never whether a fill happens. A hand-written row never attaches to a collected product (a collected row can attach to a hand-written product as an offer); a collected row never sets or moves a hand-written product's category.
 8. **The flag covers collected files only.** A hand-written real catalogue on a careless deploy is still your care and the Before-going-live list in `docs/product/mvp.md`.
 9. **Public use needs a new owner decision.** Showing collected data on a public site is forbidden by decision 0017 until the owner records a new decision; nothing in S12.2 allows it.

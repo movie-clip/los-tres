@@ -11,6 +11,7 @@ import {
   isAdminRefusal,
   requireAdminAction,
   requireAdminPage,
+  requireSignInReady,
 } from '@/server/auth/guard';
 
 import {
@@ -123,7 +124,7 @@ describe('the core check (checkAdminSession)', () => {
     // "Another browser": a second request, no shared state with the first.
     await getAuth().api.signOut({ headers: requestWith(cookie) });
     expect(await checkAdminSession(requestWith(cookie))).toEqual({ kind: 'anonymous' });
-    expect(await sessionRows()).toEqual([]);
+    expect((await sessionRows()).length).toBe(0);
   });
 
   it('checks the row on every call: a session removed on the server is refused at once (AC 20)', async () => {
@@ -179,7 +180,7 @@ describe('the core check (checkAdminSession)', () => {
     const logged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
     expect(logged).toContain('admin-guard: unavailable');
     for (const secret of [token, cookie, ADMIN_EMAIL, ADMIN_PASSWORD, 'nothing']) {
-      expect(logged).not.toContain(secret);
+      expect(logged.includes(secret)).toBe(false);
     }
   });
 });
@@ -241,6 +242,29 @@ describe('an admin action (requireAdminAction)', () => {
   });
 });
 
+describe('a bad key setting (US-2.2, AC 18)', () => {
+  it.each([
+    ['missing', () => ''],
+    ['too short', () => 'short-sentinel'],
+    ['the same as AUTH_SECRET', () => process.env.AUTH_SECRET ?? ''],
+  ])('makes every check unavailable, a live session included, and logs one code: %s', async (_label, value) => {
+    await createAdmin();
+    const { cookie } = await signInForCookie();
+    expect(() => requireSignInReady()).not.toThrow();
+    vi.stubEnv('DATA_ENCRYPTION_KEY', value());
+
+    expect(await checkAdminSession(requestWith(cookie))).toEqual({ kind: 'unavailable' });
+    startAdminRequest({ cookie });
+    await expect(requireAdminPage()).rejects.toBeInstanceOf(AdminUnavailableError);
+    expect(await requireAdminAction()).toEqual({ ok: false, reason: 'unavailable' });
+    expect(() => requireSignInReady()).toThrow(AdminUnavailableError);
+
+    const logged = spies.flatMap((spy) => spy.mock.calls);
+    expect(logged.length).toBe(4);
+    expect(logged.every((call) => call.length === 1 && call[0] === 'admin-guard: unavailable (KEY_SETTING)')).toBe(true);
+  });
+});
+
 describe('a guarded request sets no cookie (AC 12, D-13, D-15)', () => {
   it('writes nothing for a live, expired, signed-out, forged or absent cookie', async () => {
     const cookies = await notALiveSession();
@@ -251,7 +275,7 @@ describe('a guarded request sets no cookie (AC 12, D-13, D-15)', () => {
       await requireAdminAction();
       await requireAdminPage().catch(() => undefined);
     }
-    expect(nextRequest.cookieWrites).toEqual([]);
+    expect(nextRequest.cookieWrites.length).toBe(0);
   });
 
   it('drops the Max-Age=0 clears the framework answers an expired cookie with', async () => {

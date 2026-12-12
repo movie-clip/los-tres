@@ -15,7 +15,7 @@ These bind this story and everything built from it.
 - **A fill is the importer's own write and nothing else.** It never re-matches an offer, merges two products, creates a product, approves, hides, unhides or maps anything. Approval, hide and category mapping decide what is public exactly as today (guardrail 1).
 - **The S12.2 wall holds, on one side only (D-3).** A collected ("marked") row gives an EAN only to a marked product and an unmarked row only to an unmarked one. No collected row ever puts an EAN on a product that is public without the local flag (guardrail 2, US-12.2 AC 29 kept verbatim).
 - **The feed file is the only source of an EAN.** Offers store none, so there is nothing to backfill from in the database. The next ordinary `import-feeds` re-reads the file and is the backfill (D-1, D-12).
-- **Local-only until S2.2.** This story adds no admin screen, no command, no setting and no migration.
+- **Local-only until S2.2.** This story adds no admin screen, no command, no setting and no migration. *Note 2026-12-12: S2.2 is built, so sign-in now also asks for an authenticator code; the admin area is still not deployed before the go-live checklist in `docs/product/mvp.md` is done.*
 - **Browser tests stay at 75.** Proof is at unit and integration level. Decision 0006 and its wording are not touched here; they go in the #382 and #383 pull request (D-10, the owner's note).
 
   > Note 2026-12-12 (#653): the ceiling became 76 by decision 0006 rule 16 (amendment 2026-11-26, #398), the day this story was written; the #382 and #383 pull request (#646) changed no wording of 0006. The line above is the record.

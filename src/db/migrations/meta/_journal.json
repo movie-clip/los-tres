@@ -99,6 +99,13 @@
       "when": 1796465979832,
       "tag": "0013_category_filter_set",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797079059823,
+      "tag": "0014_admin_second_factor",
+      "breakpoints": true
     }
   ]
 }

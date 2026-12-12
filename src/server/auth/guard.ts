@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 
+import { getDataEncryptionKey } from '../../config/auth';
 import { errorCode } from '../error-code';
 import { getAuth } from './auth';
 
@@ -17,7 +18,7 @@ export type AdminCheck =
   | { kind: 'admin'; admin: AdminIdentity }
   // None, forged, malformed, expired, signed out, or ended by a create-admin re-run.
   | { kind: 'anonymous' }
-  // The store is unreachable or anything threw: fail closed (AC 21).
+  // The store is unreachable, a setting is bad, or anything threw: fail closed (AC 21).
   | { kind: 'unavailable' };
 
 export type AdminRefusal = { ok: false; reason: 'unauthenticated' | 'unavailable' };
@@ -33,7 +34,8 @@ export class AdminUnavailableError extends Error {
 /**
  * The core check: who, if anyone, do these request headers belong to. Asks
  * Better Auth for the session with the cookie cache bypassed, so the session row
- * is read on every call (AC 20). Any error is `unavailable`, never `admin`.
+ * is read on every call (AC 20). Any error is `unavailable`, never `admin`; so
+ * is a bad DATA_ENCRYPTION_KEY, with which nobody could sign in (US-2.2, AC 18).
  *
  * Better Auth answers an expired or signed-out cookie with Set-Cookie clears
  * (Max-Age=0). They are asked for as `returnHeaders` and dropped here, and no
@@ -42,6 +44,7 @@ export class AdminUnavailableError extends Error {
  */
 export async function checkAdminSession(requestHeaders: Headers): Promise<AdminCheck> {
   try {
+    getDataEncryptionKey();
     const result = await getAuth().api.getSession({
       headers: requestHeaders,
       query: { disableCookieCache: true },
@@ -54,6 +57,20 @@ export async function checkAdminSession(requestHeaders: Headers): Promise<AdminC
   } catch (error) {
     console.error(`admin-guard: unavailable (${errorCode(error)})`);
     return { kind: 'unavailable' };
+  }
+}
+
+/**
+ * For the sign-in page, before it renders: throws `AdminUnavailableError` when
+ * DATA_ENCRYPTION_KEY is bad, because then no code can be checked (US-2.2,
+ * AC 18). Looks nothing up and logs only the code.
+ */
+export function requireSignInReady(): void {
+  try {
+    getDataEncryptionKey();
+  } catch (error) {
+    console.error(`admin-guard: unavailable (${errorCode(error)})`);
+    throw new AdminUnavailableError();
   }
 }
 

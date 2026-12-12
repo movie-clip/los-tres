@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import nextConfig from '../../next.config';
-import { getAuthSecret, getSiteUrl } from '@/config/auth';
+import { getAuthSecret, getDataEncryptionKey, getSiteUrl } from '@/config/auth';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, SESSION_LIFETIME_HOURS } from '@/server/auth/config';
 
 // The admin area's settings and response headers (AC 13, AC 23, AC 24, D-9, D-11).
@@ -57,9 +57,9 @@ describe('admin response headers (AC 23, AC 24)', () => {
 });
 
 describe('the session settings (D-9, D-11)', () => {
-  it('fixes the lifetime at 8 hours and the password length at 6 to 128', () => {
+  it('fixes the lifetime at 8 hours and the password length at 12 to 128 (US-2.2)', () => {
     expect(SESSION_LIFETIME_HOURS).toBe(8);
-    expect(PASSWORD_MIN_LENGTH).toBe(6);
+    expect(PASSWORD_MIN_LENGTH).toBe(12);
     expect(PASSWORD_MAX_LENGTH).toBe(128);
   });
 
@@ -104,19 +104,55 @@ describe('AUTH_SECRET and SITE_URL (src/config/auth.ts)', () => {
   });
 });
 
-describe('the create-admin entry points (AC 2, AC 3)', () => {
-  const root = process.cwd();
+describe('DATA_ENCRYPTION_KEY (US-2.2, AC 16, AC 18)', () => {
+  const SECRET = 'auth-'.repeat(8);
 
-  it('is a verb of the image entrypoint and of npm, and of both usage lines', () => {
-    const entry = readFileSync(path.join(root, 'docker-entrypoint.sh'), 'utf8');
-    expect(entry).toMatch(/migrate\|seed\|import-feeds\|create-admin\)/);
-    expect(entry).toMatch(/usage: docker-entrypoint\.sh [^\n]*create-admin/);
-    const scripts = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts as Record<string, string>;
-    expect(scripts['create-admin']).toMatch(/dist\/cli\/create-admin\.js/);
+  /** The error the reader throws, or undefined when it accepts the setting. */
+  function refusal(value: string): { code?: unknown; message: string } | undefined {
+    vi.stubEnv('AUTH_SECRET', SECRET);
+    vi.stubEnv('DATA_ENCRYPTION_KEY', value);
+    try {
+      getDataEncryptionKey();
+      return undefined;
+    } catch (error) {
+      return error as { code?: unknown; message: string };
+    }
+  }
+
+  it('is read at call time and accepts 32 characters', () => {
+    const value = 'k'.repeat(32);
+    expect(refusal(value)).toBeUndefined();
+    expect(getDataEncryptionKey() === value).toBe(true);
   });
 
-  it('reads no credential from the command line: the only argv use is the refusal of any argument', () => {
-    const code = readFileSync(path.join(root, 'src/cli/create-admin.ts'), 'utf8')
+  it.each([
+    ['missing', '', 'DATA_ENCRYPTION_KEY is not set'],
+    ['blank', '   ', 'DATA_ENCRYPTION_KEY is not set'],
+    ['too short', 'k'.repeat(31), 'DATA_ENCRYPTION_KEY is too short'],
+    ['the same as AUTH_SECRET', SECRET, 'DATA_ENCRYPTION_KEY is the same as AUTH_SECRET'],
+  ])('refuses a value that is %s, with one code and a message that holds no value', (_label, value, message) => {
+    const error = refusal(value);
+    expect(error?.code).toBe('KEY_SETTING');
+    expect(error?.message === message).toBe(true);
+  });
+});
+
+describe('the admin command entry points (AC 2, AC 3; US-2.2 AC 3, AC 77)', () => {
+  const root = process.cwd();
+
+  it.each(['create-admin', 'enrol-admin'])('%s is a verb of the image entrypoint and of npm, and of both usage lines', (verb) => {
+    const entry = readFileSync(path.join(root, 'docker-entrypoint.sh'), 'utf8');
+    expect(entry).toMatch(/migrate\|seed\|import-feeds\|create-admin\|enrol-admin\)/);
+    expect(entry).toMatch(new RegExp(String.raw`usage: docker-entrypoint\.sh [^\n]*\|${verb}\b`));
+    const scripts = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts as Record<string, string>;
+    expect(scripts[verb]).toContain(`dist/cli/${verb}.js`);
+  });
+
+  it.each([
+    ['create-admin', /readCredentials/],
+    ['enrol-admin', /readEmail/],
+  ])('%s reads nothing from the command line: the only argv use is the refusal of any argument', (verb, reader) => {
+    const code = readFileSync(path.join(root, `src/cli/${verb}.ts`), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .split(/\r?\n/)
       .filter((line) => !line.trim().startsWith('//'))
@@ -124,8 +160,8 @@ describe('the create-admin entry points (AC 2, AC 3)', () => {
     const uses = code.split(/\r?\n/).filter((line) => /argv|parseArgs|--password|--email|commander|yargs/.test(line));
     expect(uses).toHaveLength(1);
     expect(uses[0]).toMatch(/process\.argv\.length\s*>\s*2/);
-    // And the password is read from stdin, not the environment.
-    expect(code).toMatch(/readCredentials/);
+    // And the input is read from stdin, not the environment.
+    expect(code).toMatch(reader);
     expect(code).not.toMatch(/process\.env/);
   });
 

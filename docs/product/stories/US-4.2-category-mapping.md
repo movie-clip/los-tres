@@ -13,7 +13,7 @@ These bind this story and everything built from it.
 
 - **The importer's rule is unchanged (D-1).** The importer sets a product's category only while it has none, never overwrites and never clears (US-5.1 OD-F, AC 7). This story adds a second, explicit writer of a product's category, the admin's save. The importer is not touched except to treat an outside-scope category as unmapped (D-2).
 - **Saving a mapping publishes nothing by itself (guardrail 1).** A product is public only while its feed and shop are approved, it is not hidden and it has a category. A mapping gives a category and nothing else. No text this story adds may promise otherwise (AC 47).
-- **Local-only until S2.2.** The admin area is still password-only. Nothing built here is deployed or reachable from the internet before S2.2 (#23) is done (US-3.1 Standing constraints).
+- **Local-only until S2.2.** The admin area is still password-only. Nothing built here is deployed or reachable from the internet before S2.2 (#23) is done (US-3.1 Standing constraints). *Note 2026-12-12: S2.2 is built, so sign-in now also asks for an authenticator code; the admin area is still not deployed before the go-live checklist in `docs/product/mvp.md` is done.*
 - **No phone width and no visual polish check for admin screens** (the brief's Sequence). Function, copy and the guardrails are checked.
 
 ## Open decisions

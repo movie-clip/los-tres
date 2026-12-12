@@ -1,27 +1,35 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
-import { adminSessions, adminVerifications } from '@/db/schema';
+import { adminSecondFactors, adminSessions, adminVerifications } from '@/db/schema';
 import { AdminInputError, checkAdminInput, normalizeEmail, upsertAdmin } from '@/server/auth/accounts';
+import { signInAction } from '@/server/auth/actions';
 import { getAuth } from '@/server/auth/auth';
 import { ADMIN_NAME } from '@/server/auth/config';
+import { enrolAdmin, openTotpKey } from '@/server/auth/second-factor';
 
 import {
   ADMIN_EMAIL,
   ADMIN_PASSWORD,
+  SITE_ORIGIN,
   accountRows,
+  codeFor,
   createAdmin,
+  enrolForTest,
   sessionRows,
   signInForCookie,
   userRows,
 } from '../support/admin';
 import { resetDatabase } from '../support/db';
+import { nextRequest, redirectOf, startRequest } from '../support/next-request';
 import { pgErrorOf } from '../support/pg-error';
 
 // A hang guard set at over ten times the slowest test of this file (0006, rule 4); the Vitest
 // default of 5 s is not.
 vi.setConfig({ testTimeout: 30_000 });
+
+vi.mock('next/headers', async () => (await import('../support/next-request')).nextHeadersModule);
 
 // AC 4-7 and guardrail 5 in the admin tables: what is stored for an account and
 // a session, and what is never stored.
@@ -67,7 +75,7 @@ describe('the stored password (AC 6)', () => {
     await createAdmin();
     await signInForCookie();
     const everything = JSON.stringify([await userRows(), await sessionRows()]);
-    expect(everything).not.toContain(ADMIN_PASSWORD);
+    expect(everything.includes(ADMIN_PASSWORD)).toBe(false);
   });
 });
 
@@ -104,7 +112,7 @@ describe('the stored account (AC 7)', () => {
     await signInForCookie(ADMIN_EMAIL);
     await signInForCookie(ADMIN_EMAIL);
     await signInForCookie('other@tests.example');
-    expect(await sessionRows()).toHaveLength(3);
+    expect((await sessionRows()).length).toBe(3);
 
     await upsertAdmin(getDb(), ADMIN_EMAIL, 'a-new-password-1');
 
@@ -122,7 +130,7 @@ describe('what is refused before anything is written (AC 5)', () => {
     ['an email without a domain dot', 'admin@tests', 'abcdef', 'email-invalid'],
     ['an email with a space inside', 'ad min@tests.example', 'abcdef', 'email-invalid'],
     ['no password', ADMIN_EMAIL, '', 'password-missing'],
-    ['a password of 5 characters', ADMIN_EMAIL, 'abcde', 'password-short'],
+    ['a password of 11 characters', ADMIN_EMAIL, 'abcdefghijk', 'password-short'],
     ['a password over 128 characters', ADMIN_EMAIL, 'x'.repeat(129), 'password-long'],
   ])('refuses %s and creates nothing', async (_label, email, password, problem) => {
     expect(checkAdminInput(email, password)).toBe(problem);
@@ -138,13 +146,13 @@ describe('what is refused before anything is written (AC 5)', () => {
     const [before] = await accountRows();
     await expect(upsertAdmin(getDb(), ADMIN_EMAIL, 'abc')).rejects.toBeInstanceOf(AdminInputError);
     expect((await accountRows())[0].password).toBe(before.password);
-    expect(await sessionRows()).toHaveLength(1);
+    expect((await sessionRows()).length).toBe(1);
   });
 
-  it('accepts a password of exactly 6 characters and exactly 128, with no composition rule (D-11)', () => {
-    expect(checkAdminInput(ADMIN_EMAIL, 'aaaaaa')).toBeNull();
+  it('accepts a password of exactly 12 characters and exactly 128, with no composition rule (US-2.2)', () => {
+    expect(checkAdminInput(ADMIN_EMAIL, 'a'.repeat(12))).toBeNull();
     expect(checkAdminInput(ADMIN_EMAIL, 'x'.repeat(128))).toBeNull();
-    expect(checkAdminInput(ADMIN_EMAIL, '      ')).toBeNull();
+    expect(checkAdminInput(ADMIN_EMAIL, ' '.repeat(12))).toBeNull();
   });
 
   it('normalises an email the one way everywhere', () => {
@@ -155,6 +163,57 @@ describe('what is refused before anything is written (AC 5)', () => {
     const error = await upsertAdmin(getDb(), 'secret-sentinel@tests.example', 'abc').catch((e: unknown) => e);
     expect(String((error as Error).message)).not.toContain('secret-sentinel');
     expect(String((error as Error).message)).not.toContain('abc');
+  });
+});
+
+describe('the stored authenticator key (US-2.2, AC 15, AC 16)', () => {
+  // A key is compared as a boolean, so a failure never prints one.
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const secondFactors = () => getDb().select().from(adminSecondFactors);
+
+  it('is encrypted: the row holds the key in no form a reader could use, and opens to it', async () => {
+    const userId = await createAdmin();
+    const { key } = await enrolAdmin(getDb(), ADMIN_EMAIL);
+    const [row] = await secondFactors();
+    const stored = JSON.stringify(row).toLowerCase();
+
+    for (const form of [key, Buffer.from(key).toString('hex'), Buffer.from(key).toString('base64')]) {
+      expect(stored.includes(form.toLowerCase())).toBe(false);
+    }
+    expect((await openTotpKey(userId, row.sealedKey)) === key).toBe(true);
+  });
+
+  it("does not open when it is moved to another admin's row", async () => {
+    await createAdmin();
+    const other = await createAdmin('other@tests.example');
+    await enrolAdmin(getDb(), ADMIN_EMAIL);
+    const [row] = await secondFactors();
+    expect((await openTotpKey(other, row.sealedKey)) === null).toBe(true);
+  });
+
+  it('does not open after the setting changed, and opens again when the old value is back (AC 19)', async () => {
+    const userId = await createAdmin();
+    const { key } = await enrolAdmin(getDb(), ADMIN_EMAIL);
+    const [row] = await secondFactors();
+    vi.stubEnv('DATA_ENCRYPTION_KEY', 'another-value-'.repeat(4));
+    expect((await openTotpKey(userId, row.sealedKey)) === null).toBe(true);
+    vi.unstubAllEnvs();
+    expect((await openTotpKey(userId, row.sealedKey)) === key).toBe(true);
+  });
+
+  it('is refused for an unknown or malformed email with an error that holds no address (AC 4)', async () => {
+    for (const email of ['nobody-sentinel@tests.example', 'not-an-address-sentinel']) {
+      const error = await enrolAdmin(getDb(), email).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      expect(error).toBeInstanceOf(Error);
+      expect(JSON.stringify([String(error), error]).includes('sentinel')).toBe(false);
+    }
+    expect(await secondFactors()).toEqual([]);
   });
 });
 
@@ -179,17 +238,31 @@ describe('no sign-up and no reset (AC 1)', () => {
 describe('no IP address and no user agent on a session (guardrail 5)', () => {
   it('stores null for both even when the sign-in request carries them', async () => {
     await createAdmin();
-    const headers = new Headers({
+    const key = await enrolForTest();
+    const now = new Date('2026-12-12T10:00:00.000Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    startRequest({
+      origin: SITE_ORIGIN,
       'user-agent': 'Mozilla/5.0 UA-SENTINEL-61c0',
       'x-forwarded-for': '203.0.113.9',
       'x-real-ip': '203.0.113.9',
     });
-    await getAuth().api.signInEmail({ body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD }, headers });
+    const form = new FormData();
+    for (const [name, value] of Object.entries({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD, code: codeFor(key, now) })) {
+      form.set(name, value);
+    }
+    try {
+      expect(await redirectOf(() => signInAction({ status: 'idle' }, form))).toBe('/admin');
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(nextRequest.cookieWrites.length).toBe(1);
 
     const [row] = await sessionRows();
     expect(row.ipAddress).toBeNull();
     expect(row.userAgent).toBeNull();
-    expect(JSON.stringify(row)).not.toMatch(/UA-SENTINEL|203\.0\.113/);
+    expect(/UA-SENTINEL|203\.0\.113/.test(JSON.stringify(row))).toBe(false);
   });
 
   it('stores null for both when the request carries nothing, not an empty string', async () => {

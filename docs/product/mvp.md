@@ -248,10 +248,13 @@ and the backup passphrase are kept in a password manager plus an offline copy
 
 - Accounts for the three team members only, created by a command. There is no
   sign-up.
-- Login is email + password in the prototype. The authenticator-app code
-  (TOTP) is deferred, and the admin area is not deployed anywhere before it
-  lands (decision 0012). Every admin route and action checks the role on the
-  server.
+- Login is email, password and the six-digit code of an authenticator app
+  (S2.2, built; amendment of 2026-12-12 to decision 0012). An admin gets a key
+  for the app from the `enrol-admin` command and cannot sign in without one;
+  repeated wrong codes lock the account for a while and a command clears the
+  lock. The admin area is not deployed anywhere before the checklist in
+  *Before going live* is done. Every admin route and action checks the role on
+  the server.
 - The admin:
   - manages networks, shops and feeds (creates and edits them, S3.1), and
     approves or disables them;
@@ -341,8 +344,8 @@ the board and will be recreated when needed.
 Deferred until after the prototype (closed on the board as not planned, to be
 recreated when needed):
 going live on a VPS over HTTPS (S9.1), backups (S9.2),
-performance at 10k products (S10.1), feed URL encryption (S10.3), the
-TOTP second factor (S2.2), Search Console, payee registration and network
+performance at 10k products (S10.1), feed URL encryption (S10.3), Search
+Console, payee registration and network
 review requirements. Also deferred on 2026-10-26: the admin import button
 and reports (S3.2), per-shop link patterns (S3.6), the matching review queue
 (S7.2), brand aliases (S7.3), price and shop filters (S5.3; brand filter and sort shipped in S11.4, and the shop filter on the category page in S19.12), product images (S8.1),
@@ -365,9 +368,22 @@ section is its home until one exists.
   server's PostgreSQL `max_connections`.
 - **`SITE_URL`.** It must be the public https origin, or canonical links, the
   sitemap and `robots.txt` point at `127.0.0.1` (`docs/development/search-engines.md`).
-- **Admin second factor.** The admin area is not deployed before the TOTP
-  second factor (S2.2) lands (see Admin area, decision 0012), and feed URLs are
-  encrypted at rest before go-live (see Shops and feeds are data).
+- **Admin second factor: built (S2.2), the rest is yours to do.** The code
+  exists; the admin area is still not deployed before every item of this list
+  is done (decision 0012). Feed URLs are encrypted at rest before go-live (S10.3,
+  see Shops and feeds are data); S2.2 encrypts no feed address.
+- **`DATA_ENCRYPTION_KEY`.** Set it on the server and keep a copy apart from
+  the database backups: with the key, a backup's authenticator keys decrypt.
+  If it is lost or changed, no stored key opens and every admin runs
+  `enrol-admin` again.
+- **Admin passwords.** Replace any admin password shorter than 12 characters
+  by running `create-admin` for that admin again. An older short password
+  still signs in, but only with a right code.
+- **Enrol every admin.** Run `enrol-admin` once for each of the three
+  accounts; until then none of them can sign in.
+- **`pg_logical_emit_message`.** Check that the managed PostgreSQL allows it:
+  the sign-in calls it on every attempt, so a server that refuses it makes
+  every admin sign-in fail.
 - **First import after migrating.** Run one ordinary `import-feeds` after
   migrating a database that already holds products, and before opening the site
   (US-7.7, D-6): an offer stored before migration `0012_offer_text` takes its

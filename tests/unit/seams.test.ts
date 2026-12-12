@@ -832,16 +832,16 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
   });
 
   // S12.2 (S-10): the local-flag module also judges SITE_URL, for the loopback rule.
-  it('reads AUTH_SECRET and SITE_URL only in src/config/auth.ts and src/config/local-flag.ts', () => {
+  it('reads AUTH_SECRET, SITE_URL and DATA_ENCRYPTION_KEY only in src/config/auth.ts and src/config/local-flag.ts', () => {
     const found = offenders(
-      /\b(AUTH_SECRET|SITE_URL)\b/,
+      /\b(AUTH_SECRET|SITE_URL|DATA_ENCRYPTION_KEY)\b/,
       (file) => file === 'src/config/auth.ts' || file === 'src/config/local-flag.ts',
     );
     expect(found).toEqual([]);
   });
 
-  it('keeps the AUTH_SECRET and SITE_URL rule able to fail (S-10)', () => {
-    const settings = /\b(AUTH_SECRET|SITE_URL)\b/;
+  it('keeps the settings rule able to fail (S-10)', () => {
+    const settings = /\b(AUTH_SECRET|SITE_URL|DATA_ENCRYPTION_KEY)\b/;
     const allowed = (file: string) => file === 'src/config/auth.ts' || file === 'src/config/local-flag.ts';
     for (const file of ['src/config/auth.ts', 'src/config/local-flag.ts']) {
       expect(sources().find((entry) => entry.file === file)?.code ?? '', file).toMatch(settings);
@@ -850,10 +850,15 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
       { file: 'src/server/visibility.ts', code: 'process.env.SITE_URL' },
       { file: 'src/instrumentation-node.ts', code: "process.env['AUTH_SECRET']" },
       { file: 'src/config/local-flag.ts', code: 'env.SITE_URL' },
+      { file: 'src/server/auth/second-factor.ts', code: 'process.env.DATA_ENCRYPTION_KEY' },
     ]
       .filter(({ file, code }) => settings.test(code) && !allowed(file))
       .map(({ file }) => file);
-    expect(found).toEqual(['src/server/visibility.ts', 'src/instrumentation-node.ts']);
+    expect(found).toEqual([
+      'src/server/visibility.ts',
+      'src/instrumentation-node.ts',
+      'src/server/auth/second-factor.ts',
+    ]);
   });
 
   // Deliberate (issue #26, S3.1): the writer of networks, shops and feeds is one
@@ -1098,6 +1103,83 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
       (file) => file === 'src/server/auth/accounts.ts',
     );
     expect(found).toEqual([]);
+  });
+
+  it('writes the second factor only in src/server/auth/second-factor.ts (US-2.2)', () => {
+    const writes = /\.(insert|update|delete)\(\s*adminSecondFactors\s*\)/;
+    expect(offenders(writes, (file) => file === SECOND_FACTOR)).toEqual([]);
+    expect(sources().find(({ file }) => file === SECOND_FACTOR)?.code ?? '').toMatch(writes);
+  });
+
+  const SECOND_FACTOR = 'src/server/auth/second-factor.ts';
+  const codeOf = (file: string) => sources().find((entry) => entry.file === file)?.code ?? '';
+  const filesWhere = (matches: (code: string) => boolean, entries = sources()) =>
+    entries.filter(({ code }) => matches(code)).map(({ file }) => file);
+
+  // US-2.2, AC 45 and 46: the framework's password sign-in is switched off and no file calls it.
+  const callsPasswordSignIn = (code: string) => /\bsignInEmail\b|\/sign-in\/email\b/.test(code);
+  const setsPasswordSignIn = (code: string) => /\bemailAndPassword\b/.test(code);
+  const switchesItOff = (code: string) => /\bemailAndPassword:\s*\{\s*enabled:\s*false,?\s*\}/.test(code);
+
+  it('calls the framework password sign-in nowhere and keeps it switched off (US-2.2)', () => {
+    expect(filesWhere(callsPasswordSignIn)).toEqual([]);
+    expect(filesWhere(setsPasswordSignIn)).toEqual(['src/server/auth/auth.ts']);
+    expect(switchesItOff(codeOf('src/server/auth/auth.ts'))).toBe(true);
+  });
+
+  // The query builder, raw SQL with the table's name, and raw SQL with the table interpolated.
+  const insertsSession = (code: string) =>
+    /\.insert\(\s*adminSessions\s*\)|\binsert\s+into\s+("?admin_sessions\b|\$\{\s*adminSessions\b)|\.createSession\(/i.test(code);
+  const writesSecondFactorRaw = (code: string) =>
+    /\b(insert\s+into|update|delete\s+from)\s+("?admin_second_factors\b|\$\{\s*adminSecondFactors\b)/i.test(code);
+
+  it('inserts a session, and writes the second factor by raw SQL, only in second-factor.ts (US-2.2)', () => {
+    expect(filesWhere(insertsSession)).toEqual([SECOND_FACTOR]);
+    expect(filesWhere(writesSecondFactorRaw)).toEqual([SECOND_FACTOR]);
+  });
+
+  it('keeps the password sign-in, session and second factor rules able to fail (US-2.2)', () => {
+    expect(callsPasswordSignIn('await getAuth().api.signInEmail({ body })')).toBe(true);
+    expect(switchesItOff('emailAndPassword: { enabled: true, disableSignUp: true }')).toBe(false);
+    for (const code of [
+      'await tx.insert(adminSessions).values(row)',
+      'sql`insert into admin_sessions (id) values (1)`',
+      'sql`INSERT INTO "admin_sessions" (id) values (1)`',
+      'sql`insert into ${adminSessions} (id) values (1)`',
+      'await ctx.internalAdapter.createSession(userId)',
+    ]) {
+      expect(insertsSession(code), code).toBe(true);
+    }
+    expect(insertsSession('await tx.delete(adminSessions).where(x)')).toBe(false);
+    for (const code of ['sql`update admin_second_factors set locks = 0`', 'sql`delete from ${adminSecondFactors}`']) {
+      expect(writesSecondFactorRaw(code), code).toBe(true);
+    }
+  });
+
+  it('loads no next module, auth instance or cookie code from the two admin commands (US-2.2)', () => {
+    const seen = new Set<string>();
+    const outside = new Set<string>();
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      for (const [, , from] of codeOf(file).matchAll(/\b(from|import)\s*\(?\s*['"]([^'"]+)['"]/g)) {
+        if (!from.startsWith('.')) {
+          outside.add(from);
+          continue;
+        }
+        const base = path.posix.join(path.posix.dirname(file), from);
+        const target = [`${base}.ts`, `${base}/index.ts`].find((name) => codeOf(name) !== '');
+        // Every relative import must be followed, or the walk would miss what it loads.
+        expect(target, `${file} imports ${from}`).toBeDefined();
+        if (target) visit(target);
+      }
+    };
+    visit('src/cli/enrol-admin.ts');
+    visit('src/cli/create-admin.ts');
+    expect([...seen]).toEqual(expect.arrayContaining([SECOND_FACTOR, 'src/server/auth/accounts.ts', 'src/server/auth/totp.ts']));
+    expect([...outside]).toContain('better-auth/crypto');
+    expect([...outside].filter((name) => /^next(\/|$)/.test(name) || name === 'better-auth')).toEqual([]);
+    expect([...seen].filter((file) => /\/auth\/(auth|guard|actions|session-cookie|sign-in)\.ts$/.test(file))).toEqual([]);
   });
 });
 
