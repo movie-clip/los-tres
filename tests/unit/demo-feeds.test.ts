@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { FIXED_CATEGORY_TREE } from '@/db/category-tree';
 import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 import { ATTRIBUTES } from '@/server/category-attributes';
 import { readsAnyAttribute } from '@/server/importer/attribute-fill';
@@ -12,7 +13,7 @@ import { readHeader, validateRow, type ValidRow } from '@/server/importer/valida
 import { demoCategoryMappings, demoShops } from '@/server/seed/demo-data';
 import { slugify } from '@/server/slug';
 
-import { DEMO_BOSCH, DEMO_CATEGORY_COUNTS, DEMO_COUNTS, DEMO_FEED_ROWS, DEMO_SIMILAR } from '../fixtures/demo';
+import { DEMO_BOSCH, DEMO_CATEGORY_COUNTS, DEMO_COUNTS, DEMO_FEED_ROWS, DEMO_OIL_CHANGE, DEMO_SIMILAR } from '../fixtures/demo';
 
 // The shipped demo feeds (demo/feeds/*.csv) are data, not code: this reads them
 // with the importer's own header and row validators and pins the invariants the
@@ -139,10 +140,16 @@ describe('shipped demo feeds (demo/feeds/*.csv)', () => {
     expect(new Set(titles).size).toBe(titles.length);
   });
 
-  it('maps no feed category to filtros-de-combustible: that category stays empty', () => {
-    expect(demoCategoryMappings.some((m) => (m.categorySlug as string) === 'filtros-de-combustible')).toBe(false);
-    expect(allRows.some((row) => (row.leaf as string | null) === 'filtros-de-combustible')).toBe(false);
-    expect(DEMO_CATEGORY_COUNTS['filtros-de-combustible']).toBe(0);
+  it('maps exactly one feed category and one row to filtros-de-combustible: the S19.8 fuel row (D-3)', () => {
+    expect(demoCategoryMappings.filter((m) => (m.categorySlug as string) === 'filtros-de-combustible')).toEqual([
+      { feedFile: 'tienda-demo-uno.csv', feedCategory: 'Recambios > Filtros de combustible', categorySlug: 'filtros-de-combustible' },
+    ]);
+    const fuel = allRows.filter((row) => (row.leaf as string | null) === 'filtros-de-combustible');
+    expect(fuel.map((row) => [row.externalId, row.eanNormalised, row.priceCents])).toEqual([
+      [DEMO_OIL_CHANGE.fuelRow.externalId, DEMO_OIL_CHANGE.fuelRow.ean, DEMO_OIL_CHANGE.fuelRow.priceCents],
+    ]);
+    expect([...fuel[0].fitment].sort()).toEqual([...DEMO_OIL_CHANGE.complete].sort());
+    expect(DEMO_CATEGORY_COUNTS['filtros-de-combustible']).toBe(1);
   });
 
   it('has a mapping for every demo feed category it declares, except the deliberately unmapped products', () => {
@@ -253,6 +260,18 @@ describe('fitment in the shipped demo feeds (S5.6)', () => {
     expect(extras.length).toBeGreaterThanOrEqual(8);
     const others = [...groupProducts().values()].filter((rows) => rows[0].partNumber !== DEMO_BOSCH.partNumber);
     for (const rows of others) for (const slug of extras) expect(listOf(rows).has(slug), `${rows[0].partNumber} ${slug}`).toBe(false);
+  });
+
+  // S19.8 (AC 26, D-3): which of the five oil-change parts each pinned demo car has a fitting public product in.
+  it('gives the oil-change demo cars the pinned parts: two complete, two without fuel, the Passat none', () => {
+    const leaves = FIXED_CATEGORY_TREE.children.map((child) => child.slug);
+    const partsOf = (slug: string) =>
+      leaves.filter((leaf) => publicGroups.some((rows) => rows[0].leaf === leaf && stateOf(rows, slug) === 'fits'));
+    for (const slug of DEMO_OIL_CHANGE.complete) expect(partsOf(slug), slug).toEqual(leaves);
+    for (const slug of DEMO_OIL_CHANGE.missingFuel) {
+      expect(partsOf(slug), slug).toEqual(leaves.filter((leaf) => leaf !== 'filtros-de-combustible'));
+    }
+    expect(partsOf(DEMO_OIL_CHANGE.none)).toEqual([]);
   });
 
   it('has a product two feeds sell, with a list from each feed that share a vehicle (AC 32)', () => {

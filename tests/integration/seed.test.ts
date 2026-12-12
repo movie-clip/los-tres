@@ -167,15 +167,17 @@ describe('seeded category mappings (S5.1)', () => {
     expect(rows.every((row) => leaves.includes(row.slug))).toBe(true);
   });
 
-  it('leaves the demo feed categories of the unmapped products, and the empty category, unmapped', async () => {
+  it('leaves the demo feed categories of the unmapped products unmapped, and maps one feed category to the fuel filters (S19.8 D-3)', async () => {
     await seedDemoData(getDb());
     const rows = await getDb().select().from(feedCategoryMappings);
     const mapped = rows.map((row) => row.feedCategory);
     for (const feedCategory of ['Jardín > Cortacésped', 'Bricolaje > Taladros', 'Herramienta manual']) {
       expect(mapped).not.toContain(feedCategory);
     }
-    const [empty] = await getDb().select().from(categories).where(eq(categories.slug, 'filtros-de-combustible'));
-    expect(rows.some((row) => row.categoryId === empty.id)).toBe(false);
+    const [fuel] = await getDb().select().from(categories).where(eq(categories.slug, 'filtros-de-combustible'));
+    expect(rows.filter((row) => row.categoryId === fuel.id).map((row) => row.feedCategory)).toEqual([
+      'Recambios > Filtros de combustible',
+    ]);
   });
 
   it('keeps a mapping an admin changed: a second seed never rewrites it', async () => {

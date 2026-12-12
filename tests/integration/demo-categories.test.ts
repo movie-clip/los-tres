@@ -5,7 +5,8 @@ import { closeDb, getDb } from '@/db/client';
 import { FIXED_CATEGORY_TREE } from '@/db/category-tree';
 import { categories, offers } from '@/db/schema';
 import { getPublicCategoryPage } from '@/server/catalogue/category-page';
-import { getPublicSubcategories } from '@/server/catalogue/category-tree';
+import { getPublicCategoryTree, getPublicSubcategories } from '@/server/catalogue/category-tree';
+import { getOilChange } from '@/server/catalogue/oil-change';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
 import { importFeeds } from '@/server/importer';
 import { seedDemoData } from '@/server/seed';
@@ -19,12 +20,13 @@ import {
   DEMO_CHEAPEST,
   DEMO_LONG_TITLE,
   DEMO_NO_BRAND,
+  DEMO_OIL_CHANGE,
   DEMO_SHARED,
   DEMO_UNMAPPED_CATEGORY,
   DEMO_UNMAPPED_EMPTY,
   DEMO_WRENCHES,
 } from '../fixtures/demo';
-import { allProducts } from '../support/catalogue';
+import { allProducts, vehicleIdBySlug } from '../support/catalogue';
 import { resetDatabase } from '../support/db';
 import { callGo } from '../support/go';
 import { stubNetworkOff } from '../support/network-off';
@@ -61,7 +63,7 @@ describe('demo data categories (AC 23, AC 24)', () => {
       const page = await getPublicCategoryPage(slug, 1, null, 'price-asc');
       // A category with no public product has no page (S18.1 R6).
       expect(page?.productCount ?? 0).toBe(count);
-      expect(page === null).toBe(count === 0);
+      expect(page === null).toBe((count as number) === 0);
     },
   );
 
@@ -160,14 +162,28 @@ describe('demo data categories (AC 23, AC 24)', () => {
     expect(long?.lowestPriceCents).toBe(DEMO_LONG_TITLE.priceCents);
   });
 
-  it('keeps the fuel filter category empty, so its page is not found (S18.1 R6, A2)', async () => {
-    expect(await getPublicCategoryPage('filtros-de-combustible', 1, null, 'price-asc')).toBeNull();
-    // #313: so the root page links the four children that hold a product, in tree order, and not this one.
-    const populated = FIXED_CATEGORY_TREE.children.filter((child) => DEMO_CATEGORY_COUNTS[child.slug] > 0);
-    expect(populated).toHaveLength(FIXED_CATEGORY_TREE.children.length - 1);
+  it('gives the fuel filter category its one demo product, so the root links all five children (S19.8 AC 24, D-3)', async () => {
+    expect((await getPublicCategoryPage('filtros-de-combustible', 1, null, 'price-asc'))?.productCount).toBe(1);
+    // #313: the root page links every child that holds a product, in tree order: now all five.
     expect(await getPublicSubcategories(ROOT)).toEqual(
-      populated.map(({ slug, name }) => ({ slug, name })),
+      FIXED_CATEGORY_TREE.children.map(({ slug, name }) => ({ slug, name })),
     );
+  });
+
+  it('gives the oil-change block over the demo: five parts for the complete cars, fuel missing for two, none for the Passat (S19.8 AC 26)', async () => {
+    const tree = await getPublicCategoryTree();
+    const block = async (slug: string) => getOilChange(await vehicleIdBySlug(slug), tree);
+    for (const slug of DEMO_OIL_CHANGE.complete) {
+      const found = await block(slug);
+      expect(found?.parts.every((part) => part.product !== null && part.hasPublicPage), slug).toBe(true);
+      expect(found?.sum, slug).toEqual({ state: 'sum', ...DEMO_OIL_CHANGE.leon });
+    }
+    for (const slug of DEMO_OIL_CHANGE.missingFuel) {
+      const found = await block(slug);
+      expect(found?.parts.map((part) => part.product === null), slug).toEqual([false, false, false, true, false]);
+      expect(found?.sum, slug).toEqual({ state: 'missing' });
+    }
+    expect(await block(DEMO_OIL_CHANGE.none)).toBeNull();
   });
 
   it.each([DEMO_UNMAPPED_CATEGORY, DEMO_UNMAPPED_EMPTY, DEMO_DRILL, DEMO_WRENCHES])(
