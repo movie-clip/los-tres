@@ -10,13 +10,14 @@ import {
 import { eq } from 'drizzle-orm';
 
 import { closeDb, getDb } from '@/db/client';
-import { feeds, offers } from '@/db/schema';
+import { feedCategoryMappings, feeds, offers, products } from '@/db/schema';
 import { listCategoryMappingsForAdmin, type CategoryActionState } from '@/server/admin/category-mappings';
 import { createCategory, createGroup, reorderNode, removeNode } from '@/server/admin/category-tree';
 import { signOutAction } from '@/server/auth/actions';
 import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 
 import { SITE_ORIGIN, consoleMethods, createAdmin, expireSessionRow, forge, signInForCookie } from '../support/admin';
+import { addressOf } from '../support/catalogue';
 import {
   aFeed,
   allRecords,
@@ -95,6 +96,18 @@ async function world() {
   return { aceite, root, feedId, product, fields: { feedId, feedCategory: CAT, target: aceite.id } };
 }
 
+/** Everything of a feed's address that may show nowhere: as typed, its planted key, the sealed text and the stand-in (US-10.3, AC 29). */
+async function addressNeedles(feedId: number): Promise<string[]> {
+  const [row] = await getDb().select().from(feeds).where(eq(feeds.id, feedId));
+  const needles = [await addressOf(row), KEY, 'apikey', 'feeds.example', row.sealedUrl ?? '', row.url];
+  expect(needles).not.toContain('');
+  return needles;
+}
+
+function expectNoNeedle(text: string, needles: string[]) {
+  for (const needle of needles) expect(text, `holds ${needle.slice(0, 12)}...`).not.toContain(needle);
+}
+
 async function snapshot() {
   return {
     records: await allRecords(),
@@ -162,7 +175,9 @@ describe('a request with no valid session is refused before the form is read, an
 
 describe('a submission from another origin is refused and writes nothing (AC 3)', () => {
   it.each(ACTIONS)('%s: another origin, the string null and no origin all return failed and log only the refusal', async (_name, action, formOf) => {
-    const fields = formOf(await world());
+    const w = await world();
+    const fields = formOf(w);
+    const needles = await addressNeedles(w.feedId);
     const before = await snapshot();
     const { cookie } = await signedIn();
     const lines = capture();
@@ -171,7 +186,7 @@ describe('a submission from another origin is refused and writes nothing (AC 3)'
       startAdminRequest({ cookie, origin });
       const state = await action(IDLE, categoryForm(fields));
       expect(state.status, String(origin)).toBe('failed');
-      expect(JSON.stringify(state)).not.toContain(KEY);
+      expectNoNeedle(JSON.stringify(state), needles);
     }
 
     expect(await snapshot()).toEqual(before);
@@ -224,6 +239,7 @@ describe('a signed-in call from the site origin saves, and revalidates only the 
     expect(states.map((state) => state.status)).toEqual(['refused', 'unchanged', 'refused']);
     expect(revalidatePath).not.toHaveBeenCalled();
     expect(JSON.stringify(states)).not.toMatch(/KEY|apikey|feeds\.example/);
+    expectNoNeedle(JSON.stringify(states), await addressNeedles(feedId));
   });
 });
 
@@ -454,14 +470,39 @@ describe('a write that throws returns failed and logs a code only (AC 45)', () =
     const lines = capture();
     vi.mocked(revalidatePath).mockClear();
     const target = (await fiveTargets())[1].id;
+    const needles = await addressNeedles(feedId);
 
     const state = await withFailingProductUpdates(() => action(IDLE, categoryForm({ ...fields, target })));
 
+    expectNoNeedle(JSON.stringify(state), needles);
+    expectNoNeedle(lines.join('\n'), needles);
     expect(state).toEqual({ status: 'failed', feedId, feedCategory: CAT });
     expect(JSON.stringify(state)).not.toMatch(/KEY|apikey|boom|feeds\.example/);
     expect(lines).toEqual(['admin-categories: failed (P0001)']);
     expect(await snapshot()).toEqual(before);
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a product update', withFailingProductUpdates, () => getDb().update(products).set({ categoryId: null })],
+    ['a mapping record write', withFailingMappingWrites, () => getDb().update(feedCategoryMappings).set({ categoryId: null })],
+  ])('the error of %s that fails holds every form of the address, so the checks on it can fail', async (_name, withFailing, write) => {
+    const { feedId, fields } = await world();
+    startAdminRequest({ cookie: (await signedIn()).cookie, origin: SITE_ORIGIN });
+    await assignCategoryAction(IDLE, categoryForm(fields));
+    const needles = await addressNeedles(feedId);
+
+    const message = await withFailing(() =>
+      write().then(
+        () => '',
+        (error: unknown) => (error as { cause: Error }).cause.message,
+      ),
+    );
+
+    for (const needle of needles) {
+      expect(message).toContain(needle);
+      expect(() => expectNoNeedle(message, [needle])).toThrow();
+    }
   });
 
   it('logs nothing for a validation refusal', async () => {
@@ -577,11 +618,14 @@ describe('the create-and-map action (S18.2)', () => {
     const before = await snapshot();
     const lines = capture();
     vi.mocked(revalidatePath).mockClear();
+    const needles = await addressNeedles(feedId);
 
     const state = await withFailingMappingWrites(() =>
       createCategoryAndAssignAction(IDLE, categoryForm({ feedId, feedCategory: CAT, name: NEW_NAME, groupId: root.id })),
     );
 
+    expectNoNeedle(JSON.stringify(state), needles);
+    expectNoNeedle(lines.join('\n'), needles);
     expect(state).toEqual({ status: 'failed', feedId, feedCategory: CAT });
     expect(JSON.stringify(state)).not.toMatch(/KEY|apikey|boom|feeds\.example|Pastillas/);
     expect(lines).toEqual(['admin-categories: failed (P0001)']);
