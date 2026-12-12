@@ -2,7 +2,7 @@
 // home car action both call `pickCar`. Browser only: every function reads `window`, so
 // call them from an event handler or an effect, never during render.
 
-import { storeCar } from './car-storage';
+import { forgetSelectedCar, storeCar } from './car-storage';
 
 /** The key in `history.state` that asks the next load to focus the header car label. */
 export const FOCUS_KEY = 'carFocus';
@@ -38,4 +38,21 @@ export function pickCar(slug: string, known?: ReadonlySet<string>): void {
   const state = window.history.state as Record<string, unknown> | null;
   window.history.replaceState({ ...state, [FOCUS_KEY]: 'car' }, '', hrefWithCar(slug));
   window.location.reload();
+}
+
+/**
+ * The x of the address car does what "Quitar" does (S19.9 AC 15, D-34): when `slug` is the
+ * address car, forget it with none selected after and load `remove`, the page's own address
+ * without `coche` (the fragment is not carried), and return true. Any other slug: nothing, false.
+ */
+export function forgetAddressCar(
+  slug: string,
+  addressSlug: string | null,
+  remove: string | null,
+  known?: ReadonlySet<string>,
+): boolean {
+  if (slug !== addressSlug) return false;
+  forgetSelectedCar(slug, known);
+  window.location.assign(remove ?? '/');
+  return true;
 }

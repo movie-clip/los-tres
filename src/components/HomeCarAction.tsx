@@ -5,8 +5,8 @@ import { flushSync } from 'react-dom';
 
 import type { PickerMake } from '@/server/car/picker';
 
-import { pickCar } from './car-pick';
-import { forgetCar, forgetSelectedCar, NO_CARS, readStoredCars, subscribeStoredCars } from './car-storage';
+import { forgetAddressCar, pickCar } from './car-pick';
+import { forgetCar, NO_CARS, readStoredCars, subscribeStoredCars } from './car-storage';
 import type { CarControlProps } from './CarControl';
 import { CarPickerDialog, type CarDialogStrings } from './CarPickerDialog';
 import styles from './HomeCarAction.module.css';
@@ -165,11 +165,7 @@ export function HomeCarAction({ car, options, links, strings }: HomeCarActionPro
 
   function forget(slug: string) {
     // The address car's x does what "Quitar" does: forget it and load the page without coche (D10).
-    if (slug === car?.slug) {
-      forgetSelectedCar(slug, known);
-      window.location.assign(links.remove ?? '/');
-      return;
-    }
+    if (forgetAddressCar(slug, car?.slug ?? null, links.remove, known)) return;
     const index = chips.findIndex((chip) => chip.slug === slug);
     const forgotten = chips[index];
     flushSync(() => {
