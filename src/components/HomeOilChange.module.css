@@ -40,10 +40,22 @@
   flex: 0 0 min(12rem, 85%);
 }
 
+/* The scroller's end padding is not scrolled to past an overflowing list, so an empty last item, pulled back over
+   the gap, adds it: at the scroll end the sum card stops on the content edge (D-36). */
+.row::after {
+  content: '';
+  flex: 0 0 var(--space-1);
+  margin-left: calc(-1 * var(--space-2));
+}
+
 @media (min-width: 64rem) {
   .row {
     display: grid;
     grid-template-columns: repeat(5, minmax(9rem, 1fr)) minmax(12rem, 1.2fr);
+  }
+
+  .row::after {
+    content: none;
   }
 }
 

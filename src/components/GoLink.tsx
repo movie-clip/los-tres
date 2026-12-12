@@ -16,12 +16,17 @@ export type GoLinkProps = {
 /**
  * The one /go anchor of the shop line and the best-price bar (S19.13). A plain anchor: never the client-routing
  * link of Next (it prefetches), never a target, and no noreferrer, so the redirect reads the source page from the Referer.
- * The arrow is a decorative text mark, hidden from assistive technology.
+ * The arrow is a decorative text mark, hidden from assistive technology. A no-break space ends the label, so the arrow
+ * never wraps alone (S19.8 D-35); it sits inside the label's span, so a width that hides both spans hides it too.
  */
 export function GoLink({ href, accessibleName, label, className, labelClassName, testId }: GoLinkProps) {
   return (
     <a href={href} rel="sponsored nofollow" aria-label={accessibleName} className={className} data-testid={testId}>
-      <span className={labelClassName}>{label}</span> <span aria-hidden="true">↗</span>
+      <span className={labelClassName}>
+        {label}
+        {'\u00a0'}
+      </span>
+      <span aria-hidden="true">↗</span>
     </a>
   );
 }

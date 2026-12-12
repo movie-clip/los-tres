@@ -2,6 +2,7 @@ import { useId } from 'react';
 
 import { CategoryIllustration, type IllustrationKey } from './CategoryIllustration';
 import { GoLink } from './GoLink';
+import { HomeOilChangeReveal } from './HomeOilChangeReveal';
 import styles from './HomeOilChange.module.css';
 
 export type HomeOilChangeOfferCard = {
@@ -45,17 +46,19 @@ export type HomeOilChangeProps = {
 
 /**
  * The home's oil-change block (S19.8): five part cards and the sum card in one row, then one note.
- * Display strings and finished hrefs only; plain anchors, no script. The shop line is the one GoLink.
+ * Display strings and finished hrefs only; plain anchors, whole without script. The shop line is the one GoLink.
+ * HomeOilChangeReveal draws nothing: with script it keeps a link focused by keyboard inside the scrolled row.
  */
 export function HomeOilChange({ heading, lead, cards, sum, note }: HomeOilChangeProps) {
   const headingId = useId();
+  const rowId = useId();
   return (
     <section className={styles.block} aria-labelledby={headingId} data-testid="oil-change">
       <h2 id={headingId} className={styles.heading} data-testid="oil-change-heading">
         {heading}
       </h2>
       <div className={styles.lead}>{lead}</div>
-      <div className={styles.scroller}>
+      <div id={rowId} className={styles.scroller}>
         <ul className={styles.row} aria-labelledby={headingId} data-testid="oil-change-row">
           {cards.map((card) => (
             <li
@@ -120,6 +123,7 @@ export function HomeOilChange({ heading, lead, cards, sum, note }: HomeOilChange
           </li>
         </ul>
       </div>
+      <HomeOilChangeReveal rowId={rowId} />
       <p className={styles.note} data-testid="oil-change-note">
         {note}
       </p>

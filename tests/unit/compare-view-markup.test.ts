@@ -60,7 +60,7 @@ describe('the column head of "Cara a cara" (S19.7 test target 12)', () => {
     expect(attr(go!, 'rel')).toBe('sponsored nofollow');
     expect(go).not.toMatch(/\starget=|noreferrer|referrerpolicy|role=|coche/);
     expect(attr(go!, 'aria-label')).toBe('Ir a Tienda Uno');
-    expect(text(go!)).toBe('Ir ↗');
+    expect(text(go!)).toBe('Ir\u00a0↗');
   });
 
   it('links the name to the product page with the car, filling the slug once', () => {

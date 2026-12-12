@@ -11,6 +11,7 @@ import {
   type HomeOilChangeOfferCard,
   type HomeOilChangeProps,
 } from '@/components/HomeOilChange';
+import { revealInRow } from '@/components/HomeOilChangeReveal';
 import { SearchForm, type SearchFormProps } from '@/components/SearchForm';
 
 // The home components take finished strings and hrefs only. S19.3 F4 and F6: the department cards
@@ -321,5 +322,38 @@ describe('HomeOilChange (S19.8 target 9)', () => {
     expect(html.indexOf('data-testid="oil-change-note"')).toBeGreaterThan(html.indexOf('</ul>'));
     expect(html).not.toContain('<button');
     expect(html).not.toMatch(/kit/i);
+  });
+});
+
+// S19.8 CR-1 (D-34): the row's one progressive script. The row's box is 7 to 383, as measured at 390 px; a link keeps
+// 8 px clear of it, which holds its 5 px ring. Real focus and real layout are the Tab probe's and ux-review's.
+describe('HomeOilChangeReveal (S19.8 CR-1): a focused link scrolls into the row', () => {
+  const focus = (left: number, right: number, { from = 100, keyboard = true } = {}) => {
+    const row = { scrollLeft: from, getBoundingClientRect: () => ({ left: 7, right: 383 }) };
+    const link = {
+      matches: (selector: string) => selector === ':focus-visible' && keyboard,
+      getBoundingClientRect: () => ({ left, right }),
+    };
+    revealInRow(row as unknown as HTMLElement, link as unknown as Element);
+    return row.scrollLeft;
+  };
+
+  it('leaves the row where it is when the link and its ring are inside', () => {
+    expect(focus(30, 192)).toBe(100);
+    expect(focus(15, 375)).toBe(100);
+  });
+
+  it('scrolls just enough when the right or the left edge is cut', () => {
+    expect(focus(236, 398)).toBe(123);
+    expect(focus(-20, 142)).toBe(65);
+  });
+
+  it('scrolls when the link is inside but its ring is cut', () => {
+    expect(focus(220, 381)).toBe(106);
+    expect(focus(9, 171)).toBe(94);
+  });
+
+  it('leaves the row alone on a pointer focus, so a tap never moves the link from under the finger', () => {
+    expect(focus(236, 398, { keyboard: false })).toBe(100);
   });
 });
