@@ -39,7 +39,9 @@ export type NameSlugFormProps = {
 /**
  * The network and shop form: a name and, on a create form, a slug. On an edit
  * form the slug is a Value line with no control (AC 9). It posts through
- * useActionState, so it also works without JavaScript. The typed name and slug
+ * useActionState and needs script, as every admin form: with script off a submit
+ * sends nothing (docs/design/system.md, Category button row: the S4.2 ruling that
+ * the admin is a script-on tool). The typed name and slug
  * come back after a refusal; a form reset would otherwise empty them.
  */
 export function NameSlugForm({ action, id, defaults, labels, cancelHref }: NameSlugFormProps) {

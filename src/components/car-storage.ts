@@ -113,6 +113,11 @@ export function forgetSelectedCar(slug: string, known?: ReadonlySet<string>): vo
   write(cars, false);
 }
 
+/** The header's unknown-car clear (S19.9 AC 17): forgets that car only, and writes nothing when it is not held. */
+export function forgetUnrecognisedCar(slug: string | null, known?: ReadonlySet<string>): void {
+  if (slug !== null && readStoredCars().cars.includes(slug)) forgetCar(slug, known);
+}
+
 /** Same-tab change notification for `useSyncExternalStore`; returns the unsubscribe. */
 export function subscribeStoredCars(listener: () => void): () => void {
   listeners.add(listener);

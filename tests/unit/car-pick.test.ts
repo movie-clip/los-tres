@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CAR_STORAGE_KEY } from '@/components/car-storage';
-import { FOCUS_KEY, hrefWithCar, pickCar } from '@/components/car-pick';
+import { FOCUS_KEY, forgetAddressCar, hrefWithCar, pickCar } from '@/components/car-pick';
 
 // S17.4 D-H: the one pick path of the public site. The header car control and the home car action both
 // call `pickCar`, so a car chosen from the home is stored as one chosen from the header (AC 11, 19).
@@ -15,17 +15,19 @@ type Stub = {
   calls: string[];
   replaceState: ReturnType<typeof vi.fn>;
   reload: ReturnType<typeof vi.fn>;
+  assign: ReturnType<typeof vi.fn>;
 };
 
-/** A window at `url` with working storage and a history whose `replaceState` and `reload` are recorded in call order. */
+/** A window at `url` with working storage and a history whose `replaceState`, `reload` and `assign` are recorded in call order. */
 function stubWindow(url: string, state: unknown = null, throwingStorage = false, initial: Record<string, string> = {}): Stub {
   const location = new URL(url, 'http://site.invalid');
   const store = new Map<string, string>(Object.entries(initial));
   const calls: string[] = [];
   const replaceState = vi.fn(() => void calls.push('replaceState'));
   const reload = vi.fn(() => void calls.push('reload'));
+  const assign = vi.fn(() => void calls.push('assign'));
   vi.stubGlobal('window', {
-    location: { pathname: location.pathname, search: location.search, hash: location.hash, reload },
+    location: { pathname: location.pathname, search: location.search, hash: location.hash, reload, assign },
     history: { state, replaceState },
     localStorage: {
       getItem: (key: string) => store.get(key) ?? null,
@@ -37,7 +39,7 @@ function stubWindow(url: string, state: unknown = null, throwingStorage = false,
       removeItem: (key: string) => void store.delete(key),
     },
   });
-  return { store, calls, replaceState, reload };
+  return { store, calls, replaceState, reload, assign };
 }
 
 afterEach(() => {
@@ -107,5 +109,20 @@ describe('pickCar', () => {
     expect(win.store.size).toBe(0);
     expect(win.replaceState).toHaveBeenCalledWith({ [FOCUS_KEY]: 'car' }, '', `/?coche=${SLUG}`);
     expect(win.reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('forgetAddressCar (S19.9 AC 15, D-34)', () => {
+  it('forgets only the address car, with none selected after, and loads the Quitar address without coche or fragment', () => {
+    const win = stubWindow(`/?q=x&coche=${SLUG}#frag`, null, false, { [CAR_STORAGE_KEY]: `${OTHER},${SLUG}` });
+
+    expect(forgetAddressCar(OTHER, SLUG, '/?q=x')).toBe(false);
+    expect([...win.store]).toEqual([[CAR_STORAGE_KEY, `${OTHER},${SLUG}`]]);
+    expect(win.assign).not.toHaveBeenCalled();
+
+    expect(forgetAddressCar(SLUG, SLUG, '/?q=x')).toBe(true);
+    expect([...win.store]).toEqual([[CAR_STORAGE_KEY, `,${OTHER}`]]);
+    expect(win.assign).toHaveBeenCalledTimes(1);
+    expect(win.assign).toHaveBeenCalledWith('/?q=x');
   });
 });

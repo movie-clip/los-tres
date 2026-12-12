@@ -6,7 +6,7 @@ import type { PickerMake } from '@/server/car/picker';
 
 import { FOCUS_KEY, hrefWithCar, pickCar } from './car-pick';
 import styles from './CarControl.module.css';
-import { forgetCar, forgetSelectedCar, readStoredCar, readStoredCars } from './car-storage';
+import { forgetSelectedCar, forgetUnrecognisedCar, readStoredCar } from './car-storage';
 import { CarPickerDialog, type CarDialogStrings } from './CarPickerDialog';
 import { knownCarSlugs } from './recent-cars';
 
@@ -79,7 +79,7 @@ export function CarControl({ car, unrecognised, cochePresent, options, links, st
       if (stored !== null) window.location.replace(hrefWithCar(stored));
       return;
     }
-    if (unrecognised !== null && readStoredCars().cars.includes(unrecognised)) forgetCar(unrecognised, known);
+    forgetUnrecognisedCar(unrecognised, known);
   }, [cochePresent, unrecognised, known]);
 
   // After a dialog selection the page reloads: put focus on the car label, once.
