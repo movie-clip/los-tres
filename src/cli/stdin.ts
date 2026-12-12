@@ -1,5 +1,5 @@
-// Reads the email and the password for create-admin from stdin, never from the
-// command line (AC 3). On a terminal it prompts, echoing the email and hiding the
+// Reads the email and the password for create-admin, and the email alone for
+// enrol-admin, from stdin, never from the command line (AC 3). On a terminal it prompts, echoing the email and hiding the
 // password. Piped (tests, `docker compose run -T`), line 1 is the email and line
 // 2 the password; only the trailing line break is removed from each.
 
@@ -70,4 +70,10 @@ export async function readCredentials(): Promise<Credentials> {
     return { email, password };
   }
   return parseCredentialLines(await readAllStdin());
+}
+
+/** The email alone, from a terminal (prompted) or from the first line of piped stdin. */
+export async function readEmail(): Promise<string> {
+  if (process.stdin.isTTY) return promptLine('Email: ', true);
+  return parseCredentialLines(await readAllStdin()).email;
 }

@@ -20,6 +20,7 @@
     "db:seed": "npm run cli:build && node --env-file=.env --conditions=react-server dist/cli/seed.js",
     "import-feeds": "npm run cli:build && node --env-file=.env --conditions=react-server dist/cli/import-feeds.js",
     "create-admin": "npm run cli:build && node --env-file=.env --conditions=react-server dist/cli/create-admin.js",
+    "enrol-admin": "npm run cli:build && node --env-file=.env --conditions=react-server dist/cli/enrol-admin.js",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",

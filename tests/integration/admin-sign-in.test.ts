@@ -130,19 +130,19 @@ describe('a successful sign-in (AC 9, AC 12, AC 13)', () => {
 });
 
 describe('the password rule the command enforces (D-11, AC 5)', () => {
-  it('signs in with a password of exactly 6 characters', async () => {
-    await createAdmin(ADMIN_EMAIL, 'abc123');
-    const result = await signIn({ email: ADMIN_EMAIL, password: 'abc123' });
+  it('signs in with a password of exactly 12 characters', async () => {
+    await createAdmin(ADMIN_EMAIL, 'abc123def456');
+    const result = await signIn({ email: ADMIN_EMAIL, password: 'abc123def456' });
     expect(result.redirectedTo).toBe('/admin');
   });
 
-  it('refuses a 5-character password and creates nothing', async () => {
-    await expect(upsertAdmin(getDb(), ADMIN_EMAIL, 'abc12')).rejects.toBeInstanceOf(AdminInputError);
+  it('refuses an 11-character password and creates nothing', async () => {
+    await expect(upsertAdmin(getDb(), ADMIN_EMAIL, 'abc123def45')).rejects.toBeInstanceOf(AdminInputError);
     expect(await userRows()).toEqual([]);
   });
 
-  it('applies no composition rule: 6 lower-case letters are enough', async () => {
-    await expect(upsertAdmin(getDb(), ADMIN_EMAIL, 'aaaaaa')).resolves.toMatchObject({ outcome: 'created' });
+  it('applies no composition rule: 12 lower-case letters are enough', async () => {
+    await expect(upsertAdmin(getDb(), ADMIN_EMAIL, 'a'.repeat(12))).resolves.toMatchObject({ outcome: 'created' });
   });
 });
 

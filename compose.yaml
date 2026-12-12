@@ -23,6 +23,7 @@ services:
       # area then shows Unavailable.
       AUTH_SECRET: ${AUTH_SECRET:-}
       SITE_URL: ${SITE_URL:-}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:-}
       # Collected rows (S12.2, decision 0017): off unless set in a local .env.
       # Beside a SITE_URL that is not loopback the app refuses to start (exit 78).
       LOCAL_COLLECTED_DATA: ${LOCAL_COLLECTED_DATA:-false}

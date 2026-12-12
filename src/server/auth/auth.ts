@@ -11,7 +11,7 @@ import {
   adminUsers,
   adminVerifications,
 } from '../../db/schema';
-import { COOKIE_PREFIX, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, SESSION_LIFETIME_SECONDS } from './config';
+import { COOKIE_PREFIX, SESSION_LIFETIME_SECONDS } from './config';
 
 // Better Auth is used as a library, only through `auth.api.*` from this
 // directory (src/server/auth). No HTTP route handler is mounted anywhere, so no
@@ -44,8 +44,6 @@ function createAuth(siteUrl: string, secret: string) {
       enabled: true,
       disableSignUp: true,
       autoSignIn: false,
-      minPasswordLength: PASSWORD_MIN_LENGTH,
-      maxPasswordLength: PASSWORD_MAX_LENGTH,
     },
     advanced: {
       cookiePrefix: COOKIE_PREFIX,

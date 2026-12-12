@@ -11,6 +11,7 @@ import {
   isAdminRefusal,
   requireAdminAction,
   requireAdminPage,
+  requireSignInReady,
 } from '@/server/auth/guard';
 
 import {
@@ -238,6 +239,29 @@ describe('an admin action (requireAdminAction)', () => {
       startAdminRequest({ cookie });
       expect(await requireAdminAction()).toEqual({ ok: false, reason: 'unavailable' });
     });
+  });
+});
+
+describe('a bad key setting (US-2.2, AC 18)', () => {
+  it.each([
+    ['missing', () => ''],
+    ['too short', () => 'short-sentinel'],
+    ['the same as AUTH_SECRET', () => process.env.AUTH_SECRET ?? ''],
+  ])('makes every check unavailable, a live session included, and logs one code: %s', async (_label, value) => {
+    await createAdmin();
+    const { cookie } = await signInForCookie();
+    expect(() => requireSignInReady()).not.toThrow();
+    vi.stubEnv('DATA_ENCRYPTION_KEY', value());
+
+    expect(await checkAdminSession(requestWith(cookie))).toEqual({ kind: 'unavailable' });
+    startAdminRequest({ cookie });
+    await expect(requireAdminPage()).rejects.toBeInstanceOf(AdminUnavailableError);
+    expect(await requireAdminAction()).toEqual({ ok: false, reason: 'unavailable' });
+    expect(() => requireSignInReady()).toThrow(AdminUnavailableError);
+
+    const logged = spies.flatMap((spy) => spy.mock.calls);
+    expect(logged.length).toBe(4);
+    expect(logged.every((call) => call.length === 1 && call[0] === 'admin-guard: unavailable (KEY_SETTING)')).toBe(true);
   });
 });
 

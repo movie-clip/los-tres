@@ -1,11 +1,12 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
-import { adminSessions, adminVerifications } from '@/db/schema';
+import { adminSecondFactors, adminSessions, adminVerifications } from '@/db/schema';
 import { AdminInputError, checkAdminInput, normalizeEmail, upsertAdmin } from '@/server/auth/accounts';
 import { getAuth } from '@/server/auth/auth';
 import { ADMIN_NAME } from '@/server/auth/config';
+import { enrolAdmin, openTotpKey } from '@/server/auth/second-factor';
 
 import {
   ADMIN_EMAIL,
@@ -122,7 +123,7 @@ describe('what is refused before anything is written (AC 5)', () => {
     ['an email without a domain dot', 'admin@tests', 'abcdef', 'email-invalid'],
     ['an email with a space inside', 'ad min@tests.example', 'abcdef', 'email-invalid'],
     ['no password', ADMIN_EMAIL, '', 'password-missing'],
-    ['a password of 5 characters', ADMIN_EMAIL, 'abcde', 'password-short'],
+    ['a password of 11 characters', ADMIN_EMAIL, 'abcdefghijk', 'password-short'],
     ['a password over 128 characters', ADMIN_EMAIL, 'x'.repeat(129), 'password-long'],
   ])('refuses %s and creates nothing', async (_label, email, password, problem) => {
     expect(checkAdminInput(email, password)).toBe(problem);
@@ -141,10 +142,10 @@ describe('what is refused before anything is written (AC 5)', () => {
     expect(await sessionRows()).toHaveLength(1);
   });
 
-  it('accepts a password of exactly 6 characters and exactly 128, with no composition rule (D-11)', () => {
-    expect(checkAdminInput(ADMIN_EMAIL, 'aaaaaa')).toBeNull();
+  it('accepts a password of exactly 12 characters and exactly 128, with no composition rule (US-2.2)', () => {
+    expect(checkAdminInput(ADMIN_EMAIL, 'a'.repeat(12))).toBeNull();
     expect(checkAdminInput(ADMIN_EMAIL, 'x'.repeat(128))).toBeNull();
-    expect(checkAdminInput(ADMIN_EMAIL, '      ')).toBeNull();
+    expect(checkAdminInput(ADMIN_EMAIL, ' '.repeat(12))).toBeNull();
   });
 
   it('normalises an email the one way everywhere', () => {
@@ -155,6 +156,57 @@ describe('what is refused before anything is written (AC 5)', () => {
     const error = await upsertAdmin(getDb(), 'secret-sentinel@tests.example', 'abc').catch((e: unknown) => e);
     expect(String((error as Error).message)).not.toContain('secret-sentinel');
     expect(String((error as Error).message)).not.toContain('abc');
+  });
+});
+
+describe('the stored authenticator key (US-2.2, AC 15, AC 16)', () => {
+  // A key is compared as a boolean, so a failure never prints one.
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const secondFactors = () => getDb().select().from(adminSecondFactors);
+
+  it('is encrypted: the row holds the key in no form a reader could use, and opens to it', async () => {
+    const userId = await createAdmin();
+    const { key } = await enrolAdmin(getDb(), ADMIN_EMAIL);
+    const [row] = await secondFactors();
+    const stored = JSON.stringify(row).toLowerCase();
+
+    for (const form of [key, Buffer.from(key).toString('hex'), Buffer.from(key).toString('base64')]) {
+      expect(stored.includes(form.toLowerCase())).toBe(false);
+    }
+    expect((await openTotpKey(userId, row.sealedKey)) === key).toBe(true);
+  });
+
+  it("does not open when it is moved to another admin's row", async () => {
+    await createAdmin();
+    const other = await createAdmin('other@tests.example');
+    await enrolAdmin(getDb(), ADMIN_EMAIL);
+    const [row] = await secondFactors();
+    expect((await openTotpKey(other, row.sealedKey)) === null).toBe(true);
+  });
+
+  it('does not open after the setting changed, and opens again when the old value is back (AC 19)', async () => {
+    const userId = await createAdmin();
+    const { key } = await enrolAdmin(getDb(), ADMIN_EMAIL);
+    const [row] = await secondFactors();
+    vi.stubEnv('DATA_ENCRYPTION_KEY', 'another-value-'.repeat(4));
+    expect((await openTotpKey(userId, row.sealedKey)) === null).toBe(true);
+    vi.unstubAllEnvs();
+    expect((await openTotpKey(userId, row.sealedKey)) === key).toBe(true);
+  });
+
+  it('is refused for an unknown or malformed email with an error that holds no address (AC 4)', async () => {
+    for (const email of ['nobody-sentinel@tests.example', 'not-an-address-sentinel']) {
+      const error = await enrolAdmin(getDb(), email).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      expect(error).toBeInstanceOf(Error);
+      expect(JSON.stringify([String(error), error]).includes('sentinel')).toBe(false);
+    }
+    expect(await secondFactors()).toEqual([]);
   });
 });
 

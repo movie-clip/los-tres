@@ -83,12 +83,24 @@ describe('scripts/init-env.mjs', () => {
     expect(first).not.toBe(second);
   });
 
+  it('generates a 48-hex DATA_ENCRYPTION_KEY of its own, blank in the example (US-2.2)', () => {
+    expect(run().status).toBe(0);
+    const values = parse(readFileSync(path.join(tree, '.env'), 'utf8'));
+    const example = parse(readFileSync(path.join(tree, '.env.example'), 'utf8'));
+    expect(example.get('DATA_ENCRYPTION_KEY')).toBe('');
+    const key = values.get('DATA_ENCRYPTION_KEY') ?? '';
+    expect(/^[0-9a-f]{48}$/.test(key)).toBe(true);
+    expect([values.get('AUTH_SECRET'), values.get('DB_PASSWORD')].includes(key)).toBe(false);
+  });
+
   it('prints no secret to stdout or stderr', () => {
     const result = run();
     const values = parse(readFileSync(path.join(tree, '.env'), 'utf8'));
     const printed = `${result.stdout}${result.stderr}`;
-    for (const name of ['DB_PASSWORD', 'AUTH_SECRET', 'DATABASE_URL']) {
-      expect(printed).not.toContain(values.get(name) as string);
+    for (const name of ['DB_PASSWORD', 'AUTH_SECRET', 'DATA_ENCRYPTION_KEY', 'DATABASE_URL']) {
+      const value = values.get(name) ?? '';
+      expect(value, name).not.toBe('');
+      expect(printed.includes(value), name).toBe(false);
     }
   });
 

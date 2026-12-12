@@ -832,16 +832,16 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
   });
 
   // S12.2 (S-10): the local-flag module also judges SITE_URL, for the loopback rule.
-  it('reads AUTH_SECRET and SITE_URL only in src/config/auth.ts and src/config/local-flag.ts', () => {
+  it('reads AUTH_SECRET, SITE_URL and DATA_ENCRYPTION_KEY only in src/config/auth.ts and src/config/local-flag.ts', () => {
     const found = offenders(
-      /\b(AUTH_SECRET|SITE_URL)\b/,
+      /\b(AUTH_SECRET|SITE_URL|DATA_ENCRYPTION_KEY)\b/,
       (file) => file === 'src/config/auth.ts' || file === 'src/config/local-flag.ts',
     );
     expect(found).toEqual([]);
   });
 
-  it('keeps the AUTH_SECRET and SITE_URL rule able to fail (S-10)', () => {
-    const settings = /\b(AUTH_SECRET|SITE_URL)\b/;
+  it('keeps the settings rule able to fail (S-10)', () => {
+    const settings = /\b(AUTH_SECRET|SITE_URL|DATA_ENCRYPTION_KEY)\b/;
     const allowed = (file: string) => file === 'src/config/auth.ts' || file === 'src/config/local-flag.ts';
     for (const file of ['src/config/auth.ts', 'src/config/local-flag.ts']) {
       expect(sources().find((entry) => entry.file === file)?.code ?? '', file).toMatch(settings);
@@ -850,10 +850,15 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
       { file: 'src/server/visibility.ts', code: 'process.env.SITE_URL' },
       { file: 'src/instrumentation-node.ts', code: "process.env['AUTH_SECRET']" },
       { file: 'src/config/local-flag.ts', code: 'env.SITE_URL' },
+      { file: 'src/server/auth/second-factor.ts', code: 'process.env.DATA_ENCRYPTION_KEY' },
     ]
       .filter(({ file, code }) => settings.test(code) && !allowed(file))
       .map(({ file }) => file);
-    expect(found).toEqual(['src/server/visibility.ts', 'src/instrumentation-node.ts']);
+    expect(found).toEqual([
+      'src/server/visibility.ts',
+      'src/instrumentation-node.ts',
+      'src/server/auth/second-factor.ts',
+    ]);
   });
 
   // Deliberate (issue #26, S3.1): the writer of networks, shops and feeds is one
@@ -1098,6 +1103,13 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
       (file) => file === 'src/server/auth/accounts.ts',
     );
     expect(found).toEqual([]);
+  });
+
+  it('writes the second factor only in src/server/auth/second-factor.ts (US-2.2)', () => {
+    const writes = /\.(insert|update|delete)\(\s*adminSecondFactors\s*\)/;
+    const SECOND_FACTOR = 'src/server/auth/second-factor.ts';
+    expect(offenders(writes, (file) => file === SECOND_FACTOR)).toEqual([]);
+    expect(sources().find(({ file }) => file === SECOND_FACTOR)?.code ?? '').toMatch(writes);
   });
 });
 

@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDb, getDb } from '@/db/client';
 import {
   adminAccounts,
+  adminSecondFactors,
   adminSessions,
   adminUsers,
   adminVerifications,
@@ -114,6 +115,7 @@ async function dirtyEveryTable(): Promise<void> {
     userId: 'reset-user',
     expiresAt: new Date(0),
   });
+  await db.insert(adminSecondFactors).values({ userId: 'reset-user', sealedKey: 'reset', stamp: 'reset' });
   await db.insert(adminVerifications).values({
     id: 'reset-verification',
     identifier: 'reset',
