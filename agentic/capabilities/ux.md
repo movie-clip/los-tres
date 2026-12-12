@@ -201,7 +201,11 @@ Tab onto a partly visible card in a sideways scroller does not scroll it into vi
 | legal pages, identity set | `/aviso-legal`, `/privacidad`, `/como-nos-financiamos`; needs the fake-env recreate (§ Running the app and taking screenshots) |
 | legal page, identity blank | `/aviso-legal` and `/privacidad` return 500 and render the public error page: header with search box, h1 "Ha ocurrido un error", "No se ha podido mostrar esta página. Inténtalo de nuevo en unos minutos.", "Volver al inicio", footer |
 | public error page | the blank-identity 500 above (no database change needed); "database unreachable" is not producible on the shared stack, report not checked |
-| admin signed in | run the `CLAUDE.md` § Commands `create-admin` command for the e2e admin in `tests/e2e/admin.spec.ts` (credentials are in that file), then sign in with a Playwright script at `/admin/acceso` |
+| admin signed in | `docker compose exec -T app ./docker-entrypoint.sh create-admin` for an invented admin (email, then a password of 12 or more characters, on stdin), then `enrol-admin` the same way (email on stdin; the last stdout line is the 32-character key), then a script that imports `src/server/auth/totp.ts` by file URL (Node 22.20 strips types, no tsx) to compute the current 6-digit code from the key in memory, never saved or printed; then fill email, password and code at `/admin/acceso`. Without `-T`, `exec` still takes piped stdin. Delete the invented admin by its exact email afterwards |
+| sign-in, empty and malformed code | submit empty (three messages); type `12345`, `12a456`, `1234567` (only the code field's message, no block) |
+| sign-in, spaced code | `000 000` reaches the refusal block, not a field message; a right code typed `123 456` signs in |
+| sign-in, key setting missing | start a scratch server without `DATA_ENCRYPTION_KEY` (unset, or `-e DATA_ENCRYPTION_KEY=`): the page shows the Unavailable screen with no form, HTTP 500 |
+| sign-in, refusal kinds | wrong password, unknown email, right password with a wrong code, the same code twice, an admin never enrolled, a locked admin: one identical block (compare the markup); five wrong codes with the right password lock that admin, so keep under five between real sign-ins |
 | admin submitting | `page.route` delays the POST to `/admin/acceso*` |
 | admin 404 | `/admin/no-existe` (signed in: the admin 404; anonymous: redirect to sign-in) |
 | admin shops and feeds page | sign in as the e2e admin, open `/admin/tiendas` at 1280 wide only; re-approve every demo shop and feed you disable, or the e2e import finds no approved feed |
@@ -223,7 +227,7 @@ Tab onto a partly visible card in a sideways scroller does not scroll it into vi
 | admin file feed edit, approved (S3.7) | create a file feed through the form, approve it in the list, open its Editar feed link; the warning shows before typing and a changed name opens the confirm |
 | admin no network (S3.7) | not producible on the shared database (the demo network always exists); report not checked |
 | admin feed edit, confirm | edit an approved non-demo feed and press submit with an address typed: the inline confirm opens |
-| admin categories, populated (S4.2) | sign in as `e2e-categories-admin@example.test` (password in `tests/e2e/admin-categories.spec.ts`) with no `create-admin`, open `/admin/categorias` at 1280; demo feeds 1 to 4 (every category Asignada) plus the e2e feeds 650 and 651 render |
+| admin categories, populated (S4.2) | `admin-categories.spec.ts` signs in as the shared `E2E_ADMIN` through `signInAsAdmin`; open `/admin/categorias` at 1280; demo feeds 1 to 4 (every category Asignada) plus the e2e feeds 650 and 651 render |
 | admin categories, not reviewed | press "Quitar asignación" and confirm on a demo category, then restore it with "Asignar" to the same target, which gives its products their category back (AC 26) |
 | admin categories, empty states | not producible on the shared database except a feed with no import; report not checked otherwise |
 | admin categories, saved, confirm, refused, failed, pending | on the e2e feed (host `e2e-categorias.example`, unapproved) use the data-testids `category-row`, `category-assign`, `category-change`, `category-mark-outside`, `category-remove`, `category-unmark`, `category-result`, `source-cancel`, `source-confirm-yes` |

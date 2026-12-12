@@ -16,7 +16,7 @@ These bind this story and everything built from it.
 - **Roles are enforced on the server (guardrail 3).** The delete is an admin action like every other and checks the role first.
 - **A delete never publishes anything (guardrail 1).** Only a feed that is not approved can be deleted, so its offers were already off the site; no import, seed or delete path makes anything public.
 - **No feed URL anywhere (guardrail 5; US-3.1 ACs 23 to 28).** The feed is named as the list already names it: by its shop and its host, or by its file name for a file feed. Nothing about the deletion goes to a log, and no URL, email or token appears in copy, logs or errors.
-- **Local-only until S2.2.** The admin area is still password-only and is not deployed or reachable from the internet before S2.2 (#23) is done.
+- **Local-only until S2.2.** The admin area is still password-only and is not deployed or reachable from the internet before S2.2 (#23) is done. *Note 2026-12-12: S2.2 is built, so sign-in now also asks for an authenticator code; the admin area is still not deployed before the go-live checklist in `docs/product/mvp.md` is done.*
 - **Admin screens: function and guardrails only.** No phone-width check and no visual polish (the owner's standing rule for `/admin`).
 
 ## Open decisions

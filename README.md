@@ -24,8 +24,9 @@ Open `.env` and fill in:
 - `OWNER_NAME`, `OWNER_NIF`, `OWNER_ADDRESS`, `CONTACT_EMAIL`: needed only for
   the legal pages (`/aviso-legal`, `/privacidad`); any test values work locally.
 - Check `SEED_DEMO_DATA=true` (loads demo shops, feeds and feed-category mappings).
-- Check `AUTH_SECRET` and `SITE_URL=http://127.0.0.1:3010` are present (needed
-  for the admin area).
+- Check `AUTH_SECRET`, `DATA_ENCRYPTION_KEY` and `SITE_URL=http://127.0.0.1:3010`
+  are present (needed for the admin area). A `.env` made before the
+  authenticator code lacks `DATA_ENCRYPTION_KEY`: see section 5.
 
 Never commit `.env`.
 
@@ -60,17 +61,66 @@ docker compose run --rm app import-feeds
 
 ## 5. Admin area
 
-There is no sign-up. Create an admin from the command line (line 1 email,
-line 2 password, 6–128 characters):
+There is no sign-up. An admin signs in with email, password and the six-digit
+code of an authenticator app, and both come from the command line.
+
+**A new admin**, in this order, with the stack running (`npm run stack:up`):
+
+1. Create the account (line 1 email, line 2 password, 12–128 characters; the
+   password below is an invented example, use your own):
+
+   ```sh
+   printf 'admin@example.test\nexample-password-12\n' | docker compose run --rm -T --no-deps app create-admin
+   ```
+
+   Or run `docker compose run --rm app create-admin` and answer the prompts.
+   Running it again with the same email resets the password and clears a lock.
+2. Give the account its authenticator key. At a terminal, type the email at the
+   prompt:
+
+   ```sh
+   docker compose exec app ./docker-entrypoint.sh enrol-admin
+   ```
+
+   The last line it prints is a 32-character key, shown once. In the
+   authenticator app add an account by entering the key by hand, as a
+   time-based key (6 digits, every 30 seconds). There is no QR image. If the
+   stack is not running, `docker compose run --rm app enrol-admin` does the same.
+   Without the key an admin cannot sign in.
+3. Sign in at **http://127.0.0.1:3010/admin/acceso** with the email, the
+   password and the code the app shows. A code works once: if you have just
+   used it, wait for the next.
+
+**An admin who already has an account** (from before the authenticator code)
+keeps the password: run step 2 alone, then sign in with the same password and a
+code. Every admin who was signed in is signed out once when the app is first
+started with this change, and none can sign in until step 2 has run for them.
+Running step 2 again for the same email replaces the key: the old one stops
+working at once and that admin's sessions end.
+
+**Run `enrol-admin` carefully, the key is a secret.** Run it at a terminal,
+never with its output redirected to a file or piped to another program.
+The key stays in the terminal's scrollback and on a shared screen, so clear the
+scrollback or close the terminal tab when you have entered it, and do not share
+your screen while it shows. If the app then refuses every code, check that the
+phone's clock is set automatically. Five wrong codes in a row lock that admin
+for 15 minutes, and a third lock in a row stays until `enrol-admin` or
+`create-admin` is run for the email again.
+
+**An older `.env`** (made before the authenticator code) has no
+`DATA_ENCRYPTION_KEY`, and `env:init` will not touch it. Without the line the
+admin pages show the Unavailable screen to everyone (the public pages are
+unaffected) and `enrol-admin` stops with `DATA_ENCRYPTION_KEY is not set`. Add
+it, from the project folder; the command prints no value and changes nothing if
+the line is there:
 
 ```sh
-printf 'admin@example.test\nchangeme\n' | docker compose run --rm -T --no-deps app create-admin
+node -e "const f=require('fs');const t=f.readFileSync('.env','utf8');if(/^DATA_ENCRYPTION_KEY=/m.test(t)){console.log('already there')}else{f.appendFileSync('.env',(t.endsWith('\n')?'':'\n')+'DATA_ENCRYPTION_KEY='+require('crypto').randomBytes(24).toString('hex')+'\n');console.log('added')}"
 ```
 
-Or run `docker compose run --rm app create-admin` and answer the prompts.
-Running it again with the same email resets the password.
-
-Then sign in at **http://127.0.0.1:3010/admin/acceso**.
+Then run `npm run stack:up` so the app picks it up. The e2e run needs the
+line too. Keep a copy of the value apart from any database backup: if it is lost
+or changed, every admin runs `enrol-admin` again.
 
 - Use `127.0.0.1`, not `localhost`: the origin must match `SITE_URL`, or
   sign-in reports "unavailable".
@@ -79,7 +129,8 @@ Then sign in at **http://127.0.0.1:3010/admin/acceso**.
 - Re-import after changing feeds: `docker compose run --rm app import-feeds`
   (or `--feed <id>` for one feed).
 
-The admin area is password-only for now; do not deploy it publicly.
+Do not deploy the admin area publicly: the go-live checklist in
+`docs/product/mvp.md` comes first.
 
 ## Stop
 

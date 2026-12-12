@@ -15,7 +15,7 @@ These bind this story and everything built from it.
 - **Hide takes things off; it never puts anything on (guardrail 1).** An unhide changes the hidden flag and nothing else. An item whose feed or shop is not approved, a product with no category, or an offer in review stays non-public after an unhide (ACs 43, 44).
 - **Only an admin sets a hidden flag.** No import, seed, mapping save, approval change or API writes one (guardrail 1; ACs 46 to 51, 52 to 54).
 - **Roles are enforced on the server (guardrail 3).** Every new page and action checks the role on the server; the checks in the pages and actions are not the UI's job (ACs 1 to 6).
-- **Local-only until S2.2.** The admin area is still password-only and is not deployed or reachable from the internet before S2.2 (#23) is done (US-3.1 Standing constraints).
+- **Local-only until S2.2.** The admin area is still password-only and is not deployed or reachable from the internet before S2.2 (#23) is done (US-3.1 Standing constraints). *Note 2026-12-12: S2.2 is built, so sign-in now also asks for an authenticator code; the admin area is still not deployed before the go-live checklist in `docs/product/mvp.md` is done.*
 - **No phone width and no visual polish check for admin screens.** Function, copy and the guardrails are checked (the owner's standing rule for admin screens, as in S4.2).
 
 ## Open decisions

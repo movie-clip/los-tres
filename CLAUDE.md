@@ -68,7 +68,8 @@ line here is the owner's call: propose it and stop.
 - **Clicks and analytics:** `/go/<offer>` click log without personal data;
   no ads (0009); no traffic analytics for now (0014)
 - **Admin sign-in:** Better Auth 1.7.12 used as a library, server-stored
-  sessions, no cookie before sign-in (0012)
+  sessions, no cookie before sign-in, and an authenticator-app code checked by
+  a module of our own and enrolled by command (0012)
 - **Styling:** CSS Modules, co-located `*.module.css`; `globals.css` keeps the
   variables and reset (0011)
 - **Feed formats:** CSV or XML, plain or gzip, streamed; XML parsed by `sax`
@@ -101,7 +102,8 @@ steps.
 | import feeds | `npm run import-feeds` (imports every approved feed, CSV or XML, plain or gzip, detected from the bytes, and prints counts and rejected rows; the per-feed output lines (`own_product`, `ean: filled`, `attributes: unparsed`, `removal: skipped`) and the failure codes are specified in `docs/feeds/catalogue-file.md`, and none of them changes the exit code except a failed feed (exit 1); `npm run import-feeds -- --feed <id>` imports one, `--allow-large-removal` after it lifts the `small_import` removal guard (0018), and any other argument form exits 2 with a usage line; a catalogue-file feed (S3.7) is read from `catalogue-files/`, see the "In short" section of `docs/feeds/catalogue-file.md`) | `npm run db:up`, migrated and seeded database, `.env`; for a catalogue-file feed also the file in `catalogue-files/` |
 | new migration | `npm run db:generate -- --name <name>` (`drizzle-kit generate`, writes SQL from `src/db/schema` to `src/db/migrations`; commit it) | nothing, no database |
 | build CLI | `npm run cli:build` (`tsc -p tsconfig.cli.json`, output in `dist/`, git-ignored) | nothing; the three verbs above run it first |
-| create admin | `npm run create-admin` (email, then password, on stdin; no arguments; prints `created` or `updated, sessions ended`) | `npm run db:up`, migrated database, `.env` with `AUTH_SECRET` |
+| create admin | `npm run create-admin` (email, then password of 12 to 128 characters, on stdin; no arguments; prints `created`, `updated, sessions ended` or the latter with `, lock cleared`; it sets the password only, the admin cannot sign in until `enrol-admin` has run) | `npm run db:up`, migrated database, `.env` with `AUTH_SECRET` |
+| enrol admin | `npm run enrol-admin` (email on stdin; no arguments; prints a 32-character key once, never again; replaces any earlier key, ends that admin's sessions and clears any lock; the docs name the safe way to run it, `docs/development/local-setup.md`) | `npm run db:up`, migrated database, `.env` with `AUTH_SECRET` and `DATA_ENCRYPTION_KEY` |
 | e2e | `npm run test:e2e` (`playwright test`; its global setup builds and starts its own Compose project, `los-tres-e2e` by default, and its teardown removes it; see `docs/development/gate-and-ci.md`) | Docker running, `.env` with `SEED_DEMO_DATA=true`, four free loopback ports from `E2E_APP_PORT` (3020), Playwright browser; the development stack is not needed |
 | check | `npm run check` (`lint`, `typecheck`, `db:up`, `test`: all of Vitest; no image build, no Playwright; budget 90 s, 0006 rule 13) | Docker running, `.env` |
 | **gate** | `npm run gate` (`npm run check && npm run test:e2e`; CI runs the same steps in three jobs, see CI in `docs/development/gate-and-ci.md`) | Docker running, `.env` with `SEED_DEMO_DATA=true`, Playwright browser |
@@ -126,7 +128,7 @@ Always:
 - Never commit a real value (the owner identity), a real catalogue file or a collected file (`docs/development/local-setup.md`, `docs/feeds/catalogue-file.md`).
 - No collected file goes in `catalogue-files/` (`docs/feeds/catalogue-file.md`).
 - `LOCAL_COLLECTED_DATA=true` only in the owner's local `.env` (`docs/feeds/catalogue-file.md`).
-- No admin deploy before S2.2 adds a second factor (0012; `docs/development/local-setup.md`).
+- No admin deploy before the go-live checklist in docs/product/mvp.md is done (0012; `docs/development/local-setup.md`).
 - Before any public deploy, `SITE_URL` is the public https origin (`docs/development/search-engines.md`).
 - The deploy keeps a reverse proxy from logging the `/buscar`, `/api/buscar` and `/mi-coche` query string (`docs/development/search-engines.md`).
 - A managed PostgreSQL must allow `CREATE EXTENSION unaccent` (0002; `docs/development/search-engines.md`).

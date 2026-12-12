@@ -76,35 +76,103 @@ fails with this message, on one line:
 
 > e2e setup: the import found no approved feed. Set SEED_DEMO_DATA=true in .env and run the e2e again
 
-The migrate, seed, import and create-admin verbs also run inside the app image
+The migrate, seed, import, create-admin and enrol-admin verbs also run inside the app image
 through Compose, against the Compose database: `docker compose run --rm app migrate`,
 `docker compose run --rm app seed` (always seeds),
-`docker compose run --rm app import-feeds [--feed <id>]` and
-`docker compose run --rm app create-admin`. Scripts and tests add
+`docker compose run --rm app import-feeds [--feed <id>]`,
+`docker compose run --rm app create-admin` and
+`docker compose run --rm app enrol-admin`. Scripts and tests add
 `-T` (no TTY) and `--no-deps` when the stack is already up. Any verb other than
-`server`, `migrate`, `seed`, `import-feeds` and `create-admin` exits 64. The
+`server`, `migrate`, `seed`, `import-feeds`, `create-admin` and `enrol-admin` exits 64. The
 `npm run` forms read `.env` through `node --env-file`, rebuild
 `dist/` first and use the host database; the Compose forms do not need `npm`
 or a host port.
 
-**Admin sign-in (S2.1).** There is no sign-up: an admin is created by
-`create-admin`, which takes **no arguments** (any argument prints a usage line
-and exits 2) and reads the email, then the password, from stdin (prompted on a terminal, lines 1
-and 2 when piped; prompts, limits, output and exit codes are in
-`src/cli/create-admin.ts`). Running it for an existing email replaces the password
-and ends that admin's sessions: this is also the password recovery.
+**Admin sign-in (S2.1, S2.2).** There is no sign-up. An admin signs in with
+email, password and the six-digit code of an authenticator app (0012, amendment
+of 2026-12-12), and two commands make that possible. Neither takes an
+argument (any argument prints a usage line and exits 2), and both read from stdin
+(prompted on a terminal, line 1 piped).
 
-`.env` needs two settings for the admin area, both written by `npm run env:init`:
-`AUTH_SECRET` (generated, at least 32 characters) and `SITE_URL`
-(`http://127.0.0.1:<APP_PORT>`). A `.env` created before S2.1 lacks both and
-`env:init` will not touch it: add them by hand and run `docker compose up -d`.
-`SITE_URL` must be exactly the origin the browser uses, so open the admin at
-`127.0.0.1`, not `localhost`; a different origin makes sign-in answer
-"unavailable". Without them the admin pages show the Unavailable screen and
-public pages are unaffected; the gate's e2e (`tests/e2e/admin.spec.ts`) fails
-until `AUTH_SECRET` is set (its e2e app takes `SITE_URL` from `E2E_APP_PORT`, not
-from `.env`). The e2e setup creates one admin, `e2e-admin@example.test`, once, in
-the e2e stack's own database through `create-admin`; every admin spec signs in as it,
-and the one `create-admin` test of `admin.spec.ts` uses an email of its own. The
-development database gets no e2e admin. **S2.1 is password-only: do not
-deploy the admin area before S2.2 adds a second factor** (0012).
+- `create-admin` creates the account or replaces its password, and reads the
+  email, then the password (12 to 128 characters; lines 1 and 2 when piped;
+  prompts, limits, output and exit codes are in `src/cli/create-admin.ts`).
+  Running it for an existing email replaces the password, ends that admin's
+  sessions and clears a lock: this is also the password recovery. It does not
+  touch the authenticator key.
+- `enrol-admin` reads the email, makes a new key, stores it encrypted and prints it
+  once as 32 characters, the last line of its output (the other lines, and the
+  refusals with exit 2, are in `src/cli/enrol-admin.ts`). It replaces any earlier key at
+  once, ends that admin's sessions and clears a lock. The key works as soon as the
+  command ends: there is no first code to confirm it, so a wrong scan locks that
+  admin out until the command runs again. An admin with no key cannot sign in.
+
+**The order, for a new admin:** `npm run stack:up`, then `create-admin`, then
+`enrol-admin`, then enter the key in the authenticator app (by hand, as a
+time-based key with 6 digits every 30 seconds; there is no QR image), then
+sign in at `/admin/acceso` with the email, the password and the code. **For an
+admin who already has an account**, `enrol-admin` alone: the password stays as it
+was, and the admin signs in with it and a code. Every admin account made before
+the authenticator code is in that case: none can sign in until `enrol-admin` has
+run for it, and applying the change (the migration, on the next app start)
+ends every admin session once.
+
+**Run `enrol-admin` the safe way.** Inside the running app container first:
+
+```
+docker compose exec app ./docker-entrypoint.sh enrol-admin
+```
+
+(`exec` does not go through the image's entrypoint, so the script is named.)
+When the stack is not up, a one-off container second:
+`docker compose run --rm app enrol-admin` (add `--no-deps` when the database is
+already running). Type the email at the prompt, not on the command line: shell
+history keeps the command line. Never redirect its output to a file or pipe it
+to another program, because the key would stay on disk. Where the key can stay
+without you meaning it to: the terminal's scrollback (clear it, or close the tab,
+once the key is in the app) and any screen sharing or recording while it
+shows. The application never shows the key again; if it is lost, run the command
+again. The key is no secret from whoever runs the command; that is accepted for a
+team of three. A script that needs it (the tests do) pipes the email in with
+`-T` and keeps the key in memory only.
+
+When every code is refused for an admin whose key was just entered, check
+the phone's clock first: a phone whose clock is not set automatically drifts, and
+a code more than one 30-second step away is refused. Each wrong code sent with
+the right password counts: five in a row lock that admin for 15 minutes, and a third
+lock in a row holds until `enrol-admin` or `create-admin` is run for that email.
+
+`.env` needs three settings for the admin area, all written by `npm run env:init`:
+`AUTH_SECRET` (generated, at least 32 characters), `DATA_ENCRYPTION_KEY`
+(generated, at least 32 characters, and not the same value as `AUTH_SECRET`; it
+encrypts the authenticator keys in the database) and `SITE_URL`
+(`http://127.0.0.1:<APP_PORT>`). A `.env` created before S2.1 lacks `AUTH_SECRET` and `SITE_URL`, and one created before S2.2
+lacks `DATA_ENCRYPTION_KEY`; `env:init` will not touch an existing `.env`: add
+them by hand and run `docker compose up -d`. For the key, this command, run from
+the project folder, appends the line with a generated value, prints no value, and
+changes nothing when the line is already there (tried in PowerShell and in
+Git Bash):
+
+```
+node -e "const f=require('fs');const t=f.readFileSync('.env','utf8');if(/^DATA_ENCRYPTION_KEY=/m.test(t)){console.log('already there')}else{f.appendFileSync('.env',(t.endsWith('\n')?'':'\n')+'DATA_ENCRYPTION_KEY='+require('crypto').randomBytes(24).toString('hex')+'\n');console.log('added')}"
+```
+
+Do it in every checkout that runs this code. Keep a copy of the value in the
+password manager, apart from any database backup: with the value, a backup's
+keys decrypt, and if it is lost or changed no stored key opens, every admin
+refuses with the usual message, and each runs `enrol-admin` again (sessions are
+unaffected). `SITE_URL` must be exactly the origin the browser uses, so open the
+admin at `127.0.0.1`, not `localhost`; a different origin makes sign-in answer
+"unavailable". Without a setting the admin pages and the sign-in page show the
+Unavailable screen to everyone, `enrol-admin` exits 1 with `failed (DATA_ENCRYPTION_KEY is not set)`
+and public pages are unaffected. The gate's e2e (`tests/e2e/admin.spec.ts`
+and every admin spec) fails until both `AUTH_SECRET` and
+`DATA_ENCRYPTION_KEY` are set in `.env` (its e2e app takes `SITE_URL` from
+`E2E_APP_PORT`, not from `.env`); a spec that makes its session directly names
+both settings, `admin.spec.ts` says only `enrol-admin exited 1`. The e2e setup creates
+two admins in the e2e stack's own database through `create-admin`:
+`e2e-admin@example.test`, whose sessions every admin spec makes directly without the
+form, and `e2e-code-admin@example.test`, which the tests that sign in with a code
+enrol again first; the one `create-admin` test of `admin.spec.ts` uses an email of
+its own. The development database gets no e2e admin. **Do not deploy the admin
+area before the go-live checklist in `docs/product/mvp.md` is done** (0012).

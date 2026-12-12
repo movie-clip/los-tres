@@ -111,3 +111,150 @@ In production it equals the browser origin anyway, so before a public deploy it
 must be the public https origin. When unset, public pages still work, without a
 canonical or a `Sitemap:` line, and the sitemap answers 503. The decision above
 is otherwise unchanged.
+
+## Amendment 2026-12-12 (S2.2, the second factor)
+
+Owner rulings of 2026-12-12, run 2026-12-12-23-admin-totp, issue #23. This adds
+the authenticator code and the lock that the first version left to S2.2, and it
+changes the password minimum from 6 to 12 for new passwords.
+Everything above this amendment stays, except the three sentences listed under
+"Corrected".
+
+### Decision
+
+- **Every admin sign-in needs an authenticator-app code (TOTP).** It is a
+  module of our own in `src/server/auth`, not the `twoFactor` plugin of Better
+  Auth. The plugin sets a pending cookie between the password and the code,
+  inserts and deletes a session row before the code is checked, accepts the
+  same code twice, lets an admin who has not enrolled in with the password
+  alone, and cannot enrol or reset from the command line. It was read and run,
+  and not chosen. Better Auth stays a library behind `auth.api`; no HTTP
+  handler is mounted. The password and the code are both checked before any
+  session exists. The framework's password-only sign-in is switched off and no
+  file calls it; a test fails if one does.
+- **One page, three fields.** Email, password and code are posted together to
+  the sign-in action. There is no second step. Every refusal (wrong password,
+  unknown email, wrong code, a code already used, no second factor, a locked
+  account, a stored secret that cannot be read) shows the same message, sets no
+  cookie and does not say which factor was wrong. A fixed line on the page,
+  the same for everyone, explains the code and the lock. The form works without
+  script.
+- **No new cookie.** The only cookie is `admin.session_token`, set after both
+  checks. Nothing sets a cookie before a successful sign-in. This keeps "No
+  cookie before sign-in" above, decisions 0009 and 0014 and the privacy page
+  true as written.
+- **The code:** six digits, 30-second steps, SHA-1, as authenticator apps
+  default. The codes of the previous, the current and the next step are
+  accepted. A code is accepted once: the last accepted step is stored for each
+  admin, and a code is accepted only when its step is greater than that, in one
+  conditional update that also inserts the session row, so two requests with
+  the same code at the same moment cannot both pass.
+- **An admin with no second factor cannot sign in.** They get the same refusal
+  as any other failure. There is no self-enrolment page.
+- **The lock.** Wrong codes, and codes already used, sent together with the
+  right password are counted. Wrong passwords, unknown emails and admins with no
+  second factor are not counted, so a person who knows only an email cannot lock
+  an admin out. The count is taken before the code is checked, so requests
+  sent at the same moment cannot be checked more often than the limit allows.
+  Five wrong codes in a row lock that account for 15 minutes. A third lock in a
+  row, with no right code between, stays until a command clears it. A right code
+  resets the count and the number of locks. While an account is locked, a right
+  code is refused with the usual refusal, nothing is counted and the lock is not
+  lengthened. The state is stored with the admin's second-factor data and holds
+  counts and times only, nothing about the caller. Starting a lock, and starting
+  the hard stop, each write one log line with a short code, no email and nothing
+  about the caller.
+- **Every failure does the same work.** An unknown email, a wrong password, a
+  wrong or spent code, an admin with no second factor and a locked account each
+  perform the same number of password hashes and database statements (a dummy
+  hash and a dummy secret stand in where an account or a secret is missing). This
+  is tested by counting operations, not by timing.
+- **A lost phone** is fixed by command on the server only. There are no
+  recovery codes.
+- **Enrolment is by command only.** `create-admin` is unchanged for the account
+  and the password. A second command, `enrol-admin`, takes an email on standard
+  input and no argument, makes a new key, stores it, ends that admin's sessions,
+  clears that admin's lock and prints the key once, as 32 characters of text. It
+  prints no email, no password and no link. The key works at once; there is no
+  pending state, so a wrong scan locks that admin out until the command runs
+  again. Nothing in the application shows the key again. No QR image is made.
+  The docs name the safe way to run the command: inside the running app
+  container first, a `run --rm` second, never redirected to a file, with the
+  terminal's scrollback and screen sharing named as places the key can stay.
+  Running `create-admin` again for an existing email also clears a lock.
+- **The key is encrypted at rest** with `symmetricEncrypt` from
+  `better-auth/crypto`, under a key kept in its own setting, `DATA_ENCRYPTION_KEY`,
+  a different value from `AUTH_SECRET`, at least 32 characters, generated by
+  `env:init`. A database
+  dump shows the ciphertext, the last step used, the count of wrong codes, the
+  number of locks and the lock end. With the key as well, the secret decrypts, so
+  a backup is never kept beside the key. When the key setting is missing, the
+  admin pages show the Unavailable screen to everyone and the public pages are
+  unaffected. When the key is changed or lost, no stored secret can be read, the
+  sign-in gives the usual refusal with a short code in the server log, and each
+  admin enrols again by command; sessions are unaffected. The same setting is the
+  one feed-URL encryption (S10.3) is expected to use; this amendment encrypts no
+  feed address.
+- **Sessions made before this amendment** end once, when the database change
+  that ships with it is applied. Everyone signed in is signed out. After that,
+  only a successful sign-in with a code makes a session. The enrol command ends
+  the sessions of the admin it names.
+- **Passwords.** The `create-admin` command refuses a password shorter than 12
+  characters. Sign-in applies no minimum, so a password made before this
+  amendment keeps signing in until it is replaced. Sign-in refuses a password of
+  more than 128 characters like any wrong password, without hashing it. This
+  replaces the minimum of 6 for new passwords.
+- **No new dependency.** The code is written on `node:crypto` and tested
+  against the public RFC 6238 test vectors.
+
+### Corrected
+
+- "Whoever can read the database can use live sessions" is wrong. The cookie
+  holds the token and a signature made with `AUTH_SECRET`; the token alone,
+  signed with another secret, or sent as a bearer header gives no session. A
+  database dump alone opens no session. A dump together with `AUTH_SECRET` does.
+  Hashing the session token is not part of this amendment; it stays a later
+  hardening and becomes worth doing if backups leave the server beside
+  `AUTH_SECRET`.
+- "S2.1 is password-only and local only. The admin area must not be deployed
+  before S2.2" now reads: this amendment removes that one reason. The other items
+  of `docs/product/mvp.md` § Before going live remain, among them feed-URL
+  encryption (S10.3). This amendment deploys nothing and changes no server.
+- "TOTP is chosen at S2.2; the `twoFactor` plugin is the expected path" now
+  reads: TOTP is chosen and the plugin is not used. "Lockout belongs to S2.2"
+  is done here.
+
+### What stays unprotected
+
+- Passwords can be guessed without limit. Nothing counts wrong passwords and
+  nothing about the caller is stored, so nothing can slow one caller. Each try
+  costs the server about 75 ms of one processor core. The strength of the
+  password is the only guard on that step.
+- A guess at the code hits about 3 times in a million, because three codes are
+  valid at once. Between two real sign-ins of an admin, an attacker fits at most
+  14 guesses before the third lock stops them, about 4 in 100,000. A real
+  sign-in resets the count, so the same round can start again.
+- A person who has an admin's password can lock that admin out on purpose, and
+  after three locks only the command opens it.
+- Someone who sends many sign-ins at the same moment with the right password
+  can, by careful timing, notice that they wait for each other, which wrong
+  passwords do not. It costs them a lock each time, and the third lock stops
+  them.
+- The person who runs the enrol command sees the key.
+- A stolen live session is not touched by this amendment; a session lasts 8
+  hours, absolute.
+- A shared team password in front of the admin on a server, if one exists, is
+  outside this repository and is not a second factor.
+- Nothing here changes a public page, or adds a visitor account, a passkey, an
+  email or SMS code, a recovery code or a screen to manage admins.
+
+### Consequences
+
+- One new table and migration, which also ends every existing admin session
+  once; one new setting, `DATA_ENCRYPTION_KEY`; one new command, listed in the
+  entrypoint, `package.json`, `CLAUDE.md` and `docs/development/local-setup.md`.
+- Every admin account must be enrolled before it can sign in again, and a
+  `.env` made before this amendment needs the new setting.
+- An admin can sign in once per 30-second step.
+- Tests that need a session make it directly; tests of sign-in use a secret
+  invented inside the test and never written to disk or to output.

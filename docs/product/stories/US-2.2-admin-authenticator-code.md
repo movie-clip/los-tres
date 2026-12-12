@@ -1,15 +1,15 @@
 # S2.2 Admin signs in with an authenticator-app code
 
-Status: **proposed, not approved.** Drafted on 2026-12-12 from the framing the owner answered the same day (run `2026-12-12-23-admin-totp`, decisions D-1 to D-21, cited below as D-n and restated in words in § Owner rulings, so this file reads without the run). Nothing is built. The owner approves this text before any build. Board status follows the human's own move.
+Status: **approved 2026-12-12 (D-22) and built, pending the merge.** Drafted on 2026-12-12 from the framing the owner answered the same day (run `2026-12-12-23-admin-totp`, decisions D-1 to D-25, cited below as D-n and restated in words in § Owner rulings, so this file reads without the run). The build is on branch `23-admin-authenticator-code`; the integration, design and acceptance reviews passed. A human merges. Board status follows the human's own move.
 Epic: E2 Admin access (#10) · Priority: P1 · Size: L proposed (the board's size is the human's)
-Issue: #23 · Tickets: T2.2.1 to T2.2.6, proposed (§ Tickets); the issues are created by the orchestrator after approval
+Issue: #23 · Tickets: T2.2.1 (#661), T2.2.2 (#662), T2.2.3 (#663), T2.2.4 (#664), T2.2.5 (#665), T2.2.6 (#666) (§ Tickets)
 Depends on: S2.1 (#22, admin sign-in; built). No open dependency.
 Blocks: one line of the go-live checklist (`docs/product/mvp.md` § Before going live, "Admin second factor"). It is necessary for deploying the admin area, not sufficient: feed-URL encryption (S10.3) and the rest of the checklist remain.
-Source: issue #23 (its text was not available to this draft; the issue wins where the two differ); the owner's request of the run (cited as "the request"); decisions D-1 to D-21 of the run; the delivery brief `03-product.md`, the recon `01-recon.md` and the framework recon `02-recon.md` of the run; `docs/decisions/0012-admin-authentication.md` (with 0009, 0014 and 0006); `docs/product/mvp.md` § Admin area and § Before going live; `docs/product/stories/US-2.1-admin-sign-in.md`; guardrails 3 and 5.
+Source: issue #23 (its text was read after the draft, by the orchestrator, and matches this story); the owner's request of the run (cited as "the request"); decisions D-1 to D-21 of the run; the delivery brief `03-product.md`, the recon `01-recon.md` and the framework recon `02-recon.md` of the run; `docs/decisions/0012-admin-authentication.md` (with 0009, 0014 and 0006); `docs/product/mvp.md` § Admin area and § Before going live; `docs/product/stories/US-2.1-admin-sign-in.md`; guardrails 3 and 5.
 
 ## Open decisions
 
-Neither point blocks ticketing. Each carries one recommendation.
+Neither point blocked ticketing. Each carries one recommendation. OD-2 was approved on 2026-12-12 (D-22); OD-1 is still unanswered.
 
 - **OD-1. The demo server's shared team password (D-12 is unanswered).** The owner ruled that it is left as it is and not counted as a second factor. The fact is still missing: does such a server exist, and is the admin reachable on it? This story does not depend on the answer and changes no server. Recommendation: the owner says it in one line. If the admin is reachable on such a server, that sits against the standing rule "No admin deploy before the go-live checklist is done" and is the owner's to handle outside this story.
 - **OD-2. The final text of the amendment to decision 0012 and of the two `CLAUDE.md` lines (D-13 approved the direction; the wording comes with the story).** Both are written in full in the run's report `04-story.md`, § "Amendment to decision 0012, final text" and § "CLAUDE.md lines, final text". `CLAUDE.md` says a change to a Stack line is the owner's call. Recommendation: approve both with this text. If refused, only the docs ticket (T2.2.6) changes; the code tickets do not wait on it.
@@ -41,6 +41,8 @@ The owner answered "yes to all" on 2026-12-12 to the framing's Q1 to Q14 (D-1 to
 | D-19 | Every failure does the same work, tested by counting operations, not by timing | no | 44 |
 | D-20 | Starting a lock writes one log line with no email and nothing about the caller | no | 57 |
 | D-21 | Running `create-admin` again also clears a lock | no | 14 |
+
+Rulings after this table was written, all of 2026-12-12: D-22, the owner approved this text, the amendment to 0012 (its introduction also says the password minimum changes) and the two `CLAUDE.md` lines. D-23, the framework's password-only sign-in is switched off and no file calls it, which replaces "exactly one place" in D-1 and in AC 45, and the conditional update of a code also inserts the session. D-24, many simultaneous sign-ins with the right password can be told apart by careful timing; this is accepted and written in 0012 under "What stays unprotected". D-25, the fixed line keeps the sentence that each code works once (AC 26).
 
 ## Standing constraints
 
@@ -139,7 +141,7 @@ The form
 23. Submitting a code that is not six digits shows a Spanish message for that field, performs no account lookup and starts nothing.
 24. After any refusal the email stays in its field and the password and the code fields are empty.
 25. Every string of the new field, its messages and the fixed line comes from the es-ES message files, in the admin section, with no inline string, and none of the words banned in admin copy by the existing wording test.
-26. A fixed line on the sign-in page tells everyone that the code comes from the authenticator app and that repeated wrong codes lock the account for a while. It is the same text in every state of the page, before and after a refusal, and for every account.
+26. A fixed line on the sign-in page tells everyone that the code comes from the authenticator app, that each code works once ("Cada código sirve una sola vez: si acabas de usarlo, espera al siguiente.", approved, D-25) and that repeated wrong codes lock the account for a while. It is the same text in every state of the page, before and after a refusal, and for every account.
 27. With script off, posting the three fields signs in with a right set (redirect to the admin shell with the session cookie), and shows the refusal block with the email kept for every refusal kind (AC 29).
 28. A sign-in posted from another origin, or from none, is refused as in S2.1, with the code field present.
 
@@ -167,7 +169,7 @@ The same work on every failure
 
 43. The password check and the code check both finish before any session record exists: after any refusal the admin sessions hold no new record and no record was created and deleted along the way.
 44. Every failure kind of AC 29 does the same number of password hashes and of database statements, measured by counting them and not by timing. An unknown email hashes a dummy password and checks a dummy key.
-45. The framework's password-only sign-in can be called from exactly one place in the application, and a test fails when a second place calls it.
+45. The framework's password-only sign-in is switched off and cannot be called from any place in the application, and a test fails when a place calls it (D-23).
 46. Nothing in the application can sign an admin in with a password alone.
 
 Sessions made before the change
@@ -246,7 +248,7 @@ Test targets (core § 2) with what each must cover. The tech lead settles each o
 - The origin test (line 176): the raw post carries the code field; the own-origin post sets the session cookie (ACs 27, 28).
 - The one cookie test (line 230): signs in with a code and still sees exactly one cookie with the same attributes (AC 35).
 
-The four assertions that would fail on a second cookie or a second step (`admin.spec.ts` lines 158, 198, 211, 263) stay true as written, except line 198, which gains the code field. The existing browser tests that only need an admin page get their session without the form (D-17); the setup that makes those sessions and the enrolled admins for the four tests above is test work (T2.2.4). `createAdminWithCommand` stays called once, in `admin.spec.ts`. The real `Total` is printed by `npx playwright test --list` at integration; a static count made during framing read 74.
+The four assertions that would fail on a second cookie or a second step (`admin.spec.ts` lines 158, 198, 211, 263) stay true as written, except line 198, which gains the code field. The existing browser tests that only need an admin page get their session without the form (D-17); the setup that makes those sessions and the enrolled admins for the four tests above is test work (T2.2.4). `createAdminWithCommand` stays called once, in `admin.spec.ts`. The real `Total`, printed by `npx playwright test --list` at integration, is 76.
 
 **Check time.** Before, measured on this tree during framing: 94.4, 91.3 and 97.0 s for `npm run check`, all over the 90 s budget (Vitest 74.4 to 79.9 s of it). **After is owed at integration**: the integration review wraps its one `npm run check` in `time` and reports it next to these numbers. The framing estimated the change between minus 2 s and plus 2 s (the direct session helper saves one 75 ms password check per sign-in in about 30 files; the sign-in tests with codes add some), an estimate, not a measurement. The budget is not changed, the worker count is not changed, no test is removed, and under 0006 rule 14 a step over its budget never blocks this story.
 
@@ -271,4 +273,3 @@ The docs lane reconciles from the actual diff: `docs/decisions/0012-admin-authen
 - Names of the storage, the key setting and the functions are the design pass's; only the command's working name `enrol-admin` is fixed here, and the docs follow whatever the build settles.
 - Every existing admin account, including the five in the development database and the team's, cannot sign in until the enrol command has been run for it (AC 33), and everyone signed in is signed out once when the change is applied (AC 48). Every `.env` made before this story, in every checkout, needs one new line (AC 75).
 - The pull request body carries `Closes #23` and a line for every ticket the run creates.
-- The 74 against 76 difference in the static count of browser tests is not explained; the integration review prints the real `Total`.

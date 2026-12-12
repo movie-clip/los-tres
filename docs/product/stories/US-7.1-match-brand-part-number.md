@@ -19,7 +19,7 @@ These bind this story and everything built from it.
 - **Product text is written once.** Attaching an offer never rewrites a product's title, brand, part number, EAN or description (`mvp.md` § Product and offers; TD-23 in `src/server/importer/index.ts`). The title and description a visitor sees stay the first feed's for as long as its offer is public on the product page; otherwise US-7.7 (#334) decides which feed's text is shown.
 - **Guardrail 1.** Matching decides which product an offer belongs to and publishes nothing. A converged offer, and an offer that became its own product, is public only under the usual rule: its feed and shop approved, its offer and its product not hidden, the product mapped to a category. No import, seed or matching outcome unhides, approves or maps anything.
 - **Guardrail 4.** Matching reads and writes no price. Every price on a converged page is its own offer's integer cents in EUR, IVA included.
-- **Local-only until S2.2.** The admin area is not deployed before S2.2; this story adds no admin screen.
+- **Local-only until S2.2.** The admin area is not deployed before S2.2; this story adds no admin screen. *Note 2026-12-12: S2.2 is built, so sign-in now also asks for an authenticator code; the admin area is still not deployed before the go-live checklist in `docs/product/mvp.md` is done.*
 
 ## Open decisions
 
