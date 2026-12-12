@@ -6,6 +6,7 @@ import {
   RECENT_CARS_MAX,
   forgetCar,
   forgetSelectedCar,
+  forgetUnrecognisedCar,
   isSlugShaped,
   readStoredCar,
   readStoredCars,
@@ -240,6 +241,22 @@ describe('car-storage: forgets (S19.9 row 5)', () => {
     const store = stubStorage({ [CAR_STORAGE_KEY]: `${A},${B}` });
     forgetCar(C);
     expect(store.get(CAR_STORAGE_KEY)).toBe(`${A},${B}`);
+  });
+});
+
+describe('car-storage: the unknown-car clear (S19.9 AC 17)', () => {
+  it('forgets the unrecognised car only, and writes nothing when it is not held', () => {
+    const known = new Set([A, B]);
+    const R = 'marca-r-retirado-9-motor-9';
+    const O = 'marca-o-otro-8-motor-8';
+    const store = stubStorage({ [CAR_STORAGE_KEY]: `${R},${A},${O}` });
+
+    forgetUnrecognisedCar(null, known);
+    forgetUnrecognisedCar(C, known);
+    expect(store.get(CAR_STORAGE_KEY)).toBe(`${R},${A},${O}`);
+
+    forgetUnrecognisedCar(R, known);
+    expect(readStoredCars()).toEqual({ cars: [A], selected: null });
   });
 });
 
