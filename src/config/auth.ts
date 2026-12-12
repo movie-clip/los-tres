@@ -36,8 +36,8 @@ export function getAuthSecret(): string {
 }
 
 /**
- * The secret that encrypts the admins' authenticator keys in the database
- * (DATA_ENCRYPTION_KEY, US-2.2). Read on every call, never at module load. A
+ * The secret that encrypts the admins' authenticator keys (US-2.2) and the feed
+ * addresses (US-10.3) in the database (DATA_ENCRYPTION_KEY). Read on every call, never at module load. A
  * value of its own: one that equals AUTH_SECRET is refused, so a leak of one
  * does not give the other. Throws `KeySettingError`. Never log the value.
  */

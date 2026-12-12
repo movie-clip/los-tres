@@ -19,7 +19,7 @@ import { seedDemoData } from '@/server/seed';
 import { demoCategoryMappings } from '@/server/seed/demo-data';
 
 import { DEMO_COUNTS, DEMO_FEED_URLS, DEMO_SHOPS } from '../fixtures/demo';
-import { insertFeed, insertOffer, insertProduct, insertShop } from '../support/catalogue';
+import { addressOf, insertFeed, insertOffer, insertProduct, insertShop } from '../support/catalogue';
 import { categoryForm } from '../support/categories';
 import { resetDatabase } from '../support/db';
 
@@ -271,7 +271,9 @@ describe('the derived demo marker (S3.1, AC 35)', () => {
       form({ shopId: String(demoShop.id), networkId: String(demoNetwork.id), url: 'https://feeds.example/real.csv' }),
     );
     expect(result.status).toBe('written');
-    const created = (await getDb().select().from(feeds).where(eq(feeds.url, 'https://feeds.example/real.csv')))[0];
+    const createdId = result.status === 'written' ? result.id : 0;
+    const created = (await getDb().select().from(feeds).where(eq(feeds.id, createdId)))[0];
+    expect(await addressOf(created)).toBe('https://feeds.example/real.csv');
     expect(created).toMatchObject({ isDemo: false, isApproved: false, sourceType: 'affiliate_network' });
   });
 

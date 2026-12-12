@@ -120,7 +120,24 @@ node -e "const f=require('fs');const t=f.readFileSync('.env','utf8');if(/^DATA_E
 
 Then run `npm run stack:up` so the app picks it up. The e2e run needs the
 line too. Keep a copy of the value apart from any database backup: if it is lost
-or changed, every admin runs `enrol-admin` again.
+or changed, every admin runs `enrol-admin` again, and every affiliate feed's address is typed again and approved again.
+
+**Feed addresses are encrypted (S10.3).** The same key encrypts every https feed
+address in the database; demo values and file names stay plain. The first start
+of this version on a database that holds an https feed address, a real or an
+invented one, seals it and needs the key then; a database with only demo values
+and file names needs nothing. Each checkout has its own database and its own `.env`. Before the first
+start: make no new copy of that database and delete the dumps you do not need,
+check the `.env` has `DATA_ENCRYPTION_KEY`, and keep a copy of it in the password
+manager, apart from any backup. At the first start, do not run `import-feeds`:
+the conversion waits for it. Expect `migrate: sealed N feed addresses` (after `npm run stack:up`, read it with
+`docker compose logs app`; `npm run db:migrate` prints it directly); if you see
+`migrate: failed (DATA_ENCRYPTION_KEY is not set)`, set the key and start again
+(nothing was sealed, the SQL changes stay). After it, open `/admin/tiendas` and
+import one real feed to see its address opens; if a plain copy of the database
+left your control, replace the real API key at the network, type the new address
+in the feed's edit form and approve the feed again. The full steps are in
+`docs/development/local-setup.md`.
 
 - Use `127.0.0.1`, not `localhost`: the origin must match `SITE_URL`, or
   sign-in reports "unavailable".

@@ -870,9 +870,16 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
   // S3.7 settles the same list: a catalogue-file feed is created and edited by
   // the two shipped writers in sources.ts, so [WRITER, SEED] does not grow, and
   // the file name, which lives in `feeds.url`, is confined by the rules below.
+  // US-10.3 (T10.3.5, AC 31): migrate's conversion is the third writer, of the two address columns of feeds
+  // and nothing else. The address is sealed and opened in one module, and each caller of it is named below.
   const WRITER = 'src/server/admin/sources.ts';
   const MASK = 'src/server/admin/feed-host.ts';
   const SEED = 'src/server/seed/index.ts';
+  const CONVERSION = 'src/db/feed-addresses.ts';
+  const MIGRATE = 'src/db/migrate.ts';
+  const SEALING = 'src/server/auth/feed-address.ts';
+  const IMPORTER = 'src/server/importer/index.ts';
+  const FEED_SCHEMA = 'src/db/schema/sources.ts';
 
   const writesSourceTable = (code: string): boolean =>
     /\.(insert|update)\(\s*(shops|feeds|networks)\s*\)/.test(code) ||
@@ -890,11 +897,11 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
           deletesShopOrNetwork(code) || deletesFeedsRaw(code) || (deletesFeedsBuilder(code) && file !== WRITER),
       )
       .map(({ file }) => file);
-  const namesFeedUrl = (code: string): boolean => /(feeds|offers)\.url|\burl\s*:/.test(code);
-  const namesFeedColumn = (code: string): boolean => /\bfeeds\.url\b/.test(code);
+  const namesFeedUrl = (code: string): boolean => /(feeds|offers)\.url|\burl\s*:|\bsealedUrl\b/.test(code);
+  const namesFeedColumn = (code: string): boolean => /\bfeeds\.(url|sealedUrl)\b/.test(code);
   const isClientFile = (code: string): boolean => /^\s*['"]use client['"]/.test(code);
   const clientNamesUrl = (code: string): boolean =>
-    isClientFile(code) && /(feeds|offers)\.url|\burl\s*:|\.url\b/.test(code);
+    isClientFile(code) && /(feeds|offers)\.url|\burl\s*:|\.url\b|\bsealedUrl\b/.test(code);
 
   // Deliberate (issue #25, S2.4): the product screens and their actions are in this
   // scope too, so an offer address cannot reach the admin product code. Tightening only.
@@ -903,12 +910,12 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
     file.startsWith('src/app/admin/(shell)/tiendas/') ||
     file.startsWith('src/app/admin/(shell)/productos/');
 
-  it('writes networks, shops and feeds only in the admin writer and the seed, and the writer writes all three (S3.1, AC 30)', () => {
+  it('writes networks, shops and feeds only in the admin writer, the seed and the conversion, and the writer writes all three (S3.1, AC 30; US-10.3, AC 31)', () => {
     const found = sources()
       .filter(({ code }) => writesSourceTable(code))
       .map(({ file }) => file)
       .sort();
-    expect(found).toEqual([WRITER, SEED]);
+    expect(found).toEqual([CONVERSION, WRITER, SEED]);
     const code = sources().find(({ file }) => file === WRITER)?.code ?? '';
     for (const table of ['networks', 'shops', 'feeds']) {
       expect(code).toMatch(new RegExp(`\\.insert\\(\\s*${table}\\s*\\)`));
@@ -929,7 +936,7 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
     ]
       .filter(({ code }) => writesSourceTable(code))
       .map(({ file }) => file)
-      .filter((file) => ![WRITER, SEED].includes(file));
+      .filter((file) => ![CONVERSION, WRITER, SEED].includes(file));
     expect(found).toEqual(['src/app/admin/(shell)/tiendas/x.ts']);
   });
 
@@ -961,15 +968,11 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
     expect(code).not.toMatch(/\bexport\s*(\{|default\b|\*)/);
   });
 
-  it('reads feeds.url only in the schema, the importer, the seed and the admin writer (S3.1)', () => {
-    const found = offenders(
-      /\bfeeds\.url\b/,
-      (file) =>
-        file.startsWith('src/db/schema/') ||
-        file.startsWith('src/server/importer/') ||
-        file.startsWith('src/server/seed/') ||
-        file === WRITER,
-    );
+  it('reads the address columns of feeds only in the schema, the conversion, the importer, the seed and the admin writer (S3.1; US-10.3, AC 31)', () => {
+    const found = sources()
+      .filter(({ code }) => namesFeedColumn(code))
+      .map(({ file }) => file)
+      .filter((file) => ![FEED_SCHEMA, CONVERSION, IMPORTER, SEED, WRITER].includes(file));
     expect(found).toEqual([]);
     const code = sources().find(({ file }) => file === WRITER)?.code ?? '';
     expect(code).toMatch(/\bfeeds\.url\b/);
@@ -999,12 +1002,79 @@ describe('seams (guardrails 3 and 5, US-2.1 admin sign-in)', () => {
     // The column rule reports a file outside its list.
     expect(namesFeedColumn('db.select({ u: feeds.url })')).toBe(true);
     expect(namesFeedColumn('db.select({ u: offers.url })')).toBe(false);
+    expect(namesFeedColumn('db.select({ u: feeds.sealedUrl })')).toBe(true);
+    expect(namesFeedUrl('return { host, sealedUrl };')).toBe(true);
+    expect(clientNamesUrl("'use client';\nconst u = feed.sealedUrl;")).toBe(true);
     // A client file that names the address in any form is reported; a server file is not.
     expect(clientNamesUrl("'use client';\nconst p = { url: props.url };")).toBe(true);
     expect(clientNamesUrl("'use client';\nconst u = feed.url;")).toBe(true);
     expect(clientNamesUrl('"use client"\nconst p = { url: x };')).toBe(true);
     expect(clientNamesUrl("'use client';\nconst p = { host: props.host };")).toBe(false);
     expect(clientNamesUrl('const p = { url: x };')).toBe(false);
+  });
+
+  // US-10.3, AC 31: who may seal, open or name a sealed address, and who may ask for the key.
+  const SEALING_RULES: { name: string; pattern: RegExp; allowed: string[] }[] = [
+    {
+      name: 'the encryption key',
+      pattern: /\bgetDataEncryptionKey\b/,
+      allowed: [
+        'src/config/auth.ts',
+        'src/server/auth/actions.ts',
+        SEALING,
+        'src/server/auth/guard.ts',
+        'src/server/auth/second-factor.ts',
+      ],
+    },
+    {
+      name: 'the sealing of an address',
+      pattern: /\bsealFeedAddress\b/,
+      allowed: ['src/cli/migrate.ts', MIGRATE, WRITER, SEALING],
+    },
+    { name: 'the opening of an address', pattern: /\breadFeedAddress\b/, allowed: [WRITER, SEALING, IMPORTER] },
+    { name: 'the sealed text', pattern: /\bsealedUrl\b|\bsealed_url\b/, allowed: [CONVERSION, FEED_SCHEMA, WRITER, SEALING, IMPORTER] },
+  ];
+  const namedIn = (entries: { file: string; code: string }[], pattern: RegExp): string[] =>
+    entries.filter(({ code }) => pattern.test(code)).map(({ file }) => file).sort();
+
+  it.each(SEALING_RULES)('names $name in exactly the files that need it (US-10.3, AC 31)', ({ pattern, allowed }) => {
+    expect(namedIn(sources(), pattern)).toEqual([...allowed].sort());
+    // Able to fail: a public module that asks for it is reported.
+    const planted = { file: 'src/server/catalogue/product-page.ts', code: `const x = ${pattern.source.split('\\b')[1]};` };
+    expect(namedIn([planted], pattern)).toEqual([planted.file]);
+  });
+
+  const writesPlainAddress = (code: string): boolean => /\burl\s*:\s*(address|replacement)\b/.test(code);
+
+  it('never stores a typed address as it is in the admin writer (US-10.3, AC 31)', () => {
+    expect(writesPlainAddress(sources().find(({ file }) => file === WRITER)?.code ?? '')).toBe(false);
+    expect(writesPlainAddress('.values({ shopId, url: address, isApproved: false })')).toBe(true);
+    expect(writesPlainAddress('.set({ networkId, url: replacement })')).toBe(true);
+    expect(writesPlainAddress('.set({ url: name.value })')).toBe(false);
+  });
+
+  /** What the conversion may not do: create or remove a row, write another table, or name an approval. */
+  const beyondAddresses = (code: string): boolean =>
+    /\.(insert|delete)\(|\.update\(\s*(?!feeds\s*\))|\b(isApproved|is_approved)\b|\b(insert\s+into|delete\s+from)\b/i.test(code);
+
+  it('lets the conversion only update feeds, and no approval (US-10.3, AC 31, guardrail 1)', () => {
+    const code = sources().find(({ file }) => file === CONVERSION)?.code ?? '';
+    expect(code).toMatch(/\.update\(\s*feeds\s*\)/);
+    expect(beyondAddresses(code)).toBe(false);
+    for (const offence of ['tx.insert(feeds)', 'tx.delete(feeds)', 'tx.update(shops)', 'tx.update(feeds).set({ isApproved: true })', 'sql`delete from feeds`']) {
+      expect(beyondAddresses(offence), offence).toBe(true);
+    }
+  });
+
+  const SERVER_IMPORT = /['"](server-only|@\/(server|config)\/[^'"]*|(\.\.\/)+(server|config)\/[^'"]*)['"]/;
+
+  it('keeps the migrations and the conversion free of server-only, src/server and src/config (US-10.3)', () => {
+    const entries = sources().filter(({ file }) => file === CONVERSION || file === MIGRATE);
+    expect(entries).toHaveLength(2);
+    expect(namedIn(entries, SERVER_IMPORT)).toEqual([]);
+    for (const code of ["import 'server-only';", "import('../server/auth/feed-address')", "import { x } from '@/config/auth';"]) {
+      expect(SERVER_IMPORT.test(code), code).toBe(true);
+    }
   });
 
   it('deletes from shops and networks nowhere in src, and from feeds only in the admin writer through the query builder (S3.1, AC 32, D-7; S3.9, AC 40)', () => {

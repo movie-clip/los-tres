@@ -14,6 +14,7 @@ import {
   products,
   shops,
 } from '../../db/schema';
+import { readFeedAddress, sealFeedAddress, type FeedAddressRead } from '../auth/feed-address';
 import {
   checkCatalogueFileName,
   displayableFileName,
@@ -39,6 +40,11 @@ import {
 // form and leaves only through `feedHost`, as the `host` of a read. No type
 // below has a field for the address itself, and no error object, message or
 // form value leaves a writer: it returns fixed codes or throws.
+//
+// US-10.3: an https address is stored sealed. Both writers of one take its columns
+// from `sealFeedAddress`, and the two reads open it only to take its host. A
+// feed whose address does not open has no host; approving, deleting and changing
+// the network open nothing, so they work for it too.
 //
 // S3.7: a catalogue-file feed stores a bare file name in the same column. The
 // name enters from a form, is checked by `checkCatalogueFileName` before it is
@@ -93,7 +99,7 @@ export type AdminFeed = {
    * `offerCount`. Read with the list; no separate request.
    */
   offerRowCount: number;
-  /** The host of the stored address, or null when it cannot be read as one (a demo feed, a file name); always null for a catalogue or collected file, which is never read as an address. */
+  /** The host of the stored address, or null when it does not open or cannot be read as one (a demo feed, a file name); always null for a catalogue or collected file, which is never read as an address. */
   host: string | null;
   /** A catalogue or collected file only: the stored file name when it is one by the rule, else null; null for every other source. */
   fileName: string | null;
@@ -171,10 +177,21 @@ export type SourceWrite =
   /** An edit of an id that does not exist, or of a shop upload feed. */
   | { status: 'missing' };
 
+/** The host of an opened address, or null when it did not open. */
+const hostOf = (address: FeedAddressRead): string | null => (address.ok ? feedHost(address.value) : null);
+
+/** One fixed line when a read met an address that does not open: never which feed, and no value (US-10.3, A-14). */
+function logUnreadable(address: FeedAddressRead | undefined): void {
+  if (!address || address.ok) return;
+  const code = address.reason === 'key_setting' ? 'KEY_SETTING' : 'ADDRESS_UNREADABLE';
+  console.error(`admin-sources: host unavailable (${code})`);
+}
+
 /**
  * Every shop with its feeds and offer counts, shops by name then id. Named
- * columns only. The stored address is selected, turned into its host inside
- * the row loop, and never returned.
+ * columns only. The stored address is selected, opened and turned into its host
+ * inside the row loop, and never returned. Addresses that do not open write one
+ * log line in all.
  */
 export async function listSourcesForAdmin(): Promise<AdminShop[]> {
   const db = getDb();
@@ -194,6 +211,7 @@ export async function listSourcesForAdmin(): Promise<AdminShop[]> {
       networkId: feeds.networkId,
       networkName: networks.name,
       stored: feeds.url,
+      sealed: feeds.sealedUrl,
       // Both conditions come from the visibility scope, read on every call
       // (the local flag included); this file names no removed flag (S2.6).
       offerCount: sql<number>`(count(${offers.id}) filter (where ${currentOfferWhere()}))::int`,
@@ -210,9 +228,14 @@ export async function listSourcesForAdmin(): Promise<AdminShop[]> {
     .orderBy(asc(feeds.id));
 
   const feedsByShop = new Map<number, AdminFeed[]>();
+  let unreadable: FeedAddressRead | undefined;
   for (const row of feedRows) {
-    // A file feed's stored value is a file name, never an address: feedHost is not called for it.
+    // A file feed's stored value is a file name, never an address: it is not opened, and feedHost is not called for it.
     const isFile = isFileSource(row.source);
+    const address = isFile
+      ? null
+      : await readFeedAddress({ shopId: row.shopId, url: row.stored, sealedUrl: row.sealed });
+    if (address && !address.ok) unreadable ??= address;
     const feed: AdminFeed = {
       id: row.id,
       approved: row.approved,
@@ -223,13 +246,14 @@ export async function listSourcesForAdmin(): Promise<AdminShop[]> {
       offerCount: Number(row.offerCount),
       onSiteOfferCount: Number(row.onSiteOfferCount),
       offerRowCount: Number(row.offerRowCount),
-      host: isFile ? null : feedHost(row.stored),
+      host: address && hostOf(address),
       fileName: isFile ? displayableFileName(row.stored) : null,
     };
     const list = feedsByShop.get(row.shopId);
     if (list) list.push(feed);
     else feedsByShop.set(row.shopId, [feed]);
   }
+  logUnreadable(unreadable);
 
   return shopRows.map((shop) => {
     const shopFeeds = feedsByShop.get(shop.id) ?? [];
@@ -305,6 +329,7 @@ export async function getFeedForEdit(id: number): Promise<AdminFeedEdit | null> 
       demo: feeds.isDemo,
       source: feeds.sourceType,
       stored: feeds.url,
+      sealed: feeds.sealedUrl,
     })
     .from(feeds)
     .innerJoin(shops, eq(feeds.shopId, shops.id))
@@ -323,6 +348,8 @@ export async function getFeedForEdit(id: number): Promise<AdminFeedEdit | null> 
     };
   }
   if (row.source !== 'affiliate_network' || row.networkId === null) return null;
+  const address = await readFeedAddress({ shopId: row.shopId, url: row.stored, sealedUrl: row.sealed });
+  logUnreadable(address);
   return {
     source: 'affiliate_network',
     id: row.id,
@@ -331,7 +358,7 @@ export async function getFeedForEdit(id: number): Promise<AdminFeedEdit | null> 
     networkId: row.networkId,
     approved: row.approved,
     demo: row.demo,
-    host: feedHost(row.stored),
+    host: hostOf(address),
   };
 }
 
@@ -345,7 +372,7 @@ const BLANK_OR_CONTROL = /[\u0000- \u007f]/;
 /**
  * The rule of a feed address (AC 16, D-T7), applied to the trimmed input: https
  * only, a host, no user name or password, at most 2048 characters. The address
- * is stored as typed, never as `url.href`, so a signed query string is not
+ * is sealed as typed, never as `url.href`, so a signed query string is not
  * re-encoded. Returns a fixed code, never the value.
  */
 function checkFeedUrl(trimmed: string): UrlError | null {
@@ -373,7 +400,7 @@ function isViolation(error: unknown, expectedCode: string, expectedConstraint: s
   return code === expectedCode && constraint === expectedConstraint;
 }
 
-/** A unique violation of the shop-and-address pair. */
+/** A unique violation of the shop-and-address pair: for a sealed address, the same fingerprint (US-10.3). */
 function isFeedUrlConflict(error: unknown): boolean {
   return isViolation(error, '23505', 'feeds_shop_id_url_unique');
 }
@@ -538,7 +565,7 @@ async function createAffiliateFeed(form: FormData): Promise<SourceWrite> {
         shopId,
         networkId,
         sourceType: 'affiliate_network',
-        url: address,
+        ...(await sealFeedAddress(shopId, address)),
         isApproved: false,
         isDemo: false,
       })
@@ -574,6 +601,7 @@ export async function updateFeed(form: FormData): Promise<SourceWrite> {
       const rows = await tx
         .select({
           id: feeds.id,
+          shopId: feeds.shopId,
           demo: feeds.isDemo,
           approved: feeds.isApproved,
           source: feeds.sourceType,
@@ -591,7 +619,11 @@ export async function updateFeed(form: FormData): Promise<SourceWrite> {
         if (name.error) return refused({ fileName: name.error });
         // The same name again changes nothing, and so leaves an approved feed approved.
         if (name.value === feed.stored) return written(id, false);
-        await tx.update(feeds).set({ url: name.value, isApproved: false }).where(eq(feeds.id, id));
+        // A hand-written https value of a file feed may have been sealed: the name leaves no sealed text behind.
+        await tx
+          .update(feeds)
+          .set({ url: name.value, sealedUrl: null, isApproved: false })
+          .where(eq(feeds.id, id));
         return written(id, feed.approved);
       }
       if (feed.source !== 'affiliate_network') return MISSING;
@@ -613,7 +645,11 @@ export async function updateFeed(form: FormData): Promise<SourceWrite> {
 
       await tx
         .update(feeds)
-        .set(replacement === null ? { networkId } : { networkId, url: replacement, isApproved: false })
+        .set(
+          replacement === null
+            ? { networkId }
+            : { networkId, ...(await sealFeedAddress(feed.shopId, replacement)), isApproved: false },
+        )
         .where(eq(feeds.id, id));
       return written(id, feed.approved && replacement !== null);
     });

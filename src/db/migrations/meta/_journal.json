@@ -106,6 +106,13 @@
       "when": 1797079059823,
       "tag": "0014_admin_second_factor",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797098945182,
+      "tag": "0015_feed_sealed_url",
+      "breakpoints": true
     }
   ]
 }

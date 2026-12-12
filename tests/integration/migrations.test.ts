@@ -82,7 +82,7 @@ describe('migrations (TD-37)', () => {
       return result.rows[0].n;
     };
     const before = await count();
-    await expect(runMigrations(getDb())).resolves.toBeUndefined();
+    await expect(runMigrations(getDb())).resolves.toEqual({ sealedFeedAddresses: 0 });
     expect(await count()).toBe(before);
   });
 

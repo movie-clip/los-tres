@@ -15,6 +15,7 @@ import {
   insertProduct,
   insertShop,
   setOfferRemoved,
+  storedAddress,
 } from '../support/catalogue';
 import {
   aFeed,
@@ -65,7 +66,7 @@ describe('every feed is listed, with its identity and no address (AC 10)', () =>
         shopId: shop.id,
         networkId: network.id,
         sourceType: 'affiliate_network',
-        url: 'https://user:PASS-SENTINEL@feeds.example:8443/ruta/secreta.csv?apikey=KEY-SENTINEL#frag',
+        ...(await storedAddress(shop.id, 'https://user:PASS-SENTINEL@feeds.example:8443/ruta/secreta.csv?apikey=KEY-SENTINEL#frag')),
         isApproved: true,
         isDemo: false,
       })

@@ -1,6 +1,8 @@
+import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { closeDb } from '@/db/client';
+import { closeDb, getDb } from '@/db/client';
+import { feeds } from '@/db/schema';
 import { listProductsForAdmin, readProductForAdmin } from '@/server/admin/products';
 import {
   ADMIN_PRODUCTS_PAGE_SIZE,
@@ -387,6 +389,10 @@ describe('the product read: every offer, in the public order, with its state (AC
     expect(text).not.toContain(KEY);
     expect(text).not.toMatch(/affiliate\.example|feeds\.example|https?:/);
     expect(text).not.toMatch(/"url"/);
+    // What the feeds table stores for that address (US-10.3): a returned column would show one of these, not the address.
+    const [stored] = await getDb().select({ standIn: feeds.url, sealedText: feeds.sealedUrl }).from(feeds).where(eq(feeds.id, live.feedId));
+    expect(stored).toEqual({ standIn: expect.stringMatching(/^sealed:/), sealedText: expect.stringMatching(/^[0-9a-f]+$/) });
+    for (const [name, value] of Object.entries(stored)) expect(text, `holds the ${name}`).not.toContain(value);
   });
 });
 

@@ -368,6 +368,10 @@ describe('the states hold no address and the log holds no value (AC 24, 57)', ()
     const text = JSON.stringify(states);
     expect(text).not.toMatch(/KEY|apikey|feeds\.example|affiliate\.example|https?:|"url"/);
     expect(text).not.toContain(SLUG);
+    // What the feeds table stores for that address (US-10.3): a returned column would show one of these, not the address.
+    const [stored] = await getDb().select({ standIn: feeds.url, sealedText: feeds.sealedUrl }).from(feeds).where(eq(feeds.id, w.feedId));
+    expect(stored).toEqual({ standIn: expect.stringMatching(/^sealed:/), sealedText: expect.stringMatching(/^[0-9a-f]+$/) });
+    for (const [name, value] of Object.entries(stored)) expect(text, `holds the ${name}`).not.toContain(value);
   });
 
   it.each(ACTIONS)('%s: a write that throws returns failed with the id, logs a code only, and changes nothing', async (_name, kind, action) => {

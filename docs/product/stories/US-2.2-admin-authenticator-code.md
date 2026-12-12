@@ -4,7 +4,7 @@ Status: **approved 2026-12-12 (D-22) and built, pending the merge.** Drafted on 
 Epic: E2 Admin access (#10) · Priority: P1 · Size: L proposed (the board's size is the human's)
 Issue: #23 · Tickets: T2.2.1 (#661), T2.2.2 (#662), T2.2.3 (#663), T2.2.4 (#664), T2.2.5 (#665), T2.2.6 (#666) (§ Tickets)
 Depends on: S2.1 (#22, admin sign-in; built). No open dependency.
-Blocks: one line of the go-live checklist (`docs/product/mvp.md` § Before going live, "Admin second factor"). It is necessary for deploying the admin area, not sufficient: feed-URL encryption (S10.3) and the rest of the checklist remain.
+Blocks: one line of the go-live checklist (`docs/product/mvp.md` § Before going live, "Admin second factor"). It is necessary for deploying the admin area, not sufficient: feed-URL encryption (S10.3) and the rest of the checklist remain. *Note 2026-12-12: S10.3 is built; the rest of the checklist remains.*
 Source: issue #23 (its text was read after the draft, by the orchestrator, and matches this story); the owner's request of the run (cited as "the request"); decisions D-1 to D-21 of the run; the delivery brief `03-product.md`, the recon `01-recon.md` and the framework recon `02-recon.md` of the run; `docs/decisions/0012-admin-authentication.md` (with 0009, 0014 and 0006); `docs/product/mvp.md` § Admin area and § Before going live; `docs/product/stories/US-2.1-admin-sign-in.md`; guardrails 3 and 5.
 
 ## Open decisions
@@ -86,7 +86,7 @@ Out (later stories or not in the MVP):
 
 - Recovery codes (D-6), a QR image (D-7), a second step on its own page (D-2), a self-enrolment page (D-4).
 - Hashing the session token (D-10).
-- Encrypting feed addresses (S10.3). This story only leaves the key setting ready for it.
+- Encrypting feed addresses (S10.3). This story only leaves the key setting ready for it. *Note 2026-12-12: S10.3 (#56) now covers this, with the same key setting (decision 0012, amendment of S10.3).*
 - Passkeys, SMS, email codes, visitor accounts, a screen to manage admins, "remember this device".
 - Any deployment of the admin area, any server change, and the demo server's shared password (OD-1).
 - Any public page, the privacy text, or any public message key.

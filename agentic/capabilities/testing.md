@@ -221,6 +221,8 @@ Every public response is asserted to have no `Set-Cookie`; a browser visit also 
 - A category or group with no public product has no page (loader null, S18.1 R6): a test that reads a category page gives the category a public product; `ABSENT_VIEW.categoryCount` is null.
 - S18.1 scaffolding is `tests/support/category-tree.ts`: `allCategories`, `idOf(slug)`, `rowOf`, `childSlugs(parent)`, `withFailingCategoryUpdate(position, run)` (trigger dropped in finally).
 - A malformed category slug needs no DB bypass, `categories.slug` has no check constraint; insert it directly. A parent cycle is built by inserting then updating `parent_id`.
+- A feed with an https address is stored sealed (US-10.3): insert it with `storedAddress(shopId, value)` and compare it with `addressOf(row)`, both in `tests/support/catalogue.ts`. `insertFeed` and `insertFeedOfKind` seal by themselves; `insertFileFeed` does not.
+- A test that re-applies a migration through `runMigrations` also restores the sequence `drizzle.__drizzle_migrations_id_seq`: `resetDatabase` leaves schema `drizzle` alone and `reset-database.test.ts` compares it with the template.
 - `tests/support/feeds.ts`: `fixtureDeps`, where a feed row's `url` is the
   fixture file name, and `textDeps`. Local feed files live in
   `tests/fixtures/feeds/`; shipped-demo expectations in `tests/fixtures/demo.ts`.

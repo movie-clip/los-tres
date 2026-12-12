@@ -26,7 +26,7 @@ const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Admin.Source
 
 /** Un-approves everything this spec may have approved. */
 function releaseRows(): void {
-  psql("update feeds set is_approved = false where url like 'https://e2e-feeds-%'");
+  psql("update feeds set is_approved = false where shop_id in (select id from shops where slug like 'e2e-tienda-%')");
   psql("update shops set is_approved = false where slug like 'e2e-tienda-%'");
 }
 
@@ -47,7 +47,7 @@ const productPage = (html: string): string => withoutShopsNoteText(stripScripts(
 
 // #339 (0006 rule 12): journey J9, an admin registers a network, a shop and an https feed through the forms and
 // approves them, and nothing of it reaches the public site. It signs in once per worker (`adminTest`), uses rows
-// of its own (a fresh e2e database has none, and `releaseRows()` above matches their slug and host patterns), and
+// of its own (a fresh e2e database has none, and `releaseRows()` above finds them by the slug pattern of their shop), and
 // ends with the feed and the shop disabled again, so nothing is left approved for the next `import-feeds`, and
 // the feed deleted through its confirmation, with the public pages still as they were (S3.9).
 adminTest.describe('registering and approving a feed journey (#339)', () => {

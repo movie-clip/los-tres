@@ -11,7 +11,7 @@ import {
   getSitemapProductSlugs,
 } from '@/server/catalogue/sitemap';
 
-import { insertFeed, insertOffer, insertProduct, insertShop } from './catalogue';
+import { addressOf, insertFeed, insertOffer, insertProduct, insertShop } from './catalogue';
 import { assertTestDatabase } from './db';
 import { callGo } from './go';
 
@@ -178,8 +178,17 @@ export const ABSENT_VIEW: PublicView = {
 };
 
 /**
+ * The message of the two failing triggers below, as plpgsql: every feed's address and what is stored for it.
+ * The database cannot open a sealed address (US-10.3), so the addresses go in as text.
+ */
+async function everyFeedAddress(): Promise<string> {
+  const addresses = await Promise.all((await getDb().select().from(feeds)).map(addressOf));
+  return `'boom % %', '${addresses.join(',').replaceAll("'", "''")}', (select string_agg(concat_ws(',', url, sealed_url), ',') from feeds)`;
+}
+
+/**
  * Runs `run` while every update of a product row fails with SQLSTATE P0001 and a
- * message that carries every feed address, so a leak of the failure text shows up
+ * message that carries every feed address, opened and as stored, so a leak of the failure text shows up
  * in a log or a state. The trigger is dropped in `finally`.
  */
 export async function withFailingProductUpdates<T>(run: () => Promise<T>): Promise<T> {
@@ -187,7 +196,7 @@ export async function withFailingProductUpdates<T>(run: () => Promise<T>): Promi
   const db = getDb();
   await db.execute(
     sql.raw(
-      "create function fail_product_write() returns trigger language plpgsql as $$ begin raise exception 'boom %', (select string_agg(url, ',') from feeds) using errcode = 'P0001'; end $$",
+      `create function fail_product_write() returns trigger language plpgsql as $$ begin raise exception ${await everyFeedAddress()} using errcode = 'P0001'; end $$`,
     ),
   );
   await db.execute(sql.raw('create trigger fail_product_write before update on products for each row execute function fail_product_write()'));
@@ -201,7 +210,7 @@ export async function withFailingProductUpdates<T>(run: () => Promise<T>): Promi
 
 /**
  * Runs `run` while every insert or update of a feed-category mapping record fails with SQLSTATE
- * P0001 and a message that carries every feed address (S18.2 D-13). `before insert` fires for an
+ * P0001 and a message that carries every feed address, opened and as stored (S18.2 D-13). `before insert` fires for an
  * upsert's insert attempt and `before update` for its conflict path. Dropped in `finally`.
  */
 export async function withFailingMappingWrites<T>(run: () => Promise<T>): Promise<T> {
@@ -209,7 +218,7 @@ export async function withFailingMappingWrites<T>(run: () => Promise<T>): Promis
   const db = getDb();
   await db.execute(
     sql.raw(
-      "create function fail_mapping_write() returns trigger language plpgsql as $$ begin raise exception 'boom %', (select string_agg(url, ',') from feeds) using errcode = 'P0001'; end $$",
+      `create function fail_mapping_write() returns trigger language plpgsql as $$ begin raise exception ${await everyFeedAddress()} using errcode = 'P0001'; end $$`,
     ),
   );
   await db.execute(

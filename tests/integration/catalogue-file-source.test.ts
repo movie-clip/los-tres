@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
+import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
@@ -10,7 +11,7 @@ import { formatImportReport, importExitCode, importFeeds } from '@/server/import
 import { readFeedSource } from '@/server/importer/source';
 import type { FeedSourceRef } from '@/server/importer/types';
 
-import { allOffers, allProducts, insertShop } from '../support/catalogue';
+import { allOffers, allProducts, insertShop, storedAddress } from '../support/catalogue';
 import { resetDatabase } from '../support/db';
 import { csvOf, gzipOf, xmlOf } from '../support/feeds';
 import { stubNetworkOff } from '../support/network-off';
@@ -244,6 +245,8 @@ describe('a stored name that is not a bare file name is refused (AC 21)', () => 
     await writeFile(path.join(path.dirname(dir), 'outside.csv'), csvOf(ROWS)).catch(() => undefined);
     const shop = await insertShop();
     const feedId = await insertFileFeed(shop.id, name);
+    // As migrate leaves it: an https value is sealed whatever the feed's kind (US-10.3), and refused once opened.
+    await getDb().update(feeds).set(await storedAddress(shop.id, name)).where(eq(feeds.id, feedId));
 
     const report = await importOne(feedId);
 
@@ -320,7 +323,7 @@ describe('a file that is not there is refused (AC 23)', () => {
     await getDb().insert(feeds).values({
       shopId: shop.id,
       sourceType: 'shop_upload',
-      url: 'https://feeds.example/f.csv',
+      ...(await storedAddress(shop.id, 'https://feeds.example/f.csv')),
       isApproved: true,
     });
     fetchStub.mockResolvedValueOnce(new Response(csvOf(ROWS), { status: 200 }));

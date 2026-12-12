@@ -216,12 +216,7 @@ collected feed is a registered shop and feed like any other, behind the same two
 approvals (decision 0017). A product's offer list is built only from imported
 data.
 
-A feed URL may hold an API key. Feed URLs are encrypted at rest before the
-site goes live (owner ruling, 2026-10-18; moved from "first real feed" to
-"go-live" on 2026-10-22, since the prototype imports a real feed locally); until
-then the admin area shows them masked and nothing logs them. The encryption key
-and the backup passphrase are kept in a password manager plus an offline copy
-(owner ruling O13, 2026-10-22).
+A feed URL may hold an API key. A feed's https address is encrypted at rest under `DATA_ENCRYPTION_KEY` (S10.3: owner ruling, 2026-10-18; moved from "first real feed" to "go-live" on 2026-10-22; built under decision 0012). The admin area shows its host only, and nothing logs it. The encryption key and the backup passphrase are kept in a password manager plus an offline copy (owner ruling O13, 2026-10-22).
 
 ## Feed import
 
@@ -344,9 +339,9 @@ the board and will be recreated when needed.
 Deferred until after the prototype (closed on the board as not planned, to be
 recreated when needed):
 going live on a VPS over HTTPS (S9.1), backups (S9.2),
-performance at 10k products (S10.1), feed URL encryption (S10.3), Search
+performance at 10k products (S10.1), Search
 Console, payee registration and network
-review requirements. Also deferred on 2026-10-26: the admin import button
+review requirements. Feed URL encryption (S10.3) was deferred with them; the owner brought it back on 2026-12-12 (decision 0012, amendment of S10.3). Also deferred on 2026-10-26: the admin import button
 and reports (S3.2), per-shop link patterns (S3.6), the matching review queue
 (S7.2), brand aliases (S7.3), price and shop filters (S5.3; brand filter and sort shipped in S11.4, and the shop filter on the category page in S19.12), product images (S8.1),
 price history (S8.3), the no-offers page (S8.4), feed attributes beyond engine oil (S8.6) and
@@ -368,14 +363,9 @@ section is its home until one exists.
   server's PostgreSQL `max_connections`.
 - **`SITE_URL`.** It must be the public https origin, or canonical links, the
   sitemap and `robots.txt` point at `127.0.0.1` (`docs/development/search-engines.md`).
-- **Admin second factor: built (S2.2), the rest is yours to do.** The code
-  exists; the admin area is still not deployed before every item of this list
-  is done (decision 0012). Feed URLs are encrypted at rest before go-live (S10.3,
-  see Shops and feeds are data); S2.2 encrypts no feed address.
-- **`DATA_ENCRYPTION_KEY`.** Set it on the server and keep a copy apart from
-  the database backups: with the key, a backup's authenticator keys decrypt.
-  If it is lost or changed, no stored key opens and every admin runs
-  `enrol-admin` again.
+- **Admin second factor and feed addresses: built (S2.2, S10.3), the rest is yours to do.** The code exists; the admin area is still not deployed before every item of this list is done (decision 0012). A feed's https address is encrypted at rest under the same key. A database that still holds a plain address needs the key at its first start after the update; without it that start stops after its SQL steps, seals nothing, and the next start tries again.
+- **`DATA_ENCRYPTION_KEY`.** Set it on the server and keep a copy apart from the database backups: with the key, a backup's authenticator keys and feed addresses decrypt. If it is lost or changed, no stored authenticator key opens and every admin runs `enrol-admin` again, and no stored feed address opens: an admin types each affiliate feed's address again, each of those feeds is unapproved until approved again, and its import fails until then.
+- **Database error log.** A refused write can print the values of its row in the database server's log. Set `log_error_verbosity` to `terse` and keep statement logging off, so an address never reaches that log. A managed PostgreSQL may refuse the setting for a role that is not a superuser.
 - **Admin passwords.** Replace any admin password shorter than 12 characters
   by running `create-admin` for that admin again. An older short password
   still signs in, but only with a right code.

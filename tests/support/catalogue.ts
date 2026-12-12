@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 
 import { getDb } from '@/db/client';
+import { isPlainFeedAddress } from '@/db/feed-addresses';
 import type { FilterSet } from '@/db/filter-sets';
 import {
   categories,
@@ -12,6 +13,7 @@ import {
   shops,
   vehicles,
 } from '@/db/schema';
+import { readFeedAddress, sealFeedAddress } from '@/server/auth/feed-address';
 
 import { assertTestDatabase } from './db';
 
@@ -45,6 +47,22 @@ export async function insertShop(
   return { id: row.id, slug, name };
 }
 
+/**
+ * The address columns of a feed as the app stores them (US-10.3): a plain https address is sealed for the
+ * shop, any other value (a file name, a demo value) stays as it is. A test of a stray plain address inserts
+ * it directly instead.
+ */
+export async function storedAddress(shopId: number, value: string): Promise<{ url: string; sealedUrl: string | null }> {
+  return isPlainFeedAddress(value) ? sealFeedAddress(shopId, value) : { url: value, sealedUrl: null };
+}
+
+/** The address or name a stored feed row stands for; throws the reason when it does not open. */
+export async function addressOf(row: { shopId: number; url: string; sealedUrl: string | null }): Promise<string> {
+  const read = await readFeedAddress(row);
+  if (!read.ok) throw new Error(read.reason);
+  return read.value;
+}
+
 export async function insertFeed(
   shopId: number,
   o: { url?: string; isApproved?: boolean; isDemo?: boolean; sourceType?: 'shop_upload' | 'collected_file' } = {},
@@ -55,7 +73,7 @@ export async function insertFeed(
     .values({
       shopId,
       sourceType: o.sourceType ?? 'shop_upload',
-      url: o.url ?? `feed-${next()}.csv`,
+      ...(await storedAddress(shopId, o.url ?? `feed-${next()}.csv`)),
       isApproved: o.isApproved ?? true,
       isDemo: o.isDemo ?? false,
     })

@@ -11,7 +11,7 @@ import { seedDemoData } from '@/server/seed';
 import messages from '../../messages/es-ES.json';
 import { DEMO_COUNTS } from '../fixtures/demo';
 import { SITE_ORIGIN, createAdmin, signInForCookie } from '../support/admin';
-import { insertFeed, insertOffer, insertProduct, insertShop } from '../support/catalogue';
+import { insertFeed, insertOffer, insertProduct, insertShop, storedAddress } from '../support/catalogue';
 import { resetDatabase } from '../support/db';
 import { propValues } from '../support/element-props';
 import { DELETE_NOTE, deleteOffences } from '../support/delete-offences';
@@ -49,6 +49,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 afterAll(async () => {
   await closeDb();
@@ -167,7 +168,7 @@ describe('the feed edit form (AC 18, 21, 22, 26)', () => {
         shopId: shop.id,
         networkId,
         sourceType: 'affiliate_network',
-        url: 'https://feeds.example/f.csv',
+        ...(await storedAddress(shop.id, 'https://feeds.example/f.csv')),
         isApproved: false,
         isDemo: false,
       })
@@ -378,6 +379,45 @@ describe('the confirmation names the feed and counts every offer row (AC 23, 24,
     expect(views.get(upload)).toMatchObject({ kind: 'control', confirmBody: body(`Dominio: ${copy.domainUnavailable}`, 0) });
     expect(views.get(badFile)).toMatchObject({ kind: 'control', confirmBody: body(`Archivo: ${copy.fileUnavailable}`, 0, true) });
     expect(JSON.stringify(views.get(badFile))).not.toContain('nombre.example');
+  });
+});
+
+// US-10.3 (T10.3.5), ACs 20 and 22: the host is opened from the sealed address on each read.
+describe('the host of a sealed address, with the key that sealed it and with another one', () => {
+  async function editPage(feedId: number) {
+    const { default: Page } = await import('@/app/admin/(shell)/tiendas/feed/[id]/editar/page');
+    return html(await Page({ params: Promise.resolve({ id: String(feedId) }) }));
+  }
+  const confirmOf = async (feedId: number) => {
+    const view = (await deletionViews()).get(feedId);
+    return view?.kind === 'control' ? view.confirmBody : null;
+  };
+
+  it('shows it in lower case on the list, the confirmation and the edit page, and "no disponible" under another valid key', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const shop = await insertShop();
+    const { feedId } = await insertFeedOfKind(shop.id, 'affiliate_network', { url: 'HTTPS://Tienda-Feed.example/Ruta/f.csv' });
+    const { feedId: fileId } = await insertFeedOfKind(shop.id, 'catalogue_file', { url: 'catalogo.csv' });
+    const demoId = await insertFeed(shop.id, { url: 'demo-feed:uno.csv', isDemo: true });
+
+    for (const page of [sourceRowOf(await sourcesPage(), 'feed', feedId).html, await confirmOf(feedId), await editPage(feedId)]) {
+      expect(page).toContain('tienda-feed.example');
+      expect(page).not.toMatch(/Tienda-Feed|Ruta|f\.csv|sealed:/);
+    }
+    const others = async () => {
+      const page = await sourcesPage();
+      return [sourceRowOf(page, 'feed', fileId), sourceRowOf(page, 'feed', demoId), await confirmOf(fileId)];
+    };
+    const before = await others();
+
+    vi.stubEnv('DATA_ENCRYPTION_KEY', 'otra-clave-de-prueba-0123456789abcdef0123456789');
+
+    for (const page of [sourceRowOf(await sourcesPage(), 'feed', feedId).html, await confirmOf(feedId), await editPage(feedId)]) {
+      expect(page).toContain(copy.domainUnavailable);
+      expect(page).not.toMatch(/tienda-feed\.example|sealed:/i);
+    }
+    expect(await others()).toEqual(before);
+    expect(JSON.stringify(before)).toContain('catalogo.csv');
   });
 });
 
