@@ -48,6 +48,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 afterAll(async () => {
   await closeDb();
@@ -172,8 +173,21 @@ describe('a feed with categories (AC 10 to 15, 17)', () => {
 
     expect(html).toContain('feeds.example');
     for (const [name, text] of [['markup', html], ['client payload', payload]]) {
-      expect(text, name).not.toMatch(/PASS-SENTINEL|KEY-SENTINEL|8443|ruta|secreta|frag|apikey|https?:\/\/|user:/);
+      expect(text, name).not.toMatch(/PASS-SENTINEL|KEY-SENTINEL|8443|ruta|secreta|frag|apikey|https?:\/\/|user:|sealed:/);
     }
+  });
+
+  it('says "no disponible" for an address another valid key sealed, and still lists the feed (US-10.3, AC 22)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { feedId } = await world();
+    expect((await render()).html).not.toContain(messages.Admin.Sources.domainUnavailable);
+    vi.stubEnv('DATA_ENCRYPTION_KEY', 'otra-clave-de-prueba-0123456789abcdef0123456789');
+
+    const { html } = await render();
+
+    expect(html).toContain(`data-testid="category-feed-${feedId}"`);
+    expect(html).toContain(messages.Admin.Sources.domainUnavailable);
+    expect(html).not.toContain('feeds.example');
   });
 });
 

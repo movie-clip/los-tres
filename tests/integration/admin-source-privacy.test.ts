@@ -16,13 +16,15 @@ import { getFeedForEdit, listSourcesForAdmin } from '@/server/admin/sources';
 
 import { SITE_ORIGIN, consoleMethods, createAdmin, signInForCookie } from '../support/admin';
 import { assertTestDatabase, resetDatabase } from '../support/db';
-import { insertFeed, insertOffer, insertProduct, insertShop } from '../support/catalogue';
+import { addressOf, insertFeed, insertOffer, insertProduct, insertShop, storedAddress } from '../support/catalogue';
 import { withFailingDelete } from '../support/feed-delete';
 import { redirectOf, startAdminRequest } from '../support/next-request';
 
 // US-3.1 / T3.1.3, ACs 23 to 25, 28 and 29 (guardrail 5): a recognisable key planted in a
 // feed address is found nowhere in captured output, in a returned state, in a rendered page,
 // or in the data a page hands to a client component. Only the host may appear.
+// US-10.3 (T10.3.5), ACs 29 and 30: the feeds are stored sealed, so the same checks also look for the
+// sealed text, the stand-in and the encryption key.
 
 vi.mock('next/headers', async () => (await import('../support/next-request')).nextHeadersModule);
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
@@ -48,9 +50,19 @@ const PAGE_LEAKS = [KEY, TOKEN, 'apikey', 'token=', ':8443', '/private/', 'catal
 const IDLE: SourceFormState = { status: 'idle' };
 const IDLE_DELETE: FeedDeleteState = { status: 'idle' };
 let output: string[] = [];
+/** The stand-in and the sealed text of every feed a test stored so far, the deleted ones included. */
+let stored = new Set<string>();
+
+async function rememberStored() {
+  for (const row of await getDb().select().from(feeds)) {
+    if (row.sealedUrl !== null) stored.add(row.url).add(row.sealedUrl);
+  }
+  expect(stored.size).toBeGreaterThan(0);
+}
 
 function capture() {
   output = [];
+  stored = new Set();
   for (const method of consoleMethods) {
     vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
       output.push(args.map((arg) => (typeof arg === 'string' ? arg : JSON.stringify(arg))).join(' '));
@@ -66,7 +78,7 @@ function capture() {
 
 /** In any case or encoding a log line might use. */
 function expectNoSecret(text: string, label: string, extra: string[] = []) {
-  const values = [KEY, TOKEN, USER, PASS, ...extra];
+  const values = [KEY, TOKEN, USER, PASS, process.env.DATA_ENCRYPTION_KEY ?? KEY, 'sealed:', ...stored, ...extra];
   const encodings = values.flatMap((value) => [
     value,
     value.toLowerCase(),
@@ -108,9 +120,10 @@ async function planted() {
   const [network] = await getDb().insert(networks).values({ name: 'Red Secreta', slug: 'red-secreta' }).returning({ id: networks.id });
   const [feed] = await getDb()
     .insert(feeds)
-    .values({ shopId: shop.id, networkId: network.id, sourceType: 'affiliate_network', url: SECRET_URL, isApproved: true, isDemo: false })
+    .values({ shopId: shop.id, networkId: network.id, sourceType: 'affiliate_network', ...(await storedAddress(shop.id, SECRET_URL)), isApproved: true, isDemo: false })
     .returning({ id: feeds.id });
   const uploadId = await insertFeed(shop.id, { url: `https://${USER}:${PASS}@upload.example/f.csv?apikey=${KEY}`, isApproved: false });
+  await rememberStored();
   return { shop, network, feedId: feed.id, uploadId };
 }
 
@@ -142,7 +155,10 @@ describe('the action path writes the key to no log (AC 28)', () => {
       form({ id: String(feedId), networkId: String(network.id), url: `https://${USER}:${PASS}@feeds.example/x` }),
     );
 
-    expect([duplicate, refusedHttp, refusedCredentials, tooLong, editRefused].map((state) => state.status)).toEqual(Array(5).fill('refused'));
+    const refusals = [duplicate, refusedHttp, refusedCredentials, tooLong, editRefused];
+    expect(refusals.map((state) => state.status)).toEqual(Array(5).fill('refused'));
+    await rememberStored();
+    expectNoSecret(JSON.stringify(refusals), 'the returned states');
     expectNoSecret(output.join('\n'), 'the captured output');
   });
 
@@ -151,8 +167,11 @@ describe('the action path writes the key to no log (AC 28)', () => {
     await signIn();
     await assertTestDatabase();
     const db = getDb();
+    // The address is sealed before it reaches the database, so the message carries it as text, beside what is stored.
     await db.execute(
-      sql.raw("create function fail_feed_write() returns trigger language plpgsql as $$ begin raise exception 'boom %', new.url using errcode = 'P0001'; end $$"),
+      sql.raw(
+        `create function fail_feed_write() returns trigger language plpgsql as $$ begin raise exception 'boom https://feeds.example/y?apikey=${KEY} % %', new.url, new.sealed_url using errcode = 'P0001'; end $$`,
+      ),
     );
     await db.execute(sql.raw('create trigger fail_feed_write before insert or update on feeds for each row execute function fail_feed_write()'));
     let states: SourceFormState[];
@@ -172,7 +191,7 @@ describe('the action path writes the key to no log (AC 28)', () => {
     expectNoSecret(JSON.stringify(states), 'the returned states');
     // The stored address is intact: the failed edit changed nothing.
     const [row] = await db.select().from(feeds).where(sql`${feeds.id} = ${feedId}`);
-    expect(row.url).toBe(SECRET_URL);
+    expect(await addressOf(row)).toBe(SECRET_URL);
   });
 
   it('on the list and edit reads', async () => {
@@ -193,6 +212,7 @@ describe('the reads hand out the host and nothing else (AC 23, 25)', () => {
     expect(text).toContain('feeds.example');
     expect(text).toContain('upload.example');
     for (const leak of [...LEAKS, USER, PASS]) expect(text, leak).not.toContain(leak);
+    expectNoSecret(text, 'the two reads');
     expect(list[0].feeds.map((feed) => [feed.id, feed.host])).toEqual([
       [feedId, 'feeds.example'],
       [uploadId, 'upload.example'],
@@ -252,6 +272,7 @@ describe('a rendered admin page and the data it hands to its client components (
     expect(html).toContain('feed-warning');
     expect(html.indexOf('feed-warning')).toBeLessThan(html.indexOf('name="url"'));
     expectNoSecret(html, 'the edit form HTML');
+    expectNoSecret(props, 'the edit form props');
   });
 
   it('the create form carries no address either, and a hidden input holds only the id', async () => {
@@ -307,8 +328,9 @@ describe('the feed delete carries no part of the address, for a success, a refus
   async function deletable(shopId: number, networkId: number): Promise<number> {
     const [feed] = await getDb()
       .insert(feeds)
-      .values({ shopId, networkId, sourceType: 'affiliate_network', url: OWN_URL, isApproved: false, isDemo: false })
+      .values({ shopId, networkId, sourceType: 'affiliate_network', ...(await storedAddress(shopId, OWN_URL)), isApproved: false, isDemo: false })
       .returning({ id: feeds.id });
+    await rememberStored();
     await insertOffer({ productId: (await insertProduct()).id, feedId: feed.id });
     return feed.id;
   }

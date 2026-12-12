@@ -8,7 +8,14 @@ import {
 } from '@/app/admin/(shell)/tiendas/actions';
 import { closeDb, getDb } from '@/db/client';
 import { feeds, networks, shops } from '@/db/schema';
-import { listSourcesForAdmin, setFeedApproval, setShopApproval } from '@/server/admin/sources';
+import {
+  deleteFeed,
+  getFeedForEdit,
+  listSourcesForAdmin,
+  setFeedApproval,
+  setShopApproval,
+  updateFeed,
+} from '@/server/admin/sources';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
 import { getSitemapProductSlugs } from '@/server/catalogue/sitemap';
 import { getRedirectTarget } from '@/server/clicks/offer-target';
@@ -16,12 +23,15 @@ import { importFeeds } from '@/server/importer';
 
 import { SITE_ORIGIN, createAdmin, signInForCookie } from '../support/admin';
 import {
+  addressOf,
   insertFeed,
   insertOffer,
   insertProduct,
   insertShop,
+  storedAddress,
 } from '../support/catalogue';
 import { resetDatabase } from '../support/db';
+import { insertFeedOfKind } from '../support/feed-delete';
 import { bytesOf, readFeedFixture } from '../support/feeds';
 import { nextRequest, redirectOf, startAdminRequest } from '../support/next-request';
 
@@ -239,7 +249,7 @@ describe('listSourcesForAdmin', () => {
         shopId: alfa.id,
         networkId: network.id,
         sourceType: 'affiliate_network',
-        url: 'https://api.example/feed?token=TOKEN-SENTINEL-9e4d',
+        ...(await storedAddress(alfa.id, 'https://api.example/feed?token=TOKEN-SENTINEL-9e4d')),
         isApproved: true,
         isDemo: true,
       })
@@ -323,6 +333,51 @@ describe('listSourcesForAdmin', () => {
       [a.id, false],
       [b.id, true],
     ]);
+  });
+});
+
+// US-10.3 (T10.3.5), ACs 22 and 23.
+describe('a sealed address the current key does not open', () => {
+  const OTHER_KEY = 'otra-clave-de-prueba-0123456789abcdef0123456789';
+
+  it.each([
+    ['another key', OTHER_KEY, 'ADDRESS_UNREADABLE'],
+    ['no key', undefined, 'KEY_SETTING'],
+  ])('with %s: no host, and one fixed log line per read however many feeds do not open', async (_label, value, code) => {
+    const shop = await insertShop();
+    const { feedId } = await insertFeedOfKind(shop.id, 'affiliate_network');
+    await insertFeedOfKind(shop.id, 'affiliate_network');
+    await insertFeedOfKind(shop.id, 'catalogue_file');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await listSourcesForAdmin();
+    expect(log).not.toHaveBeenCalled();
+
+    vi.stubEnv('DATA_ENCRYPTION_KEY', value);
+
+    expect((await listSourcesForAdmin())[0].feeds.map((feed) => feed.host)).toEqual([null, null, null]);
+    expect(log.mock.calls).toEqual([[`admin-sources: host unavailable (${code})`]]);
+    log.mockClear();
+    expect(await getFeedForEdit(feedId)).toMatchObject({ host: null });
+    expect(log.mock.calls).toEqual([[`admin-sources: host unavailable (${code})`]]);
+  });
+
+  it('approving, a network edit and a delete open nothing and still work, and a new address is sealed under the current key', async () => {
+    const shop = await insertShop();
+    const { feedId, networkId } = await insertFeedOfKind(shop.id, 'affiliate_network');
+    const row = async () => (await getDb().select().from(feeds).where(eq(feeds.id, feedId)))[0];
+    const { url, sealedUrl } = await row();
+    vi.stubEnv('DATA_ENCRYPTION_KEY', OTHER_KEY);
+
+    expect(await setFeedApproval(feedId, true)).toMatchObject({ approved: true });
+    expect(await updateFeed(form({ id: String(feedId), networkId: String(networkId), url: '' }))).toMatchObject({ status: 'written', unapproved: false });
+    expect(await row()).toMatchObject({ url, sealedUrl, isApproved: true });
+
+    const typed = form({ id: String(feedId), networkId: String(networkId), url: 'https://nuevo.example/f.csv' });
+    expect(await updateFeed(typed)).toMatchObject({ status: 'written', unapproved: true });
+    expect(await addressOf(await row())).toBe('https://nuevo.example/f.csv');
+
+    vi.unstubAllEnvs();
+    expect((await deleteFeed(feedId)).status).toBe('deleted');
   });
 });
 

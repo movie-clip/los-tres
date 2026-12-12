@@ -1,9 +1,12 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
-import { FeedNotRegisteredError, formatImportReport, importFeeds } from '@/server/importer';
+import { feeds } from '@/db/schema';
+import { FeedNotRegisteredError, formatImportReport, importExitCode, importFeeds } from '@/server/importer';
+import { sealFeedAddress } from '@/server/auth/feed-address';
 
-import { allOffers, allProducts, insertFeed, insertShop } from '../support/catalogue';
+import { allOffers, allProducts, insertCollectedFeed, insertFeed, insertOffer, insertProduct, insertShop } from '../support/catalogue';
+import { insertFileFeed } from '../support/catalogue-files';
 import { resetDatabase } from '../support/db';
 import { bytesOf, readFeedFixture } from '../support/feeds';
 import { stubNetworkOff } from '../support/network-off';
@@ -16,6 +19,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 afterAll(async () => {
   await closeDb();
@@ -79,6 +83,82 @@ describe('registered source (guardrail 2, 0007)', () => {
     });
     expect(report.feeds[0]).toMatchObject({ outcome: 'imported', offersCreated: 2 });
     expect(fetchStub).not.toHaveBeenCalled();
+  });
+});
+
+// US-10.3 (T10.3.6), test target 9: the reader gets the address as typed (the case above), and a feed whose
+// address cannot be opened fails alone, writes nothing and keeps its offers.
+describe('a sealed address the importer cannot open (US-10.3)', () => {
+  const ADDRESS = 'https://feeds.example/f.csv?apikey=KEY-SENTINEL-i1';
+  const OTHER_KEY = 'otra-clave-de-prueba-0123456789abcdef0123456789';
+
+  /** The feed of the test, with an offer, beside a file feed that needs no key. */
+  async function world(columns?: (shopId: number) => Promise<{ url: string; sealedUrl: string | null }>) {
+    const shop = await insertShop();
+    const values = columns ? await columns(shop.id) : await sealFeedAddress(shop.id, ADDRESS);
+    const [{ id: feedId }] = await getDb()
+      .insert(feeds)
+      .values({ shopId: shop.id, sourceType: 'shop_upload', isApproved: true, ...values })
+      .returning({ id: feeds.id });
+    await insertOffer({ productId: (await insertProduct()).id, feedId });
+    const other = await insertFeed(shop.id, { url: 'ean-first.csv' });
+    return { shop, feedId, other };
+  }
+
+  async function expectOnlyThatOneFails({ shop, feedId, other }: Awaited<ReturnType<typeof world>>, failure: string) {
+    const offersOfIt = async () => (await allOffers()).filter((offer) => offer.feedId === feedId);
+    const before = await offersOfIt();
+    expect(before).toHaveLength(1);
+    const readSource = vi.fn(async (feed: { url: string }) => bytesOf(readFeedFixture(feed.url)));
+
+    const report = await importFeeds(getDb(), { deps: { readSource } });
+
+    expect(readSource.mock.calls.map(([feed]) => feed.url)).toEqual(['ean-first.csv']);
+    expect(formatImportReport(report)).toContain(`feed ${feedId} "${shop.name}": failed ${failure}\n`);
+    expect(report.feeds.map((feed) => [feed.feedId, feed.outcome])).toEqual([[feedId, 'failed'], [other, 'imported']]);
+    expect(importExitCode(report)).toBe(1);
+    expect(await offersOfIt()).toEqual(before);
+  }
+
+  it.each([
+    ['not set', undefined],
+    ['too short', 'corta'],
+    ['equal to AUTH_SECRET', process.env.AUTH_SECRET],
+  ])('fails that feed as key_setting with the key %s, and the others import (AC 26)', async (_label, value) => {
+    const feed = await world();
+    vi.stubEnv('DATA_ENCRYPTION_KEY', value);
+    await expectOnlyThatOneFails(feed, 'key_setting');
+  });
+
+  it('fails it as address_unreadable under another key (AC 27)', async () => {
+    const feed = await world();
+    vi.stubEnv('DATA_ENCRYPTION_KEY', OTHER_KEY);
+    await expectOnlyThatOneFails(feed, 'address_unreadable');
+  });
+
+  it.each([
+    ['a plain address nothing sealed', async () => ({ url: ADDRESS, sealedUrl: null })],
+    ['the value of another shop', async (shopId: number) => sealFeedAddress(shopId + 1, ADDRESS)],
+  ])('fails it as address_unreadable for %s (AC 27)', async (_label, columns) => {
+    await expectOnlyThatOneFails(await world(columns), 'address_unreadable');
+  });
+
+  it('skips an unapproved feed before its address is opened, named by --feed or not (AC 28)', async () => {
+    const shop = await insertShop();
+    const feedId = await insertFeed(shop.id, { url: ADDRESS, isApproved: false });
+    vi.stubEnv('DATA_ENCRYPTION_KEY', undefined);
+    expect((await importFeeds(getDb(), { feedId })).feeds).toEqual([expect.objectContaining({ outcome: 'skipped', skipReason: 'not_approved' })]);
+    expect((await importFeeds(getDb())).feeds).toEqual([]);
+  });
+
+  it('imports demo, catalogue-file and collected-file feeds with no key (AC 3, 28)', async () => {
+    const shop = await insertShop();
+    await insertFeed(shop.id, { url: 'demo-feed:uno.csv', isDemo: true });
+    await insertFileFeed(shop.id, 'catalogo.csv');
+    await insertCollectedFeed();
+    vi.stubEnv('DATA_ENCRYPTION_KEY', undefined);
+    const report = await importFeeds(getDb(), { deps: { readSource: async () => bytesOf(readFeedFixture('ean-first.csv')) } });
+    expect(report.feeds.map((feed) => feed.outcome)).toEqual(['imported', 'imported', 'imported']);
   });
 });
 

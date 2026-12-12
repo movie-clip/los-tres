@@ -22,10 +22,12 @@ import {
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
 import { getSitemapProductSlugs } from '@/server/catalogue/sitemap';
 import { getRedirectTarget } from '@/server/clicks/offer-target';
+import { sealFeedAddress } from '@/server/auth/feed-address';
 import { seedDemoData } from '@/server/seed';
 
 import { assertTestDatabase, resetDatabase } from '../support/db';
-import { insertFeed, insertOffer, insertProduct, insertShop } from '../support/catalogue';
+import { addressOf, insertFeed, insertOffer, insertProduct, insertShop } from '../support/catalogue';
+import { pgErrorOf } from '../support/pg-error';
 
 // US-3.1 / T3.1.3, the writers of src/server/admin/sources.ts against the test database.
 // Guardrail 1: a created row is unapproved and nothing a form creates reaches the public
@@ -244,19 +246,20 @@ describe('reserved demo slugs (AC 46, D-12)', () => {
 });
 
 describe('feeds: create (AC 14, 15, 5, 4)', () => {
-  it('creates an unapproved, non-demo affiliate feed under an approved shop, stored as typed', async () => {
+  it('creates an unapproved, non-demo affiliate feed under an approved shop, sealed from the text as typed', async () => {
     const shopId = await aShop();
     await setShopApproval(shopId, true);
     const networkId = await aNetwork();
     const id = await aFeed(shopId, networkId, 'https://feeds.example/uno.csv?apikey=KEY-SENTINEL-1');
 
-    expect(await rows.feeds()).toEqual([
+    const stored = await rows.feeds();
+    expect(await addressOf(stored[0])).toBe('https://feeds.example/uno.csv?apikey=KEY-SENTINEL-1');
+    expect(stored).toEqual([
       expect.objectContaining({
         id,
         shopId,
         networkId,
         sourceType: 'affiliate_network',
-        url: 'https://feeds.example/uno.csv?apikey=KEY-SENTINEL-1',
         isApproved: false,
         isDemo: false,
       }),
@@ -358,14 +361,17 @@ describe('feeds: the address rule (AC 16), through createFeed', () => {
     return createFeed(form({ shopId: String(shopId), networkId: String(networkId), url }));
   }
 
-  it.each(accepted)('accepts %s', async (_label, url) => {
+  it.each(accepted)('accepts %s and stores it sealed (US-10.3, AC 1)', async (_label, url) => {
     expect((await submit(url)).status).toBe('written');
-    expect((await rows.feeds())[0].url).toBe(url);
+    const [row] = await rows.feeds();
+    expect(await addressOf(row)).toBe(url);
+    expect(row.url).toMatch(/^sealed:[0-9a-f]{64}$/);
+    expect(row.sealedUrl).toMatch(/^[0-9a-f]+$/);
   });
 
   it('trims blank space around an address and stores it trimmed', async () => {
     expect((await submit('  https://feeds.example/trim.csv \n')).status).toBe('written');
-    expect((await rows.feeds())[0].url).toBe('https://feeds.example/trim.csv');
+    expect(await addressOf((await rows.feeds())[0])).toBe('https://feeds.example/trim.csv');
   });
 
   it.each(refused)('refuses %s and writes nothing', async (label, url, code) => {
@@ -402,7 +408,15 @@ describe('feeds: duplicates (AC 17)', () => {
     await aFeed(one, networkId, 'https://feeds.example/f.csv');
     await aFeed(two, networkId, 'https://feeds.example/f.csv');
     await aFeed(one, networkId, 'https://FEEDS.example/f.csv');
-    expect(await rows.feeds()).toHaveLength(3);
+    await aFeed(one, networkId, 'https://feeds.example/f.csv/');
+    const stored = await rows.feeds();
+    expect(await Promise.all(stored.map(addressOf))).toEqual([
+      'https://feeds.example/f.csv',
+      'https://feeds.example/f.csv',
+      'https://FEEDS.example/f.csv',
+      'https://feeds.example/f.csv/',
+    ]);
+    expect(new Set(stored.map((row) => row.url)).size).toBe(4);
     expect((await createFeed(form({ shopId: String(one), networkId: String(networkId), url: ' https://feeds.example/f.csv ' }))).status).toBe('refused');
   });
 
@@ -414,6 +428,51 @@ describe('feeds: duplicates (AC 17)', () => {
     expect(results.map((result) => result.status).sort()).toEqual(['refused', 'written']);
     expect(results.find((result) => result.status === 'refused')).toEqual({ status: 'refused', errors: { url: 'duplicate' } });
     expect(await rows.feeds()).toHaveLength(1);
+  });
+
+  it('saves the longest address with non-ASCII characters, opens it to the same text and refuses a second one (US-10.3, AC 17)', async () => {
+    const shopId = await aShop();
+    const networkId = await aNetwork();
+    const start = 'https://feeds.example/';
+    const url = `${start}${'ñ'.repeat(2048 - start.length)}`;
+    await aFeed(shopId, networkId, url);
+    expect(await addressOf((await rows.feeds())[0])).toBe(url);
+    const again = await createFeed(form({ shopId: String(shopId), networkId: String(networkId), url }));
+    expect(again).toEqual({ status: 'refused', errors: { url: 'duplicate' } });
+    expect(await rows.feeds()).toHaveLength(1);
+  });
+
+  it('the database itself refuses a second row of the shop with the same fingerprint, written by hand (US-10.3, AC 18)', async () => {
+    const shopId = await aShop();
+    await aFeed(shopId, await aNetwork());
+    const [{ url }] = await rows.feeds();
+    const byHand = (shop: number) => getDb().execute(sql`insert into feeds (shop_id, source_type, url) values (${shop}, 'shop_upload', ${url})`);
+    expect(await pgErrorOf(byHand(shopId))).toEqual({ code: '23505', constraint: 'feeds_shop_id_url_unique' });
+    expect(await rows.feeds()).toHaveLength(1);
+  });
+
+  it('the error of a refused replacement holds no part of the address, of its sealed text or of the key (US-10.3, AC 19)', async () => {
+    const shopId = await aShop();
+    const networkId = await aNetwork();
+    const taken = 'https://feeds.example/taken.csv?k=KEY-SENTINEL-9';
+    await aFeed(shopId, networkId, taken);
+    const second = await aFeed(shopId, networkId);
+    const sealed = await sealFeedAddress(shopId, taken);
+
+    const failure = await getDb()
+      .update(feeds)
+      .set(sealed)
+      .where(eq(feeds.id, second))
+      .then(() => null, (error: unknown) => (error as { cause: { code: string; message: string; detail: string } }).cause);
+
+    expect(failure).toMatchObject({ code: '23505' });
+    const text = `${failure?.message} ${failure?.detail}`;
+    expect(text).toContain(sealed.url);
+    const stored = (await rows.feeds()).map((row) => row.sealedUrl ?? '');
+    for (const secret of ['KEY-SENTINEL', 'feeds.example', 'https', 'taken.csv', sealed.sealedUrl, ...stored, process.env.DATA_ENCRYPTION_KEY ?? '']) {
+      expect(secret).not.toBe('');
+      expect(text).not.toContain(secret);
+    }
   });
 });
 
@@ -431,19 +490,24 @@ describe('feeds: edit (AC 18 to 22)', () => {
   it('with the address empty, keeps the address and the approval and applies the network (AC 19)', async () => {
     const { feedId } = await approvedFeed();
     const other = await aNetwork('red-b', 'Red B');
+    const before = await feedRow(feedId);
 
     const result = await updateFeed(form({ id: String(feedId), networkId: String(other), url: '' }));
 
     expect(result).toEqual({ status: 'written', id: feedId, unapproved: false });
-    expect(await feedRow(feedId)).toMatchObject({ networkId: other, url: 'https://feeds.example/old.csv?apikey=KEY-SENTINEL-6', isApproved: true });
+    // The whole row, so the sealed text byte for byte (US-10.3, AC 34).
+    expect(await feedRow(feedId)).toEqual({ ...before, networkId: other, isApproved: true });
+    expect(await addressOf(before)).toBe('https://feeds.example/old.csv?apikey=KEY-SENTINEL-6');
   });
 
   it('also keeps both with the address field absent or blank-only', async () => {
     const { feedId, networkId } = await approvedFeed();
+    const before = await feedRow(feedId);
     for (const fields of [{} as Record<string, string>, { url: '   ' }]) {
       expect((await updateFeed(form({ id: String(feedId), networkId: String(networkId), ...fields }))).status).toBe('written');
     }
-    expect(await feedRow(feedId)).toMatchObject({ isApproved: true, url: 'https://feeds.example/old.csv?apikey=KEY-SENTINEL-6' });
+    expect(before.isApproved).toBe(true);
+    expect(await feedRow(feedId)).toEqual(before);
   });
 
   it('replacing the address of an approved feed returns it to unapproved, in one write, and reports it (AC 20)', async () => {
@@ -461,14 +525,17 @@ describe('feeds: edit (AC 18 to 22)', () => {
       const result = await updateFeed(form({ id: String(feedId), networkId: String(networkId), url: 'https://feeds.example/new.csv' }));
       expect(result).toEqual({ status: 'written', id: feedId, unapproved: true });
       const log = (await db.execute(sql.raw('select url, is_approved from feed_update_log order by n'))).rows;
-      // One UPDATE touched the row, and it already carried the new address and the unapproved state.
-      expect(log).toEqual([{ url: 'https://feeds.example/new.csv', is_approved: false }]);
+      // One UPDATE touched the row, and it already carried the new address (its stand-in) and the unapproved state.
+      const { url } = await sealFeedAddress((await feedRow(feedId)).shopId, 'https://feeds.example/new.csv');
+      expect(log).toEqual([{ url, is_approved: false }]);
     } finally {
       await db.execute(sql.raw('drop trigger if exists log_feed_update on feeds'));
       await db.execute(sql.raw('drop function if exists log_feed_update()'));
       await db.execute(sql.raw('drop table if exists feed_update_log'));
     }
-    expect(await feedRow(feedId)).toMatchObject({ url: 'https://feeds.example/new.csv', isApproved: false });
+    const after = await feedRow(feedId);
+    expect(after.isApproved).toBe(false);
+    expect(await addressOf(after)).toBe('https://feeds.example/new.csv');
   });
 
   it('counts an identical address as a replacement (D-15), and the offers leave every public reader at once', async () => {
@@ -494,7 +561,9 @@ describe('feeds: edit (AC 18 to 22)', () => {
     await setFeedApproval(feedId, false);
     const result = await updateFeed(form({ id: String(feedId), networkId: String(networkId), url: 'https://feeds.example/new.csv' }));
     expect(result).toEqual({ status: 'written', id: feedId, unapproved: false });
-    expect(await feedRow(feedId)).toMatchObject({ isApproved: false, url: 'https://feeds.example/new.csv' });
+    const after = await feedRow(feedId);
+    expect(after.isApproved).toBe(false);
+    expect(await addressOf(after)).toBe('https://feeds.example/new.csv');
   });
 
   it('changing only the network of an approved feed leaves it approved and its offers public', async () => {
@@ -997,6 +1066,16 @@ describe('feeds: edit a catalogue file (S3.7, AC 11, 12, 7)', () => {
     });
   });
 
+  it('a name typed over a hand-written address that migrate sealed leaves no sealed text behind (US-10.3)', async () => {
+    const shopId = await aShop();
+    const [planted] = await getDb()
+      .insert(feeds)
+      .values({ shopId, sourceType: 'catalogue_file', ...(await sealFeedAddress(shopId, 'https://feeds.example/f.csv')) })
+      .returning({ id: feeds.id });
+    expect((await updateFeed(form({ id: String(planted.id), fileName: 'dentro.csv' }))).status).toBe('written');
+    expect(await feedRow(planted.id)).toMatchObject({ url: 'dentro.csv', sealedUrl: null });
+  });
+
   it.each([
     ['empty (no "keep" meaning)', '', 'required'],
     ['absent', null, 'required'],
@@ -1064,7 +1143,9 @@ describe('feeds: edit a catalogue file (S3.7, AC 11, 12, 7)', () => {
       id: affiliate,
       unapproved: false,
     });
-    expect(await rows.feeds()).toEqual([expect.objectContaining({ url: 'https://feeds.example/keep.csv', sourceType: 'affiliate_network' })]);
+    const stored = await rows.feeds();
+    expect(stored).toEqual([expect.objectContaining({ sourceType: 'affiliate_network' })]);
+    expect(await addressOf(stored[0])).toBe('https://feeds.example/keep.csv');
 
     const shop = await insertShop();
     const uploadId = await insertFeed(shop.id, { url: 'upload.csv' });

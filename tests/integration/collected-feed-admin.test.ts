@@ -22,7 +22,7 @@ import { signOutAction } from '@/server/auth/actions';
 
 import messages from '../../messages/es-ES.json';
 import { SITE_ORIGIN, consoleMethods, createAdmin, expireSessionRow, forge, signInForCookie } from '../support/admin';
-import { insertCollectedFeed, insertFeed, insertOffer, insertProduct, insertShop } from '../support/catalogue';
+import { addressOf, insertCollectedFeed, insertFeed, insertOffer, insertProduct, insertShop } from '../support/catalogue';
 import { insertFileFeed } from '../support/catalogue-files';
 import { assertTestDatabase, resetDatabase } from '../support/db';
 import { nextRequest, redirectOf, startAdminRequest } from '../support/next-request';
@@ -316,7 +316,9 @@ describe('a feed keeps its kind for as long as it exists (AC 5)', () => {
     await updateFeed(form({ id: String((affiliate as { id: number }).id), networkId, url: 'https://feeds.example/b.csv', source: 'collected_file', fileName: 'x.csv' }));
     expect(await updateFeed(form({ id: String(upload), fileName: 'x.csv', source: 'collected_file' }))).toEqual({ status: 'missing' });
 
-    const kinds = Object.fromEntries((await feedRows()).map((row) => [row.id, [row.sourceType, row.url]]));
+    const kinds = Object.fromEntries(
+      await Promise.all((await feedRows()).map(async (row) => [row.id, [row.sourceType, await addressOf(row)]] as const)),
+    );
     expect(kinds[(written as { id: number }).id]).toEqual(['catalogue_file', 'escrito-2.csv']);
     expect(kinds[(affiliate as { id: number }).id]).toEqual(['affiliate_network', 'https://feeds.example/b.csv']);
     expect(kinds[upload]).toEqual(['shop_upload', 'subida.csv']);

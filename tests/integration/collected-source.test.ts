@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
@@ -8,7 +9,7 @@ import { feeds } from '@/db/schema';
 import { formatImportReport, importExitCode, importFeeds } from '@/server/importer';
 import { readFeedSource, SourceError } from '@/server/importer/source';
 
-import { allOffers, allProducts, insertShop } from '../support/catalogue';
+import { allOffers, allProducts, insertShop, storedAddress } from '../support/catalogue';
 import { aFileFeed, catalogueCsv, importFromFolder, insertFileFeed, tempCatalogueFolder, type CatalogueRow } from '../support/catalogue-files';
 import { resetDatabase } from '../support/db';
 import { stubNetworkOff } from '../support/network-off';
@@ -62,7 +63,9 @@ describe('a collected feed reads only the collected folder (AC 2)', () => {
   it('refuses every stored value that is not a bare file name, with a fixed code, before any folder is looked at', async () => {
     const missingFolder = path.join(collected.dir, 'no-such-folder');
     for (const name of ['../fuera.csv', '..\\fuera.csv', '/etc/hosts', 'C:\\Windows\\win.ini', '\\\\server\\share\\x.csv', 'sub/dentro.csv', 'https://tienda.example/f.csv', 'demo-feed:tienda-demo-uno.csv', 'notes.txt']) {
-      const { feedId } = await aFileFeed(name, { kind: 'collected_file' });
+      const { shopId, feedId } = await aFileFeed(name, { kind: 'collected_file' });
+      // As migrate leaves it: an https value is sealed whatever the feed's kind (US-10.3), and refused once opened.
+      await getDb().update(feeds).set(await storedAddress(shopId, name)).where(eq(feeds.id, feedId));
       const report = await importFeeds(getDb(), {
         feedId,
         deps: { readSource: (feed) => readFeedSource(feed, { catalogueDir: catalogue.dir, collectedDir: missingFolder }) },

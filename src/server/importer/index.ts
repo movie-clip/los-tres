@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, sql, type SQL } from 'drizzle
 import type { Database, Executor } from '../../db/client';
 import { feedCategoryMappings, feeds, offers, products, shops } from '../../db/schema';
 import { matchProduct, normalizeBrand, normalizePartNumber, selectByEan, type MatchScope } from '../matching';
+import { readFeedAddress } from '../auth/feed-address';
 import type { AttributeKey } from '../category-attributes';
 import { slugify, uniqueSlug } from '../slug';
 import {
@@ -63,7 +64,10 @@ export type { FeedImportReport, ImportDeps, ImportReport, RejectedRow };
 
 type FeedRow = {
   id: number;
-  url: string;
+  shopId: number;
+  /** The stored value, sealed for an https address: opened only when the feed is about to be read (US-10.3). */
+  stored: string;
+  sealedUrl: string | null;
   isDemo: boolean;
   sourceType: FeedSourceRef['sourceType'];
   isApproved: boolean;
@@ -106,7 +110,9 @@ async function loadFeeds(db: Executor, feedId: number | undefined): Promise<Feed
   const rows = db
     .select({
       id: feeds.id,
-      url: feeds.url,
+      shopId: feeds.shopId,
+      stored: feeds.url,
+      sealedUrl: feeds.sealedUrl,
       isDemo: feeds.isDemo,
       sourceType: feeds.sourceType,
       isApproved: feeds.isApproved,
@@ -155,6 +161,9 @@ async function importOneFeed(
     return { ...emptyReport(feed), outcome: 'skipped', skipReason: 'not_approved' };
   }
 
+  const address = await readFeedAddress({ shopId: feed.shopId, url: feed.stored, sealedUrl: feed.sealedUrl });
+  if (!address.ok) return failed(feed, address.reason);
+
   // Opening (gzip, format, the CSV header) happens before the transaction, so a
   // feed with no usable header fails without a transaction. The errors are
   // dropped: they may name the URL, which can hold an API key.
@@ -162,7 +171,7 @@ async function importOneFeed(
   try {
     const bytes = await readSource({
       id: feed.id,
-      url: feed.url,
+      url: address.value,
       isDemo: feed.isDemo,
       sourceType: feed.sourceType,
     });

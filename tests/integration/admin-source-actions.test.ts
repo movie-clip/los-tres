@@ -18,7 +18,7 @@ import { signOutAction } from '@/server/auth/actions';
 
 import { SITE_ORIGIN, createAdmin, expireSessionRow, forge, signInForCookie } from '../support/admin';
 import { assertTestDatabase, resetDatabase } from '../support/db';
-import { insertShop } from '../support/catalogue';
+import { addressOf, insertShop, storedAddress } from '../support/catalogue';
 import { nextRequest, redirectOf, startAdminRequest } from '../support/next-request';
 
 // A hang guard set at over ten times the slowest test of this file (0006, rule 4); the Vitest
@@ -74,7 +74,7 @@ async function world() {
       shopId: shop.id,
       networkId: network.id,
       sourceType: 'affiliate_network',
-      url: `https://feeds.example/uno.csv?apikey=${KEY}`,
+      ...(await storedAddress(shop.id, `https://feeds.example/uno.csv?apikey=${KEY}`)),
       isApproved: true,
       isDemo: false,
     })
@@ -231,7 +231,9 @@ describe('a signed-in call from the site origin writes what the form allows (AC 
 
     const now = await snapshot();
     expect(now.shops.find((row) => row.slug === 'nueva')).toMatchObject({ isApproved: false });
-    expect(now.feeds.find((row) => row.url === 'https://feeds.example/nuevo.csv')).toMatchObject({
+    const created = now.feeds[now.feeds.length - 1];
+    expect(await addressOf(created)).toBe('https://feeds.example/nuevo.csv');
+    expect(created).toMatchObject({
       isApproved: false,
       isDemo: false,
       sourceType: 'affiliate_network',
@@ -338,7 +340,7 @@ describe('a write that throws returns failed and logs a code only (AC 28, 29)', 
     }
     await db.execute(
       sql.raw(
-        "create function fail_feed_write() returns trigger language plpgsql as $$ begin raise exception 'boom %', new.url using errcode = 'P0001'; end $$",
+        `create function fail_feed_write() returns trigger language plpgsql as $$ begin raise exception 'boom https://feeds.example/y?apikey=${KEY} % %', new.url, new.sealed_url using errcode = 'P0001'; end $$`,
       ),
     );
     await db.execute(sql.raw('create trigger fail_feed_write before insert or update on feeds for each row execute function fail_feed_write()'));

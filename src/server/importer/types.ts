@@ -35,7 +35,9 @@ export type FeedFailure =
   | 'redirect_refused' // a hop to non-https, to another host, or a 6th hop
   | 'file_name_refused' // a catalogue-file feed whose stored value is not a bare file name
   | 'file_not_found' // the catalogue folder or the exact file is not there
-  | 'file_refused'; // the folder or file is a link, not a regular file, or changed under us
+  | 'file_refused' // the folder or file is a link, not a regular file, or changed under us
+  | 'key_setting' // the address is sealed and DATA_ENCRYPTION_KEY is missing, too short or equal to AUTH_SECRET
+  | 'address_unreadable'; // the stored address does not open with the key, or is a plain https one
 
 export type RemovalSkipReason = 'empty_import' | 'small_import';
 /** Removal did not run for an imported feed (S3.3). `missing` offers would have been removed. */
@@ -84,7 +86,7 @@ export class FeedNotRegisteredError extends Error {
   }
 }
 
-/** The feed row a source reader receives. `url` can hold an API key: never print it. */
+/** The feed row a source reader receives. `url` is the opened address (US-10.3) and can hold an API key: never print it. */
 export type FeedSourceRef = {
   id: number;
   url: string;

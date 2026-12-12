@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
+import { feeds } from '@/db/schema';
 import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 import { formatImportReport, importFeeds } from '@/server/importer';
 
@@ -11,7 +12,8 @@ import { stubNetworkOff } from '../support/network-off';
 
 // Guardrail 5 and TD-36: a feed URL can hold a network API key, and a row can
 // hold personal text. Neither reaches the report text, the report object or any
-// console output.
+// console output. The feed is stored sealed (US-10.3, AC 29), so the sealed text, the stand-in and the
+// encryption key are looked for too.
 
 const KEY = 'api-key-sentinel-5d2f';
 const FEED_URL = `https://feeds.example/export.csv?api_key=${KEY}`;
@@ -20,6 +22,7 @@ const ROW_TITLE = 'titulo-sentinel-de-fila';
 
 let fetchStub: ReturnType<typeof stubNetworkOff>;
 let consoleCalls: () => string;
+let stored: string[] = [];
 
 beforeEach(async () => {
   await resetDatabase();
@@ -40,6 +43,9 @@ afterAll(async () => {
 async function registerKeyedFeed() {
   const shop = await insertShop({ name: 'Tienda Con Clave' });
   const feedId = await insertFeed(shop.id, { url: FEED_URL });
+  const [row] = await getDb().select().from(feeds);
+  stored = [row.url, row.sealedUrl ?? ''];
+  expect(stored).not.toContain('');
   return feedId;
 }
 
@@ -49,6 +55,7 @@ function expectClean(text: string) {
   expect(text).not.toContain('feeds.example');
   expect(text).not.toContain(EMAIL);
   expect(text).not.toContain(ROW_TITLE);
+  for (const secret of [...stored, 'sealed:', process.env.DATA_ENCRYPTION_KEY ?? KEY]) expect(text).not.toContain(secret);
 }
 
 describe('importer output holds no URL key and no row content', () => {
@@ -121,6 +128,22 @@ describe('importer output holds no URL key and no row content', () => {
     expectClean(formatImportReport(report));
     expectClean(JSON.stringify(report));
     expectClean(consoleCalls());
+  });
+
+  it('when the address does not open, with another key and with none (US-10.3, AC 26, 27)', async () => {
+    await registerKeyedFeed();
+    const savedKey = process.env.DATA_ENCRYPTION_KEY;
+    for (const [value, failure] of [['otra-clave-de-prueba-0123456789abcdef0123456789', 'address_unreadable'], [undefined, 'key_setting']] as const) {
+      vi.stubEnv('DATA_ENCRYPTION_KEY', value);
+      const report = await importFeeds(getDb());
+      vi.unstubAllEnvs();
+      expect(process.env.DATA_ENCRYPTION_KEY).toBe(savedKey);
+      expect(report.feeds[0]).toMatchObject({ outcome: 'failed', failure });
+      expectClean(formatImportReport(report));
+      expectClean(JSON.stringify(report));
+      expectClean(consoleCalls());
+    }
+    expect(fetchStub).not.toHaveBeenCalled();
   });
 
   it('keeps the shop name and feed id, which are safe to print', async () => {

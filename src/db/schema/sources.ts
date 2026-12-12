@@ -45,8 +45,12 @@ export const feeds = pgTable(
       .references(() => shops.id, { onDelete: 'restrict' }),
     networkId: integer('network_id').references(() => networks.id, { onDelete: 'restrict' }),
     sourceType: feedSourceType('source_type').notNull(),
-    // May embed a network API key: never printed, logged or reported (TD-36).
+    // A demo value or a file name as it is; for an https address, `sealed:` and a stand-in that says
+    // nothing about it, with the address itself encrypted in `sealed_url` (US-10.3). This column decides
+    // which: `sealed_url` is read only when it starts `sealed:`. Never printed, logged or reported (TD-36).
     url: text('url').notNull(),
+    // May embed a network API key once opened. In no index: it is long.
+    sealedUrl: text('sealed_url'),
     // Set by an admin only; the demo seed sets it on demo feeds (guardrail 1).
     isApproved: boolean('is_approved').notNull().default(false),
     isDemo: boolean('is_demo').notNull().default(false),

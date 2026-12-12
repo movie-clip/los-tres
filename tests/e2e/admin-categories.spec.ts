@@ -27,10 +27,9 @@ const copy = messages.Admin.Categories;
 const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Admin.Categories' });
 
 const SHOP = { slug: 'e2e-cat-tienda', name: 'Tienda e2e categorias' };
-const KEY = 'KEY-E2E-CATEGORIAS';
-const HOST = 'e2e-categorias.example';
-const URL_MAIN = `https://${HOST}:8443/privado/${KEY}/catalogo.csv?apikey=${KEY}#frag-${KEY}`;
-const URL_EMPTY = 'https://e2e-categorias-vacia.example/catalogo.csv';
+// Two bare file names: the app stores an https address sealed (US-10.3), which a raw insert cannot do.
+const URL_MAIN = 'e2e-categorias.csv';
+const URL_EMPTY = 'e2e-categorias-vacia.csv';
 
 const UNO = 'Filtros e2e'; // two products
 const MINUSCULAS = 'filtros e2e'; // the same words in lower case: a different category (D-6)

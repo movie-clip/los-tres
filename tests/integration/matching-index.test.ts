@@ -118,8 +118,8 @@ describe('AC 26: two products with one key are safe', () => {
     await storedProduct({ slug: 'gemelo-1', brand: 'MarcaUno', part: 'PN 100' });
     await storedProduct({ slug: 'gemelo-2', brand: 'MarcaUno', part: 'PN 100' });
 
-    await expect(runMigrations(getDb())).resolves.toBeUndefined();
-    await expect(runMigrations(getDb())).resolves.toBeUndefined();
+    await expect(runMigrations(getDb())).resolves.toEqual({ sealedFeedAddresses: 0 });
+    await expect(runMigrations(getDb())).resolves.toEqual({ sealedFeedAddresses: 0 });
 
     const rows = await allProducts();
     expect(rows.map((row) => [row.slug, row.brandNormalised, row.partNumberNormalised])).toEqual([

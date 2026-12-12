@@ -5,12 +5,14 @@ import { getDb } from '@/db/client';
 import { clicks, feedCategoryMappings, feeds, networks, offers } from '@/db/schema';
 
 import {
+  addressOf,
   defaultCategoryId,
   insertCategoryMapping,
   insertFitment,
   insertOffer,
   insertProduct,
   insertShop,
+  storedAddress,
   vehicleIdBySlug,
 } from './catalogue';
 import { assertTestDatabase } from './db';
@@ -39,7 +41,8 @@ export async function insertNetwork(name = `Red de prueba ${next()}`): Promise<n
 /**
  * A feed of any source kind with the one flag a test is about; unapproved and not demo unless it says so. An
  * affiliate feed gets a network of its own and an address carrying `DELETE_KEY`, a file feed a bare file name.
- * A collected feed is never demo (the table's own check).
+ * The address is stored as the app stores it (US-10.3) and returned as typed. A collected feed is never demo
+ * (the table's own check).
  */
 export async function insertFeedOfKind(
   shopId: number,
@@ -58,7 +61,14 @@ export async function insertFeedOfKind(
         : `archivo-${n}.csv`);
   const [row] = await getDb()
     .insert(feeds)
-    .values({ shopId, networkId, sourceType: kind, url, isApproved: o.approved ?? false, isDemo: o.demo ?? false })
+    .values({
+      shopId,
+      networkId,
+      sourceType: kind,
+      ...(await storedAddress(shopId, url)),
+      isApproved: o.approved ?? false,
+      isDemo: o.demo ?? false,
+    })
     .returning({ id: feeds.id });
   return { feedId: row.id, networkId, url };
 }
@@ -84,7 +94,7 @@ export type DeletableWorld = {
   shopName: string;
   feedId: number;
   networkId: number | null;
-  /** The address stored for the feed: never printed anywhere. */
+  /** The address the feed stands for, as typed: never printed anywhere. */
   url: string;
   /** The four offer rows of the feed, one of each state. */
   offerIds: { live: number; hidden: number; inReview: number; removed: number };
@@ -197,14 +207,16 @@ export function afterDeleting(before: Snapshot, feedId: number): Snapshot {
 
 /**
  * Runs `run` while every delete on `table` raises SQLSTATE P0001 with a message that carries every feed
- * address, so a leak of the failure text into a log or a state shows up. The trigger is dropped in `finally`.
+ * address and what is stored for it, so a leak of the failure text into a log or a state shows up. The
+ * database cannot open a sealed address, so the addresses go into the trigger as text. It is dropped in `finally`.
  */
 export async function withFailingDelete<T>(table: 'offers' | 'feed_category_mappings' | 'fitments' | 'feeds', run: () => Promise<T>): Promise<T> {
   await assertTestDatabase();
   const db = getDb();
+  const addresses = (await Promise.all((await db.select().from(feeds)).map(addressOf))).join(',').replaceAll("'", "''");
   await db.execute(
     sql.raw(
-      "create function fail_feed_delete() returns trigger language plpgsql as $$ begin raise exception 'boom %', (select string_agg(url, ',') from feeds) using errcode = 'P0001'; end $$",
+      `create function fail_feed_delete() returns trigger language plpgsql as $$ begin raise exception 'boom % %', '${addresses}', (select string_agg(concat_ws(',', url, sealed_url), ',') from feeds) using errcode = 'P0001'; end $$`,
     ),
   );
   await db.execute(sql.raw(`create trigger fail_feed_delete before delete on ${table} for each row execute function fail_feed_delete()`));
