@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
 import { FIXED_CATEGORY_TREE } from '@/db/category-tree';
@@ -33,11 +33,17 @@ import { stubNetworkOff } from '../support/network-off';
 // default of 5 s is not.
 vi.setConfig({ testTimeout: 30_000 });
 
-beforeEach(async () => {
+// Every case only reads the demo data (the one write, the click row of the last case, is read by
+// no case), so it is built once for the file and not before each case (#653).
+beforeAll(async () => {
   await resetDatabase();
   stubNetworkOff();
   await seedDemoData(getDb());
   await importFeeds(getDb());
+  vi.unstubAllGlobals();
+});
+beforeEach(() => {
+  stubNetworkOff();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
