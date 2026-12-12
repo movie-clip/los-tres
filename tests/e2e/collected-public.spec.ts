@@ -32,14 +32,18 @@ type World = { offerM: number; offerUMarked: number; offerUHand: number };
 
 function seed(app: Variant): World {
   const scalar = (sql: string) => app.psqlScalar(sql);
-  // An empty child category for M alone, and a child that already holds demo products for U.
+  // The spec's own empty child category for M alone, last in the group, so no demo row can fill it; and a child
+  // that already holds demo products for U.
+  app.psql(
+    "insert into categories (slug, name, parent_id, position) select 'e2e-solo-marcado', 'Solo marcado e2e', g.id, (select coalesce(max(c.position), 0) + 1 from categories c where c.parent_id = g.id) from categories g where g.parent_id is null order by g.position, g.id limit 1",
+  );
   const cm = scalar(
     'select slug from categories c where c.parent_id is not null and not exists (select 1 from products p where p.category_id = c.id) order by c.position, c.id limit 1',
   );
   const cu = scalar(
     'select slug from categories c where c.parent_id is not null and exists (select 1 from products p where p.category_id = c.id) order by c.position, c.id limit 1',
   );
-  expect(cm, 'an empty child category in the demo tree').not.toBe('');
+  expect(cm, 'the empty child category the spec made').not.toBe('');
   expect(cu, 'a child category holding demo products').not.toBe('');
 
   app.psql("insert into shops (slug, name, is_approved) values ('e2e-recopilada', 'Tienda uno e2e', true), ('e2e-escrita', 'Tienda dos e2e', true)");

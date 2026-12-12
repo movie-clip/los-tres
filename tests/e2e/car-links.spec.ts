@@ -21,6 +21,15 @@ const ROOT = '/categoria/mantenimiento-del-coche';
 /** Any shop link of the product page: its accessible name is Product.goToShop with a shop in place of {shopName}. */
 const GO_TO_SHOP = new RegExp(`^${messages.Product.goToShop.split('{shopName}')[0]}\\S`);
 
+/** The five part names of the home's oil-change block, in order (S19.8). */
+const OIL_CHANGE_PART_NAMES = [
+  messages.Home.oilChangePartOil,
+  messages.Home.oilChangePartOilFilter,
+  messages.Home.oilChangePartAirFilter,
+  messages.Home.oilChangePartFuelFilter,
+  messages.Home.oilChangePartCabinFilter,
+];
+
 const join = (path: string, query: string): string => `${path}${path.includes('?') ? '&' : '?'}${query}`;
 
 const isInternal = (href: string): boolean => href.startsWith('/') && !href.startsWith('//');
@@ -71,6 +80,19 @@ test.describe('with a car: listing, product, click-out journey (#339)', () => {
     await page.goto(join('/', `coche=${CAR.slug}`));
     await expect(page.getByRole('group', { name: messages.Car.groupLabel })).toContainText(selectedText(CAR));
     await expectCarried(page, 'home');
+    // S19.8 (AC 40): the demo car's oil-change block holds the five parts, each with an offer, and the sum; its shop
+    // anchors are /go paths with no car. The sweep above already read its product links.
+    const oilChange = page.getByRole('region', {
+      name: messages.Home.oilChangeHeading.replace('{car}', `${CAR.model} ${CAR.generation}`),
+    });
+    await expect(oilChange.getByRole('heading', { level: 3 })).toHaveText(OIL_CHANGE_PART_NAMES);
+    await expect(oilChange.getByTestId('oil-change-card').and(oilChange.locator('[data-state="offer"]'))).toHaveCount(5);
+    await expect(oilChange.getByTestId('oil-change-sum')).toHaveAttribute('data-state', 'sum');
+    const oilGo = await oilChange
+      .getByRole('link')
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href') ?? '').filter((href) => href.startsWith('/go/')));
+    expect(oilGo).toHaveLength(5);
+    for (const href of oilGo) expect(href).toMatch(/^\/go\/\d+$/);
 
     // The listing, then a compatible product from its first group.
     await page.goto(join(ROOT, `coche=${CAR.slug}`));

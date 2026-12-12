@@ -24,7 +24,7 @@ import {
 test.describe('car selection journey (#339)', () => {
   const ROOT_CATEGORY = '/categoria/mantenimiento-del-coche';
   /** The root category with CAR on the demo data: fits, no data, hidden non-fits (04-ux of S5.8). */
-  const ROOT_WITH_CAR = { fits: 10, unknown: 23, leftOut: 17 };
+  const ROOT_WITH_CAR = { fits: 11, unknown: 23, leftOut: 17 };
 
   const picker = (page: Page) => page.getByRole('dialog', { name: messages.CarPicker.title });
   const carGroup = (page: Page) => page.getByRole('group', { name: messages.Car.groupLabel });

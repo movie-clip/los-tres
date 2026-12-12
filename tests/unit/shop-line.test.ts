@@ -115,6 +115,8 @@ describe('ShopLine and GoLink: the /go anchor (AC 24, 49 to 51)', () => {
     );
     expect(html).toMatch(/^<a href="\/go\/3" rel="sponsored nofollow" aria-label="Ir a Amazon" class="x" data-testid="some-go">/);
     expect(html).toContain('Ir a Amazon');
+    // S19.8 D-35: a no-break space binds the arrow to the label's last word, inside the label so a width that hides both hides it.
+    expect(html).toContain('>Ir a Amazon\u00a0</span><span aria-hidden="true">↗</span></a>');
   });
 
   it('imports no next/link in the line or the anchor, so no /go link can be prefetched', () => {

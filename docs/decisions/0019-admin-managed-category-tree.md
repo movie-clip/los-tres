@@ -56,6 +56,22 @@ ten rulings of 2026-12-04 on issue #542 (story S18.1, epic #546). The story is
   and no code compares a category's address with `aceite-de-motor`. The
   category that has "engine oil" is removed by the one rule above, like any
   other. The text above is kept as the record of 2026-12-04.*
+  *Amended 2026-12-12 (S19.8, #582, owner ruling D-8 of run
+  `2026-12-11-582-oil-change-kit`, with D-17): one recorded exception to the
+  spirit of the amendment above. The five parts of the home's oil-change block
+  are found by the five starting addresses (`aceite-de-motor`,
+  `filtros-de-aceite`, `filtros-de-aire`, `filtros-de-combustible`,
+  `filtros-de-habitaculo`), held as data in one constant in code
+  (`src/server/catalogue/oil-change-parts.ts`), the fourth place the S18.4 guard
+  in `tests/unit/seams.test.ts` allows to name the engine-oil address. The
+  constant only finds the five parts: the part names are fixed in the message
+  file and the part drawings are chosen by the constant's own keys, so an admin
+  rename or move changes neither; a category the admin removes leaves its part
+  with no product; a category made later with the same address is read again.
+  The rules of this decision are unchanged. The way out, if an admin renames a
+  part's category to another meaning or the owner wants a sixth part, is an
+  admin setting per category for its part in the oil change, kept as a Backlog
+  idea.*
 - **Writers of a category are bounded.** Which source files may insert, update
   or delete a category is a closed, named list that a test enforces, changed
   in the same story as the writer it names (S18.1). The list is the tree's

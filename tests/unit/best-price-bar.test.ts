@@ -177,7 +177,7 @@ describe('BestPriceBar (AC 37, 40, 41, 43, 49, 50)', () => {
     expect(anchor).toContain('aria-label="Ir a Tienda Uno"');
     expect(anchor).not.toMatch(/target=|noreferrer|referrerpolicy/i);
     expect(html.match(/<a\b/g)).toHaveLength(1);
-    expect(html).toContain('>Ir a Tienda Uno</span>');
+    expect(html).toContain('>Ir a Tienda Uno\u00a0</span>');
   });
 });
 

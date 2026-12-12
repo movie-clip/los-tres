@@ -68,6 +68,19 @@ test.describe('the picker page, JavaScript off (ACs 9 to 17)', () => {
     expect(await context.cookies()).toEqual([]);
     // AC 38: without script nothing is stored.
     expect((await context.storageState()).origins).toEqual([]);
+
+    // S19.8 (AC 41): the home with the car, script off, draws the oil-change block's five part cards.
+    await page.goto(`/?coche=${CAR.slug}`);
+    const oilChange = page.getByRole('region', {
+      name: messages.Home.oilChangeHeading.replace('{car}', `${CAR.model} ${CAR.generation}`),
+    });
+    await expect(oilChange.getByRole('heading', { level: 3 })).toHaveText([
+      messages.Home.oilChangePartOil,
+      messages.Home.oilChangePartOilFilter,
+      messages.Home.oilChangePartAirFilter,
+      messages.Home.oilChangePartFuelFilter,
+      messages.Home.oilChangePartCabinFilter,
+    ]);
   });
 });
 

@@ -5,16 +5,24 @@ import { CarNotice } from '@/components/CarNotice';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
 import { HomeCarAction } from '@/components/HomeCarAction';
 import { HomeDepartments } from '@/components/HomeDepartments';
+import { HomeOilChange, type HomeOilChangeCard } from '@/components/HomeOilChange';
 import { HomeSteps } from '@/components/HomeSteps';
 import { SearchForm } from '@/components/SearchForm';
+import { toIllustrationKey } from '@/components/CategoryIllustration';
 import { getCarControlProps } from '@/app/PublicChrome';
 import { getPublicOrigin } from '@/config/site';
 import { countArgs, formatCount } from '@/i18n/count';
 import { getCarContext, openedWithCoche, selectedSlug } from '@/server/car/context';
+import { selectedVehicleId } from '@/server/car/state';
 import { selectedModelLabel } from '@/server/car/picker';
 import { getHomeCatalogue } from '@/server/catalogue/home-catalogue';
-import { categoryPath, SEARCH_PANEL_PATH, SEARCH_PATH, withCar } from '@/server/catalogue/paths';
+import { getOilChange } from '@/server/catalogue/oil-change';
+import type { OilChangePartKey } from '@/server/catalogue/oil-change-parts';
+import { categoryPath, productPath, SEARCH_PANEL_PATH, SEARCH_PATH, withCar } from '@/server/catalogue/paths';
 import { pageSeo } from '@/server/catalogue/seo';
+import { formatVolumeMl } from '@/server/category-attributes';
+import { goPath } from '@/server/clicks/go-path';
+import { formatEuroCents } from '@/server/money';
 
 import styles from './page.module.css';
 
@@ -22,6 +30,15 @@ export const dynamic = 'force-dynamic';
 
 // The id of the catalogue heading, which names the card list. The page has one catalogue.
 const EXPLORE_HEADING_ID = 'home-explore-heading';
+
+// S19.8 D10: each part's fixed name in the message file; a sixth part key fails the typecheck.
+const OIL_CHANGE_PART_NAME = {
+  oil: 'oilChangePartOil',
+  'oil-filter': 'oilChangePartOilFilter',
+  'air-filter': 'oilChangePartAirFilter',
+  'fuel-filter': 'oilChangePartFuelFilter',
+  'cabin-filter': 'oilChangePartCabinFilter',
+} as const satisfies Record<OilChangePartKey, string>;
 
 // The home page is indexable unless it was opened with `coche` (S5.7); the title and
 // description come from the root layout.
@@ -51,6 +68,11 @@ export default async function HomePage() {
   const productCount = (count: number) => t('productCount', countArgs(count));
   // The headline names the selected car's model and generation, only with a catalogue (S19.3 C3).
   const modelLabel = root === undefined ? null : selectedModelLabel(carProps.options, carProps.car);
+
+  // S19.8: the oil-change block follows the address car only, and only with a catalogue. The reader never throws;
+  // null draws no block (nothing fits, or the read failed).
+  const vehicleId = root === undefined ? null : selectedVehicleId(car);
+  const oilChange = vehicleId === null ? null : await getOilChange(vehicleId, tree);
 
   let subline = t('tagline');
   if (figures !== null && figures.groups === 1) {
@@ -167,6 +189,61 @@ export default async function HomePage() {
               }))}
             />
           </section>
+        )}
+        {oilChange === null ? null : (
+          <HomeOilChange
+            heading={modelLabel === null ? t('oilChangeHeadingNoModel') : t('oilChangeHeading', { car: modelLabel })}
+            lead={t('oilChangeLead')}
+            cards={oilChange.parts.map((part): HomeOilChangeCard => {
+              const partName = t(OIL_CHANGE_PART_NAME[part.key]);
+              const illustration = toIllustrationKey(part.categorySlug);
+              if (part.product === null) {
+                return {
+                  state: 'empty',
+                  key: part.key,
+                  partName,
+                  illustration,
+                  line: t('oilChangeSlotLine'),
+                  link: part.hasPublicPage
+                    ? {
+                        href: withCar(categoryPath(part.categorySlug), slug),
+                        label: t('oilChangeSlotLink'),
+                        accessibleName: t('oilChangeSlotLinkLabel', { part: partName }),
+                      }
+                    : null,
+                };
+              }
+              const { offer, volumeMl } = part.product;
+              const price = formatEuroCents(offer.priceCents);
+              return {
+                state: 'offer',
+                key: part.key,
+                partName,
+                illustration,
+                product: { href: withCar(productPath(part.product.slug), slug), title: part.product.title },
+                volume:
+                  volumeMl === null
+                    ? null
+                    : { text: formatVolumeMl(volumeMl), spoken: t('oilChangeVolumeSpoken', { volume: formatVolumeMl(volumeMl) }) },
+                shop: {
+                  href: goPath(offer.offerId),
+                  accessibleName: t('oilChangeShopLabel', { part: partName, price, shop: offer.shopName }),
+                  price,
+                  shopAt: t('oilChangeShopAt', { shop: offer.shopName }),
+                },
+              };
+            })}
+            sum={
+              oilChange.sum.state === 'sum'
+                ? {
+                    state: 'sum',
+                    line: t('oilChangeSum', { shops: oilChange.sum.shopCount }),
+                    amount: formatEuroCents(oilChange.sum.sumCents),
+                  }
+                : { state: 'missing', line: t('oilChangeMissing') }
+            }
+            note={t('oilChangeNote')}
+          />
         )}
         {root === undefined ? null : (
           <HomeSteps

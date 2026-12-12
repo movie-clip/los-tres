@@ -209,7 +209,8 @@ that device until they change or remove it.
 - Plate (matrícula) or VIN lookup, TecDoc or any licensed catalogue.
 - Oil selection by viscosity or ACEA/OEM approval: oils fit through fitment
   links like any part.
-- More than one saved car, a garage, or any account.
+- A garage or any account. The browser keeps up to four recent cars, chosen
+  with one tap on the home (S19.9, #583).
 - Admin screens to edit vehicles or fitments (the vehicle list is code;
   fitments come from feeds).
 - Server-side storage of the selection, cookies, and analytics of selections.

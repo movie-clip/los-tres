@@ -21,8 +21,7 @@ export const demoShops = [
  * removed). Each of the four feeds words its categories its own
  * way. A feed category absent here (Bricolaje > Taladros, Herramienta manual,
  * Jardín > Cortacésped, or an empty cell) stays unmapped, so its product is not
- * public. No mapping points at `filtros-de-combustible`: it is the empty demo
- * category.
+ * public.
  */
 export const demoCategoryMappings = [
   {
@@ -44,6 +43,11 @@ export const demoCategoryMappings = [
     feedFile: 'tienda-demo-uno.csv',
     feedCategory: 'Recambios > Aceites de motor',
     categorySlug: 'aceite-de-motor',
+  },
+  {
+    feedFile: 'tienda-demo-uno.csv',
+    feedCategory: 'Recambios > Filtros de combustible',
+    categorySlug: 'filtros-de-combustible',
   },
   { feedFile: 'tienda-demo-dos.csv', feedCategory: 'Filtros de aceite', categorySlug: 'filtros-de-aceite' },
   { feedFile: 'tienda-demo-dos.csv', feedCategory: 'Aceites', categorySlug: 'aceite-de-motor' },
