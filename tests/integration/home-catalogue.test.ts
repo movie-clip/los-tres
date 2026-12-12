@@ -798,6 +798,29 @@ describe('the oil-change reader (S19.8 getOilChange)', () => {
     expect(block?.parts.map((p) => p.hasPublicPage)).toEqual([true, true, false, false, true]);
   });
 
+  // D-41 (guardrail 1): the offer the public may not see decides neither the price nor which product wins its part.
+  it.each(CAUSES.filter(({ name }) => ['a hidden offer', 'an unapproved feed', 'an unapproved shop'].includes(name)))(
+    'does not let a product win its part through $name: the other fitting product is picked, with its own price and shop',
+    async ({ apply }) => {
+      const [, filtroAceite] = await fiveTargets();
+      // The rival's first offer is its visible one, and carries its fitment and its text, so only the cheap offer changes.
+      const rival = await part('f-rival', filtroAceite.id, [900], 'car', { shopNames: ['Tienda Rival'] });
+      const cheap = await secondShopOn(rival.productId, { offer: { priceCents: 100 } });
+      const other = await part('f-elegido', filtroAceite.id, [800], 'car', { shopNames: ['Tienda Elegida'] });
+      const vehicleId = await carId();
+      const filterPart = async () => (await getOilChange(vehicleId, await tree()))?.parts[1].product;
+      // While the cheap offer is public, the rival wins through it.
+      expect(await filterPart()).toMatchObject({ slug: 'f-rival', offer: { offerId: cheap.offerId, priceCents: 100 } });
+
+      await apply(cheap);
+
+      expect(await filterPart()).toMatchObject({
+        slug: 'f-elegido',
+        offer: { offerId: other.offerIds[0], priceCents: 800, shopName: 'Tienda Elegida' },
+      });
+    },
+  );
+
   it('is null when nothing fits the car', async () => {
     const [aceite] = await fiveTargets();
     await part('o-otro', aceite.id, [2500], 'other');
