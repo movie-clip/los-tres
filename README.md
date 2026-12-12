@@ -124,12 +124,14 @@ or changed, every admin runs `enrol-admin` again, and every affiliate feed's add
 
 **Feed addresses are encrypted (S10.3).** The same key encrypts every https feed
 address in the database; demo values and file names stay plain. The first start
-of this version on a database that holds a real address seals it and needs the
-key then. Each checkout has its own database and its own `.env`. Before the first
+of this version on a database that holds an https feed address, a real or an
+invented one, seals it and needs the key then; a database with only demo values
+and file names needs nothing. Each checkout has its own database and its own `.env`. Before the first
 start: make no new copy of that database and delete the dumps you do not need,
 check the `.env` has `DATA_ENCRYPTION_KEY`, and keep a copy of it in the password
 manager, apart from any backup. At the first start, do not run `import-feeds`:
-the conversion waits for it. Expect `migrate: sealed N feed addresses`; if you see
+the conversion waits for it. Expect `migrate: sealed N feed addresses` (after `npm run stack:up`, read it with
+`docker compose logs app`; `npm run db:migrate` prints it directly); if you see
 `migrate: failed (DATA_ENCRYPTION_KEY is not set)`, set the key and start again
 (nothing was sealed, the SQL changes stay). After it, open `/admin/tiendas` and
 import one real feed to see its address opens; if a plain copy of the database

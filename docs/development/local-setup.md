@@ -177,8 +177,9 @@ area before the go-live checklist in `docs/product/mvp.md` is done** (0012).
 encrypted under `DATA_ENCRYPTION_KEY`; demo values and file names stay plain. The
 first start of this version on a database that holds a plain address seals it
 and needs the key then, and only then. Do this in each checkout whose database
-holds a real address (`/admin/tiendas` lists the hosts); a database with only
-demo, file or invented feeds needs nothing. Each checkout has its own database
+holds an https feed address, a real one or an invented one (`/admin/tiendas`
+lists the hosts); only a database with nothing but demo values and file names
+needs nothing. Each checkout has its own database
 and its own `.env`, and a database copied between checkouts needs the key it was
 sealed with.
 
@@ -195,7 +196,9 @@ Before the first start:
 
 At the first start (`npm run stack:up` or `npm run db:migrate`), do not run
 `import-feeds`: the conversion waits for it. Expect `migrate: sealed N feed
-addresses`. If you see `migrate: failed (DATA_ENCRYPTION_KEY is not set)` (or
+addresses`. After `npm run stack:up` the line is not on your terminal (the stack
+starts detached): read it with `docker compose logs app`. `npm run db:migrate`
+prints it directly. If you see `migrate: failed (DATA_ENCRYPTION_KEY is not set)` (or
 `is too short`, or `is the same as AUTH_SECRET`), set the key and start again:
 nothing was sealed, the SQL changes of the release stay, and the previous version
 of the app still works on the database as it did.

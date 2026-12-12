@@ -271,7 +271,7 @@ Each number is how many accepted rows carried an unreadable value in that column
 
 ### When a feed fails
 
-A failed feed prints `feed <id> "<shop name>": failed <code>`, the run goes on with the other feeds and the exit code is 1. No path is ever printed. The three codes this source adds, then the two codes of an affiliate feed's encrypted address (S10.3, decision 0012):
+A failed feed prints `feed <id> "<shop name>": failed <code>`, the run goes on with the other feeds and the exit code is 1. No path is ever printed. The two codes of an affiliate feed's encrypted address (S10.3, decision 0012) come first, then the three codes this source adds:
 
 | Code | What it means | What to do |
 |---|---|---|
