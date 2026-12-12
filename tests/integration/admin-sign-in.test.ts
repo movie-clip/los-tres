@@ -10,8 +10,10 @@ import {
   ADMIN_PASSWORD,
   COOKIE_NAME,
   SITE_ORIGIN,
+  codeFor,
   consoleMethods,
   createAdmin,
+  enrolForTest,
   requestWith,
   sessionRows,
   signInForCookie,
@@ -26,7 +28,8 @@ vi.setConfig({ testTimeout: 30_000 });
 
 // AC 8-16: the sign-in and sign-out actions, called as Next calls them, with the
 // request headers and the cookie store replaced by the recording stand-ins in
-// tests/support/next-request.ts. Every refusal is asserted to set no cookie.
+// tests/support/next-request.ts. Every refusal is asserted to set no cookie. The code itself, and
+// what each refusal costs, are in admin-sign-in-code.test.ts (US-2.2).
 
 vi.mock('next/headers', async () => (await import('../support/next-request')).nextHeadersModule);
 
@@ -39,6 +42,13 @@ function form(fields: Record<string, string>): FormData {
 }
 
 const IDLE: SignInState = { status: 'idle' };
+const NOW = new Date('2026-12-12T10:00:00.000Z');
+
+/** Creates an enrolled admin and returns the three fields that sign it in. */
+async function enrolledAdmin(password = ADMIN_PASSWORD) {
+  await createAdmin(ADMIN_EMAIL, password);
+  return { email: ADMIN_EMAIL, password, code: codeFor(await enrolForTest(), NOW) };
+}
 
 /** Submits the sign-in form from the site's own origin unless told otherwise. */
 async function signIn(
@@ -56,9 +66,12 @@ async function signIn(
 beforeEach(async () => {
   await resetDatabase();
   startAdminRequest();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
   consoleMethods.forEach((method) => vi.spyOn(console, method).mockImplementation(() => {}));
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
@@ -68,18 +81,16 @@ afterAll(async () => {
 
 describe('a successful sign-in (AC 9, AC 12, AC 13)', () => {
   it('lands on the shell and sets exactly one cookie: the session cookie', async () => {
-    await createAdmin();
-    const result = await signIn({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    const result = await signIn(await enrolledAdmin());
 
     expect(result.redirectedTo).toBe('/admin');
-    expect(nextRequest.cookieWrites).toHaveLength(1);
+    expect(nextRequest.cookieWrites.length).toBe(1);
     expect(nextRequest.cookieWrites[0].name).toBe(COOKIE_NAME);
-    expect(await sessionRows()).toHaveLength(1);
+    expect((await sessionRows()).length).toBe(1);
   });
 
   it('marks the cookie HttpOnly, SameSite=Strict, site-wide, for 8 hours, and not Secure over http', async () => {
-    await createAdmin();
-    await signIn({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    await signIn(await enrolledAdmin());
     const { options } = nextRequest.cookieWrites[0];
 
     expect(options.httpOnly).toBe(true);
@@ -92,57 +103,55 @@ describe('a successful sign-in (AC 9, AC 12, AC 13)', () => {
   });
 
   it('holds nothing readable in the cookie value: no email, role or password (AC 13)', async () => {
-    await createAdmin();
-    await signIn({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    await signIn(await enrolledAdmin());
     const value = decodeURIComponent(nextRequest.cookieWrites[0].value);
 
-    expect(value).toMatch(/^[A-Za-z0-9]{20,}\.[A-Za-z0-9+/=]{20,}$/);
+    // Compared as booleans: a failure must not print the cookie.
+    expect(/^[A-Za-z0-9]{20,}\.[A-Za-z0-9+/=]{20,}$/.test(value)).toBe(true);
     const [token] = value.split('.');
     for (const readable of [ADMIN_EMAIL, 'tests.example', ADMIN_PASSWORD, 'admin', 'role']) {
-      expect(value.toLowerCase()).not.toContain(readable.toLowerCase());
+      expect(value.toLowerCase().includes(readable.toLowerCase())).toBe(false);
     }
     // The opaque part means nothing without the server's record of it.
-    expect((await sessionRows())[0].token).toBe(token);
+    expect((await sessionRows())[0].token === token).toBe(true);
   });
 
   it('gives a cookie that the guard then accepts', async () => {
-    await createAdmin();
-    await signIn({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    await signIn(await enrolledAdmin());
     const { name, value } = nextRequest.cookieWrites[0];
     const check = await checkAdminSession(requestWith(`${name}=${value}`));
     expect(check.kind).toBe('admin');
   });
 
   it('marks the cookie Secure and prefixed when the site is served over https', async () => {
-    await createAdmin();
+    const fields = await enrolledAdmin();
     vi.stubEnv('SITE_URL', 'https://example.test');
-    await signIn({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }, 'https://example.test');
-    expect(nextRequest.cookieWrites).toHaveLength(1);
+    await signIn(fields, 'https://example.test');
+    expect(nextRequest.cookieWrites.length).toBe(1);
     expect(nextRequest.cookieWrites[0].name).toBe(`__Secure-${COOKIE_NAME}`);
     expect(nextRequest.cookieWrites[0].options.secure).toBe(true);
   });
 
   it('accepts the email in any letter case and with surrounding spaces (AC 7)', async () => {
-    await createAdmin();
-    const result = await signIn({ email: '  ADMIN@Tests.Example ', password: ADMIN_PASSWORD });
+    const fields = await enrolledAdmin();
+    const result = await signIn({ ...fields, email: '  ADMIN@Tests.Example ' });
     expect(result.redirectedTo).toBe('/admin');
   });
 });
 
 describe('the password rule the command enforces (D-11, AC 5)', () => {
-  it('signs in with a password of exactly 6 characters', async () => {
-    await createAdmin(ADMIN_EMAIL, 'abc123');
-    const result = await signIn({ email: ADMIN_EMAIL, password: 'abc123' });
+  it('signs in with a password of exactly 12 characters', async () => {
+    const result = await signIn(await enrolledAdmin('abc123def456'));
     expect(result.redirectedTo).toBe('/admin');
   });
 
-  it('refuses a 5-character password and creates nothing', async () => {
-    await expect(upsertAdmin(getDb(), ADMIN_EMAIL, 'abc12')).rejects.toBeInstanceOf(AdminInputError);
+  it('refuses an 11-character password and creates nothing', async () => {
+    await expect(upsertAdmin(getDb(), ADMIN_EMAIL, 'abc123def45')).rejects.toBeInstanceOf(AdminInputError);
     expect(await userRows()).toEqual([]);
   });
 
-  it('applies no composition rule: 6 lower-case letters are enough', async () => {
-    await expect(upsertAdmin(getDb(), ADMIN_EMAIL, 'aaaaaa')).resolves.toMatchObject({ outcome: 'created' });
+  it('applies no composition rule: 12 lower-case letters are enough', async () => {
+    await expect(upsertAdmin(getDb(), ADMIN_EMAIL, 'a'.repeat(12))).resolves.toMatchObject({ outcome: 'created' });
   });
 });
 
@@ -152,14 +161,14 @@ describe('a refused sign-in sets no cookie and starts no session (AC 10, AC 11, 
   });
 
   async function expectNothingStarted() {
-    expect(nextRequest.cookieWrites).toEqual([]);
-    expect(await sessionRows()).toEqual([]);
+    expect(nextRequest.cookieWrites.length).toBe(0);
+    expect((await sessionRows()).length).toBe(0);
   }
 
   it('answers a wrong password and an unknown email with the same state (AC 10)', async () => {
-    const wrongPassword = await signIn({ email: ADMIN_EMAIL, password: 'not-the-password' });
+    const wrongPassword = await signIn({ email: ADMIN_EMAIL, password: 'not-the-password', code: '123456' });
     await expectNothingStarted();
-    const unknownEmail = await signIn({ email: 'nobody@tests.example', password: 'not-the-password' });
+    const unknownEmail = await signIn({ email: 'nobody@tests.example', password: 'not-the-password', code: '123456' });
     await expectNothingStarted();
 
     expect(wrongPassword.state).toEqual({ status: 'rejected', email: ADMIN_EMAIL });
@@ -168,39 +177,39 @@ describe('a refused sign-in sets no cookie and starts no session (AC 10, AC 11, 
   });
 
   it('keeps the email as typed so the form can show it again, and never returns the password', async () => {
-    const result = await signIn({ email: 'Admin@Tests.EXAMPLE', password: 'not-the-password' });
+    const result = await signIn({ email: 'Admin@Tests.EXAMPLE', password: 'not-the-password', code: '123456' });
     expect(result.state).toEqual({ status: 'rejected', email: 'Admin@Tests.EXAMPLE' });
     expect(JSON.stringify(result.state)).not.toContain('not-the-password');
   });
 
   it('refuses a 5-character password for an account whose password is longer', async () => {
-    const result = await signIn({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD.slice(0, 5) });
+    const result = await signIn({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD.slice(0, 5), code: '123456' });
     expect(result.state?.status).toBe('rejected');
     await expectNothingStarted();
   });
 
   it.each([
-    ['both empty', { email: '', password: '' }, { email: 'required', password: 'required' }],
+    ['all three empty', { email: '', password: '', code: '' }, { email: 'required', password: 'required', code: 'required' }],
     ['email empty', { email: '', password: 'x' }, { email: 'required' }],
     ['password empty', { email: ADMIN_EMAIL, password: '' }, { password: 'required' }],
     ['email only spaces', { email: '   ', password: 'x' }, { email: 'required' }],
     ['email without an at sign', { email: 'admin.tests.example', password: 'x' }, { email: 'invalid' }],
   ])('says which field is wrong and starts nothing: %s (AC 11)', async (_label, fields, fieldErrors) => {
-    const result = await signIn(fields);
-    expect(result.state).toMatchObject({ status: 'invalid', fieldErrors });
+    const result = await signIn({ code: '123456', ...fields });
+    expect(result.state).toEqual({ status: 'invalid', email: fields.email.trim(), fieldErrors });
     expect(result.redirectedTo).toBeUndefined();
     await expectNothingStarted();
   });
 
   it('looks nothing up for an empty field: the answer is the same before and after the account exists', async () => {
-    const result = await signIn({ email: 'nobody@tests.example', password: '' });
+    const result = await signIn({ email: 'nobody@tests.example', password: '', code: '123456' });
     expect(result.state).toMatchObject({ status: 'invalid' });
   });
 
   it('is never a server error for hostile input', async () => {
     for (const email of ['a@b', "o'brien@tests.example", `${'x'.repeat(5000)}@tests.example`, '\u0000@tests.example']) {
       for (const password of ['x', 'y'.repeat(5000), '\u0000']) {
-        const result = await signIn({ email, password });
+        const result = await signIn({ email, password, code: '123456' });
         expect(['invalid', 'rejected', 'unavailable']).toContain(result.state?.status);
       }
     }
@@ -211,9 +220,9 @@ describe('a refused sign-in sets no cookie and starts no session (AC 10, AC 11, 
     await closeDb();
     vi.stubEnv('DATABASE_URL', DOWN_URL);
     try {
-      const result = await signIn({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+      const result = await signIn({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD, code: '123456' });
       expect(result.state?.status).toBe('unavailable');
-      expect(nextRequest.cookieWrites).toEqual([]);
+      expect(nextRequest.cookieWrites.length).toBe(0);
     } finally {
       await closeDb();
       vi.unstubAllEnvs();
@@ -222,8 +231,9 @@ describe('a refused sign-in sets no cookie and starts no session (AC 10, AC 11, 
 });
 
 describe('a sign-in from another origin is refused (D-16, AC 16)', () => {
+  let fields: Record<string, string>;
   beforeEach(async () => {
-    await createAdmin();
+    fields = await enrolledAdmin();
   });
 
   it.each([
@@ -237,15 +247,15 @@ describe('a sign-in from another origin is refused (D-16, AC 16)', () => {
     ['a host that only starts like the site', 'http://127.0.0.1:3000.evil.example'],
     ['something that is not a URL', 'not a url'],
   ])('refuses the right password with %s and sets no cookie', async (_label, origin) => {
-    const result = await signIn({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }, origin);
+    const result = await signIn(fields, origin);
     expect(result.state?.status).toBe('unavailable');
     expect(result.redirectedTo).toBeUndefined();
-    expect(nextRequest.cookieWrites).toEqual([]);
-    expect(await sessionRows()).toEqual([]);
+    expect(nextRequest.cookieWrites.length).toBe(0);
+    expect((await sessionRows()).length).toBe(0);
   });
 
   it('accepts the site origin', async () => {
-    const result = await signIn({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }, SITE_ORIGIN);
+    const result = await signIn(fields, SITE_ORIGIN);
     expect(result.redirectedTo).toBe('/admin');
   });
 });
@@ -264,7 +274,7 @@ describe('signing out (AC 15, AC 16, AC 20)', () => {
     const to = await redirectOf(() => signOutAction());
 
     expect(to).toBe('/admin/acceso?aviso=salida');
-    expect(await sessionRows()).toEqual([]);
+    expect((await sessionRows()).length).toBe(0);
     const written = nextRequest.cookieWrites;
     expect(written.map((write) => write.name)).toContain(COOKIE_NAME);
     for (const write of written) {
@@ -290,8 +300,8 @@ describe('signing out (AC 15, AC 16, AC 20)', () => {
 
     expect(await redirectOf(() => signOutAction())).toBe('/admin/acceso?aviso=salida');
 
-    expect(await sessionRows()).toHaveLength(1);
-    expect(nextRequest.cookieWrites).toEqual([]);
+    expect((await sessionRows()).length).toBe(1);
+    expect(nextRequest.cookieWrites.length).toBe(0);
     expect((await checkAdminSession(requestWith(session.cookie))).kind).toBe('admin');
   });
 

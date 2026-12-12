@@ -1,13 +1,26 @@
+import { sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { deleteFeedAction, type FeedDeleteState } from '@/app/admin/(shell)/tiendas/actions';
 import { closeDb, getDb } from '@/db/client';
+import { adminSecondFactors } from '@/db/schema';
 import { upsertAdmin } from '@/server/auth/accounts';
 import { signInAction, signOutAction, type SignInState } from '@/server/auth/actions';
 import { checkAdminSession, requireAdminAction, requireAdminPage } from '@/server/auth/guard';
+import { enrolAdmin } from '@/server/auth/second-factor';
 
-import { SITE_ORIGIN, consoleMethods, expireSessionRow, forge, requestWith, signInForCookie } from '../support/admin';
+import {
+  SITE_ORIGIN,
+  codeFor,
+  consoleMethods,
+  enrolForTest,
+  expireSessionRow,
+  forge,
+  requestWith,
+  signInForCookie,
+  wrongCodeFor,
+} from '../support/admin';
 import { resetDatabase } from '../support/db';
 import { DELETE_KEY, deletableWorld, insertClickOn, insertFeedOfKind, withFailingDelete } from '../support/feed-delete';
 import { nextRequest, redirectOf, startAdminRequest } from '../support/next-request';
@@ -15,7 +28,8 @@ import { nextRequest, redirectOf, startAdminRequest } from '../support/next-requ
 // Guardrail 5, AC 28: sign-in success, sign-in failure, sign-out, a guard
 // refusal and an account write put no email, password or session value into any
 // console or process output. Recognisable sentinels are planted and searched for.
-// S3.9 (AC 31, 32) adds the feed delete: the last describe below.
+// S3.9 (AC 31, 32) adds the feed delete: the last describe below. US-2.2 (AC 61 to 63) adds the
+// authenticator key and the code, which are invented at run time.
 
 vi.mock('next/headers', async () => (await import('../support/next-request')).nextHeadersModule);
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
@@ -26,8 +40,13 @@ const WRONG = 'WRONG-SENTINEL-93be10';
 const UNKNOWN = 'nobody.sentinel-55aa@sentinel.example';
 const DOWN_URL = 'postgres://nobody:nothing@127.0.0.1:1/none';
 const FORM_IDLE: SignInState = { status: 'idle' };
+const NOW = new Date('2026-12-12T10:00:10.000Z');
 
 let output: string[] = [];
+/** The admin's authenticator key, the code it shows at NOW and one it does not. */
+let key = '';
+let code = '';
+let wrongCode = '';
 
 function capture() {
   output = [];
@@ -45,18 +64,23 @@ function capture() {
   }
 }
 
-/** Fails if anything captured holds a planted value, in any case or encoding a log line might use. */
+/**
+ * Fails if anything captured holds a planted value, in any case or encoding a log line might use. Names
+ * the value by its place in the list: a failure must not print the value or the output that holds it.
+ */
 function expectNoSentinel(values: string[]) {
   const text = output.join('\n');
-  const encodings = values.flatMap((value) => [
-    value,
-    value.toLowerCase(),
-    value.toUpperCase(),
-    encodeURIComponent(value),
-    Buffer.from(value).toString('base64'),
-    JSON.stringify(value),
-  ]);
-  for (const needle of encodings) expect(text, `output holds ${needle.slice(0, 6)}...`).not.toContain(needle);
+  values.forEach((value, index) => {
+    const encodings = [
+      value,
+      value.toLowerCase(),
+      value.toUpperCase(),
+      encodeURIComponent(value),
+      Buffer.from(value).toString('base64'),
+      JSON.stringify(value),
+    ];
+    expect(encodings.some((needle) => text.includes(needle)), `the output holds planted value ${index}`).toBe(false);
+  });
 }
 
 function form(fields: Record<string, string>): FormData {
@@ -77,9 +101,13 @@ async function signInAs(fields: Record<string, string>, origin: string | null = 
 beforeEach(async () => {
   await resetDatabase();
   await upsertAdmin(getDb(), EMAIL, PASSWORD);
+  key = await enrolForTest(EMAIL);
+  code = codeFor(key, NOW);
+  wrongCode = wrongCodeFor(key, NOW);
   capture();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
@@ -88,37 +116,89 @@ afterAll(async () => {
 });
 
 describe('nothing sensitive reaches a log (AC 28)', () => {
-  it('on a successful sign-in', async () => {
-    const result = await signInAs({ email: EMAIL, password: PASSWORD });
-    expect(result.redirectedTo).toBe('/admin');
-    const { value } = nextRequest.cookieWrites[0];
-    expectNoSentinel([EMAIL, 'LogSentinel', PASSWORD, value, decodeURIComponent(value).split('.')[0]]);
+  /** What the code under test sent to `console`, apart from the process streams. */
+  const consoleLines = () => consoleMethods.flatMap((method) => vi.mocked(console[method]).mock.calls.flat());
+  const planted = () => [EMAIL, 'LogSentinel', PASSWORD, WRONG, key, code, wrongCode];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
   });
 
-  it('on a failed sign-in: wrong password, unknown email, empty and malformed input', async () => {
-    await signInAs({ email: EMAIL, password: WRONG });
-    await signInAs({ email: UNKNOWN, password: WRONG });
-    await signInAs({ email: '', password: WRONG });
-    await signInAs({ email: EMAIL, password: '' });
-    await signInAs({ email: 'no-at-sign-sentinel', password: WRONG });
-    expectNoSentinel([EMAIL, 'LogSentinel', UNKNOWN, 'nobody.sentinel', PASSWORD, WRONG, 'no-at-sign-sentinel']);
+  it('on a successful sign-in', async () => {
+    const result = await signInAs({ email: EMAIL, password: PASSWORD, code });
+    expect(result.redirectedTo).toBe('/admin');
+    const { value } = nextRequest.cookieWrites[0];
+    expectNoSentinel([...planted(), value, value.split('.')[0]]);
+    expect(consoleLines().length).toBe(0);
+  });
+
+  it('on a failed sign-in: wrong password, unknown email, wrong code, used code, empty and malformed input', async () => {
+    await signInAs({ email: EMAIL, password: WRONG, code });
+    await signInAs({ email: UNKNOWN, password: WRONG, code });
+    await signInAs({ email: EMAIL, password: PASSWORD, code: wrongCode });
+    await signInAs({ email: EMAIL, password: PASSWORD, code });
+    expect((await signInAs({ email: EMAIL, password: PASSWORD, code })).state?.status).toBe('rejected');
+    await signInAs({ email: '', password: WRONG, code });
+    await signInAs({ email: EMAIL, password: '', code });
+    await signInAs({ email: EMAIL, password: PASSWORD, code: 'CODE-SENTINEL-2b7c' });
+    await signInAs({ email: 'no-at-sign-sentinel', password: WRONG, code });
+    expectNoSentinel([...planted(), UNKNOWN, 'nobody.sentinel', 'no-at-sign-sentinel', 'CODE-SENTINEL']);
+    expect(consoleLines().length).toBe(0);
+  });
+
+  it('on a lock, the hard stop and a key that does not open: one fixed line each', async () => {
+    const state = (set: Partial<typeof adminSecondFactors.$inferInsert>) => getDb().update(adminSecondFactors).set(set);
+    await state({ failedCodes: 4 });
+    await signInAs({ email: EMAIL, password: PASSWORD, code: wrongCode });
+    await signInAs({ email: EMAIL, password: PASSWORD, code });
+    await state({ failedCodes: 4, locks: 2, lockedUntil: null });
+    await signInAs({ email: EMAIL, password: PASSWORD, code: wrongCode });
+    await state({ locks: 0, lockedUntil: null, sealedKey: '00' });
+    await signInAs({ email: EMAIL, password: PASSWORD, code });
+
+    expectNoSentinel(planted());
+    expect(consoleLines().length).toBe(3);
+    const fixed = ['locked (LOCK)', 'locked (LOCK_HARD)', 'refused (KEY_UNREADABLE)'].map((text) => `admin-sign-in: ${text}`);
+    expect(consoleLines().every((line, index) => line === fixed[index])).toBe(true);
   });
 
   it('on a sign-in refused for its origin', async () => {
-    await signInAs({ email: EMAIL, password: PASSWORD }, 'https://evil.example');
-    await signInAs({ email: EMAIL, password: PASSWORD }, null);
-    expectNoSentinel([EMAIL, 'LogSentinel', PASSWORD]);
+    await signInAs({ email: EMAIL, password: PASSWORD, code }, 'https://evil.example');
+    await signInAs({ email: EMAIL, password: PASSWORD, code }, null);
+    expectNoSentinel(planted());
   });
 
   it('on a sign-in while the store is down', async () => {
     await closeDb();
     vi.stubEnv('DATABASE_URL', DOWN_URL);
     try {
-      await signInAs({ email: EMAIL, password: PASSWORD });
+      await signInAs({ email: EMAIL, password: PASSWORD, code });
     } finally {
       await closeDb();
     }
-    expectNoSentinel([EMAIL, 'LogSentinel', PASSWORD, 'nothing']);
+    expectNoSentinel([...planted(), 'nothing']);
+  });
+
+  it('on a session the store refuses, where the message itself carries the new token: the fixed line and the code', async () => {
+    await getDb().execute(
+      sql`create function refuse_session() returns trigger language plpgsql as $$ begin raise exception 'boom %', new.token; end $$`,
+    );
+    await getDb().execute(sql`create trigger refuse_session before insert on admin_sessions for each row execute function refuse_session()`);
+    try {
+      expect((await signInAs({ email: EMAIL, password: PASSWORD, code })).state?.status).toBe('unavailable');
+    } finally {
+      await getDb().execute(sql`drop function refuse_session() cascade`);
+    }
+    expectNoSentinel([...planted(), 'boom']);
+    expect(consoleLines().length).toBe(1);
+    expect(/^admin-sign-in: unavailable \(\w{5}\)$/.test(String(consoleLines()[0]))).toBe(true);
+  });
+
+  it('on an enrolment: a new key, a replaced key and a refusal', async () => {
+    const replaced = (await enrolAdmin(getDb(), EMAIL)).key;
+    await enrolAdmin(getDb(), UNKNOWN).catch(() => undefined);
+    expectNoSentinel([...planted(), replaced, UNKNOWN]);
   });
 
   it('on sign-out, with a live session, from another origin, and with the store down', async () => {

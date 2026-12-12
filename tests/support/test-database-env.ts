@@ -16,6 +16,8 @@ process.env.DATABASE_URL = workerDatabaseUrl(
 // read the real ones. The secret is long enough for src/config/auth.ts.
 process.env.AUTH_SECRET = 'test-auth-secret-0123456789abcdef0123456789abcdef';
 process.env.SITE_URL = 'http://127.0.0.1:3000';
+// Encrypts the authenticator keys (US-2.2): a value of its own, never the one above.
+process.env.DATA_ENCRYPTION_KEY = 'test-data-encryption-key-0123456789abcdef01234567';
 // The owner turns the local flag on in his own .env (S12.2, decision 0017). An integration test must
 // not see it: marked rows would then show beside the loopback SITE_URL above and a test that expects
 // them hidden would fail on his machine only. A test of the flag stubs it itself (`stubLocalFlag`).

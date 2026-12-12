@@ -7,37 +7,38 @@ import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { getSiteUrl } from '../../config/auth';
-import { normalizeEmail } from './accounts';
+import { getDataEncryptionKey, getSiteUrl } from '../../config/auth';
+import { getDb } from '../../db/client';
+import { driverErrorCode } from '../error-code';
 import { getAuth } from './auth';
 import { isSameSiteOrigin } from './origin';
+import { sessionCookie } from './session-cookie';
+import { signInWithCode, type SignInResult } from './sign-in';
 
 // Sign-in and sign-out, called by the sign-in page and the admin shell. These
 // are the only places a cookie is ever set (AC 12). Neither mounts a Better
-// Auth HTTP route. Both refuse a missing or different Origin before Better
-// Auth is called (D-16, AC 16). Nothing here logs an email, a password or a
-// token: only a short code.
+// Auth HTTP route. Both refuse a missing or different Origin before anything
+// is looked up (D-16, AC 16). Nothing here logs an email, a password, a code
+// from the app or a token: only a short fixed word or an error code.
+
+type SignInFieldErrors = {
+  email?: 'required' | 'invalid';
+  password?: 'required';
+  code?: 'required' | 'malformed';
+};
 
 export type SignInState =
   | { status: 'idle' }
   | {
       status: 'invalid';
       email: string;
-      fieldErrors: { email?: 'required' | 'invalid'; password?: 'required' };
+      fieldErrors: SignInFieldErrors;
     }
-  // A wrong password and an unknown email are the same state (AC 10).
+  // Every refusal is this one state, whichever of the three fields was wrong, and for an admin who is
+  // locked or not enrolled (US-2.2, AC 29, 30).
   | { status: 'rejected'; email: string }
   // The store is down, the origin was refused, or anything unexpected.
   | { status: 'unavailable'; email: string };
-
-/** Better Auth codes that mean "these credentials do not sign in", all shown as one answer. */
-const REJECTED_CODES = new Set([
-  'INVALID_EMAIL_OR_PASSWORD',
-  'INVALID_EMAIL',
-  'INVALID_PASSWORD',
-  'PASSWORD_TOO_LONG',
-  'PASSWORD_TOO_SHORT',
-]);
 
 function field(form: FormData, name: string): string {
   const value = form.get(name);
@@ -63,7 +64,7 @@ async function originAllowed(): Promise<boolean> {
   return isSameSiteOrigin(requestHeaders.get('origin'), getSiteUrl());
 }
 
-/** Applies Better Auth's Set-Cookie headers to this response. The only cookie writer in src. */
+/** Applies Better Auth's Set-Cookie headers (the clears of a sign-out) to this response. */
 async function forwardCookies(responseHeaders: Headers): Promise<void> {
   const raw = responseHeaders.get('set-cookie');
   if (!raw) return;
@@ -75,45 +76,44 @@ async function forwardCookies(responseHeaders: Headers): Promise<void> {
 
 /**
  * Signs an admin in. Validation first (no lookup for an invalid field), then the
- * Origin check, then Better Auth. Success sets the session cookie and redirects
- * to `/admin`; a refusal returns a state and sets no cookie.
+ * Origin check and the key setting, then the password and the code together
+ * (sign-in.ts). Success sets the session cookie and redirects to `/admin`; a
+ * refusal returns a state and sets no cookie.
  */
 export async function signInAction(_previous: SignInState, form: FormData): Promise<SignInState> {
   const typedEmail = field(form, 'email').trim();
   const password = field(form, 'password');
+  // Apps show the code in two groups, so whitespace anywhere in it is dropped.
+  const code = field(form, 'code').replace(/\s/gu, '');
 
-  const fieldErrors: { email?: 'required' | 'invalid'; password?: 'required' } = {};
+  const fieldErrors: SignInFieldErrors = {};
   if (typedEmail === '') fieldErrors.email = 'required';
   else if (!/^[^\s@]+@[^\s@]+$/.test(typedEmail)) fieldErrors.email = 'invalid';
   if (password === '') fieldErrors.password = 'required';
-  if (fieldErrors.email || fieldErrors.password) {
+  if (code === '') fieldErrors.code = 'required';
+  else if (!/^[0-9]{6}$/.test(code)) fieldErrors.code = 'malformed';
+  if (fieldErrors.email || fieldErrors.password || fieldErrors.code) {
     return { status: 'invalid', email: typedEmail, fieldErrors };
   }
 
-  let signedIn: Headers;
+  let result: SignInResult;
   try {
     if (!(await originAllowed())) {
       console.error('admin-sign-in: refused (ORIGIN)');
       return { status: 'unavailable', email: typedEmail };
     }
-    const result = await getAuth().api.signInEmail({
-      body: { email: normalizeEmail(typedEmail), password },
-      // No request headers: Better Auth reads an IP and a user agent from them.
-      headers: new Headers(),
-      returnHeaders: true,
-    });
-    signedIn = result.headers;
+    // A bad setting is the same for everyone, so it is answered before any lookup.
+    getDataEncryptionKey();
+    result = await signInWithCode(getDb(), { email: typedEmail, password, code }, new Date());
   } catch (error) {
-    const code = codeOf(error);
-    if (isAPIError(error) && REJECTED_CODES.has(code)) {
-      return { status: 'rejected', email: typedEmail };
-    }
-    console.error(`admin-sign-in: unavailable (${code})`);
+    console.error(`admin-sign-in: unavailable (${driverErrorCode(error)})`);
     return { status: 'unavailable', email: typedEmail };
   }
+  if (result.kind === 'rejected') return { status: 'rejected', email: typedEmail };
 
   try {
-    await forwardCookies(signedIn);
+    const { name, value, options } = await sessionCookie(result.token);
+    (await cookies()).set(name, value, options);
   } catch {
     console.error('admin-sign-in: unavailable (COOKIE)');
     return { status: 'unavailable', email: typedEmail };

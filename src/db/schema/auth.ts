@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -79,6 +80,35 @@ export const adminSessions = pgTable(
       'admin_sessions_no_ip_or_user_agent',
       sql`${table.ipAddress} is null and ${table.userAgent} is null`,
     ),
+  ],
+);
+
+// The authenticator key of an admin, the last code used and the lock (US-2.2).
+// One row per enrolled admin: no row means not enrolled. Ours, not the
+// framework's, and written only by src/server/auth/second-factor.ts.
+export const adminSecondFactors = pgTable(
+  'admin_second_factors',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => adminUsers.id, { onDelete: 'cascade' }),
+    // The key encrypted under DATA_ENCRYPTION_KEY, in hex; never the key itself.
+    sealedKey: text('sealed_key').notNull(),
+    // Replaced by every command, so a sign-in begun before one cannot finish after it.
+    stamp: text('stamp').notNull(),
+    // The 30-second step of the last accepted code; null until the first.
+    lastStep: integer('last_step'),
+    // Wrong codes in a row since the last lock.
+    failedCodes: integer('failed_codes').notNull().default(0),
+    // Locks in a row; the third holds until a command clears it.
+    locks: integer('locks').notNull().default(0),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('admin_second_factors_failed_codes_range', sql`${table.failedCodes} between 0 and 4`),
+    check('admin_second_factors_locks_range', sql`${table.locks} between 0 and 3`),
   ],
 );
 

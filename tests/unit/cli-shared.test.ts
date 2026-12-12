@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runCli } from '@/cli/shared';
+import { getDataEncryptionKey } from '@/config/auth';
 
 // Guardrail 5: a CLI main prints a short code and never an error message,
 // because a driver message can carry a host, a URL or a row value.
@@ -13,6 +14,7 @@ beforeEach(() => {
 
 afterEach(() => {
   process.exitCode = savedExitCode;
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -59,5 +61,29 @@ describe('runCli', () => {
       throw new Error('DATABASE_URL is not set');
     });
     expect(JSON.stringify(error.mock.calls)).toContain('DATABASE_URL is not set');
+  });
+
+  it.each([
+    ['', 'DATA_ENCRYPTION_KEY is not set'],
+    ['short-sentinel', 'DATA_ENCRYPTION_KEY is too short'],
+    ['same-sentinel-'.repeat(3), 'DATA_ENCRYPTION_KEY is the same as AUTH_SECRET'],
+  ])('says what is wrong with the key setting, never its value (US-2.2, AC 18)', async (value, message) => {
+    vi.stubEnv('AUTH_SECRET', 'same-sentinel-'.repeat(3));
+    vi.stubEnv('DATA_ENCRYPTION_KEY', value);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await runCli('probe', async () => {
+      getDataEncryptionKey();
+      return 0;
+    });
+    expect(error.mock.calls).toEqual([[`probe: failed (${message})`]]);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('lets no other message through, even under the code of the key setting', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await runCli('probe', async () => {
+      throw Object.assign(new Error('DATA_ENCRYPTION_KEY was value-sentinel'), { code: 'KEY_SETTING' });
+    });
+    expect(error.mock.calls).toEqual([['probe: failed (KEY_SETTING)']]);
   });
 });

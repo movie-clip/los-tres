@@ -35,6 +35,7 @@ describe('migrations (TD-37)', () => {
         'admin_accounts',
         'admin_sessions',
         'admin_verifications',
+        'admin_second_factors',
         'vehicles',
         'fitments',
       ]),
