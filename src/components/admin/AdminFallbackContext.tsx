@@ -12,7 +12,6 @@ export type AdminFallbackValue = {
   areaLabel: string;
   heading: string;
   body: string;
-  retry: string;
 };
 
 const AdminFallbackContext = createContext<AdminFallbackValue | null>(null);

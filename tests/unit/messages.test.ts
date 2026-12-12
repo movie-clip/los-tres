@@ -978,7 +978,7 @@ describe('messages/es-ES.json Admin namespace (US-2.1, D-8)', () => {
     ],
     Home: ['heading', 'emptyBody'],
     NotFound: ['heading', 'body', 'backHome'],
-    Unavailable: ['heading', 'body', 'retry'],
+    Unavailable: ['heading', 'body'],
   };
 
   it('is its own top-level section, apart from the public namespaces', () => {
@@ -1154,16 +1154,42 @@ describe('messages/es-ES.json Admin namespace (US-2.1, D-8)', () => {
     // A feed-registration sentence under another key is not exempt.
     expect(signInWordingOffenders({ Categories: { intro: 'Registra uno en Tiendas y feeds.' } })).toEqual(['Categories.intro']);
   });
+
+  // #669: Admin.Unavailable.body says the reason is in the "registro del servidor", a server log and not a
+  // sign-up. Only that phrase is left out of the scan, under that one key; the rest of the body is scanned.
+  it('leaves only the server-log phrase of Admin.Unavailable.body out of the scan', () => {
+    expect(SERVER_LOG_KEYS).toEqual(['Unavailable.body']);
+    expect(admin.Unavailable.body).toContain(SERVER_LOG_PHRASE);
+    expect(signInWordingOffenders({ Unavailable: { body: admin.Unavailable.body } })).toEqual([]);
+  });
+
+  it('still flags sign-up, recovery and remember-me wording beside the server-log phrase', () => {
+    const offers = ['Registra una cuenta.', '¿Lo has olvidado?', 'Recuérdame.', 'Restablece la clave.'];
+    for (const offer of offers) {
+      const body = `El motivo queda en el registro del servidor. ${offer}`;
+      expect(signInWordingOffenders({ Unavailable: { body } }), offer).toEqual(['Unavailable.body']);
+    }
+  });
+
+  it('still flags another Admin.Unavailable key, with sign-up wording or with the server-log phrase', () => {
+    expect(signInWordingOffenders({ Unavailable: { hint: 'Registra una cuenta.' } })).toEqual(['Unavailable.hint']);
+    expect(signInWordingOffenders({ Unavailable: { hint: 'Mira el registro del servidor.' } })).toEqual(['Unavailable.hint']);
+  });
 });
 
 /** The keys whose "registr..." is about registering a feed, the sense Sources and Form already carry. */
 const FEED_REGISTRATION_KEYS = ['Categories.feedsEmpty'];
+
+/** The keys whose "registro" is a server log: that phrase alone is taken out before the scan, the rest is scanned. */
+const SERVER_LOG_KEYS = ['Unavailable.body'];
+const SERVER_LOG_PHRASE = 'registro del servidor';
 
 /** The keys of every leaf outside Sources and Form whose text offers recovery, sign-up or remember-me. */
 function signInWordingOffenders(adminTree: Record<string, unknown>): string[] {
   const scanned = Object.fromEntries(Object.entries(adminTree).filter(([name]) => name !== 'Sources' && name !== 'Form'));
   return leaves(scanned)
     .filter(([key]) => !FEED_REGISTRATION_KEYS.includes(key))
+    .map(([key, value]) => [key, SERVER_LOG_KEYS.includes(key) ? value.replace(SERVER_LOG_PHRASE, '') : value] as const)
     .filter(([, value]) => /olvid|registr|recuérd|recuerd|restablec/i.test(value))
     .map(([key]) => key);
 }

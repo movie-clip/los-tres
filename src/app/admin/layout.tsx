@@ -34,7 +34,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         areaLabel: chrome('areaLabel'),
         heading: unavailable('heading'),
         body: unavailable('body'),
-        retry: unavailable('retry'),
       }}
     >
       <div data-theme="dark" className={styles.scheme}>
