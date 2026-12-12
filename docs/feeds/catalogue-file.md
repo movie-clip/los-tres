@@ -36,7 +36,9 @@ codes, is the sections below. In short:
 - **Failures:** a failed feed prints `failed <code>` with no path and the run
   exits 1 (the others still run): `file_name_refused` (stored name not a bare
   name), `file_not_found` (folder or exact file missing), `file_refused` (a
-  link, not a regular file, or changed while opened).
+  link, not a regular file, or changed while opened); and, for an affiliate feed
+  with an encrypted address, `key_setting` (key missing, too short or the same as
+  `AUTH_SECRET`) and `address_unreadable` (the key does not open the address).
 - **Removal (S3.3, 0018):** an import flags `offers.is_removed` on the feed's
   offers absent from the file (never a delete), takes them off the site, and
   restores them if a later import has the row again; it never writes hide.
@@ -269,10 +271,12 @@ Each number is how many accepted rows carried an unreadable value in that column
 
 ### When a feed fails
 
-A failed feed prints `feed <id> "<shop name>": failed <code>`, the run goes on with the other feeds and the exit code is 1. No path is ever printed. The three codes this source adds:
+A failed feed prints `feed <id> "<shop name>": failed <code>`, the run goes on with the other feeds and the exit code is 1. No path is ever printed. The three codes this source adds, then the two codes of an affiliate feed's encrypted address (S10.3, decision 0012):
 
 | Code | What it means | What to do |
 |---|---|---|
+| `key_setting` | An approved affiliate feed has an encrypted address and `DATA_ENCRYPTION_KEY` is missing, shorter than 32 characters or the same as `AUTH_SECRET`. Only that feed fails; file, collected and demo feeds need no key and import. | Set a valid key in `.env` and run the import again. |
+| `address_unreadable` | The key is set but does not open this feed's address (a wrong or changed key, a value from another shop, or a plain https value left by an older version of the app). Only that feed fails and it keeps its offers. | With the right key restored, run the import again. Otherwise type the feed's address again in `/admin/tiendas` and approve the feed again. A plain value is sealed at the next start of the app. |
 | `file_name_refused` | The stored file name is not a bare name by the rule above. The admin form cannot produce one, so the stored value was changed some other way. | Open the feed in `/admin/tiendas`, edit the file name to a valid bare name and approve the feed again. |
 | `file_not_found` | The folder or a file with exactly that name is not there. Also shown when the folder cannot be read. | Check the file is in `catalogue-files/` and the name matches exactly, upper and lower case included. If you use the Compose form, run `docker compose up -d` once so the mount exists. |
 | `file_refused` | The folder or the file is a link, the name is not a regular file, or the file changed while it was being opened. | Replace it with a real file placed directly in the folder, then run the import again. |

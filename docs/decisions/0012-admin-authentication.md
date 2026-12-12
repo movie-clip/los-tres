@@ -258,3 +258,104 @@ Everything above this amendment stays, except the three sentences listed under
 - An admin can sign in once per 30-second step.
 - Tests that need a session make it directly; tests of sign-in use a secret
   invented inside the test and never written to disk or to output.
+
+## Amendment 2026-12-12 (S10.3, feed addresses)
+
+Owner rulings of 2026-12-12, run 2026-12-12-56-feed-url-encryption, issue #56.
+This encrypts the one stored value that can hold a network API key: a feed's
+https address. Everything above this amendment stays, except the two sentences
+listed under "Corrected".
+
+### Decision
+
+- **An https feed address is encrypted at rest** with `symmetricEncrypt` from
+  `better-auth/crypto`, under `DATA_ENCRYPTION_KEY`, the setting of the
+  amendment of 2026-12-12 (S2.2) above. There is no new setting and no new
+  dependency. The sealed text carries a purpose label and the shop's id inside
+  it, so a value copied to another shop or to another use does not open.
+- **The text decides, not the kind of feed.** A stored value that begins
+  `https://`, in any letter case, is an address and is sealed. Demo values and
+  the file names of hand-written and collected feeds are not secrets, and the
+  admin sees the file names. They stay as they are and need no key, so the seed,
+  the demo and the collected wall are unchanged. No database rule refuses a plain
+  address; the code never reads or shows one, and migrate seals any it finds, at
+  every start.
+- **One shop cannot hold the same address twice.** The sealed text is different
+  each time, so a keyed fingerprint of the shop and the trimmed address is
+  stored beside it, with a unique rule. It is a keyed hash made on `node:crypto`
+  under a key derived from `DATA_ENCRYPTION_KEY`, not a plain hash. The text
+  compared is the same as before: trimmed, not normalised. A database dump shows
+  no two equal fingerprints, so it does not show that two shops hold the same
+  address, and a guessed address cannot be tested without the key. When an
+  address is replaced by one the shop already holds, the database's error names
+  a fingerprint, not an address, so the address no longer reaches the database
+  log, as it did before.
+- **The admin sees the host only.** It is read from the sealed address on each
+  read and is not stored. An address that does not open shows as unavailable.
+  The address is never prefilled, shown or logged.
+- **Replacing an address returns the feed to unapproved** in the same write, as
+  before. Sealing the stored addresses changes no approval.
+- **Migrate seals what it finds.** After the SQL migrations, a step of code in
+  `runMigrations` seals every https address still held in plain, in one
+  transaction under a lock, and then refreshes the table's statistics. It writes
+  nothing once none is left, so a second run changes nothing. It asks for the key
+  only when it finds an address to seal. With one to seal and no usable key,
+  migrate prints `migrate: failed (DATA_ENCRYPTION_KEY is not set)` (or `is too
+  short`, or `is the same as AUTH_SECRET`) and exits 1. It seals nothing. The SQL
+  changes of the release stay applied and the next start tries the conversion
+  again; until then the database holds its addresses in plain, exactly as
+  before, and the previous version of the app still runs on it. The server does
+  not start. With none to seal it never asks for the key: a database whose
+  addresses are sealed migrates and serves the public pages with the key
+  missing, and the admin pages show the Unavailable screen, as before.
+- **The importer opens a sealed address only for an approved feed it is about
+  to read.** With no usable key that feed fails with the report line `failed
+  key_setting`; with a key that does not open the address, `failed
+  address_unreadable`. Other feeds import, and the exit code is 1 as for any
+  failed feed.
+- **A key that is changed or lost** also leaves no stored feed address
+  readable, besides the authenticator keys of the amendment above. The admin
+  types each affiliate address again; each feed returns to unapproved until
+  approved again, and its import fails until then. No re-encrypt command is
+  built, and the sealed text carries no key version.
+- **Nothing the application writes** logs, prints or reports an address, a sealed text, a fingerprint or the key. The database server's own log may name a fingerprint when it refuses an address the shop already holds. The conversion prints a count only.
+
+### Corrected
+
+- "The same setting is the one feed-URL encryption (S10.3) is expected to use;
+  this amendment encrypts no feed address." (the amendment of 2026-12-12, S2.2,
+  above) now reads: the same setting encrypts feed addresses, in this
+  amendment.
+- "The other items of `docs/product/mvp.md` § Before going live remain, among
+  them feed-URL encryption (S10.3)." (the same amendment, above, under
+  "Corrected") now reads: the other items of `docs/product/mvp.md` § Before
+  going live remain; feed-URL encryption (S10.3) is done by this amendment.
+
+### What stays unprotected
+
+- Copies made before the update, old dumps and backups, still hold the plain
+  address. A real API key that was ever stored in plain is replaced at the
+  network if such a copy left the owner's control.
+- After the update, the database's own files, its write-ahead log and any copy
+  of them can still hold the old address for a while. A dump made after the
+  update does not. Only replacing the key at the network closes them.
+- A plain address written by an older version of the app that runs against the
+  database after the update stays in plain until the next start of this version.
+- A dump together with `DATA_ENCRYPTION_KEY` opens every address and every
+  authenticator key. A backup is never kept beside the key.
+- The importer holds an address in memory while it fetches the feed.
+- After a key change, a feed whose address was typed again and an old unreadable
+  one for the same shop can coexist until the old address is typed again.
+- If a hand-written statement or an older version of the app stored one address twice in a shop, migrate seals both and changes neither feed. One of them stays outside the one-address rule until its address is typed again or the feed is deleted.
+- A database server that logs statements, or prints the values of a refused
+  write, can still log an address written in a SQL statement.
+- Hashing the session token is still a later hardening.
+
+### Consequences
+
+- One migration and one step of code in migrate; no new setting. A database that
+  holds a plain https address needs the key at its first start after the update.
+- A lost or changed key now also costs the feed addresses, and a feed whose
+  address is typed again is unapproved until approved again.
+- Tests use invented addresses and a test key, and the shared test setup is not
+  changed.

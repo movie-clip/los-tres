@@ -145,7 +145,7 @@ lock in a row holds until `enrol-admin` or `create-admin` is run for that email.
 `.env` needs three settings for the admin area, all written by `npm run env:init`:
 `AUTH_SECRET` (generated, at least 32 characters), `DATA_ENCRYPTION_KEY`
 (generated, at least 32 characters, and not the same value as `AUTH_SECRET`; it
-encrypts the authenticator keys in the database) and `SITE_URL`
+encrypts the authenticator keys and the https feed addresses in the database) and `SITE_URL`
 (`http://127.0.0.1:<APP_PORT>`). A `.env` created before S2.1 lacks `AUTH_SECRET` and `SITE_URL`, and one created before S2.2
 lacks `DATA_ENCRYPTION_KEY`; `env:init` will not touch an existing `.env`: add
 them by hand and run `docker compose up -d`. For the key, this command, run from
@@ -157,11 +157,7 @@ Git Bash):
 node -e "const f=require('fs');const t=f.readFileSync('.env','utf8');if(/^DATA_ENCRYPTION_KEY=/m.test(t)){console.log('already there')}else{f.appendFileSync('.env',(t.endsWith('\n')?'':'\n')+'DATA_ENCRYPTION_KEY='+require('crypto').randomBytes(24).toString('hex')+'\n');console.log('added')}"
 ```
 
-Do it in every checkout that runs this code. Keep a copy of the value in the
-password manager, apart from any database backup: with the value, a backup's
-keys decrypt, and if it is lost or changed no stored key opens, every admin's
-sign-in is refused with the usual message, and each runs `enrol-admin` again (sessions are
-unaffected). `SITE_URL` must be exactly the origin the browser uses, so open the
+Do it in every checkout that runs this code. Keep a copy of the value in the password manager, apart from any database backup: with the value, a backup's keys and feed addresses decrypt. If it is lost or changed, no stored authenticator key opens, every admin's sign-in is refused with the usual message and each runs `enrol-admin` again (sessions are unaffected), and no stored feed address opens: type each affiliate feed's address again in the admin, approve it again, and until then its import fails with `address_unreadable`. `SITE_URL` must be exactly the origin the browser uses, so open the
 admin at `127.0.0.1`, not `localhost`; a different origin makes sign-in answer
 "unavailable". Without a setting the admin pages and the sign-in page show the
 Unavailable screen to everyone, `enrol-admin` exits 1 with `failed (DATA_ENCRYPTION_KEY is not set)`
@@ -176,3 +172,45 @@ form, and `e2e-code-admin@example.test`, which the tests that sign in with a cod
 enrol again first; the one `create-admin` test of `admin.spec.ts` uses an email of
 its own. The development database gets no e2e admin. **Do not deploy the admin
 area before the go-live checklist in `docs/product/mvp.md` is done** (0012).
+
+**Feed addresses are encrypted (S10.3).** An https feed address is stored
+encrypted under `DATA_ENCRYPTION_KEY`; demo values and file names stay plain. The
+first start of this version on a database that holds a plain address seals it
+and needs the key then, and only then. Do this in each checkout whose database
+holds a real address (`/admin/tiendas` lists the hosts); a database with only
+demo, file or invented feeds needs nothing. Each checkout has its own database
+and its own `.env`, and a database copied between checkouts needs the key it was
+sealed with.
+
+Before the first start:
+
+1. Make no new copy of that database, and delete the dumps you do not need: a
+   copy made now keeps the plain address.
+2. Check that the `.env` has `DATA_ENCRYPTION_KEY`; add it with the command above
+   if not.
+3. Copy the key to the password manager, apart from any database backup. After
+   the conversion it is the only way to read the addresses.
+4. If you will replace the real API key at the network (step 8), get the new one
+   ready now.
+
+At the first start (`npm run stack:up` or `npm run db:migrate`), do not run
+`import-feeds`: the conversion waits for it. Expect `migrate: sealed N feed
+addresses`. If you see `migrate: failed (DATA_ENCRYPTION_KEY is not set)` (or
+`is too short`, or `is the same as AUTH_SECRET`), set the key and start again:
+nothing was sealed, the SQL changes of the release stay, and the previous version
+of the app still works on the database as it did.
+
+After it:
+
+5. Open `/admin/tiendas`: each affiliate feed shows its host. Run
+   `npm run import-feeds -- --feed <id>` for one real feed: an import line means
+   its address opens.
+6. If the database ever had a copy (a dump, a backup, a volume snapshot or
+   export, a copied folder, a synced folder), delete the ones you do not need.
+7. The live database's own files keep old values for a while. A copy of the files
+   made right after the conversion is not guaranteed clean; a dump made after it
+   is.
+8. If a plain copy left your control, or you cannot be sure, replace the real API
+   key at the network, then type the new address in the feed's edit form. The
+   feed returns to unapproved: approve it again. Only this makes old copies
+   worthless.
