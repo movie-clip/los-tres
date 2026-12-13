@@ -115,13 +115,32 @@ describe('searchOwnPath (T3)', () => {
     expect(searchOwnPath({ state: 'empty-query', term: '' })).toBe('/buscar');
   });
 
+  /** A search result with no choice, as the loader returns it; `over` sets what a case is about. */
+  const search = (over: Record<string, unknown>) =>
+    ({ state: 'results', term: 'aceite', page: 1, sort: 'price-asc', selectedBrand: null, shops: [], ...over }) as unknown as PublicSearchPage;
+  const shop = (slug: string, chosen: boolean) => ({ slug, name: slug.toUpperCase(), productCount: 3, cheapestCount: 0, cheapestTag: null, chosen });
+  const CHOICE = { selectedBrand: CASTROL, shops: [shop('norauto', true), shop('amazon', false), shop('autodoc', true)], sort: 'name' };
+
+  it('carries the validated brand, the chosen shops and the applied sort in results, with the page (S17.8 ACs 8, 10)', () => {
+    expect(searchOwnPath(search({ ...CHOICE, page: 2 }))).toBe(
+      '/buscar?q=aceite&marca=castrol&tienda=autodoc&tienda=norauto&orden=nombre&pagina=2',
+    );
+    expect(searchOwnPath(search({ shops: [shop('amazon', false)] }))).toBe('/buscar?q=aceite');
+  });
+
+  it('carries the same choice in filter-empty, which has no page (S17.8 AC 10)', () => {
+    expect(searchOwnPath(search({ ...CHOICE, state: 'filter-empty', page: undefined }))).toBe(
+      '/buscar?q=aceite&marca=castrol&tienda=autodoc&tienda=norauto&orden=nombre',
+    );
+  });
+
   it('carries the loader\'s term, and a page above 1 in results', () => {
-    const results = { state: 'results', term: 'aceite 5w30', page: 2 } as unknown as PublicSearchPage;
+    const results = search({ term: 'aceite 5w30', page: 2 });
     expect(searchOwnPath(results)).toBe('/buscar?q=aceite+5w30&pagina=2');
   });
 
   it('omits page 1 in results', () => {
-    const results = { state: 'results', term: 'aceite', page: 1 } as unknown as PublicSearchPage;
+    const results = search({});
     expect(searchOwnPath(results)).toBe('/buscar?q=aceite');
   });
 
@@ -154,14 +173,26 @@ describe('resolveOwnPath (T4)', () => {
     return fake as typeof fake & OwnPathReaders;
   }
 
-  it('calls the search reader with the page\'s three arguments and builds from its result', async () => {
-    const fake = readers({ search: { state: 'results', term: 'filtro', page: 2 } });
+  it('calls the search reader with the page\'s six arguments and builds from its result', async () => {
+    const fake = readers({ search: { state: 'results', term: 'filtro', page: 2, sort: 'price-asc', selectedBrand: null, shops: [] } });
     const own = await resolveOwnPath('/buscar', { q: '  filtro ', pagina: '02', foo: 'x' }, 7, fake);
 
     expect(fake.search).toHaveBeenCalledTimes(1);
-    expect(fake.search).toHaveBeenCalledWith('filtro', 2, 7);
+    expect(fake.search).toHaveBeenCalledWith('filtro', 2, 7, null, 'price-asc', null);
     expect(fake.category).not.toHaveBeenCalled();
     expect(own).toBe('/buscar?q=filtro&pagina=2');
+  });
+
+  it('passes the search reader the parsed brand, sort and shops, and drops what the reader did not take (S17.8 ACs 8, 10)', async () => {
+    const fake = readers({ search: { state: 'results', term: 'filtro', page: 1, sort: 'price-desc', selectedBrand: null, shops: [] } });
+    const own = await resolveOwnPath(
+      '/buscar',
+      { q: 'filtro', marca: 'no-existe', orden: 'precio-desc', tienda: ['norauto', 'autodoc'], viscosidad: '5w-30' },
+      null,
+      fake,
+    );
+    expect(fake.search).toHaveBeenCalledWith('filtro', 1, null, 'no-existe', 'price-desc', 'autodoc,norauto');
+    expect(own).toBe('/buscar?q=filtro&orden=precio-desc');
   });
 
   it('calls the category reader with exactly the page\'s nine arguments and builds from its result', async () => {

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { QueryBuilder, type PgSelect } from 'drizzle-orm/pg-core';
 
 import { getDb } from '../../db/client';
@@ -10,22 +10,36 @@ import { errorCode } from '../error-code';
 import { normalizePartNumber } from '../matching';
 import { visibleOfferWhere, visibleProductWhere } from '../visibility';
 import { oilRowColumns } from './category-filters';
-import type { CategoryFitCounts, CategoryProductCard } from './category-page';
-import { fencedFitScope, fitCountsSql, groupRankSql, listedFitSql, type ListingGroup } from './fit-listing';
+import type { CategoryBrand, CategoryFitCounts, CategoryProductCard } from './category-page';
+import { shopsFromArg } from './category-query';
+import { fencedFitScope, groupRankSql, listedFitSql, type ListingGroup } from './fit-listing';
 import type { FitState } from './fit-state';
 import { listingOffersSql, listingShops, type ListingOfferRow } from './listing-offers';
 import { toOilRow, type HeldOilAttributes } from './oil-row';
 import { joinTextOfferSet, textColumns, textMatchIdsSql, textOffer } from './product-text';
+import {
+  resolveSearchChoice,
+  SEARCH_PAGE_SIZE,
+  searchBrands,
+  searchOutcome,
+  type SearchChoice,
+  type SearchOutcome,
+} from './search-choice';
+import { readSearchFacets, readSearchList, type SearchFacets } from './search-counts';
+import { DEFAULT_SEARCH_SORT, type SearchPageArgs, type SearchSort } from './search-listing-query';
 import { eanCandidate } from './search-query';
 import { distinctShopCountSql, lowestPriceShopNameSql } from './shop-count';
+import { categoryShops, type CategoryShop } from './shop-strip';
 
-// The backend/frontend contract for the search page (S5.4, S5.8). Same shape as
-// getPublicCategoryPage: a count, then a grouped card query, both through the
-// one visibility scope; this file names no visibility flag. Integer cents, no
+// The backend/frontend contract for the search page (S5.4, S5.8, S17.8). The list
+// statement decides the choice, the count and the state (search-counts.ts, then
+// search-choice.ts); the grouped card query follows it and the chips' counts run
+// beside them, all through the one visibility scope; this file names no visibility
+// flag. Integer cents, no
 // formatting. No term, URL, query string or vehicle id is ever logged
 // (guardrail 5).
 
-export const SEARCH_PAGE_SIZE = 24;
+export { SEARCH_PAGE_SIZE };
 
 /** The same card the category page lists; fields keep their documented meanings. */
 export type SearchResultCard = CategoryProductCard;
@@ -41,11 +55,34 @@ export type SearchFitCounts = CategoryFitCounts & {
   exactNoFitCount: number;
 };
 
+/** The filter data of a term that has results (S17.8): shared by `results` and `filter-empty`. */
+export type SearchFilters = {
+  /** The sort asked for; one search does not offer was already read as the default. */
+  sort: SearchSort;
+  /** Results of the term (listed products) before any brand or shop filter. Integer >= 1. */
+  termProductCount: number;
+  /**
+   * The brands of the results of the term, each with its number of results, whatever brand or shop is
+   * chosen: count descending, label, slug. [] when every result is brandless.
+   */
+  brands: CategoryBrand[];
+  /** The validated brand, an entry of `brands`; null for none and for a value that is no choice (AC 21). */
+  selectedBrand: CategoryBrand | null;
+  /**
+   * The shops of the results of the term (of the chosen brand), each with the distinct products it
+   * sells, whatever shop is chosen, then the chosen ones absent from them at 0. Search has no shop
+   * strip, so `cheapestCount` is always 0 and `cheapestTag` null.
+   */
+  shops: CategoryShop[];
+};
+
 /**
  * empty-query: no term, no database read.
  * no-results: the term matched no public product (a hidden-only match counts).
  * all-left-out: with a car, page 1 only: public products match, none is listed
  *   (every one is a no-fit product reached by text only).
+ * filter-empty (S17.8): page 1 only: the term has results and the validated brand
+ *   and shops together leave none. Answers 200.
  * results: otherwise; `page` is between 1 and `pageCount`.
  */
 export type PublicSearchPage =
@@ -57,7 +94,8 @@ export type PublicSearchPage =
       /** >= 1: the public matches, all left out for not fitting the car. */
       leftOutCount: number;
     }
-  | {
+  | ({ state: 'filter-empty'; term: string } & SearchFilters)
+  | ({
       state: 'results';
       /** The cleaned term, echoed for the field, the count line and the title. */
       term: string;
@@ -66,7 +104,7 @@ export type PublicSearchPage =
       /** >= 1. */
       pageCount: number;
       /**
-       * >= 1; public matches only. With a car, the listed ones: fits, unknown and
+       * >= 1; public matches only, after the brand and the shops. With a car, the listed ones: fits, unknown and
        * the exact-code no-fit (`fit.fitsCount + fit.unknownCount + fit.exactNoFitCount`).
        */
       productCount: number;
@@ -78,9 +116,12 @@ export type PublicSearchPage =
       products: SearchResultCard[];
       /** True when every visible offer behind the cards on this page is from a demo feed. */
       demoOnly: boolean;
-      /** The four counts across all pages; null exactly when the loader was called with `vehicleId === null`. */
+      /**
+       * The four counts across all pages, all under the chosen brand and shops, left-out included; null
+       * exactly when the loader was called with `vehicleId === null`.
+       */
       fit: SearchFitCounts | null;
-    };
+    } & SearchFilters);
 
 /** The group of a listed search card: a no-fit one is listed only by an exact code. */
 function searchGroupOf(fit: FitState, exact: boolean): ListingGroup {
@@ -133,171 +174,260 @@ function toCard(row: CardFields, fitGroup: ListingGroup | null): SearchResultCar
  * left out and counted. Inside each group the no-car order holds. The exception
  * is an OR inside a scope already limited to public products and visible offers.
  *
- * Positional primitive arguments on purpose: React cache() memoises by
- * argument identity, so the page and generateMetadata share one read.
+ * `brand`, `sort` and `shops` (S17.8) are parseSearchListingQuery output, `shops` as
+ * one shopsArg string. A brand or a shop is a choice only when a result of the term
+ * holds it; any other value, unknown, hidden or of a left-out product only, leaves
+ * no trace: the answer equals the one without it (AC 21, 22). A page past the last
+ * of the filtered list is null too. `sort` is returned; the order is the default one.
  *
- * A database failure, the fit read included, logs `search: failed (<code>)` and
- * throws a fixed error with no cause: Drizzle's own message embeds the bound
- * term and the vehicle id.
+ * Positional primitive arguments on purpose: React cache() memoises by
+ * argument identity, so the page and generateMetadata share one read. Callers in
+ * src build them with searchPageArgs.
+ *
+ * A database failure, the fit and the count reads included, logs `search: failed
+ * (<code>)` once and throws a fixed error with no cause: Drizzle's own message
+ * embeds the bound term and the vehicle id.
  */
 export async function getPublicSearchPage(
   term: string,
   page: number,
   vehicleId: number | null = null,
+  brand: string | null = null,
+  sort: SearchSort = DEFAULT_SEARCH_SORT,
+  shops: string | null = null,
 ): Promise<PublicSearchPage | null> {
   if (term === '') return { state: 'empty-query', term: '' };
 
-  const { match, tier, exact } = termMatch(term);
+  const matched = termMatch(term);
 
   try {
-    const db = getDb();
-
-    let productCount: number;
-    let fit: SearchFitCounts | null = null;
-    if (vehicleId === null) {
-      const [counted] = await db
-        .select({ productCount: sql<number>`count(*)::int` })
-        .from(products)
-        .where(and(visibleProductWhere(), match));
-      productCount = counted?.productCount ?? 0;
-      if (productCount === 0) return page === 1 ? { state: 'no-results', term } : null;
-    } else {
-      // Fenced: `fit` is read by four count filters, each a copy of the fit probes if
-      // the scope were pulled up (#521).
-      const scope = fencedFitScope(vehicleId, and(visibleProductWhere(), match));
-      const [counted] = await db
-        .select(fitCountsSql(scope.fit, exact))
-        .from(products)
-        .innerJoin(scope, eq(scope.id, products.id));
-      fit = {
-        fitsCount: counted?.fitsCount ?? 0,
-        unknownCount: counted?.unknownCount ?? 0,
-        leftOutCount: counted?.leftOutCount ?? 0,
-        exactNoFitCount: counted?.exactNoFitCount ?? 0,
-      };
-      productCount = fit.fitsCount + fit.unknownCount + fit.exactNoFitCount;
-      if (productCount === 0) {
-        if (page !== 1) return null;
-        return fit.leftOutCount === 0
-          ? { state: 'no-results', term }
-          : { state: 'all-left-out', term, leftOutCount: fit.leftOutCount };
-      }
-    }
-    const pageCount = Math.max(1, Math.ceil(productCount / SEARCH_PAGE_SIZE));
-    if (page > pageCount) return null;
-
-    const lowestPrice = lowestPriceSql();
-    // Page first, then lines (S19.6 § Statement plan): the card statement is the derived table page_cards,
-    // limited and offset as before, with its rank in the same order; the lines run above it, once per card.
-    const cardColumns = {
-      id: products.id,
-      slug: products.slug,
-      title: textColumns.title.as('title'),
-      brand: products.brand,
-      partNumber: products.partNumber,
-      lowestPriceCents: lowestPriceSql().as('lowest_price_cents'),
-      categorySlug: sql<string>`${categories.slug}`.as('category_slug'),
-      // The row's own category decides its oil data (S18.4), from the join it already has.
-      categoryFilterSet: categories.filterSet,
-      allDemo: sql<boolean>`bool_and(${feeds.isDemo})`.as('all_demo'),
-      // The engine-oil row data (S17.2 D-7); the order below is unchanged.
-      ...oilRowColumns,
-    };
-    let cards: SearchResultCard[];
-    let demoOnly: boolean;
-    if (vehicleId === null) {
-      const pageCards = noCarCards(
-        db.select({ ...cardColumns, rank: rankSql(noCarOrder(tier, lowestPrice)) }).from(offers).$dynamic(),
-        { match, tier },
-        lowestPrice,
-      )
-        .limit(SEARCH_PAGE_SIZE)
-        .offset((page - 1) * SEARCH_PAGE_SIZE)
-        .as('page_cards');
-      const rows = await db
-        .select({
-          slug: pageCards.slug,
-          title: pageCards.title,
-          brand: pageCards.brand,
-          partNumber: pageCards.partNumber,
-          lowestPriceCents: pageCards.lowestPriceCents,
-          categorySlug: pageCards.categorySlug,
-          categoryFilterSet: pageCards.categoryFilterSet,
-          allDemo: pageCards.allDemo,
-          viscosity: pageCards.viscosity,
-          volumeMl: pageCards.volumeMl,
-          acea: pageCards.acea,
-          lines: listingOffersSql(pageCards.id),
-        })
-        .from(pageCards)
-        .orderBy(asc(pageCards.rank));
-      // Only if the data changed between the two reads.
-      if (rows.length === 0) return page === 1 ? { state: 'no-results', term } : null;
-      cards = rows.map((row) => toCard(row, null));
-      demoOnly = rows.every((row) => row.allDemo);
-    } else {
-      // Fits, then unknown, then the exact-code no-fit; the no-car order inside each.
-      // The match is applied once, inside the scope: the inner join on scope.id keeps
-      // only matched products. A second copy in the outer WHERE was planned as a
-      // semi-join on a one-row estimate, re-filtering the whole text set for every
-      // joined offer row (36 s on 5,000 matches, 334 follow-ups order 06). Fenced:
-      // `fit` is read in WHERE, GROUP BY, ORDER BY and the select (#521).
-      const scope = fencedFitScope(vehicleId, and(visibleProductWhere(), match));
-      const carOrder = [asc(groupRankSql(scope.fit, exact)), asc(tier), asc(lowestPrice), asc(products.id)];
-      const pageCards = db
-        .select({
-          ...cardColumns,
-          fit: sql<FitState>`${scope.fit}`.as('fit'),
-          exact: sql<boolean>`${exact}`.as('exact'),
-          rank: rankSql(carOrder),
-        })
-        .from(offers)
-        .innerJoin(products, eq(offers.productId, products.id))
-        .innerJoin(feeds, eq(offers.feedId, feeds.id))
-        .innerJoin(shops, eq(feeds.shopId, shops.id))
-        .innerJoin(categories, eq(products.categoryId, categories.id))
-        .innerJoin(scope, eq(scope.id, products.id))
-        .innerJoin(textOffer, joinTextOfferSet())
-        .where(
-          and(
-            visibleProductWhere(),
-            visibleOfferWhere(),
-            or(listedFitSql(scope.fit), exact),
+    const list = decideSearch(matched, page, vehicleId, brand, shops);
+    // Every started read is inside this one Promise.all: a read started here and awaited later
+    // would, on failing in between, be an unhandled rejection, whose printed message holds the
+    // term (AC 54). The cards wait for the list, which says what is valid; the counts run beside
+    // them, and wait only for the brand they are narrowed by (D-15).
+    const [{ choice, outcome }, cards, facets] = await Promise.all([
+      list,
+      list.then((read) =>
+        read.outcome?.state === 'results' ? readSearchCards(matched, page, vehicleId, read.choice) : null,
+      ),
+      brand === null
+        ? readSearchFacets(matched, vehicleId, null)
+        : list.then((read) =>
+            read.outcome?.state === 'results' || read.outcome?.state === 'filter-empty'
+              ? readSearchFacets(matched, vehicleId, read.choice.brand?.values ?? null)
+              : null,
           ),
-        )
-        .groupBy(products.id, categories.id, scope.fit, textOffer.id)
-        .orderBy(...carOrder)
-        .limit(SEARCH_PAGE_SIZE)
-        .offset((page - 1) * SEARCH_PAGE_SIZE)
-        .as('page_cards');
-      const rows = await db
-        .select({
-          slug: pageCards.slug,
-          title: pageCards.title,
-          brand: pageCards.brand,
-          partNumber: pageCards.partNumber,
-          lowestPriceCents: pageCards.lowestPriceCents,
-          categorySlug: pageCards.categorySlug,
-          categoryFilterSet: pageCards.categoryFilterSet,
-          allDemo: pageCards.allDemo,
-          viscosity: pageCards.viscosity,
-          volumeMl: pageCards.volumeMl,
-          acea: pageCards.acea,
-          fit: pageCards.fit,
-          exact: pageCards.exact,
-          lines: listingOffersSql(pageCards.id),
-        })
-        .from(pageCards)
-        .orderBy(asc(pageCards.rank));
-      if (rows.length === 0) return page === 1 ? { state: 'no-results', term } : null;
-      cards = rows.map((row) => toCard(row, searchGroupOf(row.fit, row.exact)));
-      demoOnly = rows.every((row) => row.allDemo);
-    }
+    ]);
 
-    return { state: 'results', term, page, pageCount, productCount, products: cards, demoOnly, fit };
+    if (outcome === null) return null;
+    if (outcome.state === 'no-results') return { state: 'no-results', term };
+    if (outcome.state === 'all-left-out') return { state: 'all-left-out', term, leftOutCount: outcome.leftOutCount };
+    if (facets === null) throw new Error('search-page: no counts for a term with results');
+    const filters = toFilters(choice, facets, sort);
+    if (outcome.state === 'filter-empty') return { state: 'filter-empty', term, ...filters };
+    if (cards === null) {
+      // Only if the data changed between the two reads.
+      if (page !== 1) return null;
+      const hasChoice = choice.brand !== null || choice.shops.length > 0;
+      return hasChoice ? { state: 'filter-empty', term, ...filters } : { state: 'no-results', term };
+    }
+    const { listed, ...fit } = choice.filtered;
+    return {
+      state: 'results',
+      term,
+      page,
+      pageCount: outcome.pageCount,
+      productCount: listed,
+      products: cards.products,
+      demoOnly: cards.demoOnly,
+      fit: vehicleId === null ? null : fit,
+      ...filters,
+    };
   } catch (error) {
     searchFailed(error);
   }
+}
+
+/**
+ * Whether getPublicSearchPage answers null (404) for the same arguments: the same list statement and
+ * the same searchOutcome, with no card and no chip count read (S17.8 AC 42). Fails as the page does.
+ */
+export async function isSearchPageMissing(
+  ...[term, page, vehicleId, brand, , shops]: SearchPageArgs
+): Promise<boolean> {
+  if (term === '') return false;
+  try {
+    return (await decideSearch(termMatch(term), page, vehicleId, brand, shops)).outcome === null;
+  } catch (error) {
+    searchFailed(error);
+  }
+}
+
+/** The list statement, the choice it validates and the state of the page. */
+async function decideSearch(
+  matched: TermMatch,
+  page: number,
+  vehicleId: number | null,
+  brand: string | null,
+  shops: string | null,
+): Promise<{ choice: SearchChoice; outcome: SearchOutcome | null }> {
+  const choice = resolveSearchChoice(await readSearchList(matched, vehicleId, brand, shopsFromArg(shops)), brand);
+  return { choice, outcome: searchOutcome(choice, page) };
+}
+
+/** The panel's data. A chosen value the counts do not hold (data changed between the reads) is added at 0. */
+function toFilters(choice: SearchChoice, facets: SearchFacets, sort: SearchSort): SearchFilters {
+  const brands = searchBrands(facets.brands);
+  let selectedBrand: CategoryBrand | null = null;
+  if (choice.brand !== null) {
+    const { slug, values } = choice.brand;
+    selectedBrand = brands.find((entry) => entry.slug === slug) ?? null;
+    if (selectedBrand === null) {
+      selectedBrand = { slug, label: values[0], productCount: 0 };
+      brands.push(selectedBrand);
+    }
+  }
+  return {
+    sort,
+    termProductCount: choice.term.listed,
+    brands,
+    selectedBrand,
+    // Slugs and names only: no shop id leaves the loader.
+    shops: categoryShops(facets.shops, choice.shops.map(({ slug, name }) => ({ slug, name }))),
+  };
+}
+
+/**
+ * The cards of one page of the filtered list, or null when none is there. The validated brand narrows
+ * the match; a validated shop keeps the products it has a public offer of (AC 38).
+ */
+async function readSearchCards(
+  { match: termMatched, tier, exact }: TermMatch,
+  page: number,
+  vehicleId: number | null,
+  choice: SearchChoice,
+): Promise<{ products: SearchResultCard[]; demoOnly: boolean } | null> {
+  const db = getDb();
+  const match =
+    choice.brand === null
+      ? termMatched
+      : sql`${termMatched} and ${inArray(products.brandNormalised, [...choice.brand.values])}`;
+  const shownHaving =
+    choice.shops.length === 0
+      ? undefined
+      : sql`min(${offers.priceCents}) filter (where ${inArray(shops.id, choice.shops.map((shop) => shop.id))}) is not null`;
+
+  const lowestPrice = lowestPriceSql();
+  // Page first, then lines (S19.6 § Statement plan): the card statement is the derived table page_cards,
+  // limited and offset as before, with its rank in the same order; the lines run above it, once per card.
+  const cardColumns = {
+    id: products.id,
+    slug: products.slug,
+    title: textColumns.title.as('title'),
+    brand: products.brand,
+    partNumber: products.partNumber,
+    lowestPriceCents: lowestPriceSql().as('lowest_price_cents'),
+    categorySlug: sql<string>`${categories.slug}`.as('category_slug'),
+    // The row's own category decides its oil data (S18.4), from the join it already has.
+    categoryFilterSet: categories.filterSet,
+    allDemo: sql<boolean>`bool_and(${feeds.isDemo})`.as('all_demo'),
+    // The engine-oil row data (S17.2 D-7); the order below is unchanged.
+    ...oilRowColumns,
+  };
+  let cards: SearchResultCard[];
+  let demoOnly: boolean;
+  if (vehicleId === null) {
+    const pageCards = noCarCards(
+      db.select({ ...cardColumns, rank: rankSql(noCarOrder(tier, lowestPrice)) }).from(offers).$dynamic(),
+      { match, tier },
+      lowestPrice,
+      shownHaving,
+    )
+      .limit(SEARCH_PAGE_SIZE)
+      .offset((page - 1) * SEARCH_PAGE_SIZE)
+      .as('page_cards');
+    const rows = await db
+      .select({
+        slug: pageCards.slug,
+        title: pageCards.title,
+        brand: pageCards.brand,
+        partNumber: pageCards.partNumber,
+        lowestPriceCents: pageCards.lowestPriceCents,
+        categorySlug: pageCards.categorySlug,
+        categoryFilterSet: pageCards.categoryFilterSet,
+        allDemo: pageCards.allDemo,
+        viscosity: pageCards.viscosity,
+        volumeMl: pageCards.volumeMl,
+        acea: pageCards.acea,
+        lines: listingOffersSql(pageCards.id),
+      })
+      .from(pageCards)
+      .orderBy(asc(pageCards.rank));
+    if (rows.length === 0) return null;
+    cards = rows.map((row) => toCard(row, null));
+    demoOnly = rows.every((row) => row.allDemo);
+  } else {
+    // Fits, then unknown, then the exact-code no-fit; the no-car order inside each.
+    // The match is applied once, inside the scope: the inner join on scope.id keeps
+    // only matched products. A second copy in the outer WHERE was planned as a
+    // semi-join on a one-row estimate, re-filtering the whole text set for every
+    // joined offer row (36 s on 5,000 matches, 334 follow-ups order 06). Fenced:
+    // `fit` is read in WHERE, GROUP BY, ORDER BY and the select (#521).
+    const scope = fencedFitScope(vehicleId, and(visibleProductWhere(), match));
+    const carOrder = [asc(groupRankSql(scope.fit, exact)), asc(tier), asc(lowestPrice), asc(products.id)];
+    const pageCards = db
+      .select({
+        ...cardColumns,
+        fit: sql<FitState>`${scope.fit}`.as('fit'),
+        exact: sql<boolean>`${exact}`.as('exact'),
+        rank: rankSql(carOrder),
+      })
+      .from(offers)
+      .innerJoin(products, eq(offers.productId, products.id))
+      .innerJoin(feeds, eq(offers.feedId, feeds.id))
+      .innerJoin(shops, eq(feeds.shopId, shops.id))
+      .innerJoin(categories, eq(products.categoryId, categories.id))
+      .innerJoin(scope, eq(scope.id, products.id))
+      .innerJoin(textOffer, joinTextOfferSet())
+      .where(
+        and(
+          visibleProductWhere(),
+          visibleOfferWhere(),
+          or(listedFitSql(scope.fit), exact),
+        ),
+      )
+      .groupBy(products.id, categories.id, scope.fit, textOffer.id)
+      .having(shownHaving)
+      .orderBy(...carOrder)
+      .limit(SEARCH_PAGE_SIZE)
+      .offset((page - 1) * SEARCH_PAGE_SIZE)
+      .as('page_cards');
+    const rows = await db
+      .select({
+        slug: pageCards.slug,
+        title: pageCards.title,
+        brand: pageCards.brand,
+        partNumber: pageCards.partNumber,
+        lowestPriceCents: pageCards.lowestPriceCents,
+        categorySlug: pageCards.categorySlug,
+        categoryFilterSet: pageCards.categoryFilterSet,
+        allDemo: pageCards.allDemo,
+        viscosity: pageCards.viscosity,
+        volumeMl: pageCards.volumeMl,
+        acea: pageCards.acea,
+        fit: pageCards.fit,
+        exact: pageCards.exact,
+        lines: listingOffersSql(pageCards.id),
+      })
+      .from(pageCards)
+      .orderBy(asc(pageCards.rank));
+    if (rows.length === 0) return null;
+    cards = rows.map((row) => toCard(row, searchGroupOf(row.fit, row.exact)));
+    demoOnly = rows.every((row) => row.allDemo);
+  }
+
+  return { products: cards, demoOnly };
 }
 
 /** The most products the home panel lists (S19.4 Q-8). */
@@ -349,7 +479,7 @@ export async function getSearchPanelProducts(term: string): Promise<SearchPanelP
   }
 }
 
-type TermMatch = { match: SQL; tier: SQL; exact: SQL<boolean> };
+export type TermMatch = { match: SQL; tier: SQL; exact: SQL<boolean> };
 
 /**
  * Three routes, one set of ids: text (see textMatchIdsSql), exact EAN and exact
@@ -399,12 +529,14 @@ function rankSql(order: SQL[]) {
 /**
  * The no-car card statement of a search, without its limit: the one FROM, joins,
  * WHERE, GROUP BY and ORDER BY of `/buscar` and of the home panel, so the two
- * list the same products in the same order (S19.4 AC 2).
+ * list the same products in the same order (S19.4 AC 2). `having` is the page's
+ * shop choice; the panel has none.
  */
 function noCarCards<T extends PgSelect>(
   fromOffers: T,
   { match, tier }: Pick<TermMatch, 'match' | 'tier'>,
   lowestPrice: SQL<number>,
+  having?: SQL,
 ): T {
   // `fromOffers` is a partial select from offers: inner joins add no nullable
   // field to its rows, so the result keeps the caller's own row type.
@@ -416,6 +548,7 @@ function noCarCards<T extends PgSelect>(
     .innerJoin(textOffer, joinTextOfferSet())
     .where(and(visibleProductWhere(), visibleOfferWhere(), match))
     .groupBy(products.id, categories.id, textOffer.id)
+    .having(having)
     // Every order ends on products.id, so pages never repeat or skip a product.
     .orderBy(...noCarOrder(tier, lowestPrice)) as unknown as T;
 }

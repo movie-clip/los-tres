@@ -21,9 +21,8 @@ import { carLinks } from '@/server/car/return-path';
 import { selectedVehicleId } from '@/server/car/state';
 import { searchOwnPath } from '@/server/catalogue/own-path';
 import { loadSearchPage } from '@/server/catalogue/page-loads';
-import { parsePageParam } from '@/server/catalogue/page-param';
 import { productPath, SEARCH_PATH, searchPath, withCar } from '@/server/catalogue/paths';
-import { parseSearchTerm } from '@/server/catalogue/search-query';
+import { parseSearchListingQuery, searchPageArgs, type SearchParams } from '@/server/catalogue/search-listing-query';
 import { pageSeo } from '@/server/catalogue/seo';
 import { buildCardShopsView } from '@/server/catalogue/shop-lines';
 import { formatVolumeMl } from '@/server/category-attributes';
@@ -38,14 +37,14 @@ export const dynamic = 'force-dynamic';
 const OIL_FORMAT: OilRowFormat = { euros: formatEuroCents, volume: formatVolumeMl };
 
 type SearchPageProps = {
-  searchParams: Promise<{ q?: string | string[]; pagina?: string | string[] }>;
+  searchParams: Promise<SearchParams>;
 };
 
 export async function generateMetadata({ searchParams }: SearchPageProps): Promise<Metadata> {
-  const { q, pagina } = await searchParams;
+  const query = parseSearchListingQuery(await searchParams);
   const car = await getCarContext();
   // The page's own cached read (page-loads.ts), shared with the metadata and the chrome.
-  const result = await loadSearchPage(parseSearchTerm(q), parsePageParam(pagina), selectedVehicleId(car));
+  const result = await loadSearchPage(...searchPageArgs(query, selectedVehicleId(car)));
   if (result === null) return {};
   const t = await getTranslations('Search');
   const siteName = getSiteName();
@@ -60,10 +59,10 @@ export async function generateMetadata({ searchParams }: SearchPageProps): Promi
 }
 
 export default async function SearchPage({ searchParams }: SearchPageProps) {
-  const { q, pagina } = await searchParams;
+  const query = parseSearchListingQuery(await searchParams);
   const car = await getCarContext();
   // The page's own cached read (page-loads.ts), shared with the metadata and the chrome.
-  const result = await loadSearchPage(parseSearchTerm(q), parsePageParam(pagina), selectedVehicleId(car));
+  const result = await loadSearchPage(...searchPageArgs(query, selectedVehicleId(car)));
   if (result === null) notFound();
 
   const [t, tFit, tProduct, tCategory, tDemo, tCar] = await Promise.all([

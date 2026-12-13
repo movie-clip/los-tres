@@ -1,17 +1,17 @@
 // Is a public catalogue URL a missing page? Used only by src/proxy.ts, which
 // rewrites such a request to the root not-found so Next serves it as a full
-// server-rendered 404 (S11.7). "Missing" is whatever the page's own loader says:
+// server-rendered 404 (S11.7). "Missing" is whatever the page's own loader says, or
+// for a search the decision its loader takes it from (isSearchPageMissing, S17.8):
 // this file adds no query and no visibility rule of its own (guardrail 1).
 
 import { carSlugFromUrl } from '../car/request';
 import { readActiveVehicles } from '../car/vehicles';
 import { categoryPageArgs, parseCategoryListingQuery } from './category-query';
 import { getPublicCategoryPage } from './category-page';
-import { parsePageParam } from './page-param';
 import { SEARCH_PATH } from './paths';
 import { getPublicProductBySlug } from './product-page';
-import { getPublicSearchPage } from './search-page';
-import { parseSearchTerm } from './search-query';
+import { parseSearchListingQuery, searchPageArgs } from './search-listing-query';
+import { isSearchPageMissing } from './search-page';
 
 type SearchParamValue = string | string[] | undefined;
 
@@ -34,7 +34,8 @@ const CATALOGUE_PATH = /^\/(producto|categoria)\/([^/]+)$/;
 /**
  * True when `url` is `/producto/<slug>`, `/categoria/<slug>` or `/buscar` and the
  * page loader returns `null` for it (unknown, hidden, malformed, or a page or
- * brand listing past the last; for `/buscar`, a page past the last of a search).
+ * brand listing past the last; for `/buscar`, a page past the last of the filtered
+ * search, decided without reading its cards).
  * Any other path is false, and so is a slug that does not decode: the page
  * decides those. May throw on a database error; the caller falls through to the
  * page. Nothing here logs or keeps the search term.
@@ -42,12 +43,8 @@ const CATALOGUE_PATH = /^\/(producto|categoria)\/([^/]+)$/;
 export async function isMissingPublicPage(url: URL): Promise<boolean> {
   if (url.pathname === SEARCH_PATH) {
     const query = toSearchParamsShape(url.searchParams);
-    const search = await getPublicSearchPage(
-      parseSearchTerm(query.q),
-      parsePageParam(query.pagina),
-      await vehicleIdFor(url),
-    );
-    return search === null;
+    // The page's own parse and argument tuple (S17.8), so the two cannot decide apart.
+    return isSearchPageMissing(...searchPageArgs(parseSearchListingQuery(query), await vehicleIdFor(url)));
   }
 
   const match = CATALOGUE_PATH.exec(url.pathname);

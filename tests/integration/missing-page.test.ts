@@ -9,6 +9,7 @@ import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 import { categoryPageArgs, parseCategoryListingQuery } from '@/server/catalogue/category-query';
 import { isMissingPublicPage, toSearchParamsShape } from '@/server/catalogue/missing-page';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
+import { parseSearchListingQuery, searchPageArgs } from '@/server/catalogue/search-listing-query';
 import { getPublicSearchPage } from '@/server/catalogue/search-page';
 
 import {
@@ -24,6 +25,7 @@ import {
 } from '../support/catalogue';
 import { filterTarget, insertOilProduct } from '../support/attributes';
 import { resetDatabase } from '../support/db';
+import { captureQueries } from '../support/query-count';
 
 // A hang guard set at over ten times the slowest test of this file (0006, rule 4); the Vitest
 // default of 5 s is not.
@@ -464,6 +466,54 @@ describe('isMissingPublicPage under a car agrees with the search loader (S5.8)',
 // S15.5 (ACs 5, 7, 28, 29, 30): the engine-oil selection in the check. The check and the page call one loader
 // through one parse (`categoryPageArgs(slug, parseCategoryListingQuery(query), vehicleId)`), so each case here
 // asks both and requires them to agree, then pins the answers the story names.
+// S17.8 (AC 42): with a brand and shops in the address the check decides as the page does, and reads the list alone.
+describe('isMissingPublicPage under a brand and shops agrees with the search loader (S17.8)', () => {
+  async function world() {
+    const car = await insertVehicle();
+    const other = await insertVehicle();
+    const feedOf = async (slug: string) => insertFeed((await insertShop({ slug, name: slug })).id);
+    const [alfa, beta] = [await feedOf('alfa'), await feedOf('beta')];
+    const add = async (slug: string, brandName: string, feedId: number, fitsOther = false) => {
+      const product = await insertListedProduct({ slug, title: `Filtro ${slug}`, prices: [1000], feedId });
+      await brand(slug, brandName);
+      if (fitsOther) await insertFitment(product.id, other.id, alfa);
+    };
+    // 25 Bosch in alfa, two of them left out with the car; one Mahle in beta.
+    for (let n = 0; n < PAGE_SIZE + 1; n += 1) await add(`b-${n}`, 'Bosch', alfa, n < 2);
+    await add('m-0', 'Mahle', beta);
+    return { car };
+  }
+
+  it('past the last page of the filtered list, page 2 of a filter-empty state, and an ignored value, with and without a car', async () => {
+    const { car } = await world();
+    const missing = async (query: string, withCar = false) => {
+      const url = at(`/buscar?q=filtro&${query}${withCar ? `&coche=${car.slug}` : ''}`);
+      const args = searchPageArgs(parseSearchListingQuery(toSearchParamsShape(url.searchParams)), withCar ? car.id : null);
+      const loader = await getPublicSearchPage(...args);
+      const checked = await isMissingPublicPage(url);
+      expect(checked, url.search).toBe(loader === null);
+      return checked;
+    };
+    expect(await missing('marca=bosch&pagina=2')).toBe(false);
+    expect(await missing('marca=bosch&pagina=2', true)).toBe(true);
+    expect(await missing('marca=mahle&pagina=2')).toBe(true);
+    expect(await missing('tienda=alfa&pagina=2')).toBe(false);
+    expect(await missing('tienda=beta&pagina=2')).toBe(true);
+    expect(await missing('tienda=beta&tienda=alfa&orden=nombre&pagina=2')).toBe(false);
+    expect(await missing('marca=mahle&tienda=alfa')).toBe(false);
+    expect(await missing('marca=mahle&tienda=alfa&pagina=2')).toBe(true);
+    expect(await missing('marca=no-existe&tienda=tampoco&pagina=2')).toBe(false);
+  });
+
+  it('reads one statement, whatever is chosen', async () => {
+    await world();
+    for (const query of ['', '&marca=bosch', '&tienda=alfa', '&marca=bosch&tienda=alfa&pagina=2']) {
+      const { queries } = await captureQueries(() => isMissingPublicPage(at(`/buscar?q=filtro${query}`)));
+      expect(queries, query).toHaveLength(1);
+    }
+  });
+});
+
 describe('isMissingPublicPage under an engine-oil selection agrees with the category loader (S15.5)', () => {
   const OIL = 'aceite-de-motor';
 

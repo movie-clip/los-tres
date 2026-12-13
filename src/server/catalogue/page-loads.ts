@@ -13,5 +13,8 @@ import { getPublicSearchPage } from './search-page';
 /** getPublicCategoryPage, once per request for one argument tuple (categoryPageArgs). */
 export const loadCategoryPage = cache(getPublicCategoryPage);
 
-/** getPublicSearchPage, once per request for one (term, page, vehicleId). */
+/**
+ * getPublicSearchPage, once per request for one argument tuple. Always called with the six of
+ * searchPageArgs: cache() keys on the number of arguments too (S17.8).
+ */
 export const loadSearchPage = cache(getPublicSearchPage);

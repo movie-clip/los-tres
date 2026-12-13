@@ -1840,10 +1840,10 @@ describe('the search page draws no filter and carries none of the parameters (AC
     return renderToStaticMarkup(await SearchPage({ searchParams: Promise.resolve(QUERY) }));
   }
 
-  it('reads its term, page and car only: the loader is called with them and nothing else', async () => {
+  it('reads its term, page, car, brand, sort and shops: the loader is called with them and never with an engine-oil key (S17.8)', async () => {
     await renderSearch();
     expect(searchCalls).toHaveLength(1);
-    expect(searchCalls[0]).toEqual(['aceite', 2, 1]);
+    expect(searchCalls[0]).toEqual(['aceite', 2, 1, null, 'price-asc', 'autodoc']);
   });
 
   it('draws no sheet, no column, no group, no strip, no "Quitar todos" and no note', async () => {

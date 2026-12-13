@@ -11,10 +11,9 @@ import {
   parseCategoryListingQuery,
   type CategoryPageArgs,
 } from './category-query';
-import { parsePageParam } from './page-param';
 import { categoryListingPath, SEARCH_PATH, searchPath } from './paths';
+import { parseSearchListingQuery, searchPageArgs, type SearchPageArgs } from './search-listing-query';
 import type { PublicSearchPage } from './search-page';
-import { parseSearchTerm } from './search-query';
 
 /** The text before the first `?`, or null for null. */
 export function pathOnly(path: string | null): string | null {
@@ -42,9 +41,21 @@ export function categoryOwnPath(
   });
 }
 
-/** The search page's own address: the loader's cleaned term, and its page in `results` only. */
+/**
+ * The search page's own address from what its loader returned: in `results` and
+ * `filter-empty` the cleaned term, the brand and the shops it validated, the sort
+ * it applied and the page (`results` only). In every other state the term alone:
+ * nothing there is narrowed or ordered (S17.8 AC 45).
+ */
 export function searchOwnPath(r: PublicSearchPage): string {
-  return searchPath({ term: r.term, page: r.state === 'results' ? r.page : 1 });
+  if (r.state !== 'results' && r.state !== 'filter-empty') return searchPath({ term: r.term });
+  return searchPath({
+    term: r.term,
+    page: r.state === 'results' ? r.page : 1,
+    brand: r.selectedBrand?.slug ?? null,
+    shops: r.shops.filter((shop) => shop.chosen).map((shop) => shop.slug),
+    sort: r.sort,
+  });
 }
 
 /** A query in the shape Next gives a page as `searchParams`. */
@@ -53,7 +64,7 @@ export type OwnPathQuery = Record<string, string | string[] | undefined>;
 /** The two listing readers, called with exactly the arguments their pages pass. */
 export type OwnPathReaders = {
   category: (...args: CategoryPageArgs) => Promise<PublicCategoryPage | null>;
-  search: (term: string, page: number, vehicleId: number | null) => Promise<PublicSearchPage | null>;
+  search: (...args: SearchPageArgs) => Promise<PublicSearchPage | null>;
 };
 
 const CATEGORY_PATH = /^\/categoria\/([^/]+)$/;
@@ -73,7 +84,7 @@ export async function resolveOwnPath(
 ): Promise<string> {
   if (pathname === SEARCH_PATH) {
     try {
-      const result = await readers.search(parseSearchTerm(query.q), parsePageParam(query.pagina), vehicleId);
+      const result = await readers.search(...searchPageArgs(parseSearchListingQuery(query), vehicleId));
       return result === null ? pathname : searchOwnPath(result);
     } catch {
       return pathname;

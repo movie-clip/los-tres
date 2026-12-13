@@ -347,4 +347,27 @@ describe('searchPath (S5.4, AC 21, 22)', () => {
     }
     expect(searchPath({ term: 'a b&c' })).toBe('/buscar?q=a+b%26c');
   });
+
+  // S17.8 (ACs 3, 4, 7, 8): one address per choice.
+  it('writes q, marca, tienda, orden and pagina in that order, the shops sorted', () => {
+    expect(
+      searchPath({ term: 'filtro', page: 2, sort: 'price-desc', shops: ['norauto', 'autodoc'], brand: 'bosch' }),
+    ).toBe('/buscar?q=filtro&marca=bosch&tienda=autodoc&tienda=norauto&orden=precio-desc&pagina=2');
+    expect(searchPath({ term: 'filtro', sort: 'name' })).toBe('/buscar?q=filtro&orden=nombre');
+  });
+
+  it('writes nothing for no brand, no shop, the default sort and page 1', () => {
+    expect(searchPath({ term: 'filtro', brand: null, shops: [], sort: 'price-asc', page: 1 })).toBe('/buscar?q=filtro');
+  });
+
+  it('writes no brand, shop or sort for an empty term', () => {
+    expect(searchPath({ term: '', brand: 'bosch', shops: ['autodoc'], sort: 'name' })).toBe('/buscar');
+    expect(searchPath({ term: '', brand: 'bosch', page: 3 })).toBe('/buscar?pagina=3');
+  });
+
+  it('takes the car last (AC 8)', () => {
+    expect(withCar(searchPath({ term: 'filtro', shops: ['autodoc'], page: 2 }), 'seat-leon')).toBe(
+      '/buscar?q=filtro&tienda=autodoc&pagina=2&coche=seat-leon',
+    );
+  });
 });
