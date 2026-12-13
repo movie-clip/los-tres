@@ -1,13 +1,25 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
+import { createTranslator } from 'use-intl/core';
 
 import messages from '../../messages/es-ES.json';
-import { DEMO_SHARED, DEMO_SHOP_HOSTS } from '../fixtures/demo';
+import { DEMO_SHARED, DEMO_SHOP_HOSTS, DEMO_SHOPS } from '../fixtures/demo';
+import { icuPlural } from '../support/messages';
 import { aria, expectSmoke, PRODUCTS, SHOPS } from '../support/smoke';
 
 // S5.4 (US-5.4) against the Compose stack, demo data after one import: the smoke test of the results page and
-// journey J1. The privacy proof (ACs 31 and 32) is search-privacy.spec.ts.
+// journey J1. The privacy proof (ACs 31 and 32) is search-privacy.spec.ts. S17.8 (AC 65) adds to J1 the filtered
+// search: a shop and a sort chosen by their links, a brand that leaves nothing, and the link that clears it.
 
 const MANY = 'filtro';
+
+const tCategory = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
+
+// The demo data of S17.8's J1 (read from the feeds, not run by the author): no product of Tienda Demo Cuatro is a
+// Purflux, and both match "filtro", so shop first and then brand leaves nothing while each alone leaves some.
+const EMPTY_SHOP = DEMO_SHOPS[3];
+const EMPTY_BRAND = { name: 'Purflux', slug: 'purflux' } as const;
+// SEARCH_PAGE_SIZE (src/server/catalogue/search-choice.ts), not imported: that module reaches the admin rules.
+const PAGE_SIZE = 24;
 
 // US-19.6: a card lists its shops, each a link named "Ir a la tienda {shop}" (the cheapest) or "Ver {shop}".
 const SHOP_LINK = `(?:${messages.Category.shopLinkBestName.split('{shopName}')[0]}|${messages.Category.shopLinkOtherName.split('{shopName}')[0]})\\S`;
@@ -64,6 +76,86 @@ test.describe('search smoke and journey (#339)', () => {
         void req.headerValue('referer').then((referer) => goRequests.push({ url: req.url(), referer: referer ?? undefined }));
       }
     });
+
+    // S17.8 (AC 65): the filtered search, no car. The viewport is the project's Desktop Chrome, 1280 wide: the column
+    // is the visible render of the panel, so every panel query is scoped to it; the strip is outside it.
+    const column = page.getByTestId('filter-column');
+    const shopGroup = column.locator('[data-testid="filter-group"][data-group="shop"]');
+    const brandGroup = column.locator('[data-testid="filter-group"][data-group="brand"]');
+    const chips = page.getByTestId('filter-active-remove');
+    const cards = page.getByTestId('category-card');
+    const summary = page.getByTestId('search-summary');
+    const field = page.getByTestId('search-panel').getByRole('searchbox', { name: messages.Search.fieldLabel });
+    const sortGroup = page.getByRole('group', { name: messages.Category.sortLabel });
+    const summaryOf = (count: number) => icuPlural(messages.Search.summary, count).replace('{term}', MANY);
+    /** The count an option's accessible name gives ("Tienda Demo Cuatro: 18 productos"). */
+    const optionCount = async (option: Locator) => {
+      const named = /:\s(\d+) productos?$/u.exec((await option.getAttribute('aria-label')) ?? '');
+      expect(named, 'the option names its count').not.toBeNull();
+      return Number(named?.[1]);
+    };
+
+    await page.goto(url(MANY));
+    await expect(chips).toHaveCount(0);
+    await expect(sortGroup.locator('[aria-current="true"]')).toHaveText(messages.Category.sortPriceAsc);
+    const allCount = Number(/^(\d+)/u.exec(await summary.innerText())?.[1]);
+    expect(allCount, 'the term has several pages of products').toBeGreaterThan(PAGE_SIZE);
+
+    // A shop chosen by its option: the address carries it, the list is that shop's products only, the term stays in
+    // the field and the strip holds the shop's remove chip.
+    const shopOption = shopGroup.getByTestId('filter-option').filter({ hasText: EMPTY_SHOP.name });
+    await expect(shopOption).toHaveCount(1);
+    const shopCount = await optionCount(shopOption);
+    expect(shopCount).toBeGreaterThan(0);
+    expect(shopCount).toBeLessThan(allCount);
+    await shopOption.click();
+    await expect(page).toHaveURL(new RegExp(`/buscar\\?q=${MANY}&tienda=${EMPTY_SHOP.slug}$`));
+    await expect(summary).toContainText(summaryOf(shopCount));
+    await expect(cards).toHaveCount(Math.min(shopCount, PAGE_SIZE));
+    await expect(field).toHaveValue(MANY);
+    await expect(chips).toHaveCount(1);
+    await expect(chips).toHaveAccessibleName(messages.Search.shopRemoveLabel.replace('{shop}', EMPTY_SHOP.name));
+
+    // A sort chosen by its link: the address adds it after the shop, the shop and the term stay, the same products
+    // are listed (a sort changes nothing but the order).
+    const titles = async () => (await page.getByTestId('card-title').allTextContents()).map((text) => text.trim());
+    const byPrice = await titles();
+    await sortGroup.getByRole('link', { name: messages.Category.sortPriceDesc, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/buscar\\?q=${MANY}&tienda=${EMPTY_SHOP.slug}&orden=precio-desc$`));
+    await expect(sortGroup.locator('[aria-current="true"]')).toHaveText(messages.Category.sortPriceDesc);
+    await expect(summary).toContainText(summaryOf(shopCount));
+    await expect(chips).toHaveCount(1);
+    expect((await titles()).sort()).toEqual([...byPrice].sort());
+
+    // A brand no product of that shop has: the shop was chosen first, so the group still offers the brand (brand
+    // counts do not follow the shop). Nothing is left: no cards, no count, the panel and both chips stay, the term
+    // stays in the field, and the card says so.
+    const brandOption = brandGroup.getByTestId('filter-option').filter({ hasText: EMPTY_BRAND.name });
+    await expect(brandOption).toHaveCount(1);
+    await brandOption.click();
+    await expect(page).toHaveURL(
+      new RegExp(`/buscar\\?q=${MANY}&marca=${EMPTY_BRAND.slug}&tienda=${EMPTY_SHOP.slug}&orden=precio-desc$`),
+    );
+    await expect(page.getByTestId('category-empty')).toContainText(messages.Search.filterEmptyHeading);
+    await expect(cards).toHaveCount(0);
+    await expect(summary).toHaveCount(0);
+    await expect(field).toHaveValue(MANY);
+    await expect(chips).toHaveText([EMPTY_BRAND.name, EMPTY_SHOP.name]);
+    await expect(chips.first()).toHaveAccessibleName(
+      tCategory('filterRemoveLabel', { group: tCategory('brandGroupName'), value: EMPTY_BRAND.name }),
+    );
+    await expect(chips.last()).toHaveAccessibleName(messages.Search.shopRemoveLabel.replace('{shop}', EMPTY_SHOP.name));
+    await expect(shopGroup.locator('[aria-current="true"]')).toHaveCount(1);
+    await expect(brandGroup.locator('[aria-current="true"]')).toHaveCount(1);
+
+    // The card's link clears the brand and the shop and keeps the term and the sort: the whole list is back.
+    await page.getByTestId('category-empty-action').click();
+    await expect(page).toHaveURL(new RegExp(`/buscar\\?q=${MANY}&orden=precio-desc$`));
+    await expect(summary).toContainText(summaryOf(allCount));
+    await expect(cards).toHaveCount(PAGE_SIZE);
+    await expect(chips).toHaveCount(0);
+    await expect(field).toHaveValue(MANY);
+    await expect(sortGroup.locator('[aria-current="true"]')).toHaveText(messages.Category.sortPriceDesc);
 
     // Search from the home form by the shared EAN, and open the one result.
     await page.goto('/');

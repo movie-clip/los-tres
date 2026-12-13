@@ -12,6 +12,7 @@ import {
   type CategorySort,
 } from './category-query';
 import type { PriceRange } from './price-range';
+import type { SearchSort } from './search-listing-query';
 
 /** `/producto/<slug>`. The slug is assumed well-formed (isWellFormedSlug). */
 export function productPath(slug: string): string {
@@ -99,18 +100,30 @@ export const SEARCH_PATH = '/buscar';
 /** The JSON route that answers the home search panel (S19.4); `?q=<term>` and nothing else. */
 export const SEARCH_PANEL_PATH = '/api/buscar';
 
-export type SearchLinkState = { term: string; page?: number };
+/** The state a search link carries (S5.4, S17.8). */
+export type SearchLinkState = {
+  term: string;
+  page?: number;
+  brand?: string | null;
+  /** The chosen shop slugs, in any order; written as repeated `tienda`, sorted. */
+  shops?: readonly string[];
+  sort?: SearchSort;
+};
 
 /**
- * `/buscar` for an empty term, else `/buscar?q=<term>`, plus `&pagina=<n>` for
- * n > 1. The parameter order is `q`, then `pagina`; values are encoded by
+ * `/buscar` with its state: `q`, `marca`, `tienda` (one per shop, sorted), `orden`
+ * (omitted for the default) and `pagina` (omitted below 2), in that order; the
+ * part after `q` is categoryListingParams', so the two listings write one
+ * vocabulary. An empty term carries no brand, shop or sort. Values are encoded by
  * URLSearchParams. The one builder of a search URL: no page writes one by hand.
  */
 export function searchPath(state: SearchLinkState): string {
-  const params = new URLSearchParams();
-  if (state.term !== '') params.set('q', state.term);
-  if (state.page !== undefined && state.page > 1) params.set('pagina', String(state.page));
-  const query = params.toString();
+  const { term, page, brand, shops, sort } = state;
+  const params: [string, string][] =
+    term === ''
+      ? categoryListingParams({ page })
+      : [['q', term], ...categoryListingParams({ brand, shops, sort, page })];
+  const query = new URLSearchParams(params).toString();
   return query === '' ? SEARCH_PATH : `${SEARCH_PATH}?${query}`;
 }
 

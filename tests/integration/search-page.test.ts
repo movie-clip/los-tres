@@ -813,6 +813,65 @@ describe('failure handling (AC 31, guardrail 5)', () => {
     for (const spy of logs) expect(spy).not.toHaveBeenCalled();
   });
 
+  // S17.8 (AC 54): the counts run beside the list and the cards. Whichever read fails, and whichever is still running
+  // when the page has already failed, there is one fixed line, a fixed error and no unhandled rejection, whose printed
+  // message would hold the term.
+  it.each([
+    ['the counts alone, nothing chosen', null, null, ['counts']],
+    ['the counts alone, a brand chosen', 'bosch', null, ['counts']],
+    ['the counts first and the list after them', null, null, ['counts', 'list']],
+    // With a shop the cards run beside the list too. The list waits for their failure, so this also
+    // shows that they do not wait for the list.
+    ['the early cards alone, a shop chosen', null, 'escogida', ['cards']],
+    ['the early cards first and the list after them, a shop chosen', null, 'escogida', ['cards', 'list']],
+  ] as const)('a failure of %s is one fixed line and a fixed error, with no term and no unhandled rejection', async (_name, brand, shops, failing) => {
+    const marker = 'zqmarkercuentas';
+    const feedId = await insertFeed((await insertShop({ slug: 'escogida' })).id);
+    await insertListedProduct({ slug: 'cuentas', title: `Filtro ${marker}`, brand: 'Bosch', prices: [1000], feedId, extra: { brandNormalised: 'BOSCH' } });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+
+    const pool = getDb().$client;
+    const real = pool.query.bind(pool) as (...args: unknown[]) => Promise<unknown>;
+    const settled: Promise<unknown>[] = [];
+    let failed = 0;
+    let otherFailed: () => void = () => undefined;
+    const afterOther = new Promise<void>((resolve) => { otherFailed = resolve; });
+    vi.spyOn(pool, 'query').mockImplementation(((...args: unknown[]) => {
+      const text = typeof args[0] === 'string' ? args[0] : String((args[0] as { text?: unknown }).text);
+      const kind = text.includes('brand_counts') ? 'counts' : text.includes('page_cards') ? 'cards' : 'list';
+      const fail = async () => {
+        if (kind === 'list') await afterOther;
+        failed += 1;
+        if (kind !== 'list') otherFailed();
+        throw Object.assign(new Error(`syntax error near ${marker}`), { code: '42601' });
+      };
+      const answer = (failing as readonly string[]).includes(kind) ? fail() : real(...args);
+      settled.push(answer.catch(() => undefined));
+      return answer;
+    }) as never);
+
+    try {
+      const thrown = await getPublicSearchPage(marker, 1, null, brand, 'price-asc', shops).then(() => undefined, (error: unknown) => error);
+      expect(thrown).toBeInstanceOf(Error);
+      expect((thrown as Error).message).toBe('search: failed');
+      expect((thrown as Error).cause).toBeUndefined();
+      // Every read that was started ends, then Node reports the unhandled ones after the microtasks.
+      for (let seen = -1; seen !== settled.length; ) {
+        seen = settled.length;
+        await Promise.all(settled);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+    expect(failed).toBe(failing.length);
+    expect(unhandled).toEqual([]);
+    expect(errors.mock.calls).toEqual([['search: failed (42601)']]);
+  });
+
   it('a failure on page 2 or with a term that matches nothing logs the same fixed shape', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const port = await unusedPort();
@@ -911,6 +970,14 @@ describe('without a car the shape is unchanged (S5.8, AC 30)', () => {
       ],
       demoOnly: false,
       fit: null,
+      // S17.8: the filter data of the one result; nothing is chosen.
+      sort: 'price-asc',
+      termProductCount: 1,
+      brands: [],
+      selectedBrand: null,
+      shops: [
+        { slug: expect.any(String), name: await shopNameOf(only), productCount: 1, cheapestCount: 0, cheapestTag: null, chosen: false },
+      ],
     });
   });
 
@@ -1265,10 +1332,12 @@ describe('the engine-oil row data on a search row (S17.2, AC 1, 6, 11, 15, 38)',
     expect(cardsOf(found).map((card) => card.lowestPriceCents)).toEqual([500, 1000, 2000]);
   });
 
-  it('AC 38: has no sort and no count of products without a volume: the page answers the rows of a search only', async () => {
+  it('AC 38: has no per-litre sort and no count of products without a volume', async () => {
     await insertOilProduct({ slug: 'aceite-solo', brand: 'Castrol', volumeMl: null, prices: [2000] });
     const found = await search('castrol');
-    expect(found).not.toHaveProperty('sort');
+    // S17.8: a search has a sort of its own, never the per-litre one (D-6).
+    expect(found).toMatchObject({ sort: 'price-asc' });
+    expect(found).not.toHaveProperty('sorts');
     expect(found).not.toHaveProperty('withoutVolumeCount');
   });
 });

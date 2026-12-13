@@ -44,7 +44,7 @@ Out, for this story (listed so a lane does not do them here):
 - the fit banner and "vehicles it fits" list on the product page (S5.9, #278);
 - the home page category tile counts and the "all products" count, which stay unfiltered with a car selected (D-3; AC 40);
 - any change to the picker, the header car control, `localStorage`, `/mi-coche` or the unrecognised-car notice;
-- price and shop filters (S5.3, deferred), new sort options, and brand chips or a sort on search (neither exists today; adding them is a new feature);
+- price and shop filters (S5.3, deferred), new sort options, and brand chips or a sort on search (neither exists today; adding them is a new feature; *note, S17.8: the search page has a sort and the brand and shop filters since #677, and with a car the sort works inside each fit group*);
 - sitemap, canonical, robots and `noindex` behaviour (S5.7 and S6.2 shipped; AC 37 keeps them);
 - the privacy page sentence about the stored car (S5.7 carried it; the human deferred it);
 - any new fitment data, feed field, admin screen or vehicle (S5.5 and S5.6 own them);

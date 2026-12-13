@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
 import messages from '../../messages/es-ES.json';
-import { DEMO_SHARED, DEMO_SHOP_HOSTS } from '../fixtures/demo';
+import { DEMO_SHARED, DEMO_SHOP_HOSTS, DEMO_SHOPS } from '../fixtures/demo';
 import { execIn, origin, serviceLogs } from '../support/e2e-stack';
 
 // US-5.4 ACs 31 and 32 (guardrail 5, D-3): the search term is never logged and never stored.
@@ -24,6 +24,11 @@ const marker = `zq${[...randomBytes(10)].map((byte) => String.fromCharCode(97 + 
 // through the part-number route, and this exact text occurs nowhere else.
 const dotted = [...DEMO_SHARED.partNumber.replace(/[^A-Za-z0-9]/g, '')].join('.');
 const secrets = [marker, dotted];
+// S17.8 (AC 54): the keys of a search that finds the shared product (its brand and Tienda Demo Dos, one of its two
+// shops), and a search that leaves nothing: Tienda Demo Cuatro has no Purflux among its "filtro" products.
+const KEYED = { brand: 'marcademo', shop: DEMO_SHOPS[1].slug } as const;
+const EMPTY_TERM = 'filtro';
+const EMPTY = { brand: 'purflux', shop: DEMO_SHOPS[3].slug } as const;
 
 /** The raw text, and the URL-encoded spellings of it, that must appear nowhere. */
 const spellings = (term: string): string[] => [
@@ -63,6 +68,31 @@ test.describe('the search term is never logged or stored (AC 31, 32)', () => {
     expect(found.status()).toBe(200);
     expect(await found.text()).toContain(DEMO_SHARED.title);
 
+    // S17.8 (AC 54): the same searches with the three keys. The brand and the shop are the shared product's own, so
+    // the keyed part-number search still finds it, and the marker still finds nothing.
+    const keys = `&marca=${KEYED.brand}&tienda=${KEYED.shop}&orden=precio-desc`;
+    const noneKeyed = await request.get(`/buscar?q=${marker}${keys}`);
+    expect(noneKeyed.status()).toBe(200);
+    const foundKeyed = await request.get(`/buscar?q=${dotted}${keys}`);
+    expect(foundKeyed.status()).toBe(200);
+    expect(await foundKeyed.text()).toContain(DEMO_SHARED.title);
+    // A choice that leaves nothing: a real term, a shop and a brand no product of it has together. The answer is the
+    // filter-empty page, so the state really was reached.
+    const empty = await request.get(`/buscar?q=${EMPTY_TERM}&tienda=${EMPTY.shop}&marca=${EMPTY.brand}&orden=nombre`);
+    expect(empty.status()).toBe(200);
+    expect((await empty.text()).replace(/<script\b[\s\S]*?<\/script>/gi, '')).toContain(messages.Search.filterEmptyHeading);
+
+    // A click from a filtered search: the card's shop link, with the keys in the address. The demo feeds are not
+    // counted, so the click row (its source page is `/buscar`, never the query) is proved in integration
+    // (tests/integration/go-counting.test.ts); here the click must leave the page and set no cookie, and the logs and
+    // the dump below must hold nothing of the term or the keys.
+    await page.goto(`/buscar?q=${dotted}${keys}`);
+    await expect(page.getByTestId('category-card')).toHaveCount(1);
+    const keyedShop = page.waitForRequest((req) => DEMO_SHOP_HOSTS.some((host) => new URL(req.url()).hostname === host));
+    await page.getByTestId('category-card').locator('a[href^="/go/"]').first().click();
+    await keyedShop;
+    expect(await context.cookies()).toEqual([]);
+
     // A browser path as well: results, a card, the product page, the shop link.
     await page.goto(`/buscar?q=${dotted}`);
     await expect(page.getByTestId('category-card')).toHaveCount(1);
@@ -77,6 +107,10 @@ test.describe('the search term is never logged or stored (AC 31, 32)', () => {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     const after = appLogs();
     expectNoSecret(after, 'the app container output');
+    // The filter-empty term is a real word, so it is read in the slice this test added, and only there.
+    expect(after.slice(after.startsWith(logBefore) ? logBefore.length : 0).toLowerCase(), 'the filtered search term').not.toContain(
+      EMPTY_TERM,
+    );
 
     // D-A9: the production server must print no request URL at all. The slice is the output written
     // since the first read; if the output was rotated, the whole of it is read.

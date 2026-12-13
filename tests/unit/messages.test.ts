@@ -847,6 +847,9 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
     'Search.summaryCarPrefix',
     'Search.allOutHeading',
     'Search.allOutBody',
+    'Search.filterEmptyHeading',
+    'Search.filterEmptyBody',
+    'Search.shopRemoveLabel',
     'Error.heading',
     'Error.body',
   ])('has a non-empty string at %s', (key) => {
@@ -877,6 +880,9 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
         'summaryCarPrefix',
         'allOutHeading',
         'allOutBody',
+        'filterEmptyHeading',
+        'filterEmptyBody',
+        'shopRemoveLabel',
       ].sort(),
     );
   });
@@ -893,6 +899,8 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
     expect(lookup('Search.summaryPaged')).toContain('{page}');
     expect(lookup('Search.summaryPaged')).toContain('{pages}');
     expect(lookup('Search.noResultsBody')).toContain('{term}');
+    expect(lookup('Search.filterEmptyBody')).toContain('{term}');
+    expect(lookup('Search.shopRemoveLabel')).toContain('{shop}');
   });
 
   it.each(['Search.summary', 'Search.summaryPaged'])(

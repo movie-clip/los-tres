@@ -199,7 +199,7 @@ describe('the header car links carry the page\'s own address, not the raw query 
 
     const volver = new URL(changeLinks(html)[0], 'http://h.invalid').searchParams.get('volver');
     expect(volver).toBe(`/buscar?q=filtro&coche=${SLUG}`);
-    expect(loads.searchCalls).toEqual([['filtro', 1, 1]]);
+    expect(loads.searchCalls).toEqual([['filtro', 1, 1, null, 'price-asc', null]]);
     expect(loads.categoryCalls).toEqual([]);
   });
 

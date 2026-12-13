@@ -306,10 +306,23 @@ describe('seams (guardrail 1, S5.1 mapped products)', () => {
     expect(code).toContain('visibleOfferWhere()');
     expect(code).not.toMatch(/\b(is_approved|isApproved|is_hidden|isHidden|in_review|inReview|is_removed|isRemoved)\b/);
     expect(code).not.toMatch(/isNotNull\(\s*products\.categoryId\s*\)/);
+
+    // S17.8: so does the reader of its counts.
+    const counts = sources().find(({ file }) => file === 'src/server/catalogue/search-counts.ts')?.code ?? '';
+    expect(counts).toContain('visibleProductWhere()');
+    expect(counts).toContain('visibleOfferWhere()');
+    expect(counts).not.toMatch(/\b(is_approved|isApproved|is_hidden|isHidden|in_review|inReview|is_removed|isRemoved|isCollected|is_collected|collectedRowsShown|local-flag)\b/);
+    expect(counts).not.toMatch(/isNotNull\(\s*products\.categoryId\s*\)/);
   });
 
   it('keeps console output in the search files to the one fixed-code line (S5.4, AC 31)', () => {
-    for (const file of ['src/server/catalogue/search-page.ts', 'src/server/catalogue/search-query.ts']) {
+    for (const file of [
+      'src/server/catalogue/search-page.ts',
+      'src/server/catalogue/search-query.ts',
+      'src/server/catalogue/search-listing-query.ts',
+      'src/server/catalogue/search-choice.ts',
+      'src/server/catalogue/search-counts.ts',
+    ]) {
       const code = sources().find((entry) => entry.file === file)?.code ?? '';
       expect(code.length).toBeGreaterThan(0);
       const calls = code.match(/console\.\w+\s*\(/g) ?? [];

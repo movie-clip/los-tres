@@ -47,3 +47,19 @@
   font-weight: var(--weight-medium);
   overflow-wrap: anywhere;
 }
+
+/* With a filter group drawn (S17.8): from 64rem the 16rem filters column beside
+   the results column; below it one column, with the sheet in its place. The same
+   two rules as the category page's stylesheet. */
+.results {
+  min-width: 0;
+}
+
+@media (min-width: 64rem) {
+  .withFilters {
+    display: grid;
+    grid-template-columns: 16rem minmax(0, 1fr);
+    gap: var(--space-3);
+    align-items: start;
+  }
+}
