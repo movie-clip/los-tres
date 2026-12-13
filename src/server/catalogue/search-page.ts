@@ -33,8 +33,8 @@ import { categoryShops, type CategoryShop } from './shop-strip';
 
 // The backend/frontend contract for the search page (S5.4, S5.8, S17.8). The list
 // statement decides the choice, the count and the state (search-counts.ts, then
-// search-choice.ts); the grouped card query follows it and the chips' counts run
-// beside them, all through the one visibility scope; this file names no visibility
+// search-choice.ts); the grouped card query follows it, or runs beside it under a
+// shop choice alone, and the chips' counts run beside them, all through the one visibility scope; this file names no visibility
 // flag. Integer cents, no
 // formatting. No term, URL, query string or vehicle id is ever logged
 // (guardrail 5).
@@ -201,18 +201,20 @@ export async function getPublicSearchPage(
   if (term === '') return { state: 'empty-query', term: '' };
 
   const matched = termMatch(term);
+  const requestedShops = shopsFromArg(shops);
 
   try {
     const list = decideSearch(matched, page, vehicleId, brand, shops);
     // Every started read is inside this one Promise.all: a read started here and awaited later
     // would, on failing in between, be an unhandled rejection, whose printed message holds the
-    // term (AC 54). The cards wait for the list, which says what is valid; the counts run beside
-    // them, and wait only for the brand they are narrowed by (D-15).
+    // term (AC 54). The cards wait for the list, which says what is valid, except with shops requested
+    // and no brand: then they run beside it (earlyCards), three reads at once. The counts run beside
+    // them all, and wait only for the brand they are narrowed by (D-15).
     const [{ choice, outcome }, cards, facets] = await Promise.all([
       list,
-      list.then((read) =>
-        read.outcome?.state === 'results' ? readSearchCards(matched, page, vehicleId, read.choice, sort) : null,
-      ),
+      brand === null && requestedShops.length > 0
+        ? earlyCards(list, matched, page, vehicleId, requestedShops, sort)
+        : list.then((read) => cardsAfterList(read, matched, page, vehicleId, sort)),
       brand === null
         ? readSearchFacets(matched, vehicleId, null)
         : list.then((read) =>
@@ -266,6 +268,9 @@ export async function isSearchPageMissing(
   }
 }
 
+type SearchDecision = { choice: SearchChoice; outcome: SearchOutcome | null };
+type SearchCards = { products: SearchResultCard[]; demoOnly: boolean };
+
 /** The list statement, the choice it validates and the state of the page. */
 async function decideSearch(
   matched: TermMatch,
@@ -273,7 +278,7 @@ async function decideSearch(
   vehicleId: number | null,
   brand: string | null,
   shops: string | null,
-): Promise<{ choice: SearchChoice; outcome: SearchOutcome | null }> {
+): Promise<SearchDecision> {
   const choice = resolveSearchChoice(await readSearchList(matched, vehicleId, brand, shopsFromArg(shops)), brand);
   return { choice, outcome: searchOutcome(choice, page) };
 }
@@ -300,31 +305,75 @@ function toFilters(choice: SearchChoice, facets: SearchFacets, sort: SearchSort)
   };
 }
 
+/** The cards of the validated choice, read once the list has said what is valid; null when the page shows none. */
+async function cardsAfterList(
+  { choice, outcome }: SearchDecision,
+  matched: TermMatch,
+  page: number,
+  vehicleId: number | null,
+  sort: SearchSort,
+): Promise<SearchCards | null> {
+  if (outcome?.state !== 'results') return null;
+  const shopSlugs = choice.shops.map((shop) => shop.slug);
+  return toCards(await readCardRows(matched, page, vehicleId, choice.brand?.values ?? null, shopSlugs, sort), choice);
+}
+
 /**
- * The cards of one page of the filtered list, or null when none is there. The validated brand narrows
- * the match; a validated shop keeps the products it has a public offer of (AC 38).
+ * The same cards when shops are requested and no brand is: started beside the list and narrowed by the
+ * requested shops, not the validated ones (07-design § Fallback). Exact when at least one is a choice,
+ * since one that is not sells no listed product of the term. When none is, the cards are read again with
+ * no shop. The caller holds `list` in its Promise.all; a failure of either read rejects this one too.
  */
-async function readSearchCards(
+async function earlyCards(
+  list: Promise<SearchDecision>,
+  matched: TermMatch,
+  page: number,
+  vehicleId: number | null,
+  requestedShops: readonly string[],
+  sort: SearchSort,
+): Promise<SearchCards | null> {
+  const rows = await readCardRows(matched, page, vehicleId, null, requestedShops, sort);
+  const decision = await list;
+  if (decision.choice.shops.length === 0) return cardsAfterList(decision, matched, page, vehicleId, sort);
+  return decision.outcome?.state === 'results' ? toCards(rows, decision.choice) : null;
+}
+
+/** The cards of the rows, with the lines of the validated shops; null when none is there. */
+function toCards(rows: readonly CardRow[], choice: SearchChoice): SearchCards | null {
+  const chosen = choice.shops.length === 0 ? null : new Set(choice.shops.map((shop) => shop.id));
+  // A row with no line of a validated shop: only if the data changed between the list and an early read.
+  const shown = chosen === null ? rows : rows.filter((row) => row.lines.some((line) => chosen.has(line.shopId)));
+  if (shown.length === 0) return null;
+  return {
+    products: shown.map((row) => toCard(row, row.fitGroup, chosen)),
+    demoOnly: shown.every((row) => row.allDemo),
+  };
+}
+
+type CardRow = CardFields & { allDemo: boolean; fitGroup: ListingGroup | null };
+
+/**
+ * The card rows of one page of the filtered list. `brandValues` narrows the match; `shopSlugs` keeps the
+ * products one of them has a public offer of (AC 38), [] for every product.
+ */
+async function readCardRows(
   { match: termMatched, tier, exact }: TermMatch,
   page: number,
   vehicleId: number | null,
-  choice: SearchChoice,
+  brandValues: readonly string[] | null,
+  shopSlugs: readonly string[],
   sort: SearchSort,
-): Promise<{ products: SearchResultCard[]; demoOnly: boolean } | null> {
+): Promise<CardRow[]> {
   const db = getDb();
   const match =
-    choice.brand === null
-      ? termMatched
-      : sql`${termMatched} and ${inArray(products.brandNormalised, [...choice.brand.values])}`;
-  const chosenIds = choice.shops.length === 0 ? null : choice.shops.map((shop) => shop.id);
-  const chosenSet = chosenIds === null ? null : new Set(chosenIds);
+    brandValues === null ? termMatched : sql`${termMatched} and ${inArray(products.brandNormalised, [...brandValues])}`;
   // The price that places a product: the lowest among the chosen shops, so a hidden shop's price never
   // does (AC 28). The card's own price stays lowestPriceSql, over every public shop.
-  const shownPrice =
-    chosenIds === null
-      ? lowestPriceSql()
-      : sql<number>`min(${offers.priceCents}) filter (where ${inArray(shops.id, chosenIds)})`;
-  const shownHaving = chosenIds === null ? undefined : sql`${shownPrice} is not null`;
+  const byShop = shopSlugs.length > 0;
+  const shownPrice = byShop
+    ? sql<number>`min(${offers.priceCents}) filter (where ${inArray(shops.slug, [...shopSlugs])})`
+    : lowestPriceSql();
+  const shownHaving = byShop ? sql`${shownPrice} is not null` : undefined;
   const order = searchOrder(sort, tier, shownPrice);
   // Page first, then lines (S19.6 § Statement plan): the card statement is the derived table page_cards,
   // limited and offset as before, with its rank in the same order; the lines run above it, once per card.
@@ -342,8 +391,6 @@ async function readSearchCards(
     // The engine-oil row data (S17.2 D-7).
     ...oilRowColumns,
   };
-  let cards: SearchResultCard[];
-  let demoOnly: boolean;
   if (vehicleId === null) {
     const pageCards = noCarCards(
       db.select({ ...cardColumns, rank: rankSql(order) }).from(offers).$dynamic(),
@@ -371,9 +418,7 @@ async function readSearchCards(
       })
       .from(pageCards)
       .orderBy(asc(pageCards.rank));
-    if (rows.length === 0) return null;
-    cards = rows.map((row) => toCard(row, null, chosenSet));
-    demoOnly = rows.every((row) => row.allDemo);
+    return rows.map((row) => ({ ...row, fitGroup: null }));
   } else {
     // Fits, then unknown, then the exact-code no-fit; the sort's order inside each.
     // The match is applied once, inside the scope: the inner join on scope.id keeps
@@ -429,12 +474,8 @@ async function readSearchCards(
       })
       .from(pageCards)
       .orderBy(asc(pageCards.rank));
-    if (rows.length === 0) return null;
-    cards = rows.map((row) => toCard(row, searchGroupOf(row.fit, row.exact), chosenSet));
-    demoOnly = rows.every((row) => row.allDemo);
+    return rows.map((row) => ({ ...row, fitGroup: searchGroupOf(row.fit, row.exact) }));
   }
-
-  return { products: cards, demoOnly };
 }
 
 /** The most products the home panel lists (S19.4 Q-8). */

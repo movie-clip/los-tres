@@ -95,6 +95,7 @@ describe('the search filters hold public values only (S17.8, guardrail 1)', () =
     stubLocalFlag(mode);
     const plain = await read(withCar);
     const withReal = await read(withCar, 'publica', 'segunda');
+    const withShop = await read(withCar, null, 'segunda');
     if (plain === null || withReal === null) throw new Error('expected a page');
     expect(searchOwnPath(withReal)).toBe(`/buscar?q=${TERM}&marca=publica&tienda=segunda`);
     for (const cause of CAUSES) {
@@ -106,6 +107,7 @@ describe('the search filters hold public values only (S17.8, guardrail 1)', () =
         expect(answered === null ? null : searchOwnPath(answered)).toBe(`/buscar?q=${TERM}`);
       }
       expect(await read(withCar, 'publica', `segunda,${shop}`), cause.name).toEqual(withReal);
+      expect(await read(withCar, null, `segunda,${shop}`), cause.name).toEqual(withShop);
     }
     // The same answer as for a value that names nothing at all.
     expect(await read(withCar, 'no-existe', 'tampoco')).toEqual(plain);

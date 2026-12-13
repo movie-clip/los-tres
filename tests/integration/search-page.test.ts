@@ -817,12 +817,17 @@ describe('failure handling (AC 31, guardrail 5)', () => {
   // when the page has already failed, there is one fixed line, a fixed error and no unhandled rejection, whose printed
   // message would hold the term.
   it.each([
-    ['the counts alone, nothing chosen', null, ['counts']],
-    ['the counts alone, a brand chosen', 'bosch', ['counts']],
-    ['the counts first and the list after them', null, ['counts', 'list']],
-  ] as const)('a failure of %s is one fixed line and a fixed error, with no term and no unhandled rejection', async (_name, brand, failing) => {
+    ['the counts alone, nothing chosen', null, null, ['counts']],
+    ['the counts alone, a brand chosen', 'bosch', null, ['counts']],
+    ['the counts first and the list after them', null, null, ['counts', 'list']],
+    // With a shop the cards run beside the list too. The list waits for their failure, so this also
+    // shows that they do not wait for the list.
+    ['the early cards alone, a shop chosen', null, 'escogida', ['cards']],
+    ['the early cards first and the list after them, a shop chosen', null, 'escogida', ['cards', 'list']],
+  ] as const)('a failure of %s is one fixed line and a fixed error, with no term and no unhandled rejection', async (_name, brand, shops, failing) => {
     const marker = 'zqmarkercuentas';
-    await insertListedProduct({ slug: 'cuentas', title: `Filtro ${marker}`, brand: 'Bosch', prices: [1000], extra: { brandNormalised: 'BOSCH' } });
+    const feedId = await insertFeed((await insertShop({ slug: 'escogida' })).id);
+    await insertListedProduct({ slug: 'cuentas', title: `Filtro ${marker}`, brand: 'Bosch', prices: [1000], feedId, extra: { brandNormalised: 'BOSCH' } });
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const unhandled: unknown[] = [];
     const onUnhandled = (reason: unknown) => unhandled.push(reason);
@@ -832,15 +837,15 @@ describe('failure handling (AC 31, guardrail 5)', () => {
     const real = pool.query.bind(pool) as (...args: unknown[]) => Promise<unknown>;
     const settled: Promise<unknown>[] = [];
     let failed = 0;
-    let countsFailed: () => void = () => undefined;
-    const afterCounts = new Promise<void>((resolve) => { countsFailed = resolve; });
+    let otherFailed: () => void = () => undefined;
+    const afterOther = new Promise<void>((resolve) => { otherFailed = resolve; });
     vi.spyOn(pool, 'query').mockImplementation(((...args: unknown[]) => {
       const text = typeof args[0] === 'string' ? args[0] : String((args[0] as { text?: unknown }).text);
       const kind = text.includes('brand_counts') ? 'counts' : text.includes('page_cards') ? 'cards' : 'list';
       const fail = async () => {
-        if (kind === 'list') await afterCounts;
+        if (kind === 'list') await afterOther;
         failed += 1;
-        if (kind === 'counts') countsFailed();
+        if (kind !== 'list') otherFailed();
         throw Object.assign(new Error(`syntax error near ${marker}`), { code: '42601' });
       };
       const answer = (failing as readonly string[]).includes(kind) ? fail() : real(...args);
@@ -849,7 +854,7 @@ describe('failure handling (AC 31, guardrail 5)', () => {
     }) as never);
 
     try {
-      const thrown = await getPublicSearchPage(marker, 1, null, brand).then(() => undefined, (error: unknown) => error);
+      const thrown = await getPublicSearchPage(marker, 1, null, brand, 'price-asc', shops).then(() => undefined, (error: unknown) => error);
       expect(thrown).toBeInstanceOf(Error);
       expect((thrown as Error).message).toBe('search: failed');
       expect((thrown as Error).cause).toBeUndefined();

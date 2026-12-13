@@ -124,8 +124,14 @@ describe('getPublicSearchPage with a car plan cost (CR-1)', () => {
     );
     expect(chosen.result).toMatchObject({ state: 'results' });
     expect(chosen.queries).toHaveLength(3);
+    // A shop alone: its cards are read beside the list, narrowed by the requested address. No second card read.
+    const byShop = await captureQueries(() =>
+      getPublicSearchPage(parseSearchTerm('producto'), 1, carId, null, 'price-asc', shopSlugs[0]),
+    );
+    expect(byShop.result).toMatchObject({ state: 'results', productCount: 3333 });
+    expect(byShop.queries).toHaveLength(3);
     const probes: number[] = [];
-    for (const query of [...broad.queries, ...chosen.queries]) probes.push(fitmentSubplans(await explainPlan(query)));
+    for (const query of [...broad.queries, ...chosen.queries, ...byShop.queries]) probes.push(fitmentSubplans(await explainPlan(query)));
     // Per statement (the list, the cards and the counts, plain and with a choice): at least one probe, so the count is not vacuous.
     expect(Math.min(...probes), `fitment subplans per statement: ${probes.join(', ')}`).toBeGreaterThan(0);
     expect(Math.max(...probes), `fitment subplans per statement: ${probes.join(', ')}`).toBeLessThanOrEqual(2);

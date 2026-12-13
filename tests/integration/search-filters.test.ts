@@ -205,6 +205,16 @@ describe('the choices of a search with a car (S17.8)', () => {
     expect(listed(await results({ brand: 'valeo' }))).toEqual(['p6']);
   });
 
+  it.each(['price-asc', 'price-desc', 'name'] as const)('a shop that is no choice changes nothing beside one that is, nor alone, sorted %s (AC 21)', async (sort) => {
+    // With the car delta sells only a left-out product; "nadie" names no shop.
+    const alfa = await results({ car: true, sort, shops: 'alfa' });
+    expect([...listed(alfa)].sort()).toEqual(['p1', 'p5']);
+    expect(await read({ car: true, sort, shops: 'alfa,delta,nadie' })).toEqual(alfa);
+    expect(await read({ car: true, sort, shops: 'delta,nadie' })).toEqual(await read({ car: true, sort }));
+    expect(await read({ car: true, sort, shops: 'delta,nadie', page: 2 })).toBeNull();
+    expect(await read({ car: true, sort, shops: 'alfa,delta', page: 2 })).toBeNull();
+  });
+
   it('every part of the count describes the filtered list, and the parts sum to the same search without a car (AC 40)', async () => {
     const cases: [Choice, object][] = [
       [{ brand: 'mahle' }, { fitsCount: 1, unknownCount: 0, leftOutCount: 1, exactNoFitCount: 0 }],
