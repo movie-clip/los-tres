@@ -9,6 +9,10 @@ import { aria, expectSmoke } from '../support/smoke';
 // pure `volver` table is a unit test, car-picker.test.ts.
 
 const PICKER = '/mi-coche';
+// S17.8 (AC 10): the search the picker returns to. Four Mann-Filter products the León fits (or has no data on) are
+// sold by Tienda Demo Uno, so the car leaves both choices in place and the list has two or more products, which is what
+// draws the sort; the sort is the one that is not the default.
+const FILTERED = '/buscar?q=filtro&marca=mann-filter&tienda=tienda-demo-uno&orden=precio-desc';
 const years = (from: number, to: number | null): string =>
   to === null
     ? messages.CarPicker.yearsOngoing.replace('{from}', String(from))
@@ -23,11 +27,11 @@ test.describe('the picker page, JavaScript off (ACs 9 to 17)', () => {
   test.use({ javaScriptEnabled: false });
 
   test('ACs 9, 10, 13, 16, 17: make, model, engine as three GET steps, then back to the page with the car', async ({ page, context }) => {
-    await page.goto(`${PICKER}?volver=${encodeURIComponent('/buscar?q=filtro')}`);
+    await page.goto(`${PICKER}?volver=${encodeURIComponent(FILTERED)}`);
 
     await options(page).filter({ hasText: CAR.make }).first().click();
     await page.waitForURL((url) => url.searchParams.get('marca') === CAR.makeSlug);
-    expect(new URL(page.url()).searchParams.get('volver')).toBe('/buscar?q=filtro');
+    expect(new URL(page.url()).searchParams.get('volver')).toBe(FILTERED);
     await expect(page.getByTestId('car-picker-step')).toHaveAttribute('data-step', '2');
     await expect(prompt(page)).toHaveText(messages.CarPicker.modelHeading.replace('{make}', CAR.make));
     // Only the chosen make's models, each with its generation and years (AC 9).
@@ -63,8 +67,14 @@ test.describe('the picker page, JavaScript off (ACs 9 to 17)', () => {
     await options(page).filter({ hasText: CAR.engine }).first().click();
     // AC 13, 17: exactly that vehicle, back on the page the visitor came from, car in the header.
     await page.waitForURL((url) => url.pathname === '/buscar');
-    expect(new URL(page.url()).search).toBe(`?q=filtro&coche=${CAR.slug}`);
+    expect(new URL(page.url()).search).toBe(`${FILTERED.slice(FILTERED.indexOf('?'))}&coche=${CAR.slug}`);
     await expect(page.getByTestId('car-label')).toHaveText(selectedText(CAR));
+    // S17.8 (AC 10): the page it comes back to draws the brand, the shop and the sort as choices, with the term in the field.
+    await expect(page.getByTestId('filter-active-remove')).toHaveText(['Mann-Filter', 'Tienda Demo Uno']);
+    await expect(page.getByRole('group', { name: messages.Category.sortLabel }).locator('[aria-current="true"]')).toHaveText(
+      messages.Category.sortPriceDesc,
+    );
+    await expect(page.getByTestId('search-panel').getByRole('searchbox', { name: messages.Search.fieldLabel })).toHaveValue('filtro');
     expect(await context.cookies()).toEqual([]);
     // AC 38: without script nothing is stored.
     expect((await context.storageState()).origins).toEqual([]);
