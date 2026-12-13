@@ -3,6 +3,14 @@
 // cents, EUR, IVA included; no float is stored, summed or returned.
 
 const DECIMAL_PRICE = /^(\d{1,7})(?:[.,](\d{1,2}))?$/;
+const TYPED_AMOUNT = /^(\d{1,6})(?:[.,](\d{1,2}))?$/;
+
+/** The digits of `text` under `form` (whole part, then decimals) as integer cents, or null. Never a float. */
+function centsOf(form: RegExp, text: string): number | null {
+  const match = form.exec(text.trim());
+  if (!match) return null;
+  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+}
 
 /**
  * Parses decimal text such as `19.99`, `19,99` or `12` straight to integer
@@ -11,12 +19,18 @@ const DECIMAL_PRICE = /^(\d{1,7})(?:[.,](\d{1,2}))?$/;
  * exponents, blanks, and zero. At most 9 999 999,99, so it fits `integer`.
  */
 export function parseDecimalToCents(text: string): number | null {
-  const match = DECIMAL_PRICE.exec(text.trim());
-  if (!match) return null;
-  const euros = Number(match[1]);
-  const cents = Number((match[2] ?? '').padEnd(2, '0'));
-  const total = euros * 100 + cents;
-  return total > 0 ? total : null;
+  const total = centsOf(DECIMAL_PRICE, text);
+  return total !== null && total > 0 ? total : null;
+}
+
+/**
+ * Reads an amount a visitor typed (S17.7 AC 2 to 4): one to six digits, then
+ * optionally one comma or dot and one or two digits, straight to integer cents.
+ * Zero is an amount here; anything else is `null`, as in parseDecimalToCents.
+ * At most 999 999,99.
+ */
+export function parseAmountToCents(text: string): number | null {
+  return centsOf(TYPED_AMOUNT, text);
 }
 
 const euroFormat = new Intl.NumberFormat('es-ES', {
@@ -71,4 +85,23 @@ export function centsToDecimalString(cents: number): string {
   }
   const digits = String(cents).padStart(3, '0');
   return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+}
+
+/**
+ * An amount with no symbol for a chip or a heading: `50`, `19,50`, `1.234,50`
+ * (S17.7). The decimals show only when the cents are not zero. From
+ * formatEuroCents by slicing. Throws as it does.
+ */
+export function formatAmountShort(cents: number): string {
+  return formatEuroCents(cents).replace(/\s€$/, '').replace(/,00$/, '');
+}
+
+/** An amount as a field echoes it: `50`, `19,50`, `1234,50`, never a thousands dot (S17.7 AC 35). */
+export function formatAmountField(cents: number): string {
+  return amountParamValue(cents).replace('.', ',');
+}
+
+/** An amount as a link writes it: `50`, `19.50`, `1234.50`; a dot, because a comma would be encoded (S17.7). */
+export function amountParamValue(cents: number): string {
+  return centsToDecimalString(cents).replace(/\.00$/, '');
 }

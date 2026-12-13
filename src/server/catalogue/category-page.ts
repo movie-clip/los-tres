@@ -17,6 +17,7 @@ import {
   perLitreRangeSql,
   readAttributeFacets,
 } from './category-filters';
+import { inPriceRange, pricedProductWhere } from './category-price';
 import {
   brandSlug,
   categorySorts,
@@ -46,6 +47,7 @@ import {
   type ListingOffer,
   type ListingOfferRow,
 } from './listing-offers';
+import { decideListing } from './listing-state';
 import {
   bestPerLitreCents,
   perLitreRangeFigures,
@@ -54,6 +56,7 @@ import {
   type OilDetail,
   type OilRow,
 } from './oil-row';
+import { priceRangeOf, type PriceRange } from './price-range';
 import { joinTextOfferSet, textColumns, textNameOrder, textOffer } from './product-text';
 import { categoryShops, type CategoryShop } from './shop-strip';
 
@@ -76,6 +79,8 @@ export type { CategoryShop } from './shop-strip';
 // (S15.5) narrows the listed set inside the same scope; elsewhere it is ignored.
 // A row whose own category has that set carries its held attributes and
 // per-litre figure (S17.2) as `oil`, and only there does the per-litre sort apply.
+// The price range (S17.7) picks products by the lowest price their card shows; it
+// never hides a line, moves "Más barata" or changes a per-litre figure.
 
 export const CATEGORY_PAGE_SIZE = 24;
 
@@ -158,7 +163,9 @@ export type CategoryBrand = {
    * Without a car and with no attribute selection: public products of this brand
    * in the subtree, integer >= 1. With a car or (on a category with the engine-oil
    * filter set) an attribute selection: the ones of the whole subtree listed under the car and the
-   * selection, whatever the selected brand and the sort, integer >= 0. A chip at
+   * selection, whatever the selected brand and the sort, integer >= 0. With a price
+   * range, the ones inside it, at the chosen shops' lowest price when a shop is
+   * chosen (S17.7 AC 18). A chip at
    * 0 stays in the list so a URL brand whose products are all left out still
    * resolves.
    */
@@ -173,10 +180,13 @@ export type CategoryBrand = {
  * no-match: the listed set (after the brand filter and, on a category with the
  *   engine-oil filter set, the attribute selection) is empty.
  * shop-no-match (S19.12): the listed set is not empty, a valid shop is chosen
- *   and none of the listed products has a public offer of a chosen shop.
- * results: otherwise.
+ *   and none of the listed products has a public offer of a chosen shop (with a
+ *   price range, one whose lowest price among them is inside it).
+ * price-no-match (S17.7 AC 49): the price range alone narrows the list and
+ *   nothing is inside it.
+ * results: otherwise. decideListing (listing-state.ts) is the one rule.
  */
-export type CategoryListingState = 'results' | 'no-match' | 'all-left-out' | 'shop-no-match';
+export type CategoryListingState = 'results' | 'no-match' | 'all-left-out' | 'shop-no-match' | 'price-no-match';
 
 export type CategoryFitCounts = {
   /** Listed set (after the brand filter and the attribute selection), each product once, across all pages. Integers >= 0. */
@@ -218,7 +228,8 @@ export type PublicCategoryPage = {
    * Public products in the listed set: the category and every descendant,
    * narrowed to the selected brand when there is one and, on a category with the
    * engine-oil filter set, to the attribute selection. With a car, only the ones that fit or are unknown
-   * (`fit.fitsCount + fit.unknownCount`).
+   * (`fit.fitsCount + fit.unknownCount`). With a chosen shop or a price range,
+   * only the ones they list.
    */
   productCount: number;
   /** Public products in the whole subtree, whatever the brand and the car. */
@@ -227,8 +238,8 @@ export type PublicCategoryPage = {
   /**
    * The three counts of the listed scope with a car, zeros included; null
    * exactly when the loader was called with `vehicleId === null`. Invariant:
-   * their sum equals the no-car `productCount` for the same slug, brand and
-   * attribute selection (D-10).
+   * their sum equals the no-car `productCount` for the same slug, brand,
+   * attribute selection and price range (D-10).
    */
   fit: CategoryFitCounts | null;
   /**
@@ -273,7 +284,8 @@ export type PublicCategoryPage = {
   /**
    * With the engine-oil filter set, the products of the listed set (after the brand and the
    * attribute selection; with a car, fits + unknown) that hold no volume, across
-   * all pages, integer >= 0. Null exactly when the category does not have the
+   * all pages, integer >= 0. With a price range, the ones inside it, as the chips
+   * count them (S17.7 AC 24). Null exactly when the category does not have the
    * engine-oil filter set (S17.2 DL-9, D-31; S18.4). The per-litre sort note's yes or no;
    * the same whatever the sort.
    */
@@ -281,9 +293,17 @@ export type PublicCategoryPage = {
   /**
    * The public shops of the list (before the shop filter; after brand, attributes and car; all pages), in
    * the Tienda group's order (categoryShops, shop-strip.ts), then every chosen shop absent from the list at
-   * 0. [] when the list has no public shop and nothing is chosen. The same on every page (S19.12).
+   * 0. [] when the list has no public shop and nothing is chosen. The same on every page (S19.12). With a
+   * price range, productCount tests each shop's own lowest price and cheapestCount the product's (S17.7 AC 21, 22).
    */
   shops: CategoryShop[];
+  /** The applied price range (S17.7), from the loader's arguments: the one source for links and the chip. Null with none. */
+  priceRange: PriceRange | null;
+  /**
+   * The lowest and the highest of the products' lowest public prices over the whole subtree, whatever the brand,
+   * attributes, car, shops or range (S17.7 AC 27). Integer cents, minCents < maxCents: null when they are equal.
+   */
+  priceBounds: { minCents: number; maxCents: number } | null;
 };
 
 /**
@@ -400,14 +420,17 @@ type CardRow = {
  * The brand groups of the whole subtree. With a car each group also carries the
  * count of its listed products (fits + unknown), and with an attribute selection
  * (a category with the engine-oil filter set, S15.5 D-4, S18.4) the count of those that also hold it; with neither
- * the two are equal.
+ * the two are equal. `pricedWhere` is the price range's condition, undefined with no
+ * range: it narrows the listed count alone (S17.7).
  */
 async function readBrandGroups(
   categoryId: number,
   vehicleId: number | null,
   attributeWhere: SQL | undefined,
+  pricedWhere: SQL | undefined,
 ): Promise<BrandGroup[]> {
   const db = getDb();
+  const narrowedWhere = and(attributeWhere, pricedWhere);
   const where = and(
     visibleProductWhere(),
     inSubtree(categoryId),
@@ -417,7 +440,7 @@ async function readBrandGroups(
   const label = sql<string | null>`mode() within group (order by ${products.brand})`;
   const publicCount = sql<number>`count(*)::int`;
 
-  if (vehicleId === null && attributeWhere === undefined) {
+  if (vehicleId === null && narrowedWhere === undefined) {
     const groups = await db
       .select({ normalised, label, productCount: publicCount })
       .from(products)
@@ -432,7 +455,7 @@ async function readBrandGroups(
         normalised,
         label,
         productCount: publicCount,
-        listedCount: sql<number>`count(*) filter (where ${attributeWhere})::int`,
+        listedCount: sql<number>`count(*) filter (where ${narrowedWhere})::int`,
       })
       .from(products)
       .where(where)
@@ -445,7 +468,7 @@ async function readBrandGroups(
       normalised,
       label,
       productCount: publicCount,
-      listedCount: sql<number>`count(*) filter (where ${and(listedFitSql(scope.fit), attributeWhere)})::int`,
+      listedCount: sql<number>`count(*) filter (where ${and(listedFitSql(scope.fit), narrowedWhere)})::int`,
     })
     .from(products)
     .innerJoin(scope, eq(scope.id, products.id))
@@ -497,6 +520,7 @@ async function readCategoryPage(
   vehicleId: number | null,
   requested: AttributeSelection,
   chosenSlugs: readonly string[],
+  range: PriceRange | null,
 ): Promise<PublicCategoryPage | null> {
   const db = getDb();
 
@@ -519,12 +543,14 @@ async function readCategoryPage(
   const filtersAttributes = hasEngineOilFilters(category.filterSet);
   const selection = filtersAttributes ? requested : NO_ATTRIBUTE_SELECTION;
   const attributeWhere = filtersAttributes ? attributeSelectionWhere(selection) : undefined;
+  // The range as the chips test it (S17.7 D-35). It validates the chosen slugs itself, so no read waits for the shops'.
+  const pricedWhere = range === null ? undefined : pricedProductWhere(inSubtree(category.id), range, chosenSlugs);
 
   // The shop read (S19.12, statement S): the strip over the list, the chosen shops it validates and the
   // shown counts. It needs the brand's condition, so with a brand argument it waits for the brand groups;
   // without one it starts with the first batch, so it adds no serial step (05-design § Order of execution).
   const readShops = (brandWhere: SQL | undefined) =>
-    readCategoryShops(inSubtree(category.id), and(brandWhere, attributeWhere), vehicleId, chosenSlugs);
+    readCategoryShops(inSubtree(category.id), and(brandWhere, attributeWhere), vehicleId, chosenSlugs, range);
   const earlyShops = brand === null ? readShops(undefined) : null;
 
   const [[counted], brandGroups, trail, earlyShopsRead] = await Promise.all([
@@ -542,7 +568,7 @@ async function readCategoryPage(
       })
       .from(products)
       .where(and(visibleProductWhere(), inSubtree(category.id))),
-    readBrandGroups(category.id, vehicleId, attributeWhere),
+    readBrandGroups(category.id, vehicleId, attributeWhere, pricedWhere),
     readCategoryTrail(category.id),
     earlyShops,
   ]);
@@ -580,6 +606,7 @@ async function readCategoryPage(
         brandWhere,
         selection,
         vehicleId,
+        pricedWhere,
       );
       return {
         productCount: read.productCount,
@@ -588,6 +615,8 @@ async function readCategoryPage(
         attributeFilter: buildFilterGroups(read.facets, selection),
       };
     }
+    // With a range the shop read has counted the list already (`ranged`), so no statement here.
+    if (range !== null) return { productCount: 0, fit: null, attributeFilter: null, withoutVolumeCount: null };
     if (vehicleId === null) {
       if (brandWhere === undefined) {
         return { productCount: categoryProductCount, fit: null, attributeFilter: null, withoutVolumeCount: null };
@@ -611,21 +640,15 @@ async function readCategoryPage(
   const [listRead, shopsRead] = await Promise.all([readList(), earlyShopsRead ?? readShops(brandWhere)]);
   const { attributeFilter, withoutVolumeCount } = listRead;
 
-  // The list before the shop filter decides no-match and all-left-out, as before S19.12 (D-3). With a
-  // valid chosen shop, the counts and the pages describe the shown list (D-4) and an empty one is
-  // shop-no-match.
-  let productCount = listRead.productCount;
-  let fit = listRead.fit;
-  let state: CategoryListingState;
-  if (productCount === 0) {
-    state = fit !== null && fit.leftOutCount > 0 ? 'all-left-out' : 'no-match';
-  } else if (shopsRead.shown !== null) {
-    productCount = shopsRead.shown.productCount;
-    fit = shopsRead.shown.fit;
-    state = productCount === 0 ? 'shop-no-match' : 'results';
-  } else {
-    state = 'results';
-  }
+  // The counts and the pages describe the list as the shops and the range narrow it (D-4, S17.7 AC 17).
+  const listCounts = { productCount: listRead.productCount, fit: listRead.fit };
+  const { state, productCount, fit } = decideListing({
+    ranged: range !== null,
+    base: shopsRead.ranged?.base ?? listCounts,
+    unshopped: shopsRead.ranged?.unshopped ?? listCounts,
+    shown: shopsRead.shown,
+    narrowed: selectedBrand !== null || attributeWhere !== undefined || vehicleId !== null,
+  });
   const pageCount = Math.max(1, Math.ceil(productCount / CATEGORY_PAGE_SIZE));
   if (page > pageCount) return null;
 
@@ -652,8 +675,10 @@ async function readCategoryPage(
         : sort === 'price-per-litre'
           ? [...perLitreOrder(lowestPrice), asc(products.id)]
           : [asc(shownPrice), asc(products.id)];
-  // A product with no public offer of a chosen shop is not listed (AC 27).
-  const shownHaving = chosenIds === null ? undefined : sql`${shownPrice} is not null`;
+  // A product with no public offer of a chosen shop is not listed (AC 27). The range tests the figure the price
+  // sorts order by (S17.7 AC 11, 12, 16), and a null one is never inside it.
+  const shownHaving =
+    range !== null ? inPriceRange(shownPrice, range) : chosenIds === null ? undefined : sql`${shownPrice} is not null`;
   // Page first, then lines (S19.6 § Statement plan): the grouped card statement is the derived table
   // page_cards, limited and offset as before, with its rank in the same order; the lines subquery runs in
   // the select above it, so once per card of the page and never for a skipped row.
@@ -752,6 +777,7 @@ async function readCategoryPage(
   }
 
   const chosenSet = chosenIds === null ? null : new Set(chosenIds);
+  const { bounds } = shopsRead;
   return {
     slug: category.slug,
     name: category.name,
@@ -786,6 +812,8 @@ async function readCategoryPage(
     attributeFilter,
     withoutVolumeCount,
     shops: categoryShops(shopsRead.strip, shopsRead.chosen),
+    priceRange: range,
+    priceBounds: bounds !== null && bounds.minCents < bounds.maxCents ? bounds : null,
   };
 }
 
@@ -812,6 +840,12 @@ async function readCategoryPage(
  * the chosen shops, and the past-the-last decision follows it. `shops` (the strip)
  * never follows it.
  *
+ * `priceFromCents` and `priceToCents` are the two ends of the price range (S17.7),
+ * integer cents, inclusive, the lowest first, null for no limit; both null is no
+ * range. A product is listed when the lowest price its card shows is inside it
+ * (over all public shops, or the chosen ones), so productCount, pageCount, fit, the
+ * chips' and the strip's counts and the past-the-last decision follow it.
+ *
  * `vehicleId` is `selectedVehicleId(car)`: the id of a selected car, else null.
  * With null the listing, the counts and the cards are exactly the no-car ones,
  * `fit` is null and every `fitGroup` is null. With an id the listing holds the
@@ -835,10 +869,21 @@ export async function getPublicCategoryPage(
   volumeMl: number | null = null,
   acea: string | null = null,
   shops: string | null = null,
+  priceFromCents: number | null = null,
+  priceToCents: number | null = null,
 ): Promise<PublicCategoryPage | null> {
   if (!isWellFormedSlug(slug)) return null;
   try {
-    return await readCategoryPage(slug, page, brand, sort, vehicleId, { viscosity, volumeMl, acea }, shopsFromArg(shops));
+    return await readCategoryPage(
+      slug,
+      page,
+      brand,
+      sort,
+      vehicleId,
+      { viscosity, volumeMl, acea },
+      shopsFromArg(shops),
+      priceRangeOf(priceFromCents, priceToCents),
+    );
   } catch (error) {
     // The Postgres code lives on the cause of Drizzle's wrapper. Never the message.
     console.error(

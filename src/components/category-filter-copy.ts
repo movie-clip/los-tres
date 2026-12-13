@@ -3,8 +3,10 @@ import { LOCALE } from '@/i18n/locale';
 import type { CategoryBrand } from '@/server/catalogue/category-page';
 import type { AttributeSelection } from '@/server/catalogue/category-query';
 import type { CategoryAttributeFilter } from '@/server/catalogue/filter-groups';
+import { invalidEnds, priceKeyHeld, priceRangeKind, type CategoryPriceQuery, type PriceRange } from '@/server/catalogue/price-range';
 import type { CategoryShop } from '@/server/catalogue/shop-strip';
 import type { FilterAttributeKey } from '@/server/category-attributes';
+import { formatAmountShort, formatEuroCents } from '@/server/money';
 
 import {
   splitOverflow,
@@ -13,6 +15,7 @@ import {
   VISIBLE_FILTER_OPTIONS_SHEET,
   type CategoryFiltersView,
   type FilterGroupView,
+  type FilterPriceGroupView,
   type FilterRemoveView,
 } from './CategoryFilters';
 import { chosenShops, toggledShops } from './shop-strip-copy';
@@ -33,6 +36,16 @@ export type FilterTranslator = (
     | 'shopChipLabel'
     | 'shopChipSelectedLabel'
     | 'shopMore'
+    | 'priceGroupLabel'
+    | 'priceGroupName'
+    | 'priceFromLabel'
+    | 'priceToLabel'
+    | 'priceUnitSpoken'
+    | 'priceApply'
+    | 'priceHint'
+    | 'priceRange'
+    | 'priceChip'
+    | 'priceInvalid'
     | `filterGroup.${FilterAttributeKey}`
     | `filterGroupName.${FilterAttributeKey}`
     | `filterDataName.${FilterAttributeKey}`
@@ -64,9 +77,75 @@ export function filterLeftOutText(
   return t('filterLeftOutNote', { ...countArgs(count), what });
 }
 
+/** The price range of a listing as the panel takes it (S17.7). */
+export type FilterPriceInput = {
+  /** The parsed keys: the one source of what the fields echo and of the bad-value line. */
+  query: CategoryPriceQuery;
+  /** The loader's applied range: the one source of the chip and of the selection count. */
+  range: PriceRange | null;
+  /** The loader's lowest and highest price of the category; null when it has one price. */
+  bounds: { minCents: number; maxCents: number } | null;
+  /** The page's own path, the form's action. */
+  action: string;
+  /** categoryFormFields of this listing. */
+  hidden: [string, string][];
+  /** Listing without the range; the other selections, sort and car kept, page dropped. */
+  removeHref: string;
+};
+
+/** The words of a range, for example "50 a 90 €": the value of its chip and of its remove name. */
+function priceRangeText(t: FilterTranslator, range: PriceRange): string {
+  return t('priceRange', { kind: priceRangeKind(range), ...priceRangeAmounts(range) });
+}
+
+/** The two amounts a range's messages take; an open end is '', which its branch never prints. */
+export function priceRangeAmounts({ fromCents, toCents }: PriceRange): { from: string; to: string } {
+  return {
+    from: fromCents === null ? '' : formatAmountShort(fromCents),
+    to: toCents === null ? '' : formatAmountShort(toCents),
+  };
+}
+
+/** The Precio group, or none: with one price it draws only while a price key holds a value (AC 32). */
+function priceGroupOf(t: FilterTranslator, price: FilterPriceInput): FilterPriceGroupView[] {
+  const { query, bounds } = price;
+  if (bounds === null && !priceKeyHeld(query)) return [];
+  const which = invalidEnds(query);
+  const unitSpoken = t('priceUnitSpoken');
+  return [
+    {
+      kind: 'price',
+      key: 'price',
+      label: t('priceGroupLabel'),
+      action: price.action,
+      hidden: price.hidden,
+      from: {
+        name: 'precio_desde',
+        label: t('priceFromLabel'),
+        unitSpoken,
+        value: query.from.text,
+        invalid: query.from.state === 'invalid',
+      },
+      to: {
+        name: 'precio_hasta',
+        label: t('priceToLabel'),
+        unitSpoken,
+        value: query.to.text,
+        invalid: query.to.state === 'invalid',
+      },
+      error: which === null ? null : t('priceInvalid', { which }),
+      hint:
+        bounds === null
+          ? null
+          : t('priceHint', { min: formatEuroCents(bounds.minCents), max: formatEuroCents(bounds.maxCents) }),
+      apply: t('priceApply'),
+    },
+  ];
+}
+
 /**
  * The one view model of the panel (S17.1, S19.5), which FilterSheet, FilterColumn
- * and FilterStrip all render: the brand group, then the attribute groups, then
+ * and FilterStrip all render: the Precio group (S17.7), the brand group, then the attribute groups, then
  * the Tienda group last when it draws (S19.12; #601 D-8).
  * Every string is finished here. Every href comes from the page, built with
  * categoryListingPath and withCar, so the other selections, the sort and the car
@@ -88,13 +167,15 @@ export function filtersView(
      * shops (brand, attributes, sort and car kept, page dropped). Omitted: no Tienda group and no shop counted.
      */
     shops?: { list: readonly CategoryShop[]; href: (slugs: readonly string[]) => string };
+    /** S17.7: the price range. Omitted: no Precio group, no chip and nothing counted. */
+    price?: FilterPriceInput;
   },
   links: {
     /** Listing with this brand (null: no brand); attributes, sort and car kept, page dropped. */
     brandHref: (brandSlug: string | null) => string;
     /** Listing with this attribute selection; brand, sort and car kept, page dropped. */
     attributeHref: (selection: AttributeSelection) => string;
-    /** Listing with no brand and no attribute; sort and car kept, page dropped: every "Borrar filtros". */
+    /** Listing with no brand, attribute, shop or price range; sort and car kept, page dropped: every "Borrar filtros". */
     removeAllHref: string;
   },
 ): CategoryFiltersView | null {
@@ -199,10 +280,11 @@ export function filtersView(
         ]
       : [];
 
-  const groups = [...brandGroup, ...attributeGroups, ...shopGroup];
+  const priceGroup = input.price === undefined ? [] : priceGroupOf(t, input.price);
+  const groups = [...priceGroup, ...brandGroup, ...attributeGroups, ...shopGroup];
   if (groups.length === 0) return null;
 
-  // One remove chip per selection: brand first, then the attribute groups in group order. A chosen shop has none:
+  // One remove chip per selection: brand first, then the attribute groups in group order, then the price range. A chosen shop has none:
   // its card, its chip and the bar undo it (S19.12 AC 7, F-1).
   const brandChip: FilterRemoveView[] =
     selectedBrand === null
@@ -233,9 +315,23 @@ export function filtersView(
           },
         ],
   );
-  const removeChips = [...brandChip, ...attributeChips];
-  // Each chosen shop is one selection (S19.12 AC 7, D12).
-  const selectedCount = (selectedBrand === null ? 0 : 1) + (attributes?.activeKeys.length ?? 0) + chosenCount;
+  const range = input.price?.range ?? null;
+  const rangeText = range === null ? '' : priceRangeText(t, range);
+  const priceChip: FilterRemoveView[] =
+    input.price === undefined || range === null
+      ? []
+      : [
+          {
+            key: 'price',
+            href: input.price.removeHref,
+            label: t('priceChip', { range: rangeText }),
+            ariaLabel: t('filterRemoveLabel', { group: t('priceGroupName'), value: rangeText }),
+          },
+        ];
+  const removeChips = [...brandChip, ...attributeChips, ...priceChip];
+  // Each chosen shop is one selection (S19.12 AC 7, D12), and the price range one whatever its ends (S17.7 AC 47).
+  const selectedCount =
+    (selectedBrand === null ? 0 : 1) + (attributes?.activeKeys.length ?? 0) + chosenCount + (range === null ? 0 : 1);
 
   // Every "Borrar filtros" is the same link and the same words (D-3 A3).
   const clear = { href: removeAllHref, label: t('filterRemoveAll') };

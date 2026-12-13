@@ -40,6 +40,7 @@ export function PrivacyContent({ t, siteName, owner }: PrivacyContentProps) {
         <LegalItem>{t.rich('dataClicks', tags)}</LegalItem>
         <LegalItem>{t.rich('dataLogs', tags)}</LegalItem>
         <LegalItem>{t.rich('dataSearch', tags)}</LegalItem>
+        <LegalItem>{t.rich('dataPrice', tags)}</LegalItem>
       </LegalList>
       <LegalParagraph>{t('dataBasis')}</LegalParagraph>
       <LegalHeading>{t('leavingHeading')}</LegalHeading>

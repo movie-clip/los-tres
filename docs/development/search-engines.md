@@ -18,7 +18,10 @@ deploy it must be the public https origin**, or all of them point at
   category page (S11.4) are dropped like any other, and so are `viscosidad`,
   `volumen` and `acea` (S15.5), `tienda` (the shop filter, S19.12, repeated for
   several shops: a page with `tienda` is indexable like the other filtered views
-  and its canonical is the page without it) and `coche` (S5.7).
+  and its canonical is the page without it), `precio_desde` and `precio_hasta`
+  (the price range, S17.7: a page with a price key is indexable like the other
+  filtered views and its canonical is the page without both keys; the
+  search page ignores them) and `coche` (S5.7).
 - Every page opened with `coche` (S5.7), whether or not the car is recognised,
   is `noindex` and carries no canonical; `coche` never appears in the sitemap.
 - `/robots.txt` disallows `/go/`, `/api/`, `/mi-coche` (the car picker page,
@@ -27,9 +30,10 @@ deploy it must be the public https origin**, or all of them point at
   which exists since S5.4: disallowed here and also `noindex` with no
   canonical, and it answers `Referrer-Policy: same-origin`). The search term
   travels in the URL, which the app never logs or stores; **the S9.1 deploy
-  must keep any reverse proxy from logging the `/buscar`, `/api/buscar` or
-  `/mi-coche` query string** (`/mi-coche?volver=` can hold a search term, and
-  `/api/buscar?q=` is the home panel's request for the term being typed, S19.4),
+  must keep any reverse proxy from logging the `/buscar`, `/api/buscar`,
+  `/mi-coche` or `/categoria` query string** (`/mi-coche?volver=` can hold a search term,
+  `/api/buscar?q=` is the home panel's request for the term being typed, S19.4,
+  and a `/categoria` address can hold the amounts a visitor typed, S17.7),
   and a
   managed PostgreSQL must allow `CREATE EXTENSION unaccent` (0002). It does not mention the admin area,
   which sends its own noindex signals. `/go/<offer>` also answers

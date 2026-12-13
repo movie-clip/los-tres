@@ -24,7 +24,7 @@ import { CountsLine } from '@/components/CountsLine';
 import { DemoNotice } from '@/components/DemoNotice';
 import { ListingCards } from '@/components/ListingCards';
 import { ListingGroup, groupRuns } from '@/components/ListingGroup';
-import { filterLeftOutText, filtersView } from '@/components/category-filter-copy';
+import { filterLeftOutText, filtersView, priceRangeAmounts } from '@/components/category-filter-copy';
 import { comparePage, compareRecord, compareStrings, type CompareCopy } from '@/components/compare-copy';
 import { listingCardProps, type ListingCardCopy } from '@/components/listing-card-copy';
 import { groupCopy } from '@/components/listing-group-copy';
@@ -53,11 +53,14 @@ import {
 import { categoryOwnPath } from '@/server/catalogue/own-path';
 import { loadCategoryPage } from '@/server/catalogue/page-loads';
 import {
+  categoryFormFields,
   categoryListingPath,
   categoryPath,
   productPath,
   withCar,
+  type CategoryListingState,
 } from '@/server/catalogue/paths';
+import { priceRangeKind } from '@/server/catalogue/price-range';
 import { pageSeo } from '@/server/catalogue/seo';
 import { buildCardShopsView, shopInitials } from '@/server/catalogue/shop-lines';
 import { formatVolumeMl } from '@/server/category-attributes';
@@ -95,7 +98,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const query = parseCategoryListingQuery(await searchParams);
   const car = await getCarContext();
-  // The same nine arguments as the page, so cache() shares the one read.
+  // The same arguments as the page, so cache() shares the one read.
   const category = await loadCategoryPage(...categoryPageArgs(slug, query, selectedVehicleId(car)));
   if (category === null) return {};
   const t = await getTranslations('Category');
@@ -222,12 +225,13 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const filter = category.attributeFilter;
   const attributes = filter?.selection ?? NO_ATTRIBUTE_SELECTION;
   const attributesActive = (filter?.activeKeys.length ?? 0) > 0;
-  // Every link keeps the sort, the brand, the attributes and the shops it does not change. A page below 2 is the clean path.
-  const pageHref = (page: number) =>
-    withCar(
-      categoryListingPath(category.slug, { brand: selectedBrandSlug, sort, page, attributes, shops }),
-      carSlug,
-    );
+  // This listing without its page: what every link keeps unless it changes it. The range is the loader's, never a
+  // typed text, so a bad price value reaches no link (S17.7 AC 37). A page below 2 is the clean path.
+  const price = category.priceRange;
+  const listingState = { brand: selectedBrandSlug, sort, attributes, shops, price };
+  const listingHref = (change: CategoryListingState) =>
+    withCar(categoryListingPath(category.slug, { ...listingState, ...change }), carSlug);
+  const pageHref = (page: number) => listingHref({ page });
   const counts = {
     count: category.productCount,
     page: category.page,
@@ -244,7 +248,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       : null;
 
   // The sort switch (S19.5, row A-4): one plain link per sort the category offers, in the loader's order, keeping
-  // the brand, the attributes and the car and dropping the page; the default sort is the clean address. The loader
+  // the other selections and the car and dropping the page; the default sort is the clean address. The loader
   // already fell back for a sort the category does not offer. Nothing to sort with no results.
   const hasResults = category.state === 'results';
   const sortControl = hasResults ? (
@@ -252,10 +256,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       label={t('sortLabel')}
       options={category.sorts.map((option) => ({
         key: sortParamValue(option),
-        href: withCar(
-          categoryListingPath(category.slug, { brand: selectedBrandSlug, sort: option, attributes, shops }),
-          carSlug,
-        ),
+        href: listingHref({ sort: option }),
         label: t(SORT_LABEL_KEYS[option]),
         current: option === sort,
       }))}
@@ -286,7 +287,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       </p>
     ) : null;
 
-  // Listing with no brand and no attribute, keeping the sort and the car: the empty states' way out
+  // Listing with no brand, attribute, shop or price range, keeping the sort and the car: the empty states' way out
   // and every "Borrar filtros" (AC 24, 27; S19.5 AC 20 to 22).
   const clearedHref = withCar(categoryListingPath(category.slug, { sort }), carSlug);
   const removeFilter = {
@@ -294,23 +295,14 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     label: attributesActive ? t('filterNoMatchAction') : t('noMatchAction'),
   };
 
-  // The panel: one view, the brand, the attributes, then the Tienda group last when it draws (#601 D-8), drawn as the popover sheet below 64rem and the column from 64rem,
+  // The panel: one view, Precio, the brand, the attributes, then the Tienda group last when it draws (#601 D-8), drawn as the popover sheet below 64rem and the column from 64rem,
   // and its strip above the toolbar. Null when no group draws: no panel, no strip, no button (AC 3).
   // Every link keeps the selections it does not change, the sort and the car, and drops the page.
-  const brandHref = (brandSlug: string | null) =>
-    withCar(categoryListingPath(category.slug, { brand: brandSlug, sort, attributes, shops }), carSlug);
-  const attributeHref = (selection: AttributeSelection) =>
-    withCar(
-      categoryListingPath(category.slug, { brand: selectedBrandSlug, sort, attributes: selection, shops }),
-      carSlug,
-    );
+  const brandHref = (brandSlug: string | null) => listingHref({ brand: brandSlug });
+  const attributeHref = (selection: AttributeSelection) => listingHref({ attributes: selection });
   // The listing with these chosen shops (S19.12, D11): a strip card's and a Tienda chip's toggle, and with none
-  // "Ver todas las tiendas"; the brand, the attributes, the sort and the car kept, the page dropped.
-  const shopsHref = (slugs: readonly string[]) =>
-    withCar(
-      categoryListingPath(category.slug, { brand: selectedBrandSlug, sort, attributes, shops: slugs }),
-      carSlug,
-    );
+  // "Ver todas las tiendas"; the other selections, the sort and the car kept, the page dropped.
+  const shopsHref = (slugs: readonly string[]) => listingHref({ shops: slugs });
   const panel = filtersView(
     t,
     {
@@ -318,6 +310,14 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       selectedBrand: category.selectedBrand,
       attributes: filter,
       shops: { list: category.shops, href: shopsHref },
+      price: {
+        query: query.price,
+        range: price,
+        bounds: category.priceBounds,
+        action: categoryPath(category.slug),
+        hidden: categoryFormFields(listingState, carSlug),
+        removeHref: listingHref({ price: null }),
+      },
     },
     {
       brandHref,
@@ -363,8 +363,25 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   const shopBar = shopBarView(t, category.shops, shopsHref([]));
 
   let listing;
-  if (category.state === 'no-match') {
-    // No-match is reached only with an attribute selection (S17.5, #518).
+  if (category.state === 'price-no-match' && price !== null) {
+    // The range alone left nothing (S17.7 AC 49, 50): the heading by its shape, and the category's scale when it has one.
+    const bounds = category.priceBounds;
+    listing = (
+      <CategoryEmpty
+        heading={t('priceNoMatchHeading', { kind: priceRangeKind(price), ...priceRangeAmounts(price) })}
+        body={
+          bounds === null
+            ? t('priceNoMatchBody')
+            : t('priceNoMatchBodyRange', {
+                min: formatEuroCents(bounds.minCents),
+                max: formatEuroCents(bounds.maxCents),
+              })
+        }
+        action={removeFilter}
+      />
+    );
+  } else if (category.state === 'no-match') {
+    // Reached with an attribute selection (S17.5, #518), or a price range beside a brand, an attribute or a car (S17.7 AC 51).
     listing = (
       <CategoryEmpty
         heading={t('filterNoMatchHeading')}
@@ -378,7 +395,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     listing = (
       <CategoryEmpty
         heading={t('shopNoMatchHeading')}
-        body={t('shopNoMatchBody')}
+        body={price === null ? t('shopNoMatchBody') : t('priceShopNoMatchBody')}
         action={{ href: clearedHref, label: t('filterNoMatchAction') }}
       />
     );
@@ -390,8 +407,8 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       label: tFit('changeCar'),
       testId: 'fit-change-car',
     };
-    // With a brand or an attribute selection the first way out removes them (D-11 of the design).
-    const narrowed = selectedBrandSlug !== null || attributesActive;
+    // With a brand, an attribute selection or a price range the first way out removes them (D-11 of the design; S17.7 AC 53).
+    const narrowed = selectedBrandSlug !== null || attributesActive || price !== null;
     listing = (
       <CategoryEmpty
         heading={t('allOutHeading', { car: carFit.name })}

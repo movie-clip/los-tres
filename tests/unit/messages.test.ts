@@ -477,8 +477,9 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     expect(lookup('Category.brandGroupLabel')).toBe('Marca');
   });
 
-  it('adds no "Aplicar" string: the panel applies at once (AC 9, 46, D-14)', () => {
-    expect(collectStrings((messages as Record<string, unknown>).Category).join(' | ')).not.toMatch(/Aplicar/);
+  it('says "Aplicar" on the Precio button alone: every other group applies at once (AC 9, 46, D-14; S17.7 D-4)', () => {
+    const saying = leaves((messages as Record<string, unknown>).Category).filter(([, value]) => /Aplicar/.test(value));
+    expect(saying).toEqual([['priceApply', 'Aplicar']]);
   });
 
   it('puts no price and no mention of shipping in the copy', () => {
@@ -665,6 +666,49 @@ describe('messages/es-ES.json Category shop strip keys (S19.12, AC 46, 52)', () 
 
   it('starts no new key with "filter" (03-ux § 6)', () => {
     expect(STRIP_KEYS.filter(([key]) => key.startsWith('filter'))).toEqual([]);
+  });
+});
+
+// S17.7 (AC 46, 49, 50, 73; D-40): the strings that choose their words. Every branch of the three selects through the
+// real translator, with the no-break spaces the story writes: before "€", and in the hint so no line ends on "a".
+describe('messages/es-ES.json Category price keys (S17.7)', () => {
+  const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
+  const NB = '\u00a0';
+
+  it.each([
+    ['both', `50 a 90${NB}€`],
+    ['from', `desde 50${NB}€`],
+    ['to', `hasta 90${NB}€`],
+    ['equal', `50${NB}€`],
+  ])('priceRange writes a range of kind %s', (kind, text) => {
+    const range = t('priceRange', { kind, from: '50', to: '90' });
+    expect(range).toBe(text);
+    expect(t('priceChip', { range })).toBe(`Precio: ${text}`);
+  });
+
+  it.each([
+    ['both', `Ningún producto tiene su mejor precio entre 60 y 90${NB}€.`],
+    ['from', `Ningún producto tiene su mejor precio en 60${NB}€ o más.`],
+    ['to', `Ningún producto tiene su mejor precio en 90${NB}€ o menos.`],
+    ['equal', `Ningún producto tiene su mejor precio en 60${NB}€.`],
+  ])('priceNoMatchHeading writes a range of kind %s (D-40)', (kind, text) => {
+    expect(t('priceNoMatchHeading', { kind, from: '60', to: '90' })).toBe(text);
+  });
+
+  it.each([
+    ['from', '«Desde» no es un importe válido y no se ha aplicado. Prueba con 25 o 25,50.'],
+    ['to', '«Hasta» no es un importe válido y no se ha aplicado. Prueba con 25 o 25,50.'],
+    ['both', '«Desde» y «Hasta» no son importes válidos y no se han aplicado. Prueba con 25 o 25,50.'],
+  ])('priceInvalid names the bad end: %s', (which, text) => {
+    expect(t('priceInvalid', { which })).toBe(text);
+  });
+
+  it('binds the hint from "de" to its highest price, and the empty card says the same scale', () => {
+    const scale = { min: `6,50${NB}€`, max: `54,90${NB}€` };
+    expect(t('priceHint', scale)).toBe(`En esta categoría: de${NB}6,50${NB}€${NB}a${NB}54,90${NB}€`);
+    expect(t('priceNoMatchBodyRange', scale)).toBe(
+      `Los mejores precios de esta categoría van de 6,50${NB}€ a 54,90${NB}€. ${messages.Category.priceNoMatchBody}`,
+    );
   });
 });
 
@@ -897,7 +941,7 @@ describe('legal pages messages (S9.3)', () => {
       'Privacy',
       [
         'metaTitle', 'heading', 'controllerHeading', 'controllerBody', 'cookiesHeading',
-        'cookiesBody', 'dataHeading', 'dataClicks', 'dataLogs', 'dataSearch', 'dataBasis',
+        'cookiesBody', 'dataHeading', 'dataClicks', 'dataLogs', 'dataSearch', 'dataPrice', 'dataBasis',
         'leavingHeading', 'leavingBody', 'writingHeading', 'writingBody', 'adminsHeading',
         'adminsBody', 'recipientsHeading', 'recipientsBody', 'rightsHeading', 'rightsBody',
         'changesHeading', 'changesBody',
@@ -948,7 +992,7 @@ describe('legal pages messages (S9.3)', () => {
 
   it('keeps bold as <b> tags and never leaves a ** marker in any message', () => {
     expect(collectStrings(messages).filter((value) => value.includes('**'))).toEqual([]);
-    for (const key of ['Privacy.dataClicks', 'Privacy.dataLogs', 'Privacy.dataSearch', 'Funding.noExtraCost', 'Funding.noSales', 'Funding.noPaidRanking']) {
+    for (const key of ['Privacy.dataClicks', 'Privacy.dataLogs', 'Privacy.dataSearch', 'Privacy.dataPrice', 'Funding.noExtraCost', 'Funding.noSales', 'Funding.noPaidRanking']) {
       expect(lookup(key)).toMatch(/^<b>[^<]+<\/b>/);
     }
   });

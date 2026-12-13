@@ -357,6 +357,7 @@ describe('parseCategoryListingQuery', () => {
       sort: DEFAULT_CATEGORY_SORT,
       attributes: { viscosity: null, volumeMl: null, acea: null },
       shops: [],
+      price: { from: { state: 'empty', text: '' }, to: { state: 'empty', text: '' }, range: null },
     });
   });
 
@@ -376,6 +377,7 @@ describe('parseCategoryListingQuery', () => {
       sort: 'name',
       attributes: { viscosity: '5W-30', volumeMl: 4500, acea: 'A3/B4' },
       shops: [],
+      price: { from: { state: 'empty', text: '' }, to: { state: 'empty', text: '' }, range: null },
     });
   });
 
@@ -397,10 +399,10 @@ describe('parseCategoryListingQuery', () => {
 });
 
 describe('categoryPageArgs', () => {
-  it('is always the nine positional arguments of the loader, nulls explicit, so every caller shares one cache key', () => {
+  it('is always the eleven positional arguments of the loader, nulls explicit, so every caller shares one cache key', () => {
     const none = categoryPageArgs('aceite-de-motor', parseCategoryListingQuery({}), null);
-    expect(none).toHaveLength(9);
-    expect(none).toEqual(['aceite-de-motor', 1, null, 'price-asc', null, null, null, null, null]);
+    expect(none).toHaveLength(11);
+    expect(none).toEqual(['aceite-de-motor', 1, null, 'price-asc', null, null, null, null, null, null, null]);
   });
 
   it('puts the page, brand, sort, vehicle, the three selections and the shops key in the loader order', () => {
@@ -423,6 +425,8 @@ describe('categoryPageArgs', () => {
       5000,
       'C3',
       'autodoc,norauto',
+      null,
+      null,
     ]);
   });
 

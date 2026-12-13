@@ -2326,7 +2326,8 @@ describe('seams (guardrails 1, 4 and 5, S17.3 the similar read, the shop spread 
     // S19.6 (AC 31): the listing card, its list and its one mapping join the script-free files.
     // S19.12 (AC 20, 35, 47): the shop strip, the shop bar and their one view module join them.
     // S19.7 (AC 10): the compare record's server builder joins them; the card stays here and places one client tick.
-    for (const file of ['src/components/ProductHero.tsx', BLOCK, 'src/components/ProductAttributes.tsx', 'src/components/ProductGrid.tsx', 'src/components/ListingCard.tsx', 'src/components/ListingCards.tsx', 'src/components/listing-card-copy.ts', 'src/components/ShopStrip.tsx', 'src/components/ShopBar.tsx', 'src/components/shop-strip-copy.ts', 'src/components/compare-copy.ts']) {
+    // S17.7 (AC 30): the filter panel and its view model join them: the Precio form works without script.
+    for (const file of ['src/components/ProductHero.tsx', BLOCK, 'src/components/ProductAttributes.tsx', 'src/components/ProductGrid.tsx', 'src/components/ListingCard.tsx', 'src/components/ListingCards.tsx', 'src/components/listing-card-copy.ts', 'src/components/ShopStrip.tsx', 'src/components/ShopBar.tsx', 'src/components/shop-strip-copy.ts', 'src/components/compare-copy.ts', 'src/components/CategoryFilters.tsx', 'src/components/category-filter-copy.ts']) {
       const raw = readFileSync(path.join(root, file), 'utf8');
       expect(raw, file).not.toMatch(/^\s*['"]use client['"]/m);
       expect(codeOf(file), file).not.toMatch(/\b(useState|useEffect|useLayoutEffect|useReducer|onClick|onToggle|addEventListener|dangerouslySetInnerHTML)\b|<script\b/);

@@ -113,6 +113,8 @@ function categoryIn(
     indexable: true,
     attributeFilter: null,
     withoutVolumeCount: null,
+    priceRange: null,
+    priceBounds: null,
     shops: [],
   };
 }

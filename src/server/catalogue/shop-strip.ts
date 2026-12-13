@@ -10,10 +10,11 @@ export type CategoryShop = {
   name: string;
   /**
    * Products of the list (before the shop filter; after brand, attributes and car; all pages) with at least
-   * one public offer of this shop. Integer >= 1 for a strip shop; 0 only for a chosen shop absent from the list.
+   * one public offer of this shop; with a price range, those whose lowest price at this shop is inside it
+   * (S17.7 AC 21). Integer >= 1 for a strip shop; 0 only for a chosen shop absent from the list.
    */
   productCount: number;
-  /** Products of the list on whose unfiltered card a line of this shop carries the best flag (D-4 ties). >= 0. */
+  /** Products of the list on whose unfiltered card a line of this shop carries the best flag (D-4 ties); with a price range, those whose lowest price over all shops is inside it (S17.7 AC 22). >= 0. */
   cheapestCount: number;
   /**
    * 'top' iff cheapestCount > 0 and equals the highest cheapestCount among the strip shops; 'other' iff > 0

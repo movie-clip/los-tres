@@ -22,7 +22,7 @@ import {
 import { insertOilProduct } from '../support/attributes';
 import { resetDatabase } from '../support/db';
 import { unusedPort } from '../support/net';
-import { startRequest } from '../support/next-request';
+import { nextRequest, startRequest } from '../support/next-request';
 
 // A hang guard set at over ten times the slowest test of this file (0006, rule 4); the Vitest
 // default of 5 s is not.
@@ -124,6 +124,9 @@ describe('getPublicCategoryPage shape (C-3)', () => {
         { slug: await shopSlugOf(cheaper), name: await shopNameOf(cheaper), productCount: 1, cheapestCount: 1, cheapestTag: 'top', chosen: false },
         { slug: await shopSlugOf(dearer), name: await shopNameOf(dearer), productCount: 1, cheapestCount: 0, cheapestTag: null, chosen: false },
       ],
+      // S17.7: no range asked, and one product has one lowest price, so no bounds.
+      priceRange: null,
+      priceBounds: null,
     });
   });
 
@@ -1341,6 +1344,49 @@ describe('canonical and robots on a filtered or sorted URL (D-7, S11.4)', () => 
       const metadata = await metadataFor('filtros', { tienda: shop.slug });
       expect(metadata.robots).toEqual({ index: false });
       expect(metadata.alternates).toBeUndefined();
+    });
+  });
+
+  // S17.7 test target 11 (AC 57, 58, 60): a price range is a filtered view like the others. No key, good, bad or
+  // empty, reaches the canonical or the robots; `pagina` stays above 1; a car and a demo-only category decide first.
+  describe('with a price range (S17.7)', () => {
+    async function pricedCategory(isDemo = false) {
+      const category = await insertCategory({ slug: 'filtros' });
+      const feedId = await insertFeed((await insertShop()).id, { isDemo });
+      for (let n = 0; n < 26; n += 1) await insertListedProduct({ slug: `t-${n}`, categoryId: category.id, prices: [1000 + n], feedId });
+    }
+    /** One end, both, a swapped pair, nothing inside, a bad end, a repeated key, an empty one. */
+    const QUERIES: Record<string, string | string[]>[] = [
+      { precio_desde: '10' },
+      { precio_desde: '20', precio_hasta: '10', marca: 'bosch', orden: 'nombre' },
+      { precio_desde: '500' },
+      { precio_desde: 'abc' },
+      { precio_hasta: ['1', '2'] },
+      { precio_desde: '', precio_hasta: '40' },
+    ];
+
+    it('points the canonical at the bare path, keeps pagina above 1, stays indexable and writes no cookie', async () => {
+      await pricedCategory();
+      for (const searchParams of QUERIES) {
+        const metadata = await metadataFor('filtros', searchParams);
+        expect(metadata.alternates?.canonical, JSON.stringify(searchParams)).toBe(`${origin}/categoria/filtros`);
+        expect(metadata.robots, JSON.stringify(searchParams)).toBeUndefined();
+        expect(nextRequest.cookieWrites, JSON.stringify(searchParams)).toEqual([]);
+      }
+      const second = await metadataFor('filtros', { precio_desde: '10', pagina: '2' });
+      expect(second.alternates?.canonical).toBe(`${origin}/categoria/filtros?pagina=2`);
+    });
+
+    it('stays noindex with no canonical with a coche and on a demo-only category', async () => {
+      await pricedCategory(true);
+      const { slug } = await insertVehicle();
+      for (const headers of [{}, { 'x-car-slug': slug }] as Record<string, string>[]) {
+        for (const searchParams of QUERIES) {
+          const metadata = await metadataFor('filtros', searchParams, headers);
+          expect(metadata.robots, JSON.stringify(searchParams)).toEqual({ index: false });
+          expect(metadata.alternates, JSON.stringify(searchParams)).toBeUndefined();
+        }
+      }
     });
   });
 
