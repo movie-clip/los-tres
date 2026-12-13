@@ -7,12 +7,14 @@ import {
   VISIBLE_FILTER_OPTIONS_COLUMN,
   VISIBLE_FILTER_OPTIONS_SHEET,
   type CategoryFiltersView,
+  type FilterPriceGroupView,
 } from '../../src/components/CategoryFilters';
 import { filterLeftOutText, filtersView, type FilterTranslator } from '../../src/components/category-filter-copy';
 import type { CategoryBrand } from '../../src/server/catalogue/category-page';
 import { NO_ATTRIBUTE_SELECTION, type AttributeSelection } from '../../src/server/catalogue/category-query';
 import { buildFilterGroups, type AttributeFacets } from '../../src/server/catalogue/filter-groups';
-import { categoryListingPath } from '../../src/server/catalogue/paths';
+import { categoryFormFields, categoryListingPath } from '../../src/server/catalogue/paths';
+import { parsePriceQuery } from '../../src/server/catalogue/price-range';
 import type { CategoryShop } from '../../src/server/catalogue/shop-strip';
 
 // S15.5 and S17.1 (03-ux § Copy, AC 1 to 3, 6, 13 to 17, 20, 23 to 26, 28, 39, 46): the text that is logic. The
@@ -101,11 +103,29 @@ type World = {
   facets?: AttributeFacets | null;
   /** S19.12: the loader's shops; omitted, the view is built without the shop filter, as before. */
   shops?: readonly CategoryShop[];
+  /** S17.7: what the address holds and the category's lowest and highest price; omitted, the view has no price input. */
+  price?: { desde?: string; hasta?: string; bounds?: { minCents: number; maxCents: number } | null };
 };
+
+/** The price input as the page builds it: the parsed keys, the range they give, and the links without it. */
+function priceInput(
+  { desde, hasta, bounds = { minCents: 650, maxCents: 5490 } }: NonNullable<World['price']>,
+  state: Parameters<typeof categoryListingPath>[1],
+) {
+  const query = parsePriceQuery(desde, hasta);
+  return {
+    query,
+    range: query.range,
+    bounds,
+    action: `/categoria/${OIL}`,
+    hidden: categoryFormFields(state, 'un-coche'),
+    removeHref: categoryListingPath(OIL, state),
+  };
+}
 
 /** The view of a world as the page builds it: links through the real listing builder, the way page.tsx does. */
 function view(world: World = {}): CategoryFiltersView | null {
-  const { brands = [CASTROL, MOBIL], selectedBrand = null, selection = NO_ATTRIBUTE_SELECTION, facets = FACETS, shops } = world;
+  const { brands = [CASTROL, MOBIL], selectedBrand = null, selection = NO_ATTRIBUTE_SELECTION, facets = FACETS, shops, price } = world;
   const selectedSlug = selectedBrand?.slug ?? null;
   return filtersView(
     t,
@@ -122,6 +142,7 @@ function view(world: World = {}): CategoryFiltersView | null {
                 categoryListingPath(OIL, { brand: selectedSlug, sort: 'name', attributes: selection, shops: slugs }),
             },
           }),
+      ...(price === undefined ? {} : { price: priceInput(price, { brand: selectedSlug, attributes: selection }) }),
     },
     {
       brandHref: (slug) => categoryListingPath(OIL, { brand: slug, attributes: selection }),
@@ -140,9 +161,18 @@ function drawn(world: World = {}): CategoryFiltersView {
 
 const groupOf = (built: CategoryFiltersView, key: string) => {
   const found = built.groups.find((group) => group.key === key);
-  if (found === undefined) throw new Error(`no ${key} group`);
+  if (found === undefined || found.kind === 'price') throw new Error(`no ${key} group of chips`);
   return found;
 };
+
+const priceGroupOf = (built: CategoryFiltersView): FilterPriceGroupView => {
+  const found = built.groups.find((group) => group.kind === 'price');
+  if (found?.kind !== 'price') throw new Error('no price group');
+  return found;
+};
+
+/** Each group's "Sin opciones" line; a group that holds no chips is a case fault. */
+const noOptionsOf = (built: CategoryFiltersView) => built.groups.map((group) => groupOf(built, group.key).noOptions);
 
 describe('filtersView with no selection', () => {
   const none = drawn();
@@ -167,7 +197,8 @@ describe('filtersView with no selection', () => {
   });
 
   it('has no "all" option in any group, whatever the group (AC 14, D-6)', () => {
-    for (const group of none.groups) {
+    for (const { key } of none.groups) {
+      const group = groupOf(none, key);
       expect(group, group.key).not.toHaveProperty('all');
       expect(group.options.some((option) => option.selected), group.key).toBe(false);
     }
@@ -294,7 +325,7 @@ describe('filtersView: when the panel draws (AC 2, 3, 28, 51; D-4, A-1)', () => 
   it('draws the brand group for one brand when it is the selected one, so it can be removed (A-1, AC 28)', () => {
     const built = drawn({ brands: [CASTROL], selectedBrand: CASTROL, facets: null });
     expect(built.groups.map((group) => group.key)).toEqual(['brand']);
-    expect(built.groups[0].options.map((option) => [option.label, option.selected])).toEqual([['Castrol', true]]);
+    expect(groupOf(built, 'brand').options.map((option) => [option.label, option.selected])).toEqual([['Castrol', true]]);
     expect(built.button).toEqual({ text: 'Filtros · 1', label: 'Filtros, 1 seleccionado' });
     expect(built.active?.chips.map((chip) => chip.key)).toEqual(['brand']);
     expect(built.removeAll).toBeNull();
@@ -620,8 +651,8 @@ describe('filtersView: the group with no option (D-1)', () => {
   };
 
   it('is null in every group while each has options, the brand group included', () => {
-    expect(drawn().groups.map((group) => group.noOptions)).toEqual([null, null, null, null]);
-    expect(drawn({ selection: select({ viscosity: '5W-30', acea: 'C3' }) }).groups.map((group) => group.noOptions)).toEqual([
+    expect(noOptionsOf(drawn())).toEqual([null, null, null, null]);
+    expect(noOptionsOf(drawn({ selection: select({ viscosity: '5W-30', acea: 'C3' }) }))).toEqual([
       null,
       null,
       null,
@@ -631,7 +662,7 @@ describe('filtersView: the group with no option (D-1)', () => {
 
   it('is the message of the file for a group left with no option and no selection, and only for that group', () => {
     const built = drawn({ selection: select({ viscosity: '5W-30' }), facets: EMPTY_ACEA });
-    expect(built.groups.map((group) => [group.key, group.noOptions])).toEqual([
+    expect(built.groups.map((group) => [group.key, groupOf(built, group.key).noOptions])).toEqual([
       ['brand', null],
       ['viscosity', null],
       ['volume', null],
@@ -771,4 +802,109 @@ describe('filtersView: a chosen shop counts one selection (S19.12 AC 7; D12)', (
   it('counts nothing for shops when none is chosen', () => {
     expect(drawn({ shops: [AUTODOC, AMAZON] }).button).toEqual({ text: 'Filtros', label: null });
   });
+});
+
+// S17.7: the Precio group, its chip and its one selection (ACs 28, 31, 32, 34 to 37, 46 to 48). The amounts are the
+// story's; a no-break space is written as an escape.
+describe('filtersView: the price range (S17.7)', () => {
+  const SHOPS = [AUTODOC, AMAZON];
+
+  it('puts Precio first and leaves Tienda last, and draws none of it with no price input (AC 31, 66)', () => {
+    expect(drawn({ shops: SHOPS, price: {} }).groups.map((group) => group.key)).toEqual([
+      'price',
+      'brand',
+      'viscosity',
+      'volume',
+      'acea',
+      'shop',
+    ]);
+    expect(drawn({ shops: SHOPS }).groups.some((group) => group.key === 'price')).toBe(false);
+  });
+
+  it.each([
+    ['two prices, no key', {}, true],
+    ['one price, no key', { bounds: null }, false],
+    ['one price, empty keys', { bounds: null, desde: '', hasta: '  ' }, false],
+    ['one price, a range', { bounds: null, hasta: '20' }, true],
+    ['one price, a bad value', { bounds: null, desde: 'abc' }, true],
+  ])('draws the group with two prices or a held key: %s (AC 32)', (_case, price, isDrawn) => {
+    // With no other group the panel is the Precio group alone, or nothing.
+    const alone = view({ brands: [CASTROL], facets: null, price });
+    expect(alone?.groups.map((group) => group.key) ?? null).toEqual(isDrawn ? ['price'] : null);
+  });
+
+  it('writes the hint with two decimals, and none with one price (AC 27, 28)', () => {
+    expect(priceGroupOf(drawn({ price: {} })).hint).toBe(
+      'En esta categoría: de\u00a06,50\u00a0€\u00a0a\u00a054,90\u00a0€',
+    );
+    expect(priceGroupOf(drawn({ price: { bounds: null, desde: '20' } })).hint).toBeNull();
+  });
+
+  it('is a form to the page path with the other selections and the car, never a price (AC 34, 37)', () => {
+    const group = priceGroupOf(
+      drawn({ selectedBrand: CASTROL, selection: select({ viscosity: '5W-30' }), price: { desde: '10', hasta: 'abc' } }),
+    );
+    expect([group.label, group.action, group.apply]).toEqual(['Precio', '/categoria/aceite-de-motor', 'Aplicar']);
+    expect(group.hidden).toEqual([
+      ['marca', 'castrol'],
+      ['viscosidad', '5w-30'],
+      ['coche', 'un-coche'],
+    ]);
+  });
+
+  it.each([
+    ['no key', {}, ['', ''], [false, false], null],
+    ['cents and a leading zero', { desde: '19.5', hasta: '040' }, ['19,50', '40'], [false, false], null],
+    ['a swapped pair', { desde: '1234,5', hasta: '10' }, ['10', '1234,50'], [false, false], null],
+    ['a bad lowest', { desde: 'abc', hasta: '20' }, ['abc', '20'], [true, false], 'from'],
+    ['a bad highest', { desde: '20', hasta: '-5' }, ['20', '-5'], [false, true], 'to'],
+    ['both bad', { desde: 'abc', hasta: '1.200' }, ['abc', '1.200'], [true, true], 'both'],
+  ])('echoes the address in the fields and names the bad end: %s (AC 35, 36)', (_case, price, values, invalid, which) => {
+    const { from, to, error } = priceGroupOf(drawn({ price }));
+    expect([from, to].map((field) => [field.name, field.label, field.unitSpoken])).toEqual([
+      ['precio_desde', 'Desde', 'en euros'],
+      ['precio_hasta', 'Hasta', 'en euros'],
+    ]);
+    expect([from.value, to.value]).toEqual(values);
+    expect([from.invalid, to.invalid]).toEqual(invalid);
+    if (which === null) expect(error).toBeNull();
+    else expect(error).toBe(t('priceInvalid', { which }));
+  });
+
+  it.each([
+    [{ desde: '50', hasta: '90' }, '50 a 90\u00a0€'],
+    [{ desde: '1234,5' }, 'desde 1.234,50\u00a0€'],
+    [{ hasta: '19.99' }, 'hasta 19,99\u00a0€'],
+    [{ desde: '50', hasta: '50' }, '50\u00a0€'],
+    // Zero is a limit like any other (D-31).
+    [{ desde: '0' }, 'desde 0\u00a0€'],
+    // The bad end is ignored, the other one applies (AC 5).
+    [{ desde: 'abc', hasta: '20' }, 'hasta 20\u00a0€'],
+  ])('draws one chip for %o and counts one selection (AC 46, 47)', (price, value) => {
+    const built = drawn({ price });
+    expect(built.active?.chips).toEqual([
+      { key: 'price', href: '/categoria/aceite-de-motor', label: `Precio: ${value}`, ariaLabel: `Quitar filtro: precio ${value}` },
+    ]);
+    expect(built.button).toEqual({ text: 'Filtros · 1', label: 'Filtros, 1 seleccionado' });
+    expect(built.clearAll).not.toBeNull();
+    expect(built.removeAll).toBeNull();
+  });
+
+  it('puts the chip last, its link keeping the other selections, and offers the strip "Borrar filtros" (AC 42, 46, 47)', () => {
+    const built = drawn({ selectedBrand: CASTROL, selection: select({ acea: 'C3' }), price: { desde: '10', hasta: '20' } });
+    expect(built.active?.chips.map((chip) => chip.key)).toEqual(['brand', 'acea', 'price']);
+    expect(built.active?.chips.at(-1)?.href).toBe('/categoria/aceite-de-motor?marca=castrol&acea=c3');
+    expect(built.button.text).toBe('Filtros · 3');
+    expect(built.removeAll).not.toBeNull();
+  });
+
+  it.each([{}, { desde: '', hasta: '' }, { desde: 'abc' }, { desde: 'abc', hasta: '-5' }])(
+    'draws no chip and counts nothing with no applied range: %o (AC 48)',
+    (price) => {
+      const built = drawn({ price });
+      expect(built.active).toBeNull();
+      expect(built.clearAll).toBeNull();
+      expect(built.button).toEqual({ text: 'Filtros', label: null });
+    },
+  );
 });

@@ -809,7 +809,8 @@ describe('a category without attribute filters draws no attribute group and igno
         brand: 'Bosch',
         ...values,
         categoryId: target.id,
-        prices: [1000 + index],
+        // One price per category: the products of a leaf cost the same, and no two categories do.
+        prices: [1000 + Math.floor(index / held.length)],
         feedId,
       });
     }
@@ -846,7 +847,9 @@ describe('a category without attribute filters draws no attribute group and igno
     },
   );
 
-  const OTHER_PAGES = ['filtros-de-aceite', 'filtros-de-aire', 'filtros-de-combustible', 'filtros-de-habitaculo', 'mantenimiento-del-coche'];
+  // The products of each of the four share one price; the root's subtree holds them all, at several prices (S17.7).
+  const ONE_PRICE_PAGES = ['filtros-de-aceite', 'filtros-de-aire', 'filtros-de-combustible', 'filtros-de-habitaculo'];
+  const ROOT_PAGE = 'mantenimiento-del-coche';
   const renderCategory = async (slug: string, query: CategorySearchParams): Promise<string> => {
     startRequest();
     const { default: CategoryPage } = await import('@/app/(public)/categoria/[slug]/page');
@@ -860,16 +863,17 @@ describe('a category without attribute filters draws no attribute group and igno
 
   // S17.1 AC 45: with a brand selected the panel of these pages holds Marca alone, and the three attribute
   // parameters change nothing and reach no link. Each holds one brand (Bosch), so the selection is what draws it (A-1).
-  it.each(OTHER_PAGES)('%s with a brand selected draws the Marca group alone, and builds no link or form field from the attribute parameters (AC 5, 6, 28, 45)', async (slug) => {
+  // S17.7 AC 31 and 32: the root's products have several prices, so there Precio draws before Marca.
+  it.each([...ONE_PRICE_PAGES.map((slug) => ({ slug, groups: ['brand'] })), { slug: ROOT_PAGE, groups: ['price', 'brand'] }])('$slug with a brand selected draws $groups and no attribute group, and builds no link or form field from the attribute parameters (AC 5, 6, 28, 45)', async ({ slug, groups }) => {
     const html = await renderCategory(slug, { viscosidad: '5w-30', volumen: '4000', acea: 'c3', marca: 'bosch', orden: 'nombre' });
     expect(html).toContain('data-testid="category-card"');
     const names = parameterNames(html);
     expect(names.length).toBeGreaterThan(0);
     for (const name of names) expect(['viscosidad', 'volumen', 'acea'], name).not.toContain(name);
-    // The sheet and the column both, each with the brand group and no other.
+    // The sheet and the column both, each with these groups and no other.
     expect(countOf(html, 'data-testid="filter-sheet"')).toBe(1);
     expect(countOf(html, 'data-testid="filter-column"')).toBe(1);
-    expect(groupsIn(html)).toEqual(['brand', 'brand']);
+    expect(groupsIn(html)).toEqual([...groups, ...groups]);
     expect(countOf(html, 'data-testid="filter-note"')).toBe(0);
     // The one selection is the brand: one remove chip named for it, and no strip "Borrar filtros".
     expect(countOf(html, 'data-testid="filter-active-remove"')).toBe(1);
@@ -878,11 +882,11 @@ describe('a category without attribute filters draws no attribute group and igno
     expect(html).toContain('aria-label="Filtros, 1 seleccionado"');
   });
 
-  // S17.1 AC 3 and 51, D-4, D-18: one brand and no attribute group is no panel, no strip and no empty box, and a marca
+  // S17.1 AC 3 and 51, D-4, D-18; S17.7 AC 32: one brand, one price and no attribute group is no panel, no strip and no empty box, and a marca
   // that names no brand is no selection, so it does not draw the panel either (the listing is the loader's no-match
   // state, unchanged). The real loader and the real page.
   const PANEL_IDS = ['filter-sheet', 'filter-sheet-button', 'filter-column', 'filter-group', 'filter-option', 'filter-active', 'filter-remove-all', 'filter-clear-all', 'filter-note'];
-  it.each(OTHER_PAGES)('%s holds one brand, so with no brand selected it draws no panel, no strip and a full-width list (AC 3, 51)', async (slug) => {
+  it.each(ONE_PRICE_PAGES)('%s holds one brand and one price, so with no brand selected it draws no panel, no strip and a full-width list (AC 3, 51)', async (slug) => {
     for (const query of [{}, { viscosidad: '5w-30', volumen: '4000', acea: 'c3', orden: 'nombre' }]) {
       const html = await renderCategory(slug, query);
       const label = `${slug} ${JSON.stringify(query)}`;
@@ -895,7 +899,7 @@ describe('a category without attribute filters draws no attribute group and igno
     }
   });
 
-  it.each(OTHER_PAGES)('%s counts a marca that names no brand as no selection: no panel, no strip, no count (AC 3, 26, D-18)', async (slug) => {
+  it.each(ONE_PRICE_PAGES)('%s counts a marca that names no brand as no selection: no panel, no strip, no count (AC 3, 26, D-18)', async (slug) => {
     for (const query of [{ marca: 'no-existe' }, { marca: 'no-existe', viscosidad: '5w-30' }]) {
       const html = await renderCategory(slug, query);
       const label = `${slug} ${JSON.stringify(query)}`;
@@ -904,6 +908,27 @@ describe('a category without attribute filters draws no attribute group and igno
       expect(html, label).not.toMatch(/seleccionad/);
       expect(html, label).not.toContain('no-existe');
     }
+  });
+
+  // S17.7 AC 31, 32 and 48: the root holds one brand too, but several prices, so its panel is Precio alone: no option,
+  // no strip and no count, and a marca that names no brand is still no selection.
+  const UNDRAWN_IDS = ['filter-option', 'filter-active', 'filter-remove-all', 'filter-clear-all', 'filter-note'];
+  it.each<CategorySearchParams>([
+    {},
+    { viscosidad: '5w-30', volumen: '4000', acea: 'c3', orden: 'nombre' },
+    { marca: 'no-existe' },
+    { marca: 'no-existe', viscosidad: '5w-30' },
+  ])('the root holds one brand and several prices, so with no brand selected its panel is Precio alone, with no strip and no count: %o', async (query) => {
+    const html = await renderCategory(ROOT_PAGE, query);
+    expect(html).toContain('data-testid="category-card"');
+    expect(html).toContain('data-testid="category-toolbar"');
+    for (const testId of ['filter-sheet', 'filter-sheet-button', 'filter-column']) expect(countOf(html, `data-testid="${testId}"`), testId).toBe(1);
+    expect(groupsIn(html)).toEqual(['price', 'price']);
+    for (const testId of UNDRAWN_IDS) expect(html, testId).not.toContain(`data-testid="${testId}"`);
+    expect(html).toMatch(/class="_withFilters_/);
+    expect(html).not.toMatch(/seleccionad/);
+    expect(html).not.toContain('no-existe');
+    for (const name of parameterNames(html)) expect(['viscosidad', 'volumen', 'acea', 'marca'], name).not.toContain(name);
   });
 
   it('shows no engine-oil value of a foreign category on the engine-oil page itself (AC 39)', async () => {
@@ -986,9 +1011,10 @@ describe('the page over the real loader (AC 5, 8, 15, 46, 47)', () => {
   };
   const removeChips = (html: string): string[] => [...html.matchAll(/aria-label="([^"]*)" data-testid="filter-active-remove"/g)].map((match) => match[1]);
 
-  it('draws the brand group first in the sheet and in the column, with every brand and its count and no "all" option (AC 1, 14, 40)', async () => {
+  // S17.7 AC 31: Precio leads the panel, Marca is next.
+  it('draws the brand group right after Precio in the sheet and in the column, with every brand and its count and no "all" option (AC 1, 14, 40)', async () => {
     const html = await renderOil({});
-    expect(groupOrder(html)).toEqual(['brand', 'viscosity', 'volume', 'acea', 'brand', 'viscosity', 'volume', 'acea']);
+    expect(groupOrder(html)).toEqual(['price', 'brand', 'viscosity', 'volume', 'acea', 'price', 'brand', 'viscosity', 'volume', 'acea']);
     expect(brandLabels(html)).toEqual(['Castrol: 3 productos', 'Shell: 3 productos', 'Mobil: 2 productos']);
     expect(html).not.toMatch(/Todas las marcas|Cualquier|filter-option-all/);
     expect(countOf(html, 'data-testid="filter-active"')).toBe(0);
@@ -1018,9 +1044,9 @@ describe('the page over the real loader (AC 5, 8, 15, 46, 47)', () => {
     const unknown = await renderOil({ marca: 'no-existe' });
     // The panel is the one of the plain page: the same brands, none selected, no strip.
     expect(brandLabels(unknown)).toEqual(brandLabels(plain));
-    // The listing is the plain page's (US-17.5), so every group draws beside the brand group, in the plain order.
+    // The listing is the plain page's (US-17.5), so every group draws, in the plain order: Precio first, then Marca (S17.7 AC 31).
     expect(groupOrder(unknown)).toEqual(groupOrder(plain));
-    expect(groupOrder(unknown)[0]).toBe('brand');
+    expect(groupOrder(unknown).slice(0, 2)).toEqual(['price', 'brand']);
     expect(countOf(unknown, 'data-testid="filter-active"')).toBe(0);
     expect(countOf(unknown, 'seleccionad')).toBe(0);
     // No option of the panel is current: the one current link is the applied sort's (S19.5).

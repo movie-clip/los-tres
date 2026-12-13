@@ -111,8 +111,11 @@ function chipNames(count: number, selected: boolean) {
     { brandHref: () => '/b', attributeHref: () => '/a', removeAllHref: '/' },
   );
   const groups = view?.groups ?? [];
-  const brandOption = groups.find((group) => group.key === 'brand')?.options[0];
-  const viscosityOption = groups.find((group) => group.key === 'viscosity')?.options[0];
+  // A chip group by its key; the Precio group (S17.7) holds fields, not options.
+  const firstOption = (key: string) =>
+    groups.flatMap((group) => (group.kind !== 'price' && group.key === key ? group.options : []))[0];
+  const brandOption = firstOption('brand');
+  const viscosityOption = firstOption('viscosity');
   return {
     brandCount: brandOption?.count,
     brandName: brandOption?.ariaLabel,

@@ -17,8 +17,9 @@ export type FilterOptionView = {
   selected: boolean;
 };
 
-/** One drawn group: its label and the options in display order. No "all" option (D-6). */
-export type FilterGroupView = {
+/** A drawn group of chips: its label and the options in display order. No "all" option (D-6). */
+export type FilterOptionsGroupView = {
+  kind?: 'options';
   /** The group key, also the `data-group` value: shop (Tienda, S19.12), brand, viscosity, volume or acea. */
   key: string;
   /** Visible label, for example "Marca" or "Viscosidad SAE". */
@@ -36,17 +37,53 @@ export type FilterGroupView = {
   moreLabels: { sheet: string; column: string };
 };
 
-/** One remove chip of the strip; `key` is brand or an attribute key. */
+/** One end of the price range as its field shows it. Every string is finished. */
+export type PriceFieldView = {
+  name: 'precio_desde' | 'precio_hasta';
+  /** Visible label, "Desde" or "Hasta". */
+  label: string;
+  /** The unit after the label for a screen reader, "en euros"; the visible "€" is decoration. */
+  unitSpoken: string;
+  /** What the address holds: the echo, a bad value as typed, or ''. */
+  value: string;
+  /** The value is bad and was not applied. */
+  invalid: boolean;
+};
+
+/** The Precio group (S17.7): the panel's one form. Every other group is chips. */
+export type FilterPriceGroupView = {
+  kind: 'price';
+  key: 'price';
+  /** Visible label, "Precio". */
+  label: string;
+  /** The page's own path; the form's fields and `hidden` make its query. */
+  action: string;
+  /** The other selections, a non-default sort and the car, in URL order; never a price key or the page. */
+  hidden: [string, string][];
+  from: PriceFieldView;
+  to: PriceFieldView;
+  /** The line naming the bad end or ends; null with none. */
+  error: string | null;
+  /** "En esta categoría: de 6,50 € a 54,90 €"; null when the category has one price. */
+  hint: string | null;
+  /** "Aplicar". */
+  apply: string;
+};
+
+/** One drawn group. Narrow on `kind === 'price'` before reading options. */
+export type FilterGroupView = FilterOptionsGroupView | FilterPriceGroupView;
+
+/** One remove chip of the strip; `key` is brand, an attribute key or price. */
 export type FilterRemoveView = { key: string; href: string; label: string; ariaLabel: string };
 
-/** A "Borrar filtros" link: the listing with no brand and no attribute, sort and car kept, page dropped. */
+/** A "Borrar filtros" link: the listing with no brand, attribute, shop or price range, sort and car kept, page dropped. */
 export type FilterClearView = { href: string; label: string };
 
 /** The one view model the sheet, the column and the strip all render (S19.5, 05-design C3). */
 export type CategoryFiltersView = {
   /** "Filtros": the column's h2 and the sheet's h2. */
   heading: string;
-  /** Drawn groups, brand, then the attributes, then Tienda last when it draws, in group order. Never empty: with no group there is no view. */
+  /** Drawn groups, Precio, brand, then the attributes, then Tienda last when it draws, in group order. Never empty: with no group there is no view. */
   groups: FilterGroupView[];
   /** The strip: its label ("Quitar:") and one chip per selection. Null with no selection. */
   active: { label: string; chips: FilterRemoveView[] } | null;
@@ -108,9 +145,9 @@ function Option({ option }: { option: FilterOptionView }) {
  * the rest behind a native details, open on load when the selected option is
  * inside it; one hidden option is drawn in the row instead (D-6). A group with
  * nothing to choose shows its label and one text line, no list (D-1). Every
- * group of both renders, brand included, is drawn only through this.
+ * chip group of both renders, brand included, is drawn only through this.
  */
-function FilterGroupList({ group, variant }: { group: FilterGroupView; variant: Variant }) {
+function FilterGroupList({ group, variant }: { group: FilterOptionsGroupView; variant: Variant }) {
   const labelId = useId();
   const { shown, more } = splitOverflow(group.options, group.visible[variant]);
   const moreOpen = more.some((option) => option.selected);
@@ -149,12 +186,94 @@ function FilterGroupList({ group, variant }: { group: FilterGroupView; variant: 
   );
 }
 
+/** One field of the Precio group: its visible label above a text box with a decorative "€" at its end. */
+function PriceField({ field, testId, describedBy }: { field: PriceFieldView; testId: string; describedBy?: string }) {
+  const id = useId();
+  return (
+    <div className={styles.priceField}>
+      <label htmlFor={id} className={styles.priceLabel}>
+        {field.label}
+        <span className={styles.hidden}> {field.unitSpoken}</span>
+      </label>
+      <span className={styles.priceBox}>
+        <input
+          id={id}
+          type="text"
+          name={field.name}
+          defaultValue={field.value}
+          inputMode="decimal"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          maxLength={12}
+          className={styles.priceInput}
+          aria-invalid={field.invalid ? 'true' : undefined}
+          aria-describedby={describedBy}
+          data-testid={testId}
+        />
+        <span className={styles.priceUnit} aria-hidden="true">
+          €
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The Precio group (S17.7): a plain GET form to the page's own path, so "Aplicar" and Enter load the narrowed
+ * listing with no script. The form has no name, so it is no landmark; its two fields are a group named by the
+ * visible label. Every id is this render's own, because the sheet and the column both hold a copy.
+ */
+function FilterPriceGroup({ group }: { group: FilterPriceGroupView }) {
+  const labelId = useId();
+  const errorId = useId();
+  const hintId = useId();
+  const describedBy = (field: PriceFieldView) =>
+    [field.invalid && group.error !== null ? errorId : null, group.hint !== null ? hintId : null]
+      .filter((id) => id !== null)
+      .join(' ') || undefined;
+  return (
+    <div className={styles.group} data-testid="filter-group" data-group={group.key}>
+      <span id={labelId} className={styles.label}>
+        {group.label}
+      </span>
+      <form method="get" action={group.action} className={styles.priceForm}>
+        {group.hidden.map(([name, value]) => (
+          <input key={`${name}=${value}`} type="hidden" name={name} value={value} />
+        ))}
+        <div role="group" aria-labelledby={labelId} className={styles.priceFields}>
+          <PriceField field={group.from} testId="filter-price-from" describedBy={describedBy(group.from)} />
+          <PriceField field={group.to} testId="filter-price-to" describedBy={describedBy(group.to)} />
+        </div>
+        {group.error === null ? null : (
+          <p id={errorId} className={styles.priceError} data-testid="filter-price-error">
+            {group.error}
+          </p>
+        )}
+        {group.hint === null ? null : (
+          <p id={hintId} className={styles.priceHint} data-testid="filter-price-hint">
+            {group.hint}
+          </p>
+        )}
+        <button type="submit" className={styles.priceApply} data-testid="filter-price-apply">
+          {group.apply}
+        </button>
+      </form>
+    </div>
+  );
+}
+
 function FilterGroups({ view, variant }: { view: CategoryFiltersView; variant: Variant }) {
   return (
     <div className={styles.groups}>
-      {view.groups.map((group) => (
-        <FilterGroupList key={group.key} group={group} variant={variant} />
-      ))}
+      {view.groups.map((group) =>
+        group.kind === 'price' ? (
+          <FilterPriceGroup key={group.key} group={group} />
+        ) : (
+          <FilterGroupList key={group.key} group={group} variant={variant} />
+        ),
+      )}
     </div>
   );
 }
@@ -257,7 +376,7 @@ export function FilterColumn({ view }: { view: CategoryFiltersView }) {
 
 /**
  * The strip (S17.1, S19.5): "Quitar:", one remove chip per selection, brand
- * first, and "Borrar filtros" with two or more, drawn below 64rem only (from
+ * first and the price range last (S17.7), and "Borrar filtros" with two or more, drawn below 64rem only (from
  * 64rem the column's own carries it). The first child of the results column at
  * every width, outside the panel. Nothing with no selection. Links only.
  */
@@ -277,6 +396,7 @@ export function FilterStrip({ view }: { view: CategoryFiltersView }) {
               className={styles.chip}
               aria-label={chip.ariaLabel}
               data-testid="filter-active-remove"
+              data-key={chip.key}
             >
               <span className={styles.name}>{chip.label}</span>
               <span className={styles.cross} aria-hidden="true" />
