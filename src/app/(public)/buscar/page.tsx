@@ -1,28 +1,54 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import type { ReactNode } from 'react';
 
 import { CarNotice } from '@/components/CarNotice';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
+import {
+  FilterColumn,
+  FilterSheet,
+  FilterSheetButton,
+  FilterStrip,
+} from '@/components/CategoryFilters';
+import { CategorySort } from '@/components/CategorySort';
+import { CategorySortScroll } from '@/components/CategorySortScroll';
+import { CATEGORY_TOOLBAR_ID, CategoryToolbar } from '@/components/CategoryToolbar';
 import { CountsLine } from '@/components/CountsLine';
 import { DemoNotice } from '@/components/DemoNotice';
 import { ListingCards } from '@/components/ListingCards';
 import { ListingGroup, groupRuns } from '@/components/ListingGroup';
+import { filtersView } from '@/components/category-filter-copy';
 import { listingCardProps, type ListingCardCopy } from '@/components/listing-card-copy';
 import { groupCopy } from '@/components/listing-group-copy';
 import type { OilRowFormat } from '@/components/oil-row-copy';
 import { ListingNote } from '@/components/ListingNote';
 import { Pagination, type PaginationLink } from '@/components/Pagination';
 import { SearchForm } from '@/components/SearchForm';
+import { withShopRemoveChips } from '@/components/search-filter-copy';
+import { chosenShops } from '@/components/shop-strip-copy';
 import { getPublicOrigin, getSiteName } from '@/config/site';
 import { countArgs, formatCount } from '@/i18n/count';
 import { getCarContext, selectedSlug } from '@/server/car/context';
 import { carLinks } from '@/server/car/return-path';
 import { selectedVehicleId } from '@/server/car/state';
+import { sortParamValue } from '@/server/catalogue/category-query';
 import { searchOwnPath } from '@/server/catalogue/own-path';
 import { loadSearchPage } from '@/server/catalogue/page-loads';
-import { productPath, SEARCH_PATH, searchPath, withCar } from '@/server/catalogue/paths';
-import { parseSearchListingQuery, searchPageArgs, type SearchParams } from '@/server/catalogue/search-listing-query';
+import {
+  productPath,
+  SEARCH_PATH,
+  searchPath,
+  withCar,
+  type SearchLinkState,
+} from '@/server/catalogue/paths';
+import {
+  parseSearchListingQuery,
+  SEARCH_SORTS,
+  searchPageArgs,
+  type SearchParams,
+  type SearchSort,
+} from '@/server/catalogue/search-listing-query';
 import { pageSeo } from '@/server/catalogue/seo';
 import { buildCardShopsView } from '@/server/catalogue/shop-lines';
 import { formatVolumeMl } from '@/server/category-attributes';
@@ -32,6 +58,13 @@ import { formatEuroCents } from '@/server/money';
 import styles from './page.module.css';
 
 export const dynamic = 'force-dynamic';
+
+// The message key of each sort's label; a sort added to SEARCH_SORTS without one here fails tsc.
+const SORT_LABEL_KEYS: Record<SearchSort, 'sortPriceAsc' | 'sortPriceDesc' | 'sortName'> = {
+  'price-asc': 'sortPriceAsc',
+  'price-desc': 'sortPriceDesc',
+  name: 'sortName',
+};
 
 // The one euro and volume writers, for the engine-oil row strings (S17.2).
 const OIL_FORMAT: OilRowFormat = { euros: formatEuroCents, volume: formatVolumeMl };
@@ -147,7 +180,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
     );
   }
 
-  if (result.state !== 'results') {
+  if (result.state !== 'results' && result.state !== 'filter-empty') {
     return (
       <main className="page">
         {carNotice}
@@ -170,20 +203,124 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
     );
   }
 
+  // The choices, the links and the panel, all from the loader's result and never from the request, so a value that
+  // is no choice leaves no trace (S17.8 AC 22). Each link keeps the term, the brand, the shops, the sort and the car
+  // it does not change, and drops the page unless it gives one.
+  const { term, sort } = result;
+  const shops = chosenShops(result.shops);
+  const brand = result.selectedBrand?.slug ?? null;
+  const linkTo = (change: Omit<SearchLinkState, 'term'>) =>
+    withCar(searchPath({ term, brand, shops, sort, ...change }), slug);
+  const shopsHref = (slugs: readonly string[]) => linkTo({ shops: slugs });
+  // "Borrar filtros" wherever it is drawn: no brand and no shop (D-33).
+  const clearedHref = linkTo({ brand: null, shops: [] });
+
+  // One product and nothing chosen: nothing to narrow, whatever its shops (D-28).
+  const hasChoice = brand !== null || shops.length > 0;
+  const view =
+    result.termProductCount === 1 && !hasChoice
+      ? null
+      : filtersView(
+          tCategory,
+          {
+            brands: result.brands,
+            selectedBrand: result.selectedBrand,
+            attributes: null,
+            shops: { list: result.shops, href: shopsHref },
+          },
+          {
+            brandHref: (brandSlug) => linkTo({ brand: brandSlug }),
+            // Never called: search has no attribute group (D-2).
+            attributeHref: () => linkTo({}),
+            removeAllHref: clearedHref,
+          },
+        );
+  const panel =
+    view === null
+      ? null
+      : withShopRemoveChips(view, result.shops, {
+          href: shopsHref,
+          activeLabel: tCategory('filterActiveLabel'),
+          removeLabel: (shop) => t('shopRemoveLabel', { shop }),
+        });
+
+  // Nothing to sort with one product or none (AC 32).
+  const sortControl =
+    result.state === 'results' && result.productCount >= 2 ? (
+      <CategorySort
+        label={tCategory('sortLabel')}
+        options={SEARCH_SORTS.map((option) => ({
+          key: sortParamValue(option),
+          href: linkTo({ sort: option }),
+          label: tCategory(SORT_LABEL_KEYS[option]),
+          current: option === sort,
+        }))}
+      />
+    ) : null;
+
+  // The strip, the toolbar (its count slot unused: the count is in the card above), the sheet and the body,
+  // beside the column when a group draws, else full width with no wrapper.
+  const withPanel = (body: ReactNode) => {
+    const results = (
+      <>
+        {panel === null ? null : <FilterStrip view={panel} />}
+        <CategoryToolbar
+          filters={panel === null ? null : <FilterSheetButton view={panel} />}
+          sort={sortControl}
+          count={null}
+        />
+        {panel === null ? null : <FilterSheet view={panel} />}
+        {sortControl === null ? null : <CategorySortScroll toolbarId={CATEGORY_TOOLBAR_ID} />}
+        {body}
+      </>
+    );
+    return panel === null ? (
+      results
+    ) : (
+      <div className={styles.withFilters}>
+        <FilterColumn view={panel} />
+        <div className={styles.results}>{results}</div>
+      </div>
+    );
+  };
+
+  if (result.state === 'filter-empty') {
+    // The term has products and the choices together leave none (AC 44): the panel stays so each can be undone,
+    // and the card holds the form alone, with no count.
+    return (
+      <main className="page">
+        {carNotice}
+        <div className={styles.header}>
+          <h1 className={styles.title}>{t('heading')}</h1>
+          <p className={styles.note}>{tProduct('vatIncluded')}</p>
+        </div>
+        <section className={styles.panel} data-testid="search-panel">
+          {form}
+        </section>
+        {withPanel(
+          <CategoryEmpty
+            heading={t('filterEmptyHeading')}
+            body={t('filterEmptyBody', { term })}
+            action={{ href: clearedHref, label: tCategory('filterNoMatchAction') }}
+          />,
+        )}
+      </main>
+    );
+  }
+
   const counts = {
     ...countArgs(result.productCount),
     term: result.term,
     page: result.page,
     pages: result.pageCount,
   };
-  const pageHref = (page: number) => withCar(searchPath({ term: result.term, page }), slug);
   const previous: PaginationLink | null =
     result.page > 1
-      ? { href: pageHref(result.page - 1), label: tCategory('previousPage') }
+      ? { href: linkTo({ page: result.page - 1 }), label: tCategory('previousPage') }
       : null;
   const next: PaginationLink | null =
     result.page < result.pageCount
-      ? { href: pageHref(result.page + 1), label: tCategory('nextPage') }
+      ? { href: linkTo({ page: result.page + 1 }), label: tCategory('nextPage') }
       : null;
 
   // The fit view: only with a selected car, whose listing the loader filtered. Without one the page is as it was.
@@ -265,15 +402,19 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           {countsLine}
         </p>
       </section>
-      {listing}
-      {result.pageCount > 1 ? (
-        <Pagination
-          navLabel={tCategory('paginationLabel')}
-          indicator={tCategory('pageIndicator', counts)}
-          previous={previous}
-          next={next}
-        />
-      ) : null}
+      {withPanel(
+        <>
+          {listing}
+          {result.pageCount > 1 ? (
+            <Pagination
+              navLabel={tCategory('paginationLabel')}
+              indicator={tCategory('pageIndicator', counts)}
+              previous={previous}
+              next={next}
+            />
+          ) : null}
+        </>,
+      )}
     </main>
   );
 }

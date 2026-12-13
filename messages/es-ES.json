@@ -198,7 +198,10 @@
     "browseAction": "Explorar por categoría",
     "summaryCarPrefix": "Para «{term}»:",
     "allOutHeading": "Ningún resultado es compatible con tu {car}",
-    "allOutBody": "{count, plural, one {Hemos encontrado # producto para «{term}», pero no es compatible con tu coche y lo hemos ocultado.} other {Hemos encontrado {countText} productos para «{term}», pero no son compatibles con tu coche y los hemos ocultado.}}"
+    "allOutBody": "{count, plural, one {Hemos encontrado # producto para «{term}», pero no es compatible con tu coche y lo hemos ocultado.} other {Hemos encontrado {countText} productos para «{term}», pero no son compatibles con tu coche y los hemos ocultado.}}",
+    "filterEmptyHeading": "Nada coincide con esos filtros",
+    "filterEmptyBody": "Hay productos para «{term}», pero ninguno cumple todos los filtros a la vez. Prueba con otra combinación o borra los filtros.",
+    "shopRemoveLabel": "Quitar filtro: tienda {shop}"
   },
   "Error": {
     "heading": "Ha ocurrido un error",

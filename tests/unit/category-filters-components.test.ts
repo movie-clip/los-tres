@@ -31,6 +31,7 @@ import {
 } from '@/server/catalogue/category-query';
 import { buildFilterGroups, type AttributeFacets } from '@/server/catalogue/filter-groups';
 import { categoryListingPath } from '@/server/catalogue/paths';
+import type { PublicSearchPage } from '@/server/catalogue/search-page';
 
 // S15.5 and S17.1: the filter components as markup (ACs 1 to 3, 6, 10 to 13, 17 to 22, 36, 38, 40 to 42, 46, 47,
 // 60) and the category page that composes them (ACs 3, 4, 5, 6, 8, 15 to 16, 20 to 30, 39, 44, 45, 47, 49, 50, 52,
@@ -1821,48 +1822,218 @@ describe('the empty states (S19.5 TT-11, AC 22)', () => {
   });
 });
 
-describe('the search page draws no filter and carries none of the parameters (AC 7, 44, D-2)', () => {
+// S17.8: the search page draws the category's panel and sort over its own loader's result. Every href below is a
+// literal of the address rules (`q`, `marca`, `tienda` sorted, `orden`, `pagina`, then `coche`).
+describe('the search page draws the Marca and Tienda filters and the sort, and no engine-oil filter (S17.8 AC 66)', () => {
+  type SearchResults = Extract<PublicSearchPage, { state: 'results' }>;
+  type SearchFilterEmpty = Extract<PublicSearchPage, { state: 'filter-empty' }>;
   const QUERY = { q: 'aceite', pagina: '2', viscosidad: '5w-30', volumen: '4500', acea: 'a3-b4', tienda: 'autodoc' };
 
-  async function renderSearch(): Promise<string> {
-    carHolder.current = selectedCar();
-    searchHolder.current = {
-      state: 'results',
-      term: 'aceite',
-      page: 2,
-      pageCount: 3,
-      productCount: 60,
-      products: [card('uno', 'fits')],
-      demoOnly: false,
-      fit: { fitsCount: 30, unknownCount: 30, leftOutCount: 0, exactNoFitCount: 0 },
-    };
+  /** The loader's shops: search has no shop strip, so no cheapest count and no tag. */
+  const searchShops = (...chosen: string[]): CategoryShop[] =>
+    chosenIn(...chosen).map((shop) => ({ ...shop, cheapestCount: 0, cheapestTag: null }));
+
+  const NO_CHOICE = {
+    sort: 'price-asc' as const,
+    termProductCount: 5,
+    brands: [BRAND_CASTROL, BRAND_MOBIL],
+    selectedBrand: null,
+    shops: searchShops(),
+  };
+  /** Search results as the loader returns them without a car; every field is a default a test overrides. */
+  const searchResults = (over: Partial<SearchResults> = {}): SearchResults => ({
+    state: 'results',
+    term: 'aceite',
+    page: 1,
+    pageCount: 1,
+    productCount: 3,
+    products: [card('uno'), card('dos'), card('tres')],
+    demoOnly: false,
+    fit: null,
+    ...NO_CHOICE,
+    ...over,
+  });
+  const filterEmpty = (over: Partial<SearchFilterEmpty> = {}): SearchFilterEmpty => ({
+    state: 'filter-empty',
+    term: 'aceite',
+    ...NO_CHOICE,
+    selectedBrand: BRAND_CASTROL,
+    shops: searchShops('norauto'),
+    ...over,
+  });
+
+  async function renderSearch(
+    result: PublicSearchPage,
+    query: Record<string, string | string[]> = { q: 'aceite' },
+    car: CarContext = NO_CAR,
+  ): Promise<string> {
+    carHolder.current = car;
+    searchHolder.current = result;
     const { default: SearchPage } = await import('@/app/(public)/buscar/page');
-    return renderToStaticMarkup(await SearchPage({ searchParams: Promise.resolve(QUERY) }));
+    return renderToStaticMarkup(await SearchPage({ searchParams: Promise.resolve(query) }));
   }
 
+  /** The middle page of a filtered search with a car: a brand, two shops and a sort. */
+  const CHOSEN = searchResults({
+    page: 2,
+    pageCount: 3,
+    productCount: 60,
+    products: [card('uno', 'fits')],
+    fit: { fitsCount: 30, unknownCount: 30, leftOutCount: 0, exactNoFitCount: 0 },
+    sort: 'name',
+    termProductCount: 80,
+    selectedBrand: BRAND_CASTROL,
+    shops: searchShops('autodoc', 'amazon'),
+  });
+  const CAR = `coche=${SLUG}`;
+  const present = (html: string, ids: string[]) => ids.filter((id) => count(html, `data-testid="${id}"`) > 0);
+  const PANEL = ['filter-column', 'filter-sheet', 'filter-sheet-button', 'filter-group', 'filter-active'];
+
   it('reads its term, page, car, brand, sort and shops: the loader is called with them and never with an engine-oil key (S17.8)', async () => {
-    await renderSearch();
+    await renderSearch(CHOSEN, QUERY, selectedCar());
     expect(searchCalls).toHaveLength(1);
     expect(searchCalls[0]).toEqual(['aceite', 2, 1, null, 'price-asc', 'autodoc']);
   });
 
-  it('draws no sheet, no column, no group, no strip, no "Quitar todos" and no note', async () => {
-    const html = await renderSearch();
-    // S19.12 (AC 37, D-8): no shop strip, no shop bar and no hidden-shops text either.
-    for (const testId of ['filter-sheet', 'filter-column', 'filter-group', 'filter-active', 'filter-remove-all', 'filter-note', 'category-shop-strip', 'category-shop-card', 'category-shop-bar', 'card-hidden']) {
-      expect(count(html, `data-testid="${testId}"`), testId).toBe(0);
+  it('draws the column, the sheet and its button with Marca then Tienda, and no oil group, note, shop strip or shop bar (AC 12, 13)', async () => {
+    const html = await renderSearch(searchResults());
+    for (const part of [parts(html).sheet, parts(html).column]) {
+      expect(tagsOf(part, 'filter-group').map((tag) => attr(tag, 'data-group'))).toEqual(['brand', 'shop']);
     }
+    expect(tagsOf(html, 'filter-sheet-button')).toHaveLength(1);
+    expect(present(html, ['filter-active', 'filter-note', 'category-shop-strip', 'category-shop-card', 'category-shop-bar'])).toEqual([]);
+    // The count stays in the search box card, once; the toolbar has none (AC 39).
+    expect(present(html, ['category-summary'])).toEqual([]);
+    expect(tagsOf(html, 'search-summary')).toHaveLength(1);
   });
 
-  it('writes no link and no form field with a parameter of a filter, so the search form and its pages never carry one', async () => {
-    const html = await renderSearch();
-    const fields = openingTags(html)
-      .filter((tag) => tag.startsWith('<input'))
-      .map((tag) => attr(tag, 'name') ?? '');
-    const names = [...everyHref(html).flatMap(namesOf), ...fields];
-    expect(names).toContain('q');
-    expect(names).toContain('coche');
-    for (const name of names) expect(['viscosidad', 'volumen', 'acea', 'tienda'], name).not.toContain(name);
+  it('keeps the term, the car and every other choice in each link, drops the page, and writes no engine-oil key (AC 7, 8, 41)', async () => {
+    const html = await renderSearch(CHOSEN, QUERY, selectedCar());
+    const brandAndSort = (tiendas: string) => `/buscar?q=aceite&marca=castrol${tiendas}&orden=nombre&${CAR}`;
+    const BOTH = '&tienda=amazon&tienda=autodoc';
+    for (const part of [parts(html).sheet, parts(html).column]) {
+      expect(hrefsOf(groupHtml(part, 'brand'), 'filter-option')).toEqual([
+        `/buscar?q=aceite${BOTH}&orden=nombre&${CAR}`,
+        `/buscar?q=aceite&marca=mobil${BOTH}&orden=nombre&${CAR}`,
+      ]);
+      expect(hrefsOf(groupHtml(part, 'shop'), 'filter-option')).toEqual([
+        brandAndSort('&tienda=amazon'),
+        brandAndSort('&tienda=autodoc'),
+        brandAndSort(`${BOTH}&tienda=oscaro`),
+        brandAndSort(`${BOTH}&tienda=norauto`),
+      ]);
+    }
+    expect(hrefsOf(html, 'category-sort-option')).toEqual([
+      `/buscar?q=aceite&marca=castrol${BOTH}&${CAR}`,
+      `/buscar?q=aceite&marca=castrol${BOTH}&orden=precio-desc&${CAR}`,
+      brandAndSort(BOTH),
+    ]);
+    expect(hrefsOf(html, 'pagination-prev')).toEqual([brandAndSort(BOTH)]);
+    expect(hrefsOf(html, 'pagination-next')).toEqual([`/buscar?q=aceite&marca=castrol${BOTH}&orden=nombre&pagina=3&${CAR}`]);
+    // A new term carries the term and the car alone (AC 9).
+    const fields = openingTags(html).filter((tag) => tag.startsWith('<input')).map((tag) => attr(tag, 'name'));
+    expect([...fields].sort()).toEqual(['coche', 'q']);
+    for (const name of everyHref(html).flatMap(namesOf)) expect(['viscosidad', 'volumen', 'acea'], name).not.toContain(name);
+  });
+
+  it('builds its links from the result, so a value the loader did not keep is in none of them (AC 21, 22)', async () => {
+    const plain = await renderSearch(searchResults());
+    const asked = await renderSearch(searchResults(), { q: 'aceite', marca: 'oculta', tienda: ['oculta', 'otra'], orden: 'precio-litro' });
+    expect(asked).toBe(plain);
+  });
+
+  it('names the brand, then each chosen shop by slug, in the strip, each chip removing that one choice (AC 20, D-27)', async () => {
+    const html = await renderSearch(CHOSEN, QUERY, selectedCar());
+    const chips = tagsOf(html, 'filter-active-remove');
+    expect(chips.map((tag) => attr(tag, 'aria-label'))).toEqual([
+      'Quitar filtro: marca Castrol',
+      'Quitar filtro: tienda Amazon',
+      'Quitar filtro: tienda Autodoc',
+    ]);
+    expect(chips.map((tag) => attr(tag, 'href'))).toEqual([
+      `/buscar?q=aceite&tienda=amazon&tienda=autodoc&orden=nombre&${CAR}`,
+      `/buscar?q=aceite&marca=castrol&tienda=autodoc&orden=nombre&${CAR}`,
+      `/buscar?q=aceite&marca=castrol&tienda=amazon&orden=nombre&${CAR}`,
+    ]);
+    expect(attr(tagsOf(html, 'filter-sheet-button')[0], 'aria-label')).toBe('Filtros, 3 seleccionados');
+    // The strip's, the column's and the sheet's: the brand and the shops go, the sort and the car stay (D-33).
+    const clears = [...hrefsOf(html, 'filter-remove-all'), ...hrefsOf(html, 'filter-clear-all')];
+    expect(clears).toEqual(Array(3).fill(`/buscar?q=aceite&orden=nombre&${CAR}`));
+  });
+
+  it('draws the strip for a shop chosen alone, with its label (AC 20, D-27)', async () => {
+    const html = await renderSearch(searchResults({ shops: searchShops('amazon') }));
+    expect(tagsOf(html, 'filter-active')).toHaveLength(1);
+    expect(text(html)).toContain('Quitar: Amazon');
+    expect(hrefsOf(html, 'filter-active-remove')).toEqual(['/buscar?q=aceite']);
+  });
+
+  it('offers three sorts and marks the one applied (AC 5)', async () => {
+    const current = (html: string) =>
+      tagsOf(html, 'category-sort-option').filter((tag) => attr(tag, 'aria-current') === 'true').map((tag) => attr(tag, 'data-sort'));
+    const html = await renderSearch(searchResults());
+    expect(tagsOf(html, 'category-sort-option').map((tag) => attr(tag, 'data-sort'))).toEqual(['precio-asc', 'precio-desc', 'nombre']);
+    expect(current(html)).toEqual(['precio-asc']);
+    expect(current(await renderSearch(searchResults({ sort: 'price-desc' })))).toEqual(['precio-desc']);
+  });
+
+  it('draws the sort alone, with no wrapper, when no group draws (AC 13, 32)', async () => {
+    const html = await renderSearch(searchResults({ brands: [BRAND_CASTROL], shops: [searchShops()[0]] }));
+    expect(present(html, PANEL)).toEqual([]);
+    expect(tagsOf(html, 'category-sort')).toHaveLength(1);
+  });
+
+  it('draws no panel and no toolbar for a term with one product, two shops included (AC 13, 46, D-28)', async () => {
+    const one = searchResults({ termProductCount: 1, productCount: 1, products: [card('uno')], brands: [{ ...BRAND_CASTROL, productCount: 1 }] });
+    const html = await renderSearch(one);
+    expect(present(html, [...PANEL, 'category-toolbar', 'category-sort'])).toEqual([]);
+    expect(tagsOf(html, 'category-card')).toHaveLength(1);
+    // A choice on it keeps its groups and its strip, still with no sort.
+    const chosen = await renderSearch({ ...one, shops: searchShops('amazon') });
+    expect(present(chosen, PANEL)).toEqual(PANEL);
+    expect(present(chosen, ['category-sort'])).toEqual([]);
+  });
+
+  it('keeps the panel and draws no sort when the filters leave one product of several (AC 32)', async () => {
+    const html = await renderSearch(searchResults({ productCount: 1, products: [card('uno')], selectedBrand: BRAND_MOBIL }));
+    expect(present(html, PANEL)).toEqual(PANEL);
+    expect(present(html, ['category-sort'])).toEqual([]);
+  });
+
+  it.each([
+    ['without a car', NO_CAR, ''],
+    ['with a car', selectedCar(), `&${CAR}`],
+  ])('draws the filter-empty state %s: the term, the panel, the strip and one clearing card (AC 44, D-29)', async (_name, car, tail) => {
+    const html = await renderSearch(filterEmpty({ sort: 'price-desc' }), { q: 'aceite' }, car);
+    expect(present(html, PANEL)).toEqual(PANEL);
+    expect(present(html, ['search-summary', 'category-sort', 'category-card', 'pagination-next', 'pagination-prev'])).toEqual([]);
+    expect(tagsOf(html, 'category-empty')).toHaveLength(1);
+    const empty = html.slice(html.indexOf('data-testid="category-empty"'));
+    expect(text(empty.slice(empty.indexOf('<h2'), empty.indexOf('</section>')))).toBe(
+      'Nada coincide con esos filtros Hay productos para «aceite», pero ninguno cumple todos los filtros a la vez. ' +
+        'Prueba con otra combinación o borra los filtros. Borrar filtros',
+    );
+    expect(hrefsOf(html, 'category-empty-action')).toEqual([`/buscar?q=aceite&orden=precio-desc${tail}`]);
+    expect(tagsOf(html, 'filter-active-remove')).toHaveLength(2);
+    const field = openingTags(html).find((tag) => tag.startsWith('<input') && attr(tag, 'name') === 'q');
+    expect(attr(field ?? '', 'value')).toBe('aceite');
+  });
+
+  it.each<[string, PublicSearchPage]>([
+    ['no results', { state: 'no-results', term: 'aceite' }],
+    ['an empty query', { state: 'empty-query', term: '' }],
+    ['everything left out', { state: 'all-left-out', term: 'aceite', leftOutCount: 2 }],
+  ])('draws no panel and no toolbar for %s, whatever the address carries (AC 45)', async (_name, result) => {
+    const plain = await renderSearch(result, { q: 'aceite' }, selectedCar());
+    const asked = await renderSearch(result, { q: 'aceite', marca: 'castrol', tienda: 'amazon', orden: 'nombre' }, selectedCar());
+    expect(asked).toBe(plain);
+    expect(present(asked, [...PANEL, 'category-toolbar'])).toEqual([]);
+  });
+
+  it('draws the filters and the sort as links, with no field and no script of their own (AC 55)', async () => {
+    const html = await renderSearch(CHOSEN, QUERY, selectedCar());
+    expect(html).not.toMatch(/<select\b|<script\b|\son[a-z]+=/);
+    expect(count(html, '<form')).toBe(1);
   });
 });
 
