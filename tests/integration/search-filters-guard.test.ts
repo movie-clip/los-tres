@@ -111,6 +111,29 @@ describe('the search filters hold public values only (S17.8, guardrail 1)', () =
     expect(await read(withCar, 'no-existe', 'tampoco')).toEqual(plain);
   });
 
+  it.each(CASES)('flag %s, car %s: a filtered card counts and names public hidden shops only', async (mode, withCar) => {
+    stubLocalFlag(mode);
+    // A public product whose cheapest offers, at 1,00, are the non-public ones.
+    const cardUnder = async (shop: string) => {
+      const page = await read(withCar, 'publica', shop);
+      if (page?.state !== 'results') throw new Error('expected results');
+      expect(page.products).toHaveLength(1);
+      return page.products[0];
+    };
+    expect(await cardUnder('segunda')).toMatchObject({
+      lines: [{ shopName: 'Segunda', priceCents: 3000, isBestPrice: false }],
+      hiddenShopCount: 1,
+      cheapestHidden: { shopName: 'Visible', priceCents: 2000 },
+      lowestPriceCents: 2000,
+      shopCount: 2,
+    });
+    expect(await cardUnder('visible')).toMatchObject({
+      lines: [{ shopName: 'Visible', priceCents: 2000, isBestPrice: true }],
+      hiddenShopCount: 1,
+      cheapestHidden: null,
+    });
+  });
+
   it.each([false, true])('non-vacuity, car %s: with the flag on beside a loopback origin the collected brand and shop are choices', async (withCar) => {
     stubLocalFlag('on');
     const page = await read(withCar, 'marca-coleccion', 'tienda-coleccion');

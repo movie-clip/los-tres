@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { QueryBuilder, type PgSelect } from 'drizzle-orm/pg-core';
 
 import { getDb } from '../../db/client';
@@ -16,7 +16,7 @@ import { fencedFitScope, groupRankSql, listedFitSql, type ListingGroup } from '.
 import type { FitState } from './fit-state';
 import { listingOffersSql, listingShops, type ListingOfferRow } from './listing-offers';
 import { toOilRow, type HeldOilAttributes } from './oil-row';
-import { joinTextOfferSet, textColumns, textMatchIdsSql, textOffer } from './product-text';
+import { joinTextOfferSet, textColumns, textMatchIdsSql, textNameOrder, textOffer } from './product-text';
 import {
   resolveSearchChoice,
   SEARCH_PAGE_SIZE,
@@ -109,9 +109,9 @@ export type PublicSearchPage =
        */
       productCount: number;
       /**
-       * 1..SEARCH_PAGE_SIZE. Without a car, in relevance order. With a car, the
-       * fits first, then the unknown, then the exact-code no-fit, each in
-       * relevance order.
+       * 1..SEARCH_PAGE_SIZE. Without a car, in the order of `sort`. With a car, the
+       * fits first, then the unknown, then the exact-code no-fit, each in the order
+       * of `sort`.
        */
       products: SearchResultCard[];
       /** True when every visible offer behind the cards on this page is from a demo feed. */
@@ -138,14 +138,15 @@ type CardFields = Pick<SearchResultCard, 'slug' | 'title' | 'brand' | 'lowestPri
   lines: ListingOfferRow[];
 } & HeldOilAttributes;
 
-function toCard(row: CardFields, fitGroup: ListingGroup | null): SearchResultCard {
+/** `chosen` is the validated shop ids, null for none: it picks the lines shown and moves no best flag (AC 33 to 37). */
+function toCard(row: CardFields, fitGroup: ListingGroup | null, chosen: ReadonlySet<number> | null): SearchResultCard {
   return {
     slug: row.slug,
     title: row.title,
     brand: row.brand,
     lowestPriceCents: row.lowestPriceCents,
     // The lines and the figures from the lines only (S19.6): the product page's rules, in listing-offers.ts.
-    ...listingShops(row.lines),
+    ...listingShops(row.lines, chosen),
     categorySlug: row.categorySlug,
     partNumber: row.partNumber?.trim() || null,
     fitGroup,
@@ -163,22 +164,23 @@ function toCard(row: CardFields, fitGroup: ListingGroup | null): SearchResultCar
  *
  * Three routes, OR'd, one row per product: text (every word, in the shown
  * title stemmed or in the brand unstemmed, see textMatchIdsSql), exact EAN, and
- * exact normalised part number. Order: an EAN or part-number match first, then
- * the lowest visible price, then products.id.
+ * exact normalised part number. Default order: an EAN or part-number match first,
+ * then the lowest visible price, then products.id; `sort` (searchOrder) replaces it.
  *
  * `vehicleId` is `selectedVehicleId(car)`: the id of a selected car, else null.
  * With null the search is exactly the no-car one: `fit` is null and every
  * `fitGroup` is null. With an id the results are the products that fit, then the
  * unknown ones, then the no-fit ones matched by an exact EAN (8 or 13 digits) or
  * an exact normalised part number (D-1); a no-fit product reached by text only is
- * left out and counted. Inside each group the no-car order holds. The exception
+ * left out and counted. Inside each group the order of `sort` holds. The exception
  * is an OR inside a scope already limited to public products and visible offers.
  *
  * `brand`, `sort` and `shops` (S17.8) are parseSearchListingQuery output, `shops` as
  * one shopsArg string. A brand or a shop is a choice only when a result of the term
  * holds it; any other value, unknown, hidden or of a left-out product only, leaves
  * no trace: the answer equals the one without it (AC 21, 22). A page past the last
- * of the filtered list is null too. `sort` is returned; the order is the default one.
+ * of the filtered list is null too. `sort` orders the results and changes nothing else;
+ * under a shop choice a product's place comes from its lowest price among the chosen shops.
  *
  * Positional primitive arguments on purpose: React cache() memoises by
  * argument identity, so the page and generateMetadata share one read. Callers in
@@ -209,7 +211,7 @@ export async function getPublicSearchPage(
     const [{ choice, outcome }, cards, facets] = await Promise.all([
       list,
       list.then((read) =>
-        read.outcome?.state === 'results' ? readSearchCards(matched, page, vehicleId, read.choice) : null,
+        read.outcome?.state === 'results' ? readSearchCards(matched, page, vehicleId, read.choice, sort) : null,
       ),
       brand === null
         ? readSearchFacets(matched, vehicleId, null)
@@ -307,18 +309,23 @@ async function readSearchCards(
   page: number,
   vehicleId: number | null,
   choice: SearchChoice,
+  sort: SearchSort,
 ): Promise<{ products: SearchResultCard[]; demoOnly: boolean } | null> {
   const db = getDb();
   const match =
     choice.brand === null
       ? termMatched
       : sql`${termMatched} and ${inArray(products.brandNormalised, [...choice.brand.values])}`;
-  const shownHaving =
-    choice.shops.length === 0
-      ? undefined
-      : sql`min(${offers.priceCents}) filter (where ${inArray(shops.id, choice.shops.map((shop) => shop.id))}) is not null`;
-
-  const lowestPrice = lowestPriceSql();
+  const chosenIds = choice.shops.length === 0 ? null : choice.shops.map((shop) => shop.id);
+  const chosenSet = chosenIds === null ? null : new Set(chosenIds);
+  // The price that places a product: the lowest among the chosen shops, so a hidden shop's price never
+  // does (AC 28). The card's own price stays lowestPriceSql, over every public shop.
+  const shownPrice =
+    chosenIds === null
+      ? lowestPriceSql()
+      : sql<number>`min(${offers.priceCents}) filter (where ${inArray(shops.id, chosenIds)})`;
+  const shownHaving = chosenIds === null ? undefined : sql`${shownPrice} is not null`;
+  const order = searchOrder(sort, tier, shownPrice);
   // Page first, then lines (S19.6 § Statement plan): the card statement is the derived table page_cards,
   // limited and offset as before, with its rank in the same order; the lines run above it, once per card.
   const cardColumns = {
@@ -332,16 +339,16 @@ async function readSearchCards(
     // The row's own category decides its oil data (S18.4), from the join it already has.
     categoryFilterSet: categories.filterSet,
     allDemo: sql<boolean>`bool_and(${feeds.isDemo})`.as('all_demo'),
-    // The engine-oil row data (S17.2 D-7); the order below is unchanged.
+    // The engine-oil row data (S17.2 D-7).
     ...oilRowColumns,
   };
   let cards: SearchResultCard[];
   let demoOnly: boolean;
   if (vehicleId === null) {
     const pageCards = noCarCards(
-      db.select({ ...cardColumns, rank: rankSql(noCarOrder(tier, lowestPrice)) }).from(offers).$dynamic(),
-      { match, tier },
-      lowestPrice,
+      db.select({ ...cardColumns, rank: rankSql(order) }).from(offers).$dynamic(),
+      match,
+      order,
       shownHaving,
     )
       .limit(SEARCH_PAGE_SIZE)
@@ -365,17 +372,17 @@ async function readSearchCards(
       .from(pageCards)
       .orderBy(asc(pageCards.rank));
     if (rows.length === 0) return null;
-    cards = rows.map((row) => toCard(row, null));
+    cards = rows.map((row) => toCard(row, null, chosenSet));
     demoOnly = rows.every((row) => row.allDemo);
   } else {
-    // Fits, then unknown, then the exact-code no-fit; the no-car order inside each.
+    // Fits, then unknown, then the exact-code no-fit; the sort's order inside each.
     // The match is applied once, inside the scope: the inner join on scope.id keeps
     // only matched products. A second copy in the outer WHERE was planned as a
     // semi-join on a one-row estimate, re-filtering the whole text set for every
     // joined offer row (36 s on 5,000 matches, 334 follow-ups order 06). Fenced:
     // `fit` is read in WHERE, GROUP BY, ORDER BY and the select (#521).
     const scope = fencedFitScope(vehicleId, and(visibleProductWhere(), match));
-    const carOrder = [asc(groupRankSql(scope.fit, exact)), asc(tier), asc(lowestPrice), asc(products.id)];
+    const carOrder = [asc(groupRankSql(scope.fit, exact)), ...order];
     const pageCards = db
       .select({
         ...cardColumns,
@@ -423,7 +430,7 @@ async function readSearchCards(
       .from(pageCards)
       .orderBy(asc(pageCards.rank));
     if (rows.length === 0) return null;
-    cards = rows.map((row) => toCard(row, searchGroupOf(row.fit, row.exact)));
+    cards = rows.map((row) => toCard(row, searchGroupOf(row.fit, row.exact), chosenSet));
     demoOnly = rows.every((row) => row.allDemo);
   }
 
@@ -471,8 +478,8 @@ export async function getSearchPanelProducts(term: string): Promise<SearchPanelP
     };
     return await noCarCards(
       getDb().select(columns).from(offers).$dynamic(),
-      { match, tier },
-      lowestPrice,
+      match,
+      searchOrder(DEFAULT_SEARCH_SORT, tier, lowestPrice),
     ).limit(SEARCH_PANEL_PRODUCTS);
   } catch (error) {
     searchFailed(error);
@@ -516,9 +523,20 @@ function lowestPriceSql(): SQL<number> {
   return sql<number>`min(${offers.priceCents})::int`;
 }
 
-/** The no-car order of `/buscar` and of the home panel: an exact code first, then the lowest price, then the id. */
-function noCarOrder(tier: SQL, lowestPrice: SQL<number>): SQL[] {
-  return [asc(tier), asc(lowestPrice), asc(products.id)];
+/**
+ * The order of `/buscar` under each sort, and the home panel's (always the default). An exact code comes
+ * first under the default alone (AC 24 to 26). Every order ends on products.id, so pages never repeat or
+ * skip a product. With a car the fit group goes in front.
+ */
+function searchOrder(sort: SearchSort, tier: SQL, price: SQL<number>): SQL[] {
+  switch (sort) {
+    case 'price-desc':
+      return [desc(price), asc(products.id)];
+    case 'name':
+      return [textNameOrder(), asc(products.id)];
+    case 'price-asc':
+      return [asc(tier), asc(price), asc(products.id)];
+  }
 }
 
 /** A card's place in its statement's own order (S19.6): the outer select over page_cards orders by it. */
@@ -528,14 +546,15 @@ function rankSql(order: SQL[]) {
 
 /**
  * The no-car card statement of a search, without its limit: the one FROM, joins,
- * WHERE, GROUP BY and ORDER BY of `/buscar` and of the home panel, so the two
- * list the same products in the same order (S19.4 AC 2). `having` is the page's
- * shop choice; the panel has none.
+ * WHERE and GROUP BY of `/buscar` and of the home panel. `order` is searchOrder's;
+ * the panel passes the default, so it lists the first products of the unfiltered
+ * page in the same order (S19.4 AC 2). `having` is the page's shop choice; the
+ * panel has none.
  */
 function noCarCards<T extends PgSelect>(
   fromOffers: T,
-  { match, tier }: Pick<TermMatch, 'match' | 'tier'>,
-  lowestPrice: SQL<number>,
+  match: SQL,
+  order: SQL[],
   having?: SQL,
 ): T {
   // `fromOffers` is a partial select from offers: inner joins add no nullable
@@ -549,8 +568,7 @@ function noCarCards<T extends PgSelect>(
     .where(and(visibleProductWhere(), visibleOfferWhere(), match))
     .groupBy(products.id, categories.id, textOffer.id)
     .having(having)
-    // Every order ends on products.id, so pages never repeat or skip a product.
-    .orderBy(...noCarOrder(tier, lowestPrice)) as unknown as T;
+    .orderBy(...order) as unknown as T;
 }
 
 /**
