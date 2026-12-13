@@ -298,3 +298,37 @@ describe('a range never moves "Más barata" nor a line (the matrix)', () => {
     expect(seen.size).toBe(6 + 4 + 5 + 3 + 6);
   });
 });
+
+// A hidden product (AC 64, guardrail 1): the one product of the category the admin hid is the cheapest, and its visible
+// offer comes from a shop that sells nothing else there. The two places where the price SQL repeats the product's own
+// visibility, because their statement's scope does not hold it, are the hint a brand or an attribute narrows and the
+// check of which shop slugs are valid; the offer builder alone does not cover either.
+describe('a hidden product sets no figure of the hint and makes no shop valid (S17.7, AC 64, guardrail 1)', () => {
+  beforeAll(async () => {
+    await resetDatabase();
+    const feedOf: Record<string, number> = {};
+    for (const slug of ['alfa', 'beta', 'solo']) feedOf[slug] = await insertFeed((await insertShop({ slug, name: slug })).id);
+    const leaf = await insertCategory({ slug: 'oculto-hoja' });
+    for (const [name, brand, shop, priceCents, isHidden] of [
+      ['pa', 'Castrol', 'alfa', 2000, false],
+      ['pb', 'Motul', 'beta', 3000, false],
+      ['ph', 'Shell', 'solo', 300, true],
+    ] as [string, string, string, number, boolean][]) {
+      const { id } = await insertProduct({ slug: `oculto-${name}`, brand, brandNormalised: brand.toUpperCase(), categoryId: leaf.id, isHidden });
+      await insertOffer({ productId: id, feedId: feedOf[shop], priceCents });
+    }
+  });
+
+  it('starts the hint at the lowest public price, whatever narrows the list', async () => {
+    expect((await read('oculto-hoja')).priceBounds).toEqual({ minCents: 2000, maxCents: 3000 });
+    // A brand takes the hint from its own statement, which must not start at the hidden product's 3,00 €.
+    expect((await read('oculto-hoja', { brand: 'castrol' })).priceBounds).toEqual({ minCents: 2000, maxCents: 3000 });
+  });
+
+  it('ignores a shop that sells only the hidden product: the page is the one without it', async () => {
+    const range = { from: 1000, to: 4000 };
+    const plain = await read('oculto-hoja', range);
+    expect(listed(plain)).toEqual(['pa', 'pb']);
+    expect(await read('oculto-hoja', { ...range, shops: ['solo'] })).toEqual(plain);
+  });
+});

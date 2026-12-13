@@ -1285,7 +1285,7 @@ describe('the page with the panel drawn and no selection (AC 1, 4, 8, 22, 47)', 
     expect(loaderCalls[0].slice(5)).toEqual(['5W-30', 4500, 'A3/B4', null, null, null]);
   });
 
-  // S19.12 TT-6 (AC 4): the page and its metadata read the loader with one 9-argument tuple, the shops one sorted key.
+  // S19.12 TT-6 (AC 4): the page and its metadata read the loader with one 11-argument tuple, the shops one sorted key.
   it('passes the chosen shops as one sorted key, the same tuple for the page and its metadata', async () => {
     const query = { tienda: ['norauto', 'autodoc', 'norauto'] };
     await renderPage(oilPage(), query);

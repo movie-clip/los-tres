@@ -99,11 +99,12 @@ describe('the filtered category listing on 5,000 products (AC 43)', () => {
         for (const car of cars) {
           const label = `${sort}, ${shopLabel}, ${brand === null ? 'no brand' : 'one brand'}, ${car === null ? 'no car' : 'with car'}`;
           const read = (page: number) => getPublicCategoryPage(slug, page, brand, sort, car, null, null, null, shops);
-          const last = (await read(1))?.pageCount ?? 1;
+          const first = await captureQueries(() => read(1));
+          const last = first.result?.pageCount ?? 1;
           expect(last, label).toBeGreaterThan(1);
           const counts: number[] = [];
           for (const page of [1, last]) {
-            const { result, queries } = await captureQueries(() => read(page));
+            const { result, queries } = page === 1 ? first : await captureQueries(() => read(page));
             const call = `${label}, page ${page}`;
             // The call answers a real page, not an empty one that happens to be cheap.
             expect(result?.page, call).toBe(page);
@@ -177,10 +178,11 @@ describe('the filtered engine-oil listing on 5,000 products (S15.5, AC 64)', () 
           const label = `${selection.label}, ${brand === null ? 'no brand' : 'one brand'}, ${car === null ? 'no car' : 'with car'}`;
           const call = (page: number) =>
             getPublicCategoryPage(slug, page, brand, 'price-asc', car, selection.viscosity, selection.volumeMl, selection.acea);
-          const last = (await call(1))?.pageCount ?? 1;
+          const first = await captureQueries(() => call(1));
+          const last = first.result?.pageCount ?? 1;
           const counts: number[] = [];
           for (const page of last > 1 ? [1, last] : [1]) {
-            const { result, queries } = await captureQueries(() => call(page));
+            const { result, queries } = page === 1 ? first : await captureQueries(() => call(page));
             expect(result, `${label}, page ${page}`).not.toBeNull();
             expect(queries.length, `${label}, page ${page}`).toBeGreaterThan(0);
             expect(queries.length, `${label}, page ${page}`).toBeLessThanOrEqual(MAX_QUERIES_PER_CALL);
@@ -209,12 +211,12 @@ describe('the filtered engine-oil listing on 5,000 products (S15.5, AC 64)', () 
             const label = `${shopLabel}, ${selection.label}, ${brand === null ? 'no brand' : 'one brand'}, ${car === null ? 'no car' : 'with car'}`;
             const call = (page: number) =>
               getPublicCategoryPage(slug, page, brand, 'price-asc', car, selection.viscosity, selection.volumeMl, selection.acea, shops);
-            const first = await call(1);
-            expect(first?.state, label).toBe('results');
-            const last = first?.pageCount ?? 1;
+            const first = await captureQueries(() => call(1));
+            expect(first.result?.state, label).toBe('results');
+            const last = first.result?.pageCount ?? 1;
             const counts: number[] = [];
             for (const page of last > 1 ? [1, last] : [1]) {
-              const { result, queries } = await captureQueries(() => call(page));
+              const { result, queries } = page === 1 ? first : await captureQueries(() => call(page));
               expect(result?.products.length, `${label}, page ${page}`).toBeGreaterThan(0);
               expect(queries.length, `${label}, page ${page}`).toBeLessThanOrEqual(MAX_QUERIES_PER_CALL);
               counts.push(queries.length);
@@ -247,9 +249,10 @@ describe('the filtered engine-oil listing on 5,000 products (S15.5, AC 64)', () 
         const label = `per litre, ${selection.label}, ${car === null ? 'no car' : 'with car'}`;
         const call = (page: number, sort: CategorySort) =>
           getPublicCategoryPage(slug, page, null, sort, car, selection.viscosity, selection.volumeMl, selection.acea);
-        const last = (await call(1, 'price-per-litre'))?.pageCount ?? 1;
+        const firstLitre = await captureQueries(() => call(1, 'price-per-litre'));
+        const last = firstLitre.result?.pageCount ?? 1;
         for (const page of last > 1 ? [1, last] : [1]) {
-          const litre = await captureQueries(() => call(page, 'price-per-litre'));
+          const litre = page === 1 ? firstLitre : await captureQueries(() => call(page, 'price-per-litre'));
           const price = await captureQueries(() => call(page, 'price-asc'));
           expect(litre.result, `${label}, page ${page}`).not.toBeNull();
           expect(litre.queries.length, `${label}, page ${page}`).toBeLessThanOrEqual(MAX_QUERIES_PER_CALL);
