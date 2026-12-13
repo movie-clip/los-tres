@@ -21,7 +21,13 @@ deploy it must be the public https origin**, or all of them point at
   and its canonical is the page without it), `precio_desde` and `precio_hasta`
   (the price range, S17.7: a page with a price key is indexable like the other
   filtered views and its canonical is the page without both keys; the
-  search page ignores them) and `coche` (S5.7).
+  search page ignores them) and `coche` (S5.7). The search page has no canonical
+  to drop them from: `/buscar` reads `marca` (one brand), `tienda` (repeated for
+  several shops) and `orden` (`precio-desc` or `nombre`; the default sort carries
+  none) from S17.8, every one of its responses is `noindex` with no canonical
+  and disallowed in `robots.txt`, and it still ignores `viscosidad`, `volumen`,
+  `acea` and the price keys. The proxy rule below already covers the whole
+  `/buscar` query string.
 - Every page opened with `coche` (S5.7), whether or not the car is recognised,
   is `noindex` and carries no canonical; `coche` never appears in the sitemap.
 - `/robots.txt` disallows `/go/`, `/api/`, `/mi-coche` (the car picker page,

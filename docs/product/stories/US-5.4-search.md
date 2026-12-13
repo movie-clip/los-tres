@@ -17,7 +17,7 @@ Rulings that stand and are not reopened here (run 2026-10-28-s5-4-search, 2026-1
 - **D-5, D-A1.** The framing brief is approved. S5.4 stays one story (#37) in E5.
 - **D-A2.** The #255 home-form item ships in the same pull request as `/buscar`; #255 closes with S5.4. Affects ACs 34 to 37.
 - **D-A3.** Ticket order: #125, #126, the relevance tests, #127, the e2e and no-logging tests, then #282.
-- **D-A4.** Out of this story: typo tolerance, autocomplete, filters and sort, vehicle fitment, search inside a category, query analytics, a search sitemap entry.
+- **D-A4.** Out of this story: typo tolerance, autocomplete, filters and sort, vehicle fitment, search inside a category, query analytics, a search sitemap entry. *Note (S17.8, #677): the results page now has a sort and the brand and shop filters (`marca`, `tienda`, `orden`); the text above is the shipped record of S5.4. The default order is unchanged.*
 - **D-A5.** Accents, stemming, prefix match, minimum length and page size are left to this story and the tech lead. The story fixes the visitor-visible part of each in the ACs and hands the mechanism over in § Left to the tech lead.
 
 Open, blocking ticketing. The default below is what the ACs assume; if the owner rules otherwise, the named AC changes or goes.
@@ -39,7 +39,7 @@ In:
 - the home search form pointed at `/buscar`, with the #255 clean-up (D-A2);
 - a search box in the site header on every public page, as its own last ticket (D-2).
 
-Out (D-A4, unchanged): typo tolerance, autocomplete and suggestions; filters or sort on the results page (relevance order only; price and shop filters stay deferred, S5.3); searching description, offer text, shop names or category names (D-4); search inside one category; query analytics, popular or recent searches; a search sitemap entry.
+Out (D-A4, unchanged): typo tolerance, autocomplete and suggestions; filters or sort on the results page (relevance order only; price and shop filters stay deferred, S5.3; *note, S17.8: the sort and the brand and shop filters are built since #677, the price filter stays deferred on search*); searching description, offer text, shop names or category names (D-4); search inside one category; query analytics, popular or recent searches; a search sitemap entry.
 
 Out, for a reason that changed: **vehicle fitment.** The brief listed it as out of MVP. Since 2026-10-28 it is in the MVP (decision 0016, `docs/product/vehicle-fitment.md`), and that spec says search results show fitting parts first. That work is a separate story that extends this page; S5.4 does not carry it. See § Notes for the human.
 
