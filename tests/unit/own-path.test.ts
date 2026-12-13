@@ -29,6 +29,7 @@ function category(over: Partial<CategoryInput> = {}): CategoryInput {
     selectedBrand: null,
     attributeFilter: null,
     shops: [],
+    priceRange: null,
     ...over,
   };
 }
@@ -107,6 +108,13 @@ describe('categoryOwnPath (T3)', () => {
       ),
     ).toBe('/categoria/aceite-de-motor?acea=c3&tienda=autodoc&tienda=norauto&orden=nombre&pagina=2');
     expect(categoryOwnPath(category({ shops: [shop('amazon', false)] }))).toBe('/categoria/filtros');
+  });
+
+  // S17.7 test target 3 (AC 37, 41): the range the loader applied, never what was typed.
+  it('carries the range the loader applied', () => {
+    expect(categoryOwnPath(category({ selectedBrand: MAHLE, priceRange: { fromCents: 1950, toCents: null }, sort: 'name' }))).toBe(
+      '/categoria/filtros?marca=mahle&precio_desde=19.50&orden=nombre',
+    );
   });
 });
 
@@ -195,7 +203,7 @@ describe('resolveOwnPath (T4)', () => {
     expect(own).toBe('/buscar?q=filtro&orden=precio-desc');
   });
 
-  it('calls the category reader with exactly the page\'s nine arguments and builds from its result', async () => {
+  it('calls the category reader with exactly the page\'s eleven arguments and builds from its result', async () => {
     const fake = readers({
       category: category({
         slug: 'aceite-de-motor',
@@ -211,7 +219,7 @@ describe('resolveOwnPath (T4)', () => {
     );
 
     expect(fake.category).toHaveBeenCalledTimes(1);
-    expect(fake.category).toHaveBeenCalledWith('aceite-de-motor', 1, 'no-existe', 'price-desc', null, '5W-30', null, null, null);
+    expect(fake.category).toHaveBeenCalledWith('aceite-de-motor', 1, 'no-existe', 'price-desc', null, '5W-30', null, null, null, null, null);
     expect(fake.search).not.toHaveBeenCalled();
     expect(own).toBe('/categoria/aceite-de-motor?viscosidad=5w-30&orden=precio-desc');
   });
@@ -219,13 +227,20 @@ describe('resolveOwnPath (T4)', () => {
   it('decodes the slug as the page receives it', async () => {
     const fake = readers();
     await resolveOwnPath('/categoria/filtros%2Daire', {}, 3, fake);
-    expect(fake.category).toHaveBeenCalledWith('filtros-aire', 1, null, 'price-asc', 3, null, null, null, null);
+    expect(fake.category).toHaveBeenCalledWith('filtros-aire', 1, null, 'price-asc', 3, null, null, null, null, null, null);
   });
 
   it('passes the parsed shops as the ninth argument, one sorted key (S19.12 AC 4)', async () => {
     const fake = readers();
     await resolveOwnPath('/categoria/filtros', { tienda: ['norauto', '!!', 'autodoc', 'norauto'] }, null, fake);
-    expect(fake.category).toHaveBeenCalledWith('filtros', 1, null, 'price-asc', null, null, null, null, 'autodoc,norauto');
+    expect(fake.category).toHaveBeenCalledWith('filtros', 1, null, 'price-asc', null, null, null, null, 'autodoc,norauto', null, null);
+  });
+
+  it('passes the range as the last two arguments, swapped and without a bad end (S17.7 AC 5, 8)', async () => {
+    const fake = readers();
+    await resolveOwnPath('/categoria/filtros', { precio_desde: '90', precio_hasta: '19,5' }, null, fake);
+    await resolveOwnPath('/categoria/filtros', { precio_desde: 'abc', precio_hasta: '40' }, null, fake);
+    expect(fake.category.mock.calls.map((args: unknown[]) => args.slice(9))).toEqual([[1950, 9000], [null, 4000]]);
   });
 
   it('gives the pathname for an undecodable slug, with no reader called', async () => {

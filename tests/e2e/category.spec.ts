@@ -3,7 +3,14 @@ import { createTranslator } from 'use-intl/core';
 
 import messages from '../../messages/es-ES.json';
 import { countArgs } from '../../src/i18n/count';
-import { DEMO_CATEGORY_COUNTS, DEMO_CATEGORY_NAMES, DEMO_OIL_BRAND } from '../fixtures/demo';
+import { formatEuroCents } from '../../src/server/money';
+import {
+  DEMO_CATEGORY_COUNTS,
+  DEMO_CATEGORY_NAMES,
+  DEMO_OIL_BRAND,
+  DEMO_OIL_PRICE_BOUNDS,
+  DEMO_OIL_PRICE_RANGE,
+} from '../fixtures/demo';
 import { aria, expectSmoke, PRODUCTS, SHOPS } from '../support/smoke';
 
 const t = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
@@ -41,11 +48,12 @@ const PER_LITRE_LEADERS = [
 // choice must leave. The browser does not open the phone sheet, the 1023 and 1024 boundary, the one-brand state or
 // the page with script off; those are unit and integration (tests/unit/category-filters-components.test.ts,
 // tests/integration/category-filters.test.ts) and the ux-review screens. S19.12 (AC 57, D-16 A10): the demo list has
-// several shops, so the shop strip leads the results and the Tienda group leads the column; the journey ends with one
-// press on a strip card, which puts the shop in the address and draws the bar. Every other shop-filter case is a unit
+// several shops, so the shop strip leads the results and the Tienda group ends the column; the journey ends with one
+// press on a strip card, which puts the shop in the address and draws the bar. S17.7 (D-22): the Precio group leads the
+// column; before the shop step a range is typed, applied and removed by its chip. Every other shop-filter case is a unit
 // or integration test (tests/unit/category-filters-components.test.ts, shop-strip-copy.test.ts,
 // tests/integration/category-shops.test.ts).
-test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7)', () => {
+test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7, S17.7)', () => {
   test('J14: engine oil, the column narrows by a value and a brand, the strip shows them, and Borrar filtros returns to the list', async ({ page }) => {
     const column = page.getByTestId('filter-column');
     const viscosity = column.locator('[data-testid="filter-group"][data-group="viscosity"]');
@@ -59,7 +67,7 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7)', () 
     const cards = page.getByTestId('category-card');
 
     // The smoke duties on the unfiltered page: 200, the main region and a clean console. The breadcrumb runs from
-    // "Inicio" to the category as the current page; the brand list leads the column and the Tienda list comes last (#601 D-8),
+    // "Inicio" to the category as the current page; the Precio group leads the column, the brand list follows and the Tienda list comes last (#601 D-8, S17.7),
     // no group has an "all" link, the shop strip heads the results, and the filter strip has not drawn.
     await expectSmoke(
       page,
@@ -126,13 +134,14 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7)', () 
     );
 
     // The snapshot is a subset, so the order and the absence are read here: the breadcrumb's last item is the current
-    // page and no link, Marca leads the five groups and Tienda is last (#601 D-8), no link anywhere offers "all", the column shows no strip and no
+    // page and no link, Precio leads the six groups and Tienda is last (#601 D-8, S17.7 AC 31), no link anywhere offers "all", the column shows no strip and no
     // "Borrar filtros", and at this width the phone sheet and its button are not displayed (S19.5 AC 37, 41).
     const breadcrumb = page.getByTestId('breadcrumb');
     await expect(breadcrumb.getByRole('link')).toHaveText([messages.Product.breadcrumbHome, DEMO_CATEGORY_NAMES['mantenimiento-del-coche']]);
     await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText(DEMO_CATEGORY_NAMES[SLUG]);
-    await expect(column.getByTestId('filter-group')).toHaveCount(5);
+    await expect(column.getByTestId('filter-group')).toHaveCount(6);
     expect(await column.getByTestId('filter-group').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-group')))).toEqual([
+      'price',
       'brand',
       'viscosity',
       'volume',
@@ -327,6 +336,40 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7)', () 
     await expect(sortGroup.locator('[aria-current="true"]')).toHaveText(messages.Category.sortPriceAsc);
     await expect(sortNote).toHaveCount(0);
     await expect(cards).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);
+
+    // S17.7 (AC 27, 30, 34, 35, 42, 46, 47): the hint gives the category's scale; a typed range is in the address alone,
+    // narrows the list, is echoed in its fields and counts one selection; its chip takes it away.
+    const priceFrom = column.getByTestId('filter-price-from');
+    const priceTo = column.getByTestId('filter-price-to');
+    await expect(column.getByTestId('filter-price-hint')).toHaveText(
+      t('priceHint', {
+        min: formatEuroCents(DEMO_OIL_PRICE_BOUNDS.minCents),
+        max: formatEuroCents(DEMO_OIL_PRICE_BOUNDS.maxCents),
+      }),
+    );
+    await priceFrom.fill(DEMO_OIL_PRICE_RANGE.from);
+    await priceTo.fill(DEMO_OIL_PRICE_RANGE.to);
+    await column.getByTestId('filter-price-apply').click();
+    await expect(page).toHaveURL(
+      new RegExp(`/categoria/${SLUG}\\?precio_desde=${DEMO_OIL_PRICE_RANGE.from}&precio_hasta=${DEMO_OIL_PRICE_RANGE.to}$`),
+    );
+    await expect(cards).toHaveCount(DEMO_OIL_PRICE_RANGE.count);
+    await expect(page.getByTestId('category-summary')).toHaveText(t('toolbarCount', countArgs(DEMO_OIL_PRICE_RANGE.count)));
+    await expect(chips).toHaveCount(1);
+    await expect(chips).toHaveText(
+      t('priceChip', {
+        range: t('priceRange', { kind: 'both', from: DEMO_OIL_PRICE_RANGE.from, to: DEMO_OIL_PRICE_RANGE.to }),
+      }),
+    );
+    await expect(priceFrom).toHaveValue(DEMO_OIL_PRICE_RANGE.from);
+    await expect(priceTo).toHaveValue(DEMO_OIL_PRICE_RANGE.to);
+    await expect(sheetButton).toHaveText(t('filtersButtonCount', { count: 1 }));
+    await chips.click();
+    await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}$`));
+    await expect(cards).toHaveCount(DEMO_CATEGORY_COUNTS[SLUG]);
+    await expect(strip).toHaveCount(0);
+    await expect(priceFrom).toHaveValue('');
+    await expect(priceTo).toHaveValue('');
 
     // S19.12 (AC 5, 25, 57): one press on the first shop card of the strip. The address carries that shop alone, the
     // card is current, the bar names it and offers "Ver todas las tiendas", and the button counts one selection.

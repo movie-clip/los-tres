@@ -641,6 +641,8 @@ const PAIRS: [string, string, number][] = [
   ['--color-success', '--color-canvas', TEXT],
   ['--color-warning', '--color-warning-bg', TEXT],
   ['--color-danger', '--color-danger-bg', TEXT],
+  // S17.7 (AC 76): the Precio group's bad-value line and the edge of its field, on the panel.
+  ['--color-danger', '--color-bg', TEXT],
   ['--color-info', '--color-info-bg', TEXT],
   ['--color-border-strong', '--color-bg', EDGE],
   ['--color-border-strong', '--color-canvas', EDGE],

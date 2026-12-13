@@ -221,3 +221,11 @@ export const DEMO_CATEGORY_NAMES = {
 
 /** The engine-oil brand J14 chooses after 5W-30: one of its products holds 5W-30 (CAS-5W30-4, tienda-demo-uno and tienda-demo-cuatro). */
 export const DEMO_OIL_BRAND = { name: 'Castrol', slug: 'castrol' } as const;
+
+/**
+ * S17.7, J14: the lowest and the highest of the 16 demo oils' lowest prices (DEMO Aceite de motor 5W-30 1 L at 6,50
+ * euros, Motul 15W-40 5 L at 54,90), and a range that lists two of them (Liqui Moly 0W-30 1 L at 10,90 and Repsol
+ * 10W-40 2 L at 15,95; the next ones are 7,95 and 22,90). Counted by hand from demo/feeds.
+ */
+export const DEMO_OIL_PRICE_BOUNDS = { minCents: 650, maxCents: 5490 } as const;
+export const DEMO_OIL_PRICE_RANGE = { from: '10', to: '20', count: 2 } as const;

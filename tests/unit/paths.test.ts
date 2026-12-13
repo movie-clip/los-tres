@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { NO_ATTRIBUTE_SELECTION } from '@/server/catalogue/category-query';
 import {
   absoluteUrl,
+  categoryFormFields,
   categoryListingParams,
   categoryListingPath,
   categoryPath,
@@ -322,6 +323,45 @@ describe('the shop filter in the listing links (S19.12)', () => {
     expect(withCar(link, 'seat-leon')).toBe('/categoria/aceite-de-motor?tienda=autodoc&tienda=norauto&orden=nombre&coche=seat-leon');
     expect(withCar(`${link}&coche=otro`, 'seat-leon')).toBe(withCar(link, 'seat-leon'));
     expect(withCar(link, null)).toBe(link);
+  });
+});
+
+// S17.7 test target 3 (AC 37, 41 to 44): a listing link carries the applied range, only as its valid ends, after the
+// attributes and before the shops; the Precio form's hidden fields carry the rest of the listing and never the range.
+describe('the price range in the listing links and the form fields (S17.7)', () => {
+  const FULL = {
+    brand: 'castrol',
+    attributes: { viscosity: '5W-30', volumeMl: 4000, acea: 'C3' },
+    price: { fromCents: 1950, toCents: 123450 },
+    shops: ['norauto', 'autodoc'],
+    sort: 'price-desc',
+    page: 3,
+  } as const;
+
+  it('writes both ends, dots for cents, between acea and tienda', () => {
+    expect(categoryListingPath('aceite-de-motor', FULL)).toBe(
+      '/categoria/aceite-de-motor?marca=castrol&viscosidad=5w-30&volumen=4000&acea=c3&precio_desde=19.50&precio_hasta=1234.50&tienda=autodoc&tienda=norauto&orden=precio-desc&pagina=3',
+    );
+  });
+
+  it('writes a single end alone, zero included, and nothing without a range', () => {
+    expect(categoryListingPath('filtros', { price: { fromCents: 5000, toCents: null } })).toBe('/categoria/filtros?precio_desde=50');
+    expect(categoryListingPath('filtros', { price: { fromCents: null, toCents: 0 } })).toBe('/categoria/filtros?precio_hasta=0');
+    expect(categoryListingPath('filtros', { price: null })).toBe('/categoria/filtros');
+  });
+
+  it('gives the form every other selection, the sort and the car, never a price key or the page', () => {
+    expect(categoryFormFields(FULL, 'seat-leon')).toEqual([
+      ['marca', 'castrol'],
+      ['viscosidad', '5w-30'],
+      ['volumen', '4000'],
+      ['acea', 'c3'],
+      ['tienda', 'autodoc'],
+      ['tienda', 'norauto'],
+      ['orden', 'precio-desc'],
+      ['coche', 'seat-leon'],
+    ]);
+    expect(categoryFormFields({ price: FULL.price, page: 2 }, null)).toEqual([]);
   });
 });
 

@@ -1,9 +1,9 @@
 /* The filter panel (S15.5, S17.1, S19.5): the popover sheet below 64rem, the
    column from 64rem, and the strip above the toolbar. The sheet and the column
-   draw the same groups, brand first; the stylesheet hides the other with display
+   draw the same groups, Precio first; the stylesheet hides the other with display
    none, so it is not read and not tabbed. 16rem is the column width (set by the
    page grid), 1rem the sticky offset, 4rem the scrim left above the open sheet,
-   0.75rem the cross, 0.875rem the check and 0.875 by 0.5rem the chevron: sizes
+   6rem a price field's narrowest width, 0.75rem the cross, 0.875rem the check and 0.875 by 0.5rem the chevron: sizes
    of this component. */
 
 /* A group: a visible label above a wrapping list of pill links. */
@@ -182,6 +182,122 @@
    keeps the line in the text colour whatever the sheet order. */
 :global(.page) .noOptions {
   color: var(--color-text);
+}
+
+/* The Precio group (S17.7): two fields side by side while each keeps 6rem, then
+   the bad-value line, the hint and the button, in the group's own rhythm. */
+.priceForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+}
+
+.priceFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  gap: var(--space-1);
+}
+
+.priceField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  min-width: 0;
+}
+
+.priceLabel {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+/* Visually hidden, not removed: the unit, spoken after the label. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.priceBox {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+/* The search field's look; the larger text keeps iOS from zooming on focus. */
+.priceInput {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--tap-target);
+  margin: 0;
+  padding: 0 calc(var(--space-3) + var(--space-1)) 0 var(--space-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--text-lg);
+  line-height: var(--leading-snug);
+}
+
+.priceInput:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* The line under the fields says what is wrong, so colour is never alone. */
+.priceInput[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.priceUnit {
+  position: absolute;
+  right: var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--text-lg);
+  line-height: var(--leading-snug);
+  pointer-events: none;
+}
+
+.priceError,
+.priceHint {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.priceError {
+  font-weight: var(--weight-medium);
+}
+
+/* Two classes, so `.page p` does not mute the line. */
+:global(.page) .priceError {
+  color: var(--color-danger);
+}
+
+.priceHint {
+  color: var(--color-muted);
+}
+
+/* "Aplicar": the Secondary button, as wide as its word, never amber at rest. */
+.priceApply {
+  composes: home from './CategoryEmpty.module.css';
+  align-self: flex-start;
+  box-sizing: border-box;
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  cursor: pointer;
 }
 
 /* The groups stacked, a hairline between two, a half step above and below it. */

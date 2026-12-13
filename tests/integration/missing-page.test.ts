@@ -201,6 +201,34 @@ describe('isMissingPublicPage agrees with the category loader', () => {
   });
 });
 
+// S17.7 test target 12 (AC 45): the page count is the narrowed list's, for the check as for the page.
+describe('isMissingPublicPage under a price range agrees with the category loader (S17.7)', () => {
+  it('is true for a page past the last of the range, and never for page 1', async () => {
+    const category = await insertCategory({ slug: 'con-precios' });
+    const feedId = await insertFeed((await insertShop()).id);
+    for (let n = 0; n < PAGE_SIZE * 2 + 2; n += 1) {
+      await insertListedProduct({ slug: `p-${n}`, prices: [1000 + n], categoryId: category.id, feedId });
+    }
+    // 50 products from 10,00 to 10,49 €: three pages; from 10,10 forty, two pages; to 10,23 one full page.
+    const expected: [string, boolean][] = [
+      ['pagina=3', false],
+      ['precio_desde=10,10&pagina=2', false],
+      ['precio_desde=10,10&pagina=3', true],
+      ['precio_hasta=10.23&pagina=2', true],
+      ['precio_desde=90', false],
+      ['precio_desde=90&pagina=2', true],
+      // A bad or an empty end narrows nothing.
+      ['precio_desde=abc&precio_hasta=&pagina=3', false],
+    ];
+    for (const [query, missing] of expected) {
+      const url = at(`/categoria/con-precios?${query}`);
+      expect(await isMissingPublicPage(url), query).toBe(missing);
+      const args = categoryPageArgs('con-precios', parseCategoryListingQuery(toSearchParamsShape(url.searchParams)), null);
+      expect((await getPublicCategoryPage(...args)) === null, query).toBe(missing);
+    }
+  });
+});
+
 describe('isMissingPublicPage leaves every other path to Next', () => {
   it.each(['/', '/no-existe', '/go/1', '/producto', '/producto/', '/producto/a/b', '/categoria/a/b', '/admin/tiendas', '/sitemap.xml'])(
     'answers false for %s',

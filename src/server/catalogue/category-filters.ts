@@ -163,13 +163,16 @@ function facetValues<T extends string | number>(rows: FacetRow[] | null): FacetV
  * select reads per group the values of L0 with their counts under the other two
  * selections, the left-out count over L0, and the narrowed count (with a car,
  * the fit counts under all three selections) with its no-volume part, the per-litre
- * sort note's count (S17.2).
+ * sort note's count (S17.2). `pricedWhere` is the price range's condition
+ * (pricedProductWhere, S17.7), undefined with no range: it narrows the scope, so the
+ * chips, the left-out count and the note follow the range.
  */
 export async function readAttributeFacets(
   subtree: SQL,
   brandWhere: SQL | undefined,
   selection: AttributeSelection,
   vehicleId: number | null,
+  pricedWhere: SQL | undefined,
 ): Promise<AttributeFacetsRead> {
   const db = getDb();
   const predicates = attributeGroupPredicates(selection);
@@ -189,7 +192,7 @@ export async function readAttributeFacets(
         fit: (vehicleId === null ? sql<FitState>`null::text` : fitStateSql(vehicleId)).as('fit'),
       })
       .from(products)
-      .where(and(visibleProductWhere(), subtree, brandWhere)),
+      .where(and(visibleProductWhere(), subtree, brandWhere, pricedWhere)),
   );
 
   // L0: with a car, only the rows the car lists (A-1).

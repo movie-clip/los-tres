@@ -144,13 +144,15 @@ describe('PrivacyContent', () => {
     expect(html).toMatch(/\(<a[^>]*href="https:\/\/www\.aepd\.es"[^>]*>www\.aepd\.es<\/a>\)/);
   });
 
-  it('renders the three data lead-ins in <strong>, the third naming Búsquedas, and no ** marker', () => {
+  // S17.7 (D-13): the price sentence follows the searches one, with a lead-in of its own.
+  it('renders the four data lead-ins in <strong>, the third naming Búsquedas and the fourth the price filter, and no ** marker', () => {
     const html = privacy();
-    expect(count(html, '<strong>')).toBe(3);
+    expect(count(html, '<strong>')).toBe(4);
     expect([...html.matchAll(/<strong>([^<]*)<\/strong>/g)].map((m) => m[1])).toEqual([
       'Clics hacia las tiendas.',
       'Registros del servidor.',
       'Búsquedas.',
+      'Filtro de precio.',
     ]);
     expect(text(html)).not.toContain('**');
   });

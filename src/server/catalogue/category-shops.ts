@@ -6,7 +6,10 @@ import { QueryBuilder } from 'drizzle-orm/pg-core';
 import { getDb } from '../../db/client';
 import { feeds, offers, products, shops } from '../../db/schema';
 import { visibleOfferWhere, visibleProductWhere } from '../visibility';
+import { inPriceRange, priceBoundsSql } from './category-price';
 import { fencedFitScope } from './fit-listing';
+import type { ListCounts } from './listing-state';
+import type { PriceRange } from './price-range';
 import type { ShopChosenRow, ShopStripRow } from './shop-strip';
 
 // The category page's shop read (S19.12, 05-design § Statement plan, statement S): the only reader of
@@ -15,11 +18,12 @@ import type { ShopChosenRow, ShopStripRow } from './shop-strip';
 // keeps their ids inside the reader: what leaves the loader is slugs, names and counts. The slugs are bound
 // parameters; nothing is logged here (the loader's catch logs the code only, guardrail 5).
 
-/** The three fit counts of the shown list, as CategoryFitCounts. */
-export type ShownFitCounts = { fitsCount: number; unknownCount: number; leftOutCount: number };
-
 export type CategoryShopsRead = {
-  /** The public shops of the list L (listed products only), each with its two counts. Unordered. */
+  /**
+   * The public shops of the list L (listed products only), each with its two counts. Unordered. With a range
+   * (S17.7 AC 21, 22) a shop counts the products whose lowest price at that shop is inside it, and is absent at
+   * 0; it is cheapest among the products whose lowest price over all shops is inside it.
+   */
   strip: ShopStripRow[];
   /** The chosen slugs that name a public shop of the subtree (AC 3), before any product filter. */
   chosen: ShopChosenRow[];
@@ -30,15 +34,28 @@ export type CategoryShopsRead = {
   chosenIds: number[];
   /**
    * Null when no chosen shop is valid. Else the shown list: L's products with a public offer of a chosen
-   * shop. `productCount` counts the listed ones (with a car, fits + unknown); `fit` is null without a car.
+   * shop, with a range those whose lowest price among the chosen shops is inside it. `productCount` counts
+   * the listed ones (with a car, fits + unknown); `fit` is null without a car.
    */
-  shown: { productCount: number; fit: ShownFitCounts | null } | null;
+  shown: ListCounts | null;
+  /**
+   * Null with no range. Else L before the shop filter: `base` whatever the price, `unshopped` inside the range
+   * at each product's lowest price over all public shops.
+   */
+  ranged: { base: ListCounts; unshopped: ListCounts } | null;
+  /** The lowest and the highest of the subtree's lowest public prices, one per product, whatever narrows L; null with none. */
+  bounds: { minCents: number; maxCents: number } | null;
 };
+
+type CountsRow = { count: number; fits: number; unknown: number; leftOut: number };
 
 type ShopsRow = {
   strip: ShopStripRow[] | null;
   chosen: (ShopChosenRow & { id: number })[] | null;
-  shown: { count: number; fits: number; unknown: number; leftOut: number } | null;
+  shown: CountsRow | null;
+  bounds: [number, number] | [null, null];
+  base?: CountsRow;
+  unshopped?: CountsRow;
 };
 
 /**
@@ -52,12 +69,17 @@ type ShopsRow = {
  * A tie gives the product to every tied shop; one price, all-equal prices or one shop give it to none. The
  * counts run over the list before any shop filter, so a filter never moves a win. No LIMIT inside, so no
  * per-row subplan.
+ *
+ * The price range (S17.7) narrows the counts, never the flags: `shop_low`, `lo`, `hi` and `shop_count` are read
+ * over every public offer, and the range is tested beside them. With no range the statement is the one without
+ * it plus the hint's column, which costs a scan of its own only when a brand or a selection narrows L.
  */
 export async function readCategoryShops(
   subtree: SQL,
   listWhere: SQL | undefined,
   vehicleId: number | null,
   slugs: readonly string[],
+  range: PriceRange | null,
 ): Promise<CategoryShopsRead> {
   const scopeWhere = and(visibleProductWhere(), subtree, listWhere);
   let list: SQL;
@@ -95,18 +117,47 @@ export async function readCategoryShops(
     : sql``;
 
   const listed = sql`shop_list.fit is distinct from 'no-fit'`;
-  const shown = withChosen
-    ? sql`(select json_build_object(
+  const counts = sql`json_build_object(
           'count', count(*) filter (where ${listed}),
           'fits', count(*) filter (where shop_list.fit = 'fits'),
           'unknown', count(*) filter (where shop_list.fit = 'unknown'),
-          'leftOut', count(*) filter (where shop_list.fit = 'no-fit'))
+          'leftOut', count(*) filter (where shop_list.fit = 'no-fit'))`;
+  const shown = !withChosen
+    ? sql`null::json`
+    : range === null
+      ? sql`(select ${counts}
         from shop_list
         where exists (
           select 1 from shop_product_shop
           inner join shop_chosen on shop_chosen.id = shop_product_shop.shop_id
           where shop_product_shop.product_id = shop_list.id))`
-    : sql`null::json`;
+      : sql`(select ${counts}
+        from shop_list
+        inner join (
+          select shop_product_shop.product_id, min(shop_product_shop.shop_low) as low from shop_product_shop
+          inner join shop_chosen on shop_chosen.id = shop_product_shop.shop_id
+          group by shop_product_shop.product_id
+        ) as chosen_price on chosen_price.product_id = shop_list.id
+        where ${inPriceRange(sql`chosen_price.low`, range)})`;
+  const rangedCounts =
+    range === null
+      ? sql``
+      : sql`,
+      (select ${counts} from shop_list) as base,
+      (select ${counts} from shop_list
+        inner join shop_product_range on shop_product_range.product_id = shop_list.id
+        where ${inPriceRange(sql`shop_product_range.lo`, range)}) as unshopped`;
+  // L is the whole subtree when nothing narrows it, and its per-product prices are then already here.
+  const bounds =
+    listWhere === undefined
+      ? sql`(select json_build_array(min(shop_product_range.lo), max(shop_product_range.lo)) from shop_product_range)`
+      : priceBoundsSql(subtree);
+
+  // A shop's number tests that shop's own lowest price, a win the product's over all shops.
+  const soldInRange = range === null ? undefined : inPriceRange(sql`shop_product_shop.shop_low`, range);
+  const sold = soldInRange === undefined ? sql`count(*)` : sql`count(*) filter (where ${soldInRange})`;
+  const winInRange = range === null ? sql`` : sql` and ${inPriceRange(sql`shop_product_range.lo`, range)}`;
+  const soldAny = soldInRange === undefined ? sql`` : sql` having ${sold} > 0`;
 
   const result = await getDb().execute<ShopsRow>(sql`
     with shop_list as (${list}),
@@ -118,35 +169,37 @@ export async function readCategoryShops(
       (select json_agg(json_build_object('slug', ${shops.slug}, 'name', ${shops.name}, 'productCount', counted.sold, 'cheapestCount', counted.cheapest))
         from (
           select shop_product_shop.shop_id,
-            count(*)::int as sold,
-            count(*) filter (where shop_product_shop.shop_low = shop_product_range.lo and shop_product_range.hi > shop_product_range.lo and shop_product_range.shop_count > 1)::int as cheapest
+            ${sold}::int as sold,
+            count(*) filter (where shop_product_shop.shop_low = shop_product_range.lo and shop_product_range.hi > shop_product_range.lo and shop_product_range.shop_count > 1${winInRange})::int as cheapest
           from shop_product_shop
           inner join shop_product_range on shop_product_range.product_id = shop_product_shop.product_id
           inner join shop_list on shop_list.id = shop_product_shop.product_id
           where ${listed}
-          group by shop_product_shop.shop_id
+          group by shop_product_shop.shop_id${soldAny}
         ) as counted
         inner join ${shops} on ${shops.id} = counted.shop_id) as strip,
       ${withChosen ? sql`(select json_agg(json_build_object('id', shop_chosen.id, 'slug', shop_chosen.slug, 'name', shop_chosen.name)) from shop_chosen)` : sql`null::json`} as chosen,
-      ${shown} as shown
+      ${shown} as shown,
+      ${bounds} as bounds${rangedCounts}
   `);
 
   const row = result.rows[0];
   const chosenRows = row?.chosen ?? [];
   const shownRow = row?.shown ?? null;
+  const listOf = (read: CountsRow | undefined): ListCounts => ({
+    productCount: read?.count ?? 0,
+    fit:
+      vehicleId === null
+        ? null
+        : { fitsCount: read?.fits ?? 0, unknownCount: read?.unknown ?? 0, leftOutCount: read?.leftOut ?? 0 },
+  });
+  const [minCents, maxCents] = row?.bounds ?? [null, null];
   return {
     strip: row?.strip ?? [],
     chosen: chosenRows.map(({ slug, name }) => ({ slug, name })),
     chosenIds: chosenRows.map(({ id }) => id),
-    shown:
-      chosenRows.length === 0 || shownRow === null
-        ? null
-        : {
-            productCount: shownRow.count,
-            fit:
-              vehicleId === null
-                ? null
-                : { fitsCount: shownRow.fits, unknownCount: shownRow.unknown, leftOutCount: shownRow.leftOut },
-          },
+    shown: chosenRows.length === 0 || shownRow === null ? null : listOf(shownRow),
+    ranged: range === null ? null : { base: listOf(row?.base), unshopped: listOf(row?.unshopped) },
+    bounds: minCents === null || maxCents === null ? null : { minCents, maxCents },
   };
 }

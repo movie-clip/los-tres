@@ -1,6 +1,7 @@
 // Public catalogue paths and absolute URLs (S6.2). Pure: no server-only, no
 // database, no environment.
 
+import { amountParamValue } from '../money';
 import {
   aceaParamValue,
   DEFAULT_CATEGORY_SORT,
@@ -10,6 +11,7 @@ import {
   type AttributeSelection,
   type CategorySort,
 } from './category-query';
+import type { PriceRange } from './price-range';
 import type { SearchSort } from './search-listing-query';
 
 /** `/producto/<slug>`. The slug is assumed well-formed (isWellFormedSlug). */
@@ -32,15 +34,17 @@ export type CategoryListingState = {
   sort?: CategorySort;
   page?: number;
   attributes?: AttributeSelection;
+  /** The applied range (S17.7): the loader's `priceRange`, never a typed text, so a bad end reaches no link (AC 37). */
+  price?: PriceRange | null;
   /** The chosen shop slugs (S19.12); written as repeated `tienda`, sorted here. */
   shops?: readonly string[];
 };
 
 /**
  * The listing state as name/value pairs in URL order: `marca`, `viscosidad`,
- * `volumen`, `acea`, `tienda` (one per shop, sorted by code unit, S19.12),
- * `orden`, `pagina`. A null brand or attribute, the default sort and a page below
- * 2 are omitted. Also the sort form's hidden fields (without `orden` and
+ * `volumen`, `acea`, `precio_desde`, `precio_hasta` (S17.7), `tienda` (one per
+ * shop, sorted by code unit, S19.12), `orden`, `pagina`. A null brand, attribute or
+ * price end, the default sort and a page below 2 are omitted. Also the sort form's hidden fields (without `orden` and
  * `pagina`), so the form and the links cannot disagree.
  */
 export function categoryListingParams(state: CategoryListingState): [string, string][] {
@@ -54,6 +58,11 @@ export function categoryListingParams(state: CategoryListingState): [string, str
     if (attributes.volumeMl !== null) params.push(['volumen', volumeParamValue(attributes.volumeMl)]);
     if (attributes.acea !== null) params.push(['acea', aceaParamValue(attributes.acea)]);
   }
+  const price = state.price ?? null;
+  if (price !== null) {
+    if (price.fromCents !== null) params.push(['precio_desde', amountParamValue(price.fromCents)]);
+    if (price.toCents !== null) params.push(['precio_hasta', amountParamValue(price.toCents)]);
+  }
   // The builder sorts, so a caller cannot write another order (AC 4).
   for (const shop of [...(state.shops ?? [])].sort()) params.push(['tienda', shop]);
   if (state.sort !== undefined && state.sort !== DEFAULT_CATEGORY_SORT) {
@@ -64,10 +73,20 @@ export function categoryListingParams(state: CategoryListingState): [string, str
 }
 
 /**
+ * The hidden fields of the Precio form (S17.7 AC 34): the listing state without the
+ * range (its two fields replace it) and without the page, then `coche` with a car.
+ */
+export function categoryFormFields(state: CategoryListingState, carSlug: string | null): [string, string][] {
+  const fields = categoryListingParams({ ...state, price: null, page: undefined });
+  if (carSlug !== null) fields.push(['coche', carSlug]);
+  return fields;
+}
+
+/**
  * A category listing link carrying its state, in the order of
  * categoryListingParams. No state is the bare `/categoria/<slug>`. Not for
- * canonical: that is categoryPath, which never carries a brand, a sort or an
- * attribute.
+ * canonical: that is categoryPath, which never carries a brand, a sort, an
+ * attribute, a shop or a price.
  */
 export function categoryListingPath(slug: string, state: CategoryListingState): string {
   const query = new URLSearchParams(categoryListingParams(state)).toString();

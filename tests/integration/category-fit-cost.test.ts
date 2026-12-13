@@ -26,13 +26,32 @@ import {
 // constant, a read per listed product is a failure. Measured today at the first
 // build of this test: 6 with no car and no brand, 7 with a car or a brand. Still
 // 6 and 7 with the shop read of S19.12 (statement S), chosen shop or not: the
-// indexed count became a column of the count statement to make room for it.
+// indexed count became a column of the count statement to make room for it. And 7
+// at most with a price range (S17.7): off the engine-oil filters the shop read
+// counts the list, so a range saves the count statement (6).
 const MAX_QUERIES_PER_CALL = 7;
 
 /** The fixture's shop slugs, in id order: the values `tienda` can name (S19.12). */
 async function fixtureShopSlugs(): Promise<string[]> {
   const rows = await getDb().execute<{ slug: string }>(sql`select slug from shops order by id`);
   return rows.rows.map((row) => row.slug);
+}
+
+/**
+ * A price range (S17.7 AC 68) inside the fixture's prices, 5,00 to 94,99 €: page 1 and the last page of what `read`
+ * lists stay in the ceiling and cost the same. Returns the calls it counted.
+ */
+async function expectRangeInCeiling(label: string, read: (page: number) => ReturnType<typeof getPublicCategoryPage>): Promise<number> {
+  const first = await captureQueries(() => read(1));
+  expect(first.result?.state, label).toBe('results');
+  const last = first.result?.pageCount ?? 1;
+  expect(last, label).toBeGreaterThan(1);
+  const beyond = await captureQueries(() => read(last));
+  expect(beyond.result?.products.length, label).toBeGreaterThan(0);
+  expect(first.queries.length, label).toBeLessThanOrEqual(MAX_QUERIES_PER_CALL);
+  // A cost that grows with the page number is a read per page.
+  expect(beyond.queries.length, label).toBe(first.queries.length);
+  return 2;
 }
 
 /** No shop chosen, one, and several (S19.12 AC 48): the loader's ninth argument. */
@@ -80,11 +99,12 @@ describe('the filtered category listing on 5,000 products (AC 43)', () => {
         for (const car of cars) {
           const label = `${sort}, ${shopLabel}, ${brand === null ? 'no brand' : 'one brand'}, ${car === null ? 'no car' : 'with car'}`;
           const read = (page: number) => getPublicCategoryPage(slug, page, brand, sort, car, null, null, null, shops);
-          const last = (await read(1))?.pageCount ?? 1;
+          const first = await captureQueries(() => read(1));
+          const last = first.result?.pageCount ?? 1;
           expect(last, label).toBeGreaterThan(1);
           const counts: number[] = [];
           for (const page of [1, last]) {
-            const { result, queries } = await captureQueries(() => read(page));
+            const { result, queries } = page === 1 ? first : await captureQueries(() => read(page));
             const call = `${label}, page ${page}`;
             // The call answers a real page, not an empty one that happens to be cheap.
             expect(result?.page, call).toBe(page);
@@ -102,6 +122,18 @@ describe('the filtered category listing on 5,000 products (AC 43)', () => {
 
     // (Two sorts + two more shop states of the default sort) x two brand states x two pages x with or without a car.
     expect(calls).toBe(32);
+
+    // S17.7 AC 68: a range of both ends, with and without shops, a brand and a car.
+    let rangeCalls = 0;
+    for (const { label: shopLabel, shops } of [states[0], states[2]]) {
+      for (const brand of brands) {
+        for (const car of cars) {
+          const label = `both ends, ${shopLabel}, ${brand === null ? 'no brand' : 'one brand'}, ${car === null ? 'no car' : 'with car'}`;
+          rangeCalls += await expectRangeInCeiling(label, (page) => getPublicCategoryPage(slug, page, brand, 'price-asc', car, null, null, null, shops, 2000, 7000));
+        }
+      }
+    }
+    expect(rangeCalls).toBe(16);
   }, 600000);
 });
 
@@ -146,10 +178,11 @@ describe('the filtered engine-oil listing on 5,000 products (S15.5, AC 64)', () 
           const label = `${selection.label}, ${brand === null ? 'no brand' : 'one brand'}, ${car === null ? 'no car' : 'with car'}`;
           const call = (page: number) =>
             getPublicCategoryPage(slug, page, brand, 'price-asc', car, selection.viscosity, selection.volumeMl, selection.acea);
-          const last = (await call(1))?.pageCount ?? 1;
+          const first = await captureQueries(() => call(1));
+          const last = first.result?.pageCount ?? 1;
           const counts: number[] = [];
           for (const page of last > 1 ? [1, last] : [1]) {
-            const { result, queries } = await captureQueries(() => call(page));
+            const { result, queries } = page === 1 ? first : await captureQueries(() => call(page));
             expect(result, `${label}, page ${page}`).not.toBeNull();
             expect(queries.length, `${label}, page ${page}`).toBeGreaterThan(0);
             expect(queries.length, `${label}, page ${page}`).toBeLessThanOrEqual(MAX_QUERIES_PER_CALL);
@@ -170,19 +203,20 @@ describe('the filtered engine-oil listing on 5,000 products (S15.5, AC 64)', () 
     // S19.12 (AC 48): one and several chosen shops under the same ceiling, with and without a selection, a brand
     // and a car, page 1 and the last page costing the same.
     let shopCalls = 0;
-    for (const { label: shopLabel, shops } of shopStates(await fixtureShopSlugs()).slice(1)) {
+    const states = shopStates(await fixtureShopSlugs());
+    for (const { label: shopLabel, shops } of states.slice(1)) {
       for (const selection of [SELECTIONS[0], SELECTIONS[2]]) {
         for (const brand of brands) {
           for (const car of cars) {
             const label = `${shopLabel}, ${selection.label}, ${brand === null ? 'no brand' : 'one brand'}, ${car === null ? 'no car' : 'with car'}`;
             const call = (page: number) =>
               getPublicCategoryPage(slug, page, brand, 'price-asc', car, selection.viscosity, selection.volumeMl, selection.acea, shops);
-            const first = await call(1);
-            expect(first?.state, label).toBe('results');
-            const last = first?.pageCount ?? 1;
+            const first = await captureQueries(() => call(1));
+            expect(first.result?.state, label).toBe('results');
+            const last = first.result?.pageCount ?? 1;
             const counts: number[] = [];
             for (const page of last > 1 ? [1, last] : [1]) {
-              const { result, queries } = await captureQueries(() => call(page));
+              const { result, queries } = page === 1 ? first : await captureQueries(() => call(page));
               expect(result?.products.length, `${label}, page ${page}`).toBeGreaterThan(0);
               expect(queries.length, `${label}, page ${page}`).toBeLessThanOrEqual(MAX_QUERIES_PER_CALL);
               counts.push(queries.length);
@@ -195,6 +229,16 @@ describe('the filtered engine-oil listing on 5,000 products (S15.5, AC 64)', () 
     }
     expect(shopCalls).toBeGreaterThanOrEqual(16);
 
+    // S17.7 AC 68: a range of one end beside a brand and a selection, with and without shops and a car.
+    let rangeCalls = 0;
+    for (const { label: shopLabel, shops } of [states[0], states[2]]) {
+      for (const car of cars) {
+        const label = `one end, ${shopLabel}, ${car === null ? 'no car' : 'with car'}`;
+        rangeCalls += await expectRangeInCeiling(label, (page) => getPublicCategoryPage(slug, page, FIT_COST_BRAND, 'price-asc', car, '5W-30', null, null, shops, 2000));
+      }
+    }
+    expect(rangeCalls).toBe(8);
+
     // S17.2 (AC 49, D-33): the per-litre sort on the same 5,000 products stays under the same ceiling and costs the same
     // statements as the default sort of the same call (the order is a term of the one row query, and the no-volume count
     // a column of the one facets statement), with and without a selection and a car; and it orders the whole list by the
@@ -205,9 +249,10 @@ describe('the filtered engine-oil listing on 5,000 products (S15.5, AC 64)', () 
         const label = `per litre, ${selection.label}, ${car === null ? 'no car' : 'with car'}`;
         const call = (page: number, sort: CategorySort) =>
           getPublicCategoryPage(slug, page, null, sort, car, selection.viscosity, selection.volumeMl, selection.acea);
-        const last = (await call(1, 'price-per-litre'))?.pageCount ?? 1;
+        const firstLitre = await captureQueries(() => call(1, 'price-per-litre'));
+        const last = firstLitre.result?.pageCount ?? 1;
         for (const page of last > 1 ? [1, last] : [1]) {
-          const litre = await captureQueries(() => call(page, 'price-per-litre'));
+          const litre = page === 1 ? firstLitre : await captureQueries(() => call(page, 'price-per-litre'));
           const price = await captureQueries(() => call(page, 'price-asc'));
           expect(litre.result, `${label}, page ${page}`).not.toBeNull();
           expect(litre.queries.length, `${label}, page ${page}`).toBeLessThanOrEqual(MAX_QUERIES_PER_CALL);
