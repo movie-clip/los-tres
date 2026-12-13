@@ -527,12 +527,13 @@ export async function getSearchPanelProducts(term: string): Promise<SearchPanelP
   }
 }
 
-export type TermMatch = { match: SQL; tier: SQL; exact: SQL<boolean> };
+export type TermMatch = { ids: SQL; match: SQL; tier: SQL; exact: SQL<boolean> };
 
 /**
  * Three routes, one set of ids: text (see textMatchIdsSql), exact EAN and exact
- * normalised part number. `tier` puts an exact-code match first; `exact` is the
- * coalesced code match the with-car listing groups by.
+ * normalised part number. `ids` is that set and `match` the condition on it;
+ * `tier` puts an exact-code match first; `exact` is the coalesced code match the
+ * with-car listing groups by.
  */
 function termMatch(term: string): TermMatch {
   // The shown title and the stored brand (S7.7, R-8): built on read, never the stored vector.
@@ -549,14 +550,15 @@ function termMatch(term: string): TermMatch {
     codeMatch === undefined
       ? sql``
       : sql` union all ${new QueryBuilder().select({ id: products.id }).from(products).where(codeMatch)}`;
-  const match = sql`${products.id} in (${textMatchIdsSql(term)}${codeIds})`;
+  const ids = sql`${textMatchIdsSql(term)}${codeIds}`;
+  const match = sql`${products.id} in (${ids})`;
   const tier = codeMatch === undefined ? sql`1` : sql`case when ${codeMatch} then 0 else 1 end`;
   // eanNormalised and partNumberNormalised are nullable: a null code match inside
   // `not exact` would drop rows from a count filter, so every use is coalesced.
   const exact = (
     codeMatch === undefined ? sql`false` : sql`coalesce(${codeMatch}, false)`
   ) as SQL<boolean>;
-  return { match, tier, exact };
+  return { ids, match, tier, exact };
 }
 
 /** The lowest visible price of a card group, the card's price and its order key. */

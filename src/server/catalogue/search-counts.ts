@@ -7,6 +7,7 @@ import { getDb } from '../../db/client';
 import { feeds, offers, products, shops } from '../../db/schema';
 import { visibleOfferWhere, visibleProductWhere } from '../visibility';
 import { fencedFitScope, fitCountsSql } from './fit-listing';
+import { fitStateSql } from './fit-state';
 import type { SearchBrandRow, SearchChosenShop, SearchListRead, SearchTally } from './search-choice';
 import type { TermMatch } from './search-page';
 import type { ShopStripRow } from './shop-strip';
@@ -18,24 +19,24 @@ import type { ShopStripRow } from './shop-strip';
 // because a database error's message holds the term (guardrail 5).
 
 /**
- * The products the term matches, as the body of the CTE `m(id, brand, label, fit, exact)`. The
- * match is applied once, inside the fit scope with a car (a second copy outside it was planned as a
- * loop over the whole text set). `fit` is null without a car.
+ * The head of both count statements, two materialised sets: `hit(id)`, the ids the term matches, and
+ * `m(id, brand, label, fit, exact)`, the public products among them, `fit` null without a car. Each is
+ * built once per statement whatever the planner estimates: with statistics saying one row it looped the
+ * fit scope and the text match inside it over every product (CR-1: 7 s on 40 products). `m` being
+ * materialised also keeps the fit state to one evaluation per product (#521).
  */
-function matchedProducts({ match, exact }: TermMatch, vehicleId: number | null): SQL {
-  const where = and(visibleProductWhere(), match);
-  const columns = { id: products.id, brand: products.brandNormalised, label: products.brand };
-  if (vehicleId === null) {
-    return sql`${new QueryBuilder()
-      .select({ ...columns, fit: sql`null::text`.as('fit'), exact: sql`false`.as('exact') })
-      .from(products)
-      .where(where)}`;
-  }
-  const scope = fencedFitScope(vehicleId, where);
-  return sql`${new QueryBuilder()
-    .select({ ...columns, fit: scope.fit, exact: sql`${exact}`.as('exact') })
+function matchedSets({ ids, exact }: TermMatch, vehicleId: number | null): SQL {
+  const body = new QueryBuilder()
+    .select({
+      id: products.id,
+      brand: products.brandNormalised,
+      label: products.brand,
+      fit: (vehicleId === null ? sql`null::text` : fitStateSql(vehicleId)).as('fit'),
+      exact: (vehicleId === null ? sql`false` : sql`${exact}`).as('exact'),
+    })
     .from(products)
-    .innerJoin(scope, eq(scope.id, products.id))}`;
+    .where(and(visibleProductWhere(), sql`${products.id} in (select hit.id from hit)`));
+  return sql`hit(id) as materialized (${ids}), m(id, brand, label, fit, exact) as materialized (${body})`;
 }
 
 /** Over `m`: the page lists the product (every match without a car; with one, not a no-fit reached by text only). */
@@ -91,7 +92,7 @@ export async function readSearchList(
     picked: SearchTally;
     shops: SearchChosenShop[] | null;
   }>(sql`
-    with m(id, brand, label, fit, exact) as materialized (${matchedProducts(term, vehicleId)})${shopParts}
+    with ${matchedSets(term, vehicleId)}${shopParts}
     select m.brand as brand,
       ${tallyJson(sql`true`)} as whole,
       ${tallyJson(withShops ? sql`picked.id is not null` : sql`true`)} as picked,
@@ -152,7 +153,7 @@ export async function readSearchFacets(
 ): Promise<SearchFacets> {
   const ofBrand = brandValues === null ? sql`` : sql` and m.brand in ${[...brandValues]}`;
   const result = await getDb().execute<{ brands: SearchBrandRow[] | null; shops: ShopStripRow[] | null }>(sql`
-    with m(id, brand, label, fit, exact) as materialized (${matchedProducts(term, vehicleId)}),
+    with ${matchedSets(term, vehicleId)},
     brand_counts(normalised, label, sold) as (
       select m.brand, mode() within group (order by m.label), count(*)
       from m where ${LISTED} and m.brand is not null group by m.brand

@@ -6,7 +6,7 @@ import { parseSearchTerm } from '@/server/catalogue/search-query';
 
 import { insertFeed, insertFitment, insertListedProduct, insertShop, insertVehicle } from '../support/catalogue';
 import { resetDatabase } from '../support/db';
-import { captureQueries } from '../support/query-count';
+import { captureQueries, type CapturedQuery } from '../support/query-count';
 import {
   explainAnalyzePlan,
   explainPlan,
@@ -32,6 +32,37 @@ function fitmentSubplans(node: PlanNode & { 'Subplan Name'?: string }): number {
     !isCte &&
     (node['Parent Relationship'] === 'SubPlan' || node['Parent Relationship'] === 'InitPlan') && scansFitments(node) ? 1 : 0;
   return own + (node.Plans ?? []).reduce((sum, child) => sum + fitmentSubplans(child), 0);
+}
+
+const LISTING_TABLES = ['offers', 'products', 'feeds', 'shops'] as const;
+
+/**
+ * The analysed plans of `queries` while PostgreSQL believes every listing table holds one row: what a
+ * table analysed just after a reset, or just before a large import, says until the next analyse. Set in a
+ * transaction that is rolled back, on one client, so no other read and no autovacuum sees or undoes it.
+ */
+async function plansWithOneRowStatistics(queries: readonly CapturedQuery[]): Promise<PlanNode[]> {
+  const client = await getDb().$client.connect();
+  try {
+    await client.query('begin');
+    for (const table of LISTING_TABLES) {
+      await client.query(
+        `update pg_class set reltuples = 1, relpages = greatest(1, pg_relation_size(oid) / current_setting('block_size')::int)
+         where oid = $1::regclass`,
+        [`public.${table}`],
+      );
+      await client.query('delete from pg_statistic where starelid = $1::regclass', [`public.${table}`]);
+    }
+    const plans: PlanNode[] = [];
+    for (const { text, params } of queries) {
+      const { rows } = await client.query(`explain (analyze, format json) ${text}`, params);
+      plans.push(rows[0]['QUERY PLAN'][0].Plan as PlanNode);
+    }
+    return plans;
+  } finally {
+    await client.query('rollback');
+    client.release();
+  }
 }
 
 // CR-1 of US-7.7: the with-car search smoke test (search-smoke.test.ts) timed out
@@ -135,5 +166,41 @@ describe('getPublicSearchPage with a car plan cost (CR-1)', () => {
     // Per statement (the list, the cards and the counts, plain and with a choice): at least one probe, so the count is not vacuous.
     expect(Math.min(...probes), `fitment subplans per statement: ${probes.join(', ')}`).toBeGreaterThan(0);
     expect(Math.max(...probes), `fitment subplans per statement: ${probes.join(', ')}`).toBeLessThanOrEqual(2);
+  });
+
+  // CR-1 of US-17.8: on statistics saying one row, the planner looped the fit scope and, inside it, the
+  // text match over every product (7 s and 2.5 million table scans on 40 products). The statements of
+  // S17.8 hold the match and the matched products in materialised sets, so no statistics can loop them. The plain list
+  // and the cards keep their older text and are not covered here.
+  it('the statements of the filtered search build the match set once, whatever the statistics say', { timeout: 60_000 }, async () => {
+    const car = await insertVehicle();
+    const feed = await insertFeed((await insertShop({ slug: 'tienda-elegida' })).id);
+    for (let i = 0; i < 40; i += 1) {
+      const { id } = await insertListedProduct({
+        slug: `estadistica-${i}`,
+        title: i < 3 ? `Filtro estadistica ${i}` : `Aceite ${i}`,
+        prices: [1000 + i],
+        brand: 'Marca',
+        extra: { brandNormalised: 'MARCA' },
+        ...(i === 0 ? { feedId: feed } : {}),
+      });
+      if (i === 1) await insertFitment(id, car.id, feed);
+    }
+    for (const vehicleId of [null, car.id]) {
+      const queries: CapturedQuery[] = [];
+      for (const [brand, shop] of [[null, null], ['marca', null], [null, 'tienda-elegida']] as const) {
+        const read = await captureQueries(() => getPublicSearchPage('estadistica', 1, vehicleId, brand, 'price-asc', shop));
+        expect(read.result).toMatchObject({ state: 'results', termProductCount: 3 });
+        // The counts in each case, and the list once something is chosen.
+        queries.push(...read.queries.filter(({ text }) => text.includes('as materialized')));
+      }
+      expect(queries).toHaveLength(5);
+      for (const [index, plan] of (await plansWithOneRowStatistics(queries)).entries()) {
+        const label = `car ${vehicleId !== null}, statement ${index + 1}`;
+        const match = subqueryScanLoops(plan, 'text_pick');
+        expect(match.length, `${label}: the match set is scanned`).toBeGreaterThan(0);
+        expect(Math.max(...match), `${label}: match set loops`).toBe(1);
+      }
+    }
   });
 });
