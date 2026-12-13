@@ -63,7 +63,7 @@ beforeAll(async () => {
   const leaf = await insertCategory({ slug: LEAF, name: 'Aceites guarda listado', parentId: group.id, filterSet: 'engine_oil' });
 
   // A: two visible shops at 20,00 and 30,00 € for 1 L (2.000 c/L), plus every cause at 1,00 € (100 c/L).
-  const a = await insertProduct({ slug: A, title: `Aceite ${TERM} A`, categoryId: leaf.id, attrVolumeMl: 1000 });
+  const a = await insertProduct({ slug: A, title: `Aceite ${TERM} A`, categoryId: leaf.id, attrVolumeMl: 1000, brand: 'Marca A', brandNormalised: 'MARCA A', attrViscosity: '5W-30' });
   const shopA = await insertShop({ name: 'Tienda Visible A' });
   const feedA = await insertFeed(shopA.id);
   const shopB = await insertShop({ name: 'Tienda Visible B' });
@@ -85,7 +85,7 @@ beforeAll(async () => {
   }
 
   // B: 15,00 € for 1 L (1.500 c/L): below A's visible figure, above the figure A's leaked offer would give.
-  const b = await insertProduct({ slug: B, title: `Aceite ${TERM} B`, categoryId: leaf.id, attrVolumeMl: 1000 });
+  const b = await insertProduct({ slug: B, title: `Aceite ${TERM} B`, categoryId: leaf.id, attrVolumeMl: 1000, brand: 'Marca B', brandNormalised: 'MARCA B', attrViscosity: '10W-40' });
   await insertOffer({ productId: b.id, feedId: feedA, priceCents: 1500 });
 
   // Both fit the car, so the car keeps both listed.
@@ -262,6 +262,56 @@ describe('the compare facts hold public offers only (S19.7 test target 2, guardr
     for (const shop of [null, slugOf['Tienda Visible B']]) {
       const a = (await read('leaf', false, shop)).find((card) => card.slug === A);
       expect(a?.compare.lowestOffer.shopName).toBe('Tienda Coleccion');
+    }
+  });
+});
+
+// S17.7 test target 9 (AC 64, guardrails 1 and 2): the price range reads public offers only. Each cause offer costs
+// 1,00 €: had one been read, A would be listed and counted up to 5,00 €, would leave the range 10 to 25 €, and the
+// hint would start at 1,00 €. An address naming a cause shop tests no price of it: the page is the one without it.
+describe('the price range reads public offers only (S17.7, AC 64, guardrail 1)', () => {
+  const read = (where: Listing, withCar: boolean, from: number | null, to: number | null, shops: string | null = null, brand: string | null = null) =>
+    getPublicCategoryPage(where === 'leaf' ? LEAF : GROUP, 1, brand, 'price-asc', withCar ? carId : null, null, null, null, shops, from, to);
+  const brandsOf = (page: Awaited<ReturnType<typeof read>>) => page?.brands.map((brand) => [brand.slug, brand.productCount]);
+
+  it.each(SHOP_CASES)('flag %s, %s, car %s: no cause lists, counts, tags or sets a figure of the hint', async (mode, where, withCar) => {
+    stubLocalFlag(mode);
+    // Where only the causes have a price: nothing.
+    const below = await read(where, withCar, null, 500);
+    expect(below).toMatchObject({
+      state: withCar ? 'no-match' : 'price-no-match',
+      productCount: 0,
+      products: [],
+      shops: [],
+      priceBounds: { minCents: 1500, maxCents: 2000 },
+      fit: withCar ? { fitsCount: 0, unknownCount: 0, leftOutCount: 0 } : null,
+    });
+    expect(brandsOf(below)).toEqual([['marca-a', 0], ['marca-b', 0]]);
+    expect(below?.withoutVolumeCount).toBe(where === 'leaf' ? 0 : null);
+    expect(below?.attributeFilter?.groups.flatMap((group) => group.options) ?? []).toEqual([]);
+
+    // Around the visible prices: both, each by its visible lowest price.
+    const around = await read(where, withCar, 1000, 2500);
+    expect(around?.products.map((card) => [card.slug, card.lowestPriceCents])).toEqual([[B, 1500], [A, 2000]]);
+    expect(around?.shops.map((shop) => [shop.name, shop.productCount, shop.cheapestCount, shop.cheapestTag])).toEqual([['Tienda Visible A', 2, 1, 'top']]);
+    expect(brandsOf(around)).toEqual([['marca-a', 1], ['marca-b', 1]]);
+    // The hint's other source, read when a brand narrows the list.
+    expect((await read(where, withCar, 1000, 2500, null, 'marca-a'))?.priceBounds).toEqual({ minCents: 1500, maxCents: 2000 });
+
+    // Every cause shop in one address: one of them taken as valid would test its price and change the page.
+    const causeShops = NON_PUBLIC_SHOPS.map((shop) => slugOf[shop]).sort().join(',');
+    expect(await read(where, withCar, null, 500, causeShops)).toEqual(below);
+    expect(await read(where, withCar, 1000, 2500, causeShops)).toEqual(around);
+  });
+
+  it.each(['leaf', 'group'] as Listing[])('non-vacuity: with the flag on beside a loopback origin the collected offer lists A up to 5,00 € on %s', async (where) => {
+    stubLocalFlag('on');
+    for (const shop of [null, slugOf['Tienda Coleccion']]) {
+      const page = await read(where, false, null, 500, shop);
+      expect(page).toMatchObject({ state: 'results', productCount: 1, priceBounds: { minCents: 100, maxCents: 1500 } });
+      expect(page?.products.map((card) => card.slug)).toEqual([A]);
+      expect(page?.shops.map((entry) => entry.name)).toEqual(['Tienda Coleccion']);
+      expect(brandsOf(page)).toEqual([['marca-a', 1], ['marca-b', 0]]);
     }
   });
 });

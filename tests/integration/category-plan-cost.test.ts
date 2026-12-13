@@ -20,6 +20,8 @@ beforeEach(resetDatabase);
 afterAll(closeDb);
 
 const SORTS: CategorySort[] = ['price-asc', 'name'];
+/** No price range, one end and both (S17.7 AC 69), inside the fixture's prices of 5,00 to 94,99 €. */
+const RANGES: [from: number | null, to: number | null][] = [[null, null], [2000, null], [2000, 7000]];
 
 describe('getPublicCategoryPage plan cost (334 follow-ups, point 3)', () => {
   it('no statement picks the text offer per row, and none reaches the JIT threshold after the planner saw a large catalogue', { timeout: 60_000 }, async () => {
@@ -35,14 +37,16 @@ describe('getPublicCategoryPage plan cost (334 follow-ups, point 3)', () => {
       for (const car of [null, carId]) {
         for (const brand of [null, FIT_COST_BRAND]) {
           for (const shops of sort === 'price-asc' ? [null, firstShop.slug] : [null]) {
-            const label = `${sort}, car ${car}, brand ${brand}, shops ${shops}`;
-            const { result, queries } = await captureQueries(() => getPublicCategoryPage(slug, 1, brand, sort, car, null, null, null, shops));
-            expect(result?.state, label).toBe('results');
-            for (const query of queries) {
-              const plan = await explainPlan(query);
-              expect(perRowLimitSubplans(plan), `${label}: per-row text pick`).toBe(0);
-              // Above it, PostgreSQL JIT-compiles the statement on every call (06: 420-940 ms).
-              expect(plan['Total Cost'], `${label}: cost on the 5,000 fixture`).toBeLessThan(threshold);
+            for (const [from, to] of sort === 'price-asc' ? RANGES : RANGES.slice(0, 1)) {
+              const label = `${sort}, car ${car}, brand ${brand}, shops ${shops}, range ${from} to ${to}`;
+              const { result, queries } = await captureQueries(() => getPublicCategoryPage(slug, 1, brand, sort, car, null, null, null, shops, from, to));
+              expect(result?.state, label).toBe('results');
+              for (const query of queries) {
+                const plan = await explainPlan(query);
+                expect(perRowLimitSubplans(plan), `${label}: per-row text pick`).toBe(0);
+                // Above it, PostgreSQL JIT-compiles the statement on every call (06: 420-940 ms).
+                expect(plan['Total Cost'], `${label}: cost on the 5,000 fixture`).toBeLessThan(threshold);
+              }
             }
           }
         }
@@ -60,12 +64,16 @@ describe('getPublicCategoryPage plan cost (334 follow-ups, point 3)', () => {
 
     for (const sort of SORTS) {
       for (const car of [null, vehicle.id]) {
-        const { result, queries } = await captureQueries(() => getPublicCategoryPage('pocos', 1, null, sort, car));
-        expect(result?.products.map((card) => card.slug).sort(), `${sort}, car ${car}`).toEqual(['ajusta', 'desconocido']);
-        for (const query of queries) {
-          const plan = await explainPlan(query);
-          expect(plan['Total Cost'], `${sort}, car ${car}: cost`).toBeLessThan(threshold);
-          expect(perRowLimitSubplans(plan), `${sort}, car ${car}: per-row text pick`).toBe(0);
+        // With the old statistics the range's estimates are wrong too (S17.7): the same guard holds.
+        for (const to of sort === 'price-asc' ? [null, 900] : [null]) {
+          const label = `${sort}, car ${car}, up to ${to}`;
+          const { result, queries } = await captureQueries(() => getPublicCategoryPage('pocos', 1, null, sort, car, null, null, null, null, null, to));
+          expect(result?.products.map((card) => card.slug).sort(), label).toEqual(['ajusta', 'desconocido']);
+          for (const query of queries) {
+            const plan = await explainPlan(query);
+            expect(plan['Total Cost'], `${label}: cost`).toBeLessThan(threshold);
+            expect(perRowLimitSubplans(plan), `${label}: per-row text pick`).toBe(0);
+          }
         }
       }
     }

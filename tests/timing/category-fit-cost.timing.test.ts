@@ -388,11 +388,19 @@ describe('the engine-oil listing and its group on 5,000 products with six shops 
 // Same ceiling and printed threshold as the tables above. The shop argument is the last one the reader takes: a
 // reader that does not know it ignores it, so on `main` the chosen rows repeat the no-shop row, and the guard
 // below (every chosen shop recognised, from the reader's `shops`) fails there once the table is written.
-type ShopChoice = { label: string; count: number };
+type ShopChoice = { label: string; count: number; from?: number; to?: number };
 const SHOP_CHOICES: readonly ShopChoice[] = [
   { label: 'no shop', count: 0 },
   { label: 'one shop', count: 1 },
   { label: 'three shops', count: 3 },
+];
+// S17.7 (#676, AC 71): the same table with a price range of one end and of both, inside the fixture's prices (5,00 to
+// 94,99 €). As with the shops, a reader that does not know the range ignores it and its guard below fails there.
+const RANGE_CHOICES: readonly ShopChoice[] = [
+  { label: 'no shop, one end', count: 0, from: 2000 },
+  { label: 'no shop, both ends', count: 0, from: 2000, to: 7000 },
+  { label: 'three shops, one end', count: 3, from: 2000 },
+  { label: 'three shops, both ends', count: 3, from: 2000, to: 7000 },
 ];
 
 async function measureShopTable(o: {
@@ -401,7 +409,9 @@ async function measureShopTable(o: {
   targets: readonly { name: string; slug: string }[];
   carId: number;
   shopSlugs: readonly string[];
+  choices?: readonly ShopChoice[];
 }): Promise<void> {
+  const choices = o.choices ?? SHOP_CHOICES;
   const sort: CategorySort = 'price-asc';
   type Row = {
     label: string;
@@ -409,6 +419,7 @@ async function measureShopTable(o: {
     chosenWithout: number;
     chosenWith: number;
     expectedChosen: number;
+    rangeRead: boolean;
     samplesWithout: number[];
     samplesWith: number[];
     without: number;
@@ -421,7 +432,7 @@ async function measureShopTable(o: {
   const labelOf = (position: string, target: string, choice: ShopChoice): string => `${position}, ${target}, ${choice.label}`;
   // Every planned row, in loop order: a cut leaves the rows after it unmeasured, never missing.
   const planned = o.targets.flatMap((target) =>
-    SHOP_CHOICES.flatMap((choice) => positions.map((position) => labelOf(position, target.name, choice))),
+    choices.flatMap((choice) => positions.map((position) => labelOf(position, target.name, choice))),
   );
 
   const breach = await measureUntilCeiling(
@@ -429,10 +440,10 @@ async function measureShopTable(o: {
     () => performance.now(),
     async (measure) => {
       for (const target of o.targets) {
-        for (const choice of SHOP_CHOICES) {
+        for (const choice of choices) {
           const shops = choice.count === 0 ? null : o.shopSlugs.slice(0, choice.count).join(',');
           const call = (page: number, car: number | null) =>
-            getPublicCategoryPage(target.slug, page, null, sort, car, null, null, null, shops);
+            getPublicCategoryPage(target.slug, page, null, sort, car, null, null, null, shops, choice.from ?? null, choice.to ?? null);
           const chosenOf = (read: Awaited<ReturnType<typeof call>>): number =>
             (read?.shops ?? []).filter((shop) => shop.chosen).length;
           // A page-count call takes the label of its group's `page 1` row.
@@ -463,6 +474,9 @@ async function measureShopTable(o: {
               chosenWithout: chosenOf(firstWithout),
               chosenWith: chosenOf(firstWith),
               expectedChosen: choice.count,
+              rangeRead: [firstWithout, firstWith].every(
+                (read) => (read?.priceRange?.fromCents ?? null) === (choice.from ?? null) && (read?.priceRange?.toCents ?? null) === (choice.to ?? null),
+              ),
               samplesWithout,
               samplesWith,
               without,
@@ -520,6 +534,7 @@ async function measureShopTable(o: {
     // A slug that matched no shop would be read as no shop and time the wrong path: every asked shop is a chosen one.
     expect(row.chosenWithout, `${row.label}, no car, chosen shops recognised`).toBe(row.expectedChosen);
     expect(row.chosenWith, `${row.label}, with car, chosen shops recognised`).toBe(row.expectedChosen);
+    expect(row.rangeRead, `${row.label}, the range asked for is the one applied`).toBe(true);
   }
 }
 
@@ -548,6 +563,37 @@ describe('the engine-oil listing and its group on 5,000 products with six shops 
       ],
       carId,
       shopSlugs,
+    });
+  }, 600000);
+});
+
+describe('the plain listing on 5,000 products with a price range (S17.7, AC 71), timed', () => {
+  it('measures page 1 and the last page, price-asc, a range of one end and of both, with no shop and one shop chosen, with and without a car', async () => {
+    const { slug, carId, shopSlugs } = await seedFitCostCategory();
+    await measureShopTable({
+      reportName: 'category-price-range-plain-cost',
+      heading: `category-price-range-plain-cost: ${FIT_COST_PRODUCTS} public products, 2 offers each, median and max of ${RUNS} warm calls (ms)`,
+      targets: [{ name: 'leaf', slug }],
+      carId,
+      shopSlugs,
+      choices: RANGE_CHOICES.map((choice) => (choice.count === 0 ? choice : { ...choice, label: choice.label.replace('three shops', 'one shop'), count: 1 })),
+    });
+  }, 600000);
+});
+
+describe('the engine-oil listing and its group on 5,000 products with six shops each and a price range (S17.7, AC 71), timed', () => {
+  it('measures the leaf and its group, page 1 and the last page, price-asc, a range of one end and of both, no shop and three shops chosen, with and without a car', async () => {
+    const { slug, carId, shopSlugs } = await seedEngineOilCostCategory({ shopsPerProduct: 6 });
+    await measureShopTable({
+      reportName: 'category-price-range-six-shops-cost',
+      heading: `category-price-range-six-shops-cost: ${FIT_COST_PRODUCTS} public products in aceite-de-motor and its group, 6 shops and 6 offers each, no selection, median and max of ${RUNS} warm calls (ms)`,
+      targets: [
+        { name: 'leaf', slug },
+        { name: 'group', slug: FIXED_CATEGORY_TREE.slug },
+      ],
+      carId,
+      shopSlugs,
+      choices: RANGE_CHOICES,
     });
   }, 600000);
 });

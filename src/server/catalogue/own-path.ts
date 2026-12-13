@@ -25,19 +25,20 @@ export function pathOnly(path: string | null): string | null {
 
 /**
  * A category page's own address from what its loader returned: the brand it
- * selected, the sort it applied, its page, the attribute selection it applied
- * and the shops it validated as chosen (S19.12), in the order of
+ * selected, the sort it applied, its page, the attribute selection and the price
+ * range it applied (S17.7) and the shops it validated as chosen (S19.12), in the order of
  * categoryListingPath (defaults omitted). A category with no public product has
  * no page (S18.1 R6), so there is no bare-category case.
  */
 export function categoryOwnPath(
-  c: Pick<PublicCategoryPage, 'slug' | 'page' | 'sort' | 'selectedBrand' | 'attributeFilter' | 'shops'>,
+  c: Pick<PublicCategoryPage, 'slug' | 'page' | 'sort' | 'selectedBrand' | 'attributeFilter' | 'shops' | 'priceRange'>,
 ): string {
   return categoryListingPath(c.slug, {
     brand: c.selectedBrand?.slug ?? null,
     sort: c.sort,
     page: c.page,
     attributes: c.attributeFilter?.selection ?? NO_ATTRIBUTE_SELECTION,
+    price: c.priceRange,
     shops: c.shops.filter((shop) => shop.chosen).map((shop) => shop.slug),
   });
 }

@@ -1,6 +1,6 @@
-// The query parameters of a category listing (S11.4, S15.5): sort, brand and the
-// engine-oil attribute selection. Pure: no server-only, no database, no
-// environment.
+// The query parameters of a category listing (S11.4, S15.5, S19.12, S17.7): sort,
+// brand, the engine-oil attribute selection, the shops and the price range (its
+// parser is price-range.ts). Pure: no server-only, no database, no environment.
 //
 // The code vocabulary is English; the public URL vocabulary is Spanish. The
 // tables below are the one place that maps them, and only the parsers and the
@@ -11,6 +11,7 @@ import { SLUG_MAX, SLUG_PATTERN } from '../admin/source-rules';
 import { hasEngineOilFilters } from '../category-attributes';
 import { toSlugWords } from '../slug';
 import { parsePageParam } from './page-param';
+import { parsePriceQuery, type CategoryPriceQuery } from './price-range';
 
 export type CategorySort = 'price-asc' | 'price-per-litre' | 'price-desc' | 'name';
 
@@ -176,7 +177,10 @@ export function shopsFromArg(arg: string | null): string[] {
 
 /** The raw query of a category URL, in the shape Next gives a page (and toSearchParamsShape gives the check). */
 export type CategorySearchParams = Partial<
-  Record<'pagina' | 'marca' | 'orden' | 'viscosidad' | 'volumen' | 'acea' | 'tienda', string | string[]>
+  Record<
+    'pagina' | 'marca' | 'orden' | 'viscosidad' | 'volumen' | 'acea' | 'tienda' | 'precio_desde' | 'precio_hasta',
+    string | string[]
+  >
 >;
 
 export type CategoryListingQuery = {
@@ -186,6 +190,8 @@ export type CategoryListingQuery = {
   attributes: AttributeSelection;
   /** The chosen shop slugs, parsed (parseShopParam); not yet checked against the category. */
   shops: readonly string[];
+  /** The price range (S17.7): the range to apply, and what each field shows. */
+  price: CategoryPriceQuery;
 };
 
 /** Every listing parameter of a category URL, each by its own parser. Never throws. */
@@ -200,6 +206,7 @@ export function parseCategoryListingQuery(params: CategorySearchParams): Categor
       acea: parseAceaParam(params.acea),
     },
     shops: parseShopParam(params.tienda),
+    price: parsePriceQuery(params.precio_desde, params.precio_hasta),
   };
 }
 
@@ -214,13 +221,16 @@ export type CategoryPageArgs = readonly [
   volumeMl: number | null,
   acea: string | null,
   shops: string | null,
+  priceFromCents: number | null,
+  priceToCents: number | null,
 ];
 
 /**
- * The getPublicCategoryPage arguments of a parsed query. Always all nine, nulls
+ * The getPublicCategoryPage arguments of a parsed query. Always all eleven, nulls
  * explicit, so every caller (the page, its metadata, the own path, the 404 check)
  * passes the same primitives and React cache() shares one read. The shops are one
- * string (shopsArg), never an array: an array is a new identity per call.
+ * string (shopsArg), never an array, and the range its two ends, never an object:
+ * an array or an object is a new identity per call.
  */
 export function categoryPageArgs(
   slug: string,
@@ -237,5 +247,7 @@ export function categoryPageArgs(
     query.attributes.volumeMl,
     query.attributes.acea,
     shopsArg(query.shops),
+    query.price.range?.fromCents ?? null,
+    query.price.range?.toCents ?? null,
   ];
 }

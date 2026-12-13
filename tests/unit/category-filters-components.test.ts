@@ -1018,6 +1018,8 @@ function oilPage(
     indexable: true,
     attributeFilter: buildFilterGroups(facets, selection),
     withoutVolumeCount: 0,
+    priceRange: null,
+    priceBounds: null,
     shops: [],
     ...rest,
   };
@@ -1160,8 +1162,8 @@ describe('the page with the panel drawn and no selection (AC 1, 4, 8, 22, 47)', 
     expect(loaderCalls[0]).toEqual(
       categoryPageArgs(OIL, parseCategoryListingQuery({ viscosidad: '5w-30', volumen: '4500', acea: 'a3-b4', pagina: '2' }), null),
     );
-    expect(loaderCalls[0]).toHaveLength(9);
-    expect(loaderCalls[0].slice(5)).toEqual(['5W-30', 4500, 'A3/B4', null]);
+    expect(loaderCalls[0]).toHaveLength(11);
+    expect(loaderCalls[0].slice(5)).toEqual(['5W-30', 4500, 'A3/B4', null, null, null]);
   });
 
   // S19.12 TT-6 (AC 4): the page and its metadata read the loader with one 9-argument tuple, the shops one sorted key.
