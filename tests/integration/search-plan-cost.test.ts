@@ -168,11 +168,12 @@ describe('getPublicSearchPage with a car plan cost (CR-1)', () => {
     expect(Math.max(...probes), `fitment subplans per statement: ${probes.join(', ')}`).toBeLessThanOrEqual(2);
   });
 
-  // CR-1 of US-17.8: on statistics saying one row, the planner looped the fit scope and, inside it, the
-  // text match over every product (7 s and 2.5 million table scans on 40 products). The statements of
-  // S17.8 hold the match and the matched products in materialised sets, so no statistics can loop them. The plain list
-  // and the cards keep their older text and are not covered here.
-  it('the statements of the filtered search build the match set once, whatever the statistics say', { timeout: 60_000 }, async () => {
+  // CR-1 and CR-2 of US-17.8: on statistics saying one row, the planner looped the fit scope and, inside it,
+  // the text match over every product (7 s and 2.5 million table scans on 40 products). Every list and
+  // counts statement with a car, and the ones S17.8 added without one, build the match once. The cards are not
+  // covered: the same cure put them over 250 ms on six shops, so they keep their text (D-43). Nor is the plain
+  // list without a car, whose text is older.
+  it('the list and the counts of a search build the match set once, whatever the statistics say', { timeout: 60_000 }, async () => {
     const car = await insertVehicle();
     const feed = await insertFeed((await insertShop({ slug: 'tienda-elegida' })).id);
     for (let i = 0; i < 40; i += 1) {
@@ -186,21 +187,34 @@ describe('getPublicSearchPage with a car plan cost (CR-1)', () => {
       });
       if (i === 1) await insertFitment(id, car.id, feed);
     }
+    const choices = [
+      { choice: 'nothing', brand: null, shop: null },
+      { choice: 'a brand', brand: 'marca', shop: null },
+      { choice: 'a shop (early cards)', brand: null, shop: 'tienda-elegida' },
+      { choice: 'a brand and a shop', brand: 'marca', shop: 'tienda-elegida' },
+      { choice: 'no valid shop (cards read again)', brand: null, shop: 'no-existe' },
+    ] as const;
+    const statements: { label: string; query: CapturedQuery }[] = [];
     for (const vehicleId of [null, car.id]) {
-      const queries: CapturedQuery[] = [];
-      for (const [brand, shop] of [[null, null], ['marca', null], [null, 'tienda-elegida']] as const) {
+      for (const { choice, brand, shop } of choices) {
         const read = await captureQueries(() => getPublicSearchPage('estadistica', 1, vehicleId, brand, 'price-asc', shop));
         expect(read.result).toMatchObject({ state: 'results', termProductCount: 3 });
-        // The counts in each case, and the list once something is chosen.
-        queries.push(...read.queries.filter(({ text }) => text.includes('as materialized')));
-      }
-      expect(queries).toHaveLength(5);
-      for (const [index, plan] of (await plansWithOneRowStatistics(queries)).entries()) {
-        const label = `car ${vehicleId !== null}, statement ${index + 1}`;
-        const match = subqueryScanLoops(plan, 'text_pick');
-        expect(match.length, `${label}: the match set is scanned`).toBeGreaterThan(0);
-        expect(Math.max(...match), `${label}: match set loops`).toBe(1);
+        expect(read.queries).toHaveLength(shop === 'no-existe' ? 4 : 3);
+        for (const query of read.queries) {
+          if (query.text.includes('page_cards')) continue;
+          const name = query.text.includes('brand_counts') ? 'counts' : 'list';
+          if (vehicleId === null && name === 'list' && choice === 'nothing') continue;
+          statements.push({ label: `${vehicleId === null ? 'no car' : 'car'}, ${choice}, ${name}`, query });
+        }
       }
     }
+    expect(statements).toHaveLength(9 + 10);
+    const plans = await plansWithOneRowStatistics(statements.map(({ query }) => query));
+    const looped = statements.flatMap(({ label }, index) => {
+      const match = subqueryScanLoops(plans[index], 'text_pick');
+      expect(match.length, `${label}: the match set is scanned`).toBeGreaterThan(0);
+      return Math.max(...match) > 1 ? [`${label}: ${match.join(', ')}`] : [];
+    });
+    expect(looped).toEqual([]);
   });
 });

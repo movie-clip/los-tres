@@ -1,12 +1,11 @@
 import 'server-only';
 
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, inArray, sql, type SQL } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
 
 import { getDb } from '../../db/client';
 import { feeds, offers, products, shops } from '../../db/schema';
 import { visibleOfferWhere, visibleProductWhere } from '../visibility';
-import { fencedFitScope, fitCountsSql } from './fit-listing';
 import { fitStateSql } from './fit-state';
 import type { SearchBrandRow, SearchChosenShop, SearchListRead, SearchTally } from './search-choice';
 import type { TermMatch } from './search-page';
@@ -19,11 +18,11 @@ import type { ShopStripRow } from './shop-strip';
 // because a database error's message holds the term (guardrail 5).
 
 /**
- * The head of both count statements, two materialised sets: `hit(id)`, the ids the term matches, and
- * `m(id, brand, label, fit, exact)`, the public products among them, `fit` null without a car. Each is
- * built once per statement whatever the planner estimates: with statistics saying one row it looped the
- * fit scope and the text match inside it over every product (CR-1: 7 s on 40 products). `m` being
- * materialised also keeps the fit state to one evaluation per product (#521).
+ * The head of every count statement but the plain one without a car: two materialised sets, `hit(id)`,
+ * the ids the term matches, and `m(id, brand, label, fit, exact)`, the public products among them, `fit`
+ * null without a car. Each is built once per statement whatever the planner estimates: with statistics
+ * saying one row it looped the fit scope and the text match inside it over every product (CR-1: 7 s on 40
+ * products). `m` being materialised also keeps the fit state to one evaluation per product (#521).
  */
 function matchedSets({ ids, exact }: TermMatch, vehicleId: number | null): SQL {
   const body = new QueryBuilder()
@@ -112,30 +111,20 @@ export async function readSearchList(
   };
 }
 
-/** The count of a term with nothing chosen: the statements of before S17.8, their text unchanged. */
-async function readPlainTally({ match, exact }: TermMatch, vehicleId: number | null): Promise<SearchTally> {
+/** The count of a term with nothing chosen. Without a car it is the statement of before S17.8, its text unchanged. */
+async function readPlainTally(term: TermMatch, vehicleId: number | null): Promise<SearchTally> {
   const db = getDb();
   if (vehicleId === null) {
     const [counted] = await db
       .select({ productCount: sql<number>`count(*)::int` })
       .from(products)
-      .where(and(visibleProductWhere(), match));
+      .where(and(visibleProductWhere(), term.match));
     return { listed: counted?.productCount ?? 0, fitsCount: 0, unknownCount: 0, leftOutCount: 0, exactNoFitCount: 0 };
   }
-  // Fenced: `fit` is read by four count filters, each a copy of the fit probes if
-  // the scope were pulled up (#521).
-  const scope = fencedFitScope(vehicleId, and(visibleProductWhere(), match));
-  const [counted] = await db
-    .select(fitCountsSql(scope.fit, exact))
-    .from(products)
-    .innerJoin(scope, eq(scope.id, products.id));
-  const fit = {
-    fitsCount: counted?.fitsCount ?? 0,
-    unknownCount: counted?.unknownCount ?? 0,
-    leftOutCount: counted?.leftOutCount ?? 0,
-    exactNoFitCount: counted?.exactNoFitCount ?? 0,
-  };
-  return { listed: fit.fitsCount + fit.unknownCount + fit.exactNoFitCount, ...fit };
+  const result = await db.execute<{ whole: SearchTally }>(
+    sql`with ${matchedSets(term, vehicleId)} select ${tallyJson(sql`true`)} as whole from m`,
+  );
+  return result.rows[0].whole;
 }
 
 /** The chips' numbers, over all results of the term and never the page (AC 17). Both lists are unordered. */
