@@ -399,6 +399,13 @@
   background: var(--color-bg);
 }
 
+/* A sheet taller than the window scrolls, so the browser makes it a tab stop
+   of its own: it shows the system ring, drawn inside its edge. */
+.sheet:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
+}
+
 /* The title takes the focus on opening; by keyboard it shows the ring of the
    "Cara a cara" title. */
 .sheetTitle:focus-visible {
@@ -414,7 +421,8 @@
 
 /* Without popover support the sheet is the panel card inline under the toolbar,
    always open: no button opens it and no "Cerrar" closes it. A closed dialog is
-   hidden by the browser's own rule, so below 64rem the card sets its display. */
+   hidden by the browser's own rule and placed absolute, so below 64rem the card
+   sets its display and goes back into the flow, as wide as the column. */
 @supports not selector(:popover-open) {
   .sheetButton[popovertarget],
   .sheetClose[popovertarget] {
@@ -424,6 +432,12 @@
   @media (max-width: 63.99rem) {
     .sheet {
       display: block;
+      position: static;
+      width: auto;
+      max-width: none;
+      height: auto;
+      max-height: none;
+      margin: 0 0 var(--space-2);
     }
   }
 

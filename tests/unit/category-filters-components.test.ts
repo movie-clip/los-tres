@@ -953,7 +953,11 @@ describe('the panel stylesheet (AC 10, 11, 31, 36)', () => {
   it('has one breakpoint, 64rem, and no other media query: from 64rem, and below it in the no-popover fallback only (AC 31; US-17.9 AC 19)', () => {
     expect([...css.matchAll(/@media[^{]*\{/g)].map((match) => match[0])).toEqual(['@media (max-width: 63.99rem) {', '@media (min-width: 64rem) {']);
     const fallback = /@supports not selector\(:popover-open\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
-    expect(fallback).toMatch(/@media \(max-width: 63\.99rem\) \{\s*\.sheet \{\s*display:\s*block;\s*\}\s*\}/);
+    // US-17.9 CR-1: the browser places a dialog absolute; the card goes back into the flow under the toolbar.
+    const card = /@media \(max-width: 63\.99rem\) \{\s*\.sheet \{([^}]*)\}\s*\}/.exec(fallback)?.[1] ?? '';
+    expect(card).toMatch(/display:\s*block;/);
+    expect(card).toMatch(/position:\s*static;/);
+    expect(card).toMatch(/width:\s*auto;/);
   });
 
   it('draws the column from 64rem only and the sheet below it: the button is hidden in the 64rem block, an open sheet and its "Cerrar" are not, the column hidden outside it (AC 11; S19.5 AC 37; US-17.9 AC 17)', () => {
