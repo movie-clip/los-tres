@@ -352,12 +352,14 @@
   composes: sheetButton;
 }
 
-/* The phone sheet (row A-6), a native popover. The closed popover is hidden by
-   the browser's own rule, so the plain class sets no display and every layout
-   rule waits for the open state: fixed to the bottom edge, full width, rounded
+/* The phone sheet (row A-6), a native dialog shown as a modal or, without
+   commands, as a popover (US-17.9). The closed dialog is hidden by the browser's
+   own rule, so the plain class sets no display and every layout rule waits for
+   the open state, either way: fixed to the bottom edge, full width, rounded
    at the top, scrolling inside, over the scrim. Nothing moves: it appears and
    goes at once. */
-.sheet:popover-open {
+.sheet:popover-open,
+.sheet[open] {
   position: fixed;
   inset: auto 0 0;
   box-sizing: border-box;
@@ -381,7 +383,8 @@
 }
 
 /* The sticky head: the h2 at the start, "Cerrar" at the end, a hairline under. */
-.sheet:popover-open .sheetHead {
+.sheet:popover-open .sheetHead,
+.sheet[open] .sheetHead {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -396,6 +399,13 @@
   background: var(--color-bg);
 }
 
+/* The title takes the focus on opening; by keyboard it shows the ring of the
+   "Cara a cara" title. */
+.sheetTitle:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
 /* "Borrar filtros" under the head, a half step above the groups. */
 .sheetClear {
   composes: removeAll;
@@ -403,11 +413,18 @@
 }
 
 /* Without popover support the sheet is the panel card inline under the toolbar,
-   always open: no button opens it and no "Cerrar" closes it. */
+   always open: no button opens it and no "Cerrar" closes it. A closed dialog is
+   hidden by the browser's own rule, so below 64rem the card sets its display. */
 @supports not selector(:popover-open) {
   .sheetButton[popovertarget],
   .sheetClose[popovertarget] {
     display: none;
+  }
+
+  @media (max-width: 63.99rem) {
+    .sheet {
+      display: block;
+    }
   }
 
   .sheet {
@@ -487,11 +504,16 @@
   line-height: var(--leading-snug);
 }
 
+/* From 64rem the button is hidden and a closed sheet draws nothing by the
+   browser's own rule. A sheet still open when the window grows stays drawn, and
+   its "Cerrar" with it (US-17.9 AC 17). */
 @media (min-width: 64rem) {
-  .sheet,
-  .sheet:popover-open,
   .sheetButton[popovertarget] {
     display: none;
+  }
+
+  .sheetClose[popovertarget] {
+    display: inline-flex;
   }
 
   .stripClear {

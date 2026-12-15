@@ -203,36 +203,45 @@ const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, ''
 // The components
 // ---------------------------------------------------------------------------
 
-// S19.5 TT-10 (AC 37, 38, 40, 54): the phone sheet is a native popover, opened and closed by attributes alone.
+// S19.5 TT-10 (AC 37, 38, 40, 54), US-17.9 (AC 11 to 13, 18): the phone sheet is a native dialog, a modal where the
+// browser has commands and a popover where it has not, opened and closed by attributes alone.
 describe('FilterSheet and FilterSheetButton (below 64rem)', () => {
   const drawButton = (view: CategoryFiltersView) => renderToStaticMarkup(createElement(FilterSheetButton, { view }));
 
-  it('is a section with the popover attribute and the sheet id, named by its h2 "Filtros"', () => {
+  it('is a dialog with the popover attribute, closed by a press outside, with the sheet id, named by its h2 "Filtros", which takes the focus on opening (US-17.9 AC 12, 14)', () => {
     const html = draw('sheet', viewOf(NO_ATTRIBUTE_SELECTION));
     const [section] = tagsOf(html, 'filter-sheet');
-    expect(section.startsWith('<section')).toBe(true);
+    expect(section.startsWith('<dialog')).toBe(true);
+    expect(attr(section, 'open')).toBeNull();
     expect(attr(section, 'popover')).toBe('auto');
+    expect(attr(section, 'closedby')).toBe('any');
     expect(attr(section, 'id')).toBe(FILTER_SHEET_ID);
     const h2 = openingTags(html).find((tag) => tag.startsWith('<h2'));
     expect(attr(section, 'aria-labelledby')).toBe(attr(h2 ?? '', 'id'));
+    expect(attr(h2 ?? '', 'tabindex')).toBe('-1');
+    expect(attr(h2 ?? '', 'autofocus')).toBe('');
     expect(text(html.slice(html.indexOf('<h2'), html.indexOf('</h2>')))).toBe(messages.Category.filtersLabel);
   });
 
-  it('opens from a plain button whose popovertarget is the sheet id, with no script and no handler', () => {
+  it('opens from a plain button whose commandfor and popovertarget are the sheet id, as a modal, with no script and no handler (US-17.9 AC 11, 20)', () => {
     const html = drawButton(viewOf(NO_ATTRIBUTE_SELECTION));
     const [button] = tagsOf(html, 'filter-sheet-button');
     expect(button.startsWith('<button')).toBe(true);
     expect(attr(button, 'type')).toBe('button');
+    expect(attr(button, 'commandfor')).toBe(FILTER_SHEET_ID);
+    expect(attr(button, 'command')).toBe('show-modal');
     expect(attr(button, 'popovertarget')).toBe(FILTER_SHEET_ID);
     expect(attr(button, 'popovertargetaction')).toBeNull();
     expect(html).not.toMatch(/<script\b|\son[a-z]+=/);
   });
 
-  it('closes by "Cerrar", a button aimed at the sheet with popovertargetaction hide, in its head', () => {
+  it('closes by "Cerrar", a button aimed at the sheet with command close and popovertargetaction hide, in its head (US-17.9 AC 14, 18)', () => {
     const html = draw('sheet', viewOf(NO_ATTRIBUTE_SELECTION));
     const [close] = tagsOf(html, 'filter-sheet-close');
     expect(close.startsWith('<button')).toBe(true);
     expect(attr(close, 'type')).toBe('button');
+    expect(attr(close, 'commandfor')).toBe(FILTER_SHEET_ID);
+    expect(attr(close, 'command')).toBe('close');
     expect(attr(close, 'popovertarget')).toBe(FILTER_SHEET_ID);
     expect(attr(close, 'popovertargetaction')).toBe('hide');
     const after = html.slice(html.indexOf('data-testid="filter-sheet-close"'));
@@ -939,25 +948,31 @@ describe('the panel stylesheet (AC 10, 11, 31, 36)', () => {
   const ruleBody = (source: string, selector: string) =>
     new RegExp(`(?:^|\\n)[ ]*${selector.replaceAll('.', '\\.')} \\{([^}]*)\\}`).exec(source)?.[1] ?? '';
 
-  it('has one breakpoint, 64rem, and no other media query (AC 31)', () => {
-    expect([...css.matchAll(/@media[^{]*\{/g)].map((match) => match[0])).toEqual(['@media (min-width: 64rem) {']);
+  // US-17.9: the second query is the same 64rem boundary, below it, inside the no-popover fallback, where a closed
+  // dialog needs a display to draw the inline card.
+  it('has one breakpoint, 64rem, and no other media query: from 64rem, and below it in the no-popover fallback only (AC 31; US-17.9 AC 19)', () => {
+    expect([...css.matchAll(/@media[^{]*\{/g)].map((match) => match[0])).toEqual(['@media (max-width: 63.99rem) {', '@media (min-width: 64rem) {']);
+    const fallback = /@supports not selector\(:popover-open\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(fallback).toMatch(/@media \(max-width: 63\.99rem\) \{\s*\.sheet \{\s*display:\s*block;\s*\}\s*\}/);
   });
 
-  it('draws the column from 64rem only and the sheet below it: the sheet and its button are hidden in the 64rem block, the column hidden outside it (AC 11; S19.5 AC 37)', () => {
+  it('draws the column from 64rem only and the sheet below it: the button is hidden in the 64rem block, an open sheet and its "Cerrar" are not, the column hidden outside it (AC 11; S19.5 AC 37; US-17.9 AC 17)', () => {
     expect(media).not.toBe('');
-    expect(media).toMatch(/\n[ ]*\.sheet,\n[ ]*\.sheet:popover-open,\n[ ]*\.sheetButton\[popovertarget\] \{\s*display:\s*none;\s*\}/);
+    expect(ruleBody(media, '.sheetButton[popovertarget]'.replace('[', '\\[').replace(']', '\\]'))).toMatch(/display:\s*none/);
+    expect(ruleBody(media, '.sheetClose[popovertarget]'.replace('[', '\\[').replace(']', '\\]'))).toMatch(/display:\s*inline-flex/);
+    expect(media).not.toMatch(/\.sheet[,:\s{]/);
     expect(ruleBody(css.replace(media, ''), '.column')).toMatch(/display:\s*none/);
     expect(ruleBody(media, '.column')).toMatch(/display:\s*block/);
   });
 
   // S19.5 (D7a, 03-ux § Phone filter sheet): an author display on the closed sheet beats the browser's hiding of a
   // closed popover and draws it on load; every layout rule of the sheet sits under :popover-open.
-  it('sets no display on the sheet outside :popover-open, the 64rem block and the no-popover fallback (S19.5 D7a)', () => {
+  it('sets no display on the sheet outside :popover-open, [open], the 64rem block and the no-popover fallback (S19.5 D7a; US-17.9)', () => {
     const outside = css.replace(media, '').replace(/@supports not selector\(:popover-open\) \{[\s\S]*?\n\}/, '');
     const rules = [...outside.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((match) => ({ selectors: match[1].split(','), body: match[2] }));
-    const sheetRules = rules.filter((rule) => rule.selectors.some((selector) => /\.sheet(?![\w-])(?!:popover-open)/.test(selector.trim())));
+    const sheetRules = rules.filter((rule) => rule.selectors.some((selector) => /\.sheet(?![\w-])(?!:popover-open|\[open\])/.test(selector.trim())));
     for (const rule of sheetRules) expect(rule.body, rule.selectors.join(',')).not.toMatch(/(^|[;\s])display:/);
-    expect(css).toMatch(/\.sheet:popover-open \{[^}]*position:\s*fixed/);
+    expect(css).toMatch(/\.sheet:popover-open,\n\.sheet\[open\] \{[^}]*position:\s*fixed/);
     expect(css).toMatch(/\.sheet::backdrop \{[^}]*background:\s*var\(--color-scrim\)/);
     expect(css).toMatch(/@supports not selector\(:popover-open\) \{/);
   });
@@ -1188,7 +1203,7 @@ async function renderPage(
  */
 function parts(html: string) {
   const sheetAt = html.indexOf('data-testid="filter-sheet"');
-  const sheetEnd = html.indexOf('</section>', sheetAt) + '</section>'.length;
+  const sheetEnd = html.indexOf('</dialog>', sheetAt) + '</dialog>'.length;
   const sheet = html.slice(sheetAt, sheetEnd);
   const asideAt = html.indexOf('<aside');
   const column = html.slice(asideAt, html.indexOf('</aside>', asideAt));
@@ -1240,7 +1255,7 @@ describe('the page with the panel drawn and no selection (AC 1, 4, 8, 22, 47)', 
     const { sheet, column, results } = parts(html);
     expect(html.indexOf('<aside')).toBeLessThan(html.indexOf('data-testid="filter-sheet"'));
     // The toolbar closes, then the sheet opens: its next sibling.
-    expect(html).toMatch(/data-testid="filter-sheet-button"[\s\S]*?<\/div><section [^>]*data-testid="filter-sheet"/);
+    expect(html).toMatch(/data-testid="filter-sheet-button"[\s\S]*?<\/div><dialog [^>]*data-testid="filter-sheet"/);
     for (const testId of ['category-toolbar', 'category-sort']) {
       expect(count(results, `data-testid="${testId}"`), testId).toBeGreaterThan(0);
       expect(count(column, `data-testid="${testId}"`), testId).toBe(0);
@@ -1877,7 +1892,7 @@ describe('the empty states (S19.5 TT-11, AC 22)', () => {
   };
   const toolbarOf = (html: string) => {
     const at = html.indexOf('data-testid="category-toolbar"');
-    return at === -1 ? '' : html.slice(html.lastIndexOf('<', at), html.indexOf('<section', at));
+    return at === -1 ? '' : html.slice(html.lastIndexOf('<', at), html.indexOf('<dialog', at));
   };
   const emptyLeftOut = (over: Partial<PublicCategoryPage> & { selection?: AttributeSelection }) =>
     oilPage({ state: 'all-left-out', productCount: 0, products: [], fit: { fitsCount: 0, unknownCount: 0, leftOutCount: 3 }, ...over });
