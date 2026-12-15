@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { CompareProvider } from '@/components/CompareProvider';
 import { CompareTick } from '@/components/CompareTick';
 import { compareStrings, type CompareTranslator } from '@/components/compare-copy';
-import { CARD_LINES_SHOWN, ListingCard } from '@/components/ListingCard';
+import { ListingCard } from '@/components/ListingCard';
 import { listingCardProps, type ListingCardCopy } from '@/components/listing-card-copy';
 import type { CategoryProductCard, ListingOffer, OilRow } from '@/server/catalogue/category-page';
 import { productPath, withCar } from '@/server/catalogue/paths';
@@ -145,14 +145,45 @@ describe('ListingCard: the header, the cap and the control (TT-8, AC 15, 24, 24a
   const linesOf = (n: number, shops = n) =>
     Array.from({ length: n }, (_, i) => offer(100 + i, `Tienda ${String.fromCharCode(65 + (i % shops))}`, 1000 + i * 10, i === 0));
 
-  it('shows the cap of four lines', () => {
-    expect(CARD_LINES_SHOWN).toBe(4);
+  it('folds four lines into the two cheapest and "Ver 2 más", the other two inside the control', () => {
+    const lines = linesOf(4);
+    const html = render(card({ lines, shopCount: 4, savingCents: 30 }));
+    const more = elementOf(html, 'card-more')!;
+    expect(countOf(html.slice(0, html.indexOf('<details')), 'offer-row')).toBe(2);
+    expect(countOf(more, 'offer-row')).toBe(2);
+    expect(more).toMatch(/<span aria-hidden="true">Ver 2 más<\/span>/);
+  });
+
+  // S17.11 AC 1 to 3 (the fold rule): two lines before the control, a control only when two or more are left out.
+  it.each([
+    [1, 1, null],
+    [2, 2, null],
+    [3, 3, null],
+    [4, 2, 2],
+    [5, 2, 3],
+    [6, 2, 4],
+    [7, 2, 5],
+    [8, 2, 6],
+    [9, 2, 7],
+  ])('over %i line(s) draws %i before the control and the control "Ver %s más"', (n, before, left) => {
+    const html = render(card({ lines: linesOf(n), shopCount: n, savingCents: n === 1 ? null : 10 }));
+    expect(countOf(html, 'offer-row')).toBe(n);
+    expect(html).not.toContain('Ver 1 más');
+    const more = elementOf(html, 'card-more');
+    if (left === null) {
+      expect(more).toBeNull();
+      return;
+    }
+    expect(countOf(html.slice(0, html.indexOf('<details')), 'offer-row')).toBe(before);
+    expect(countOf(more!, 'offer-row')).toBe(left);
+    expect(more).toMatch(new RegExp(`<span aria-hidden="true">Ver ${left} más</span>`));
+    expect(more).toMatch(/<ol[^>]*start="3"/);
   });
 
   it.each([
     [1, '1 tienda', null],
     [2, '2 tiendas', 10],
-    [4, '4 tiendas', 30],
+    [3, '3 tiendas', 20],
   ])('draws %i line(s) with the header "%s" and no control', (n, header, saving) => {
     const html = render(card({ lines: linesOf(n), shopCount: n, savingCents: saving }));
     expect(textOf(elementOf(html, 'card-shop-count')!)).toBe(header);
@@ -168,32 +199,32 @@ describe('ListingCard: the header, the cap and the control (TT-8, AC 15, 24, 24a
     expect(html).toMatch(new RegExp(`<ol[^>]*aria-labelledby="${id!.replace(/[^\w]/g, '\\$&')}"`));
   });
 
-  it('counts shops, not lines: 3 shops over 5 lines read "3 tiendas" and "Ver 1 más", every line in the markup', () => {
+  it('counts shops, not lines: 3 shops over 5 lines read "3 tiendas" and "Ver 3 más", every line in the markup', () => {
     const lines = linesOf(5, 3);
     const html = render(card({ lines, shopCount: 3, savingCents: 20 }));
     expect(textOf(elementOf(html, 'card-shop-count')!)).toBe('3 tiendas');
     const more = elementOf(html, 'card-more')!;
     expect(more).toMatch(/^<details\b/);
     const summary = /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(more)![1];
-    expect(summary).toMatch(/<span aria-hidden="true">Ver 1 más<\/span>/);
-    expect(summary).toContain(`Ver 1 más de ${TITLE}`);
+    expect(summary).toMatch(/<span aria-hidden="true">Ver 3 más<\/span>/);
+    expect(summary).toContain(`Ver 3 más de ${TITLE}`);
     expect(summary).toMatch(/<span aria-hidden="true">Ver menos<\/span>/);
     expect(summary).toContain(`Ver menos de ${TITLE}`);
     for (const line of lines) expect(html).toContain(`href="/go/${line.offerId}"`);
-    // Four lines before the control, the rest inside it, numbered on from five, the foot after it.
+    // Two lines before the control, the rest inside it, numbered on from three, the foot after it.
     const before = html.slice(0, html.indexOf('<details'));
-    expect(countOf(before, 'offer-row')).toBe(4);
-    expect(countOf(more, 'offer-row')).toBe(1);
-    expect(more).toMatch(/<ol[^>]*start="5"/);
+    expect(countOf(before, 'offer-row')).toBe(2);
+    expect(countOf(more, 'offer-row')).toBe(3);
+    expect(more).toMatch(/<ol[^>]*start="3"/);
     expect(html.indexOf('data-testid="card-foot"')).toBeGreaterThan(html.indexOf('</details>'));
   });
 
-  it('reads "Ver 5 más" over nine lines, in the read order', () => {
+  it('reads "Ver 7 más" over nine lines, in the read order', () => {
     const lines = linesOf(9);
     const html = render(card({ lines, shopCount: 9, savingCents: 80 }));
     const more = elementOf(html, 'card-more')!;
-    expect(more).toContain('Ver 5 más');
-    expect(more).toContain(`Ver 5 más de ${TITLE}`);
+    expect(more).toContain('Ver 7 más');
+    expect(more).toContain(`Ver 7 más de ${TITLE}`);
     expect(goAnchorsOf(html).map((a) => attr(a, 'href'))).toEqual(lines.map((l) => `/go/${l.offerId}`));
   });
 });
@@ -247,14 +278,15 @@ describe('ListingCard: a card with shops hidden by the filter (S19.12 TT-14)', (
     expect(textOf(elementOf(none, 'card-shop-count')!)).toBe('2 tiendas');
   });
 
-  it('caps and counts the shown lines: five shown of eight shops give four lines and "Ver 1 más"', () => {
+  it('caps and counts the shown lines: five shown of eight shops give two lines and "Ver 3 más"', () => {
     const lines = Array.from({ length: 5 }, (_, i) => offer(200 + i, `Tienda ${String.fromCharCode(65 + i)}`, 1000 + i * 10, i === 0));
     const html = render(card({ lines, shopCount: 8, savingCents: 40, hiddenShopCount: 3 }));
     const before = html.slice(0, html.indexOf('<details'));
-    expect(countOf(before, 'offer-row')).toBe(4);
+    expect(countOf(before, 'offer-row')).toBe(2);
     const more = elementOf(html, 'card-more')!;
-    expect(countOf(more, 'offer-row')).toBe(1);
-    expect(more).toContain('Ver 1 más');
+    expect(countOf(more, 'offer-row')).toBe(3);
+    expect(more).toContain('Ver 3 más');
+    expect(textOf(elementOf(html, 'card-shop-count')!)).toBe('8 tiendas · 3 ocultas por filtros');
   });
 
   it('draws the cheapest-hidden foot with its own kind, naming the shop and the price, and no line as the best', () => {

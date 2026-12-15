@@ -8,7 +8,7 @@ import { CompareContext } from './CompareProvider';
 import styles from './CompareTick.module.css';
 
 /**
- * S19.7: the compare tick, the last row of a card's product part (AC 1 to 6). The one client piece the card places;
+ * S19.7: the compare tick, at the end of a card's shops header (AC 1 to 6; S17.10). The one client piece the card places;
  * it renders nothing outside a provider and until the picks are loaded, so the card's server markup is today's.
  * A native checkbox in its label; with three picks an unticked card reads "Máximo 3" and cannot be ticked, yet
  * stays in the tab order with a name that says why.

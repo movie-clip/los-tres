@@ -2,7 +2,7 @@
    its shops part on a wide window, stacked at 56.25rem and narrower. Not a link, no
    hover fill. The parts stretch to the panel's height, so the hairline between them
    runs the whole height while their content starts at the top. 19rem, 21.875rem,
-   24.5rem, 7.5rem and 5.5rem are this component's own sizes, not tokens. */
+   24.5rem, 7.5rem and 3.5rem are this component's own sizes, not tokens. */
 .card {
   display: grid;
   grid-template-columns: minmax(19rem, 21.875rem) minmax(24.5rem, 1fr);
@@ -173,14 +173,38 @@
   padding: var(--space-1);
 }
 
+/* S17.10: the shops header, one wrapping row: the count at the start and, on the
+   category page, the compare tick at the end. The tick is drawn by script after
+   load, so the row keys on its presence (the label element) and the server markup
+   stays the same; without it the header is the count alone, as before. In the row
+   the count drops its top padding, so count, box and words share one centre line. */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+  padding-right: var(--space-1);
+}
+
+.header > label {
+  margin-left: auto;
+}
+
 /* Two classes: the .page p rule of globals.css would otherwise set the colour. */
 .shops .count {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   padding: var(--space-0) var(--space-1) 0;
   color: var(--color-muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
   line-height: var(--leading-snug);
+}
+
+.shops .header:has(> label) > .count {
+  padding-top: 0;
 }
 
 .lines,
@@ -302,23 +326,40 @@
   }
 }
 
-/* Phone: the 88 px image. */
+/* Phone, the compact card (S17.11): one panel read as one grid. Padding --space-2
+   on the sides and above and --space-1 below; the 3.5rem drawing beside the text;
+   the tags --space-1 under it; then the hairline across the card, which is the top
+   edge of the shops header, and the lines, the control and the foot. The two parts
+   stay elements of their own (no display contents) and draw no box of their own. */
 @media (max-width: 47.49rem) {
+  .product {
+    padding: var(--space-2) var(--space-2) var(--space-1);
+  }
+
+  .shops {
+    padding: 0 var(--space-1) var(--space-1);
+  }
+
   .head {
-    grid-template-columns: 5.5rem minmax(0, 1fr);
+    grid-template-columns: 3.5rem minmax(0, 1fr);
   }
 
   .image {
-    width: 5.5rem;
-    height: 5.5rem;
+    width: 3.5rem;
+    height: 3.5rem;
   }
 }
 
 /* Tiny (200 percent zoom on a phone, and up to 272 px): image, then text, then tags.
    17rem, not 14rem: between 225 and about 270 px the text column beside the image
-   was too narrow for a word (CR-2). */
+   was too narrow for a word (CR-2). The header stacks: the count on its own line,
+   the tick under it at the end (S17.10 AC 5). */
 @media (max-width: 17rem) {
   .head {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shops .count {
+    flex-basis: 100%;
   }
 }

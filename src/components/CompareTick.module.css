@@ -1,6 +1,7 @@
-/* The compare tick (S19.7, 02-ux § 7): the last row of the card's product part, a
-   tap target tall and only as wide as its content. The 1.375rem box is a constant of
-   this component; the check is the chip check's shape. */
+/* The compare tick (S19.7, 02-ux § 7; S17.10): at the end of the card's shops header,
+   a tap target tall and only as wide as its content, with no top margin, so it shares
+   the count's centre line. The 1.375rem box is a constant of this component; the check
+   is the chip check's shape. */
 .tick {
   display: flex;
   gap: var(--space-1);
@@ -9,7 +10,6 @@
   width: fit-content;
   max-width: 100%;
   min-height: var(--tap-target);
-  margin-top: var(--space-1);
   cursor: pointer;
 }
 
