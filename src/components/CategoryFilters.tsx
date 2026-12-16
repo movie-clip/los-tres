@@ -97,8 +97,17 @@ export type CategoryFiltersView = {
   close: string;
 };
 
-/** The sheet's id: the button's popovertarget and "Cerrar" name it. One sheet per page. */
+/** The sheet's id: the button's commandfor and popovertarget and "Cerrar" name it. One sheet per page. */
 export const FILTER_SHEET_ID = 'category-filter-sheet';
+
+/**
+ * The invoker attributes of a button that opens or closes the sheet as a modal dialog (US-17.9, 03-recon § Markup).
+ * The installed React types do not know `command` and `commandfor`, so they are spread from an object; React writes
+ * them as they are. A browser without them falls back to the button's popovertarget.
+ */
+function sheetCommand(command: 'show-modal' | 'close'): Record<string, string> {
+  return { commandfor: FILTER_SHEET_ID, command };
+}
 
 /** How many brand options sit in the row before "Más marcas (n)", in both renders (A-2). */
 export const VISIBLE_BRAND_OPTIONS = 6;
@@ -297,7 +306,9 @@ function ClearLink({
 
 /**
  * The toolbar's "Filtros" button below 64rem (S19.5, row A-6): it opens the
- * sheet through `popovertarget`, so it needs no script and changes no address.
+ * sheet as a modal dialog through `command`, or as a popover through
+ * `popovertarget` where the browser has no commands (US-17.9), so it needs no
+ * script and changes no address.
  * "Filtros · n" with n selections, named "Filtros, n seleccionados". From 64rem,
  * and where popover is not supported, the stylesheet hides it.
  */
@@ -305,6 +316,7 @@ export function FilterSheetButton({ view }: { view: CategoryFiltersView }) {
   return (
     <button
       type="button"
+      {...sheetCommand('show-modal')}
       popoverTarget={FILTER_SHEET_ID}
       className={styles.sheetButton}
       aria-label={view.button.label ?? undefined}
@@ -316,29 +328,33 @@ export function FilterSheetButton({ view }: { view: CategoryFiltersView }) {
 }
 
 /**
- * The panel below 64rem (S19.5, row A-6): a native popover sheet named by its
- * h2, opened by FilterSheetButton and closed by "Cerrar", Escape or a tap
- * outside, all by the browser; no script, no state. Its head holds the h2 and
- * "Cerrar"; "Borrar filtros" follows with a selection; then the groups. Every
- * layout rule is under :popover-open; without popover support it is an inline
- * card. From 64rem the stylesheet hides it.
+ * The panel below 64rem (S19.5, row A-6; US-17.9): a native dialog named by its
+ * h2, opened by FilterSheetButton as a modal where the browser has commands, else
+ * as a popover, and closed by "Cerrar", Escape or a press outside, all by the
+ * browser; no script, no state. Opening puts the focus on the h2. Its head holds
+ * the h2 and "Cerrar"; "Borrar filtros" follows with a selection; then the
+ * groups. Every layout rule is under :popover-open and [open]; without popover
+ * support it is an inline card. Closed, it draws nothing from 64rem; an open one
+ * stays drawn until it is closed.
  */
 export function FilterSheet({ view }: { view: CategoryFiltersView }) {
   const headingId = useId();
   return (
-    <section
+    <dialog
       id={FILTER_SHEET_ID}
       popover="auto"
+      closedby="any"
       className={styles.sheet}
       aria-labelledby={headingId}
       data-testid="filter-sheet"
     >
       <div className={styles.sheetHead}>
-        <h2 id={headingId} className={styles.heading}>
+        <h2 id={headingId} className={`${styles.heading} ${styles.sheetTitle}`} tabIndex={-1} autoFocus>
           {view.heading}
         </h2>
         <button
           type="button"
+          {...sheetCommand('close')}
           popoverTarget={FILTER_SHEET_ID}
           popoverTargetAction="hide"
           className={styles.sheetClose}
@@ -349,7 +365,7 @@ export function FilterSheet({ view }: { view: CategoryFiltersView }) {
       </div>
       <ClearLink clear={view.clearAll} testId="filter-clear-all" className={styles.sheetClear} />
       <FilterGroups view={view} variant="sheet" />
-    </section>
+    </dialog>
   );
 }
 
