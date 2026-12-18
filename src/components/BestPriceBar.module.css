@@ -1,5 +1,6 @@
 /* The best-price bar of the product page (S19.13, row A-6). Drawn only on a phone (40rem and below) and above
-   14rem; both the bar and its spacer are display none everywhere else. The spacer sits after the footer and is
+   14rem; both the bar and its spacer are display none everywhere else. The spacer, rendered only while the bar is
+   shown (so nothing sits under the footer while it is hidden), sits after the footer and is
    the bar's largest height, a constant of this module: a 3px rule, two --space-2 paddings and the taller side
    (two caption lines over the price, about 4.1rem), plus the safe-area inset. It is not a measure of the bar. */
 
