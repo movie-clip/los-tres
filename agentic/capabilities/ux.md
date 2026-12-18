@@ -110,6 +110,10 @@ To see the configured legal pages export fake `OWNER_NAME`, `OWNER_NIF`, `OWNER_
 
 `elementFromPoint` returns null for points outside the viewport; scroll each line into view before a hit test.
 
+In Git Bash a URL path argument that starts with `/` given to a node script is rewritten to a Windows path (`C:/Program Files/Git/...`): pass it without the leading slash and add the slash in the script.
+
+A main baseline built with `next build --webpack` has class names like `ListingCard_card__hash`, so mock scripts that build `.${P}_shops` from `className.split('_')[0]` find nothing: use `[class*=...]`, or build main without the junction.
+
 Phone (390 wide) and desktop (1280 wide) are the two main viewports; also check 360x740 and 195x422 (a phone at 200% zoom) for reflow. Open every
 image with `Read` before you judge it. A finding names its screenshot file.
 
@@ -155,6 +159,9 @@ The product and offer ids named in the recipes below hold for a fresh `import-fe
 | search, past last | `/buscar?q=demo&pagina=9` (404) |
 | search, markup term | `/buscar?q=%3Cb%3Ex%3C%2Fb%3E` |
 | category card states (S19.6) | the demo has no 5+ shop, tie, equal-price, long-name or four-digit product: a scratch database (as the S18.3 row) and a SQL helper that copies title, description and feed_category from a product's first offer into new offers on invented shops. Take an element shot by `[data-testid=category-card]` filtered with `has: a[href^="/producto/<slug>"]`; ids `card-more`, `card-foot[data-kind]`, `card-tags`, `card-tag[data-tag]`, `offer-row`, `offer-go`. A product's displayed title comes from its offers' title, not `products.title`: to test a longer title update `offers.title` (updating `products.title` changes nothing on the card) |
+| card header, one-shop and many-shop cards (S17.10, S17.11) | the demo has no card of one shop with tags and none of five or more: a scratch database (as the S18.3 row) migrated, seeded and imported, then SQL that adds four invented shops (5 to 8) and clones offers from a cheapest offer onto them, and invented oils with attributes, so page 1 of `/categoria/aceite-de-motor` holds 24 oils, 6/6/6/1/5 cards of 1/2/3/4/5+ shops. The recipe the run used was a set of SQL files kept in the run, which is pruned: write it again from this row. The header of the group and search pages is the count alone; the category page draws the tick after hydration |
+| mock figures against built figures | a mock script that edits main's markup (the card mock's `variants.mjs` wraps the count in a header) double-wraps on a branch that already has the header: take mock figures from main plus the mock and built figures from the branch, never both on one server |
+| a state with script off | an http Next page opens with `javaScriptEnabled: false` and `waitUntil: 'domcontentloaded'` (136 ms in one run), and `page.evaluate` and `page.keyboard.press` work in it; no static file copy is needed (an earlier note that the http page did not finish in 90 s was not reproduced) |
 | category compare (S19.7) | a leaf category page with script; test ids `compare-tick` (tick it by its label), `compare-tray`, `compare-slot`, `compare-open`, `compare-view`, `compare-go`, `compare-remove`, `compare-cell` (`data-winner`); picks are in `sessionStorage` under `comparar:<category-slug>` |
 | header box | any public page except `/` and `/buscar`, including `/categoria/no-existe` (404) |
 | home live panel (S19.4), states | demo database, by typing into `#search-hero-q` in a Playwright script (the CLI cannot press keys); the panel asks from two characters after 200 ms and matches whole words only |

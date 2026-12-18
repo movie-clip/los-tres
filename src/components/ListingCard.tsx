@@ -5,8 +5,20 @@ import { FitMark, type FitMarkKind } from './FitMark';
 import styles from './ListingCard.module.css';
 import { ShopLine, type ShopLineProps } from './ShopLine';
 
-/** The lines drawn before the "Ver N más" control; the rest sit inside it, in the same order (AC 24). */
-export const CARD_LINES_SHOWN = 4;
+/** The lines drawn before the "Ver N más" control; the rest sit inside it, in the same order (S17.11 AC 2, 3). */
+export const CARD_LINES_SHOWN = 2;
+
+/**
+ * The fewest lines the control may hold (S17.11 AC 1): a card whose fold would hide one line draws that line
+ * instead, so a card of three lines draws all three and "Ver 1 más" never appears.
+ */
+export const CARD_FOLD_MIN = 2;
+
+/** The lines left inside the control, or 0 when the card draws every line and no control. */
+export function linesFolded(lines: number): number {
+  const left = lines - CARD_LINES_SHOWN;
+  return left >= CARD_FOLD_MIN ? left : 0;
+}
 
 /** A visible text hidden from assistive technology, and the words read in its place. */
 export type ListingCardLabel = { text: string; spoken: string };
@@ -28,7 +40,7 @@ export type ListingCardShops = {
   hidden: string | null;
   /** Every shown line, in display order, each size 'compact'. The component never sorts. */
   lines: ShopLineProps[];
-  /** The control's two states; null iff there are CARD_LINES_SHOWN lines or fewer. */
+  /** The control's two states; null iff linesFolded(lines.length) is 0 (the fold rule). */
   more: { closed: ListingCardLabel; open: ListingCardLabel } | null;
   /**
    * One foot at most (S19.12 AC 33): the hidden cheapest shop and its price, the same-price sentence, the saving,
@@ -53,7 +65,7 @@ export type ListingCardProps = {
   tags: { label: string; items: ListingCardTag[] } | null;
   shops: ListingCardShops;
   /**
-   * S19.7: the last row of the product part, the compare tick. Only the category page passes it, built there, so
+   * S19.7, S17.10: the compare tick, at the end of the shops header. Only the category page passes it, built there, so
    * this file imports no client module and the group and search routes carry no compare script (AC 9, 10; CR-1).
    */
   compareTick?: ReactNode;
@@ -97,8 +109,9 @@ export function ListingCard({
   const markId = useId();
   const Heading = headingLevel === 3 ? 'h3' : 'h2';
   const hasFit = tags !== null && tags.items.some((tag) => tag.key === 'fit');
-  const shown = shops.lines.slice(0, CARD_LINES_SHOWN);
-  const rest = shops.lines.slice(CARD_LINES_SHOWN);
+  const folded = shops.more === null ? 0 : linesFolded(shops.lines.length);
+  const shown = folded === 0 ? shops.lines : shops.lines.slice(0, CARD_LINES_SHOWN);
+  const rest = folded === 0 ? [] : shops.lines.slice(CARD_LINES_SHOWN);
   return (
     <li className={styles.card} data-testid="category-card">
       <div className={styles.product}>
@@ -157,18 +170,22 @@ export function ListingCard({
             ))}
           </ul>
         )}
-        {compareTick ?? null}
       </div>
       <div className={styles.shops}>
-        <p id={countId} className={styles.count} data-testid="card-shop-count">
-          {shops.count}
-          {shops.hidden === null ? null : (
-            <>
-              {' '}
-              <span data-testid="card-hidden">{shops.hidden}</span>
-            </>
-          )}
-        </p>
+        {/* S17.10: one header row, the count first and the tick last. The tick draws nothing on the server, so
+            the markup is the same with and without it (AC 10); the CSS keys the row on its presence. */}
+        <div className={styles.header}>
+          <p id={countId} className={styles.count} data-testid="card-shop-count">
+            {shops.count}
+            {shops.hidden === null ? null : (
+              <>
+                {' '}
+                <span data-testid="card-hidden">{shops.hidden}</span>
+              </>
+            )}
+          </p>
+          {compareTick ?? null}
+        </div>
         <ol className={styles.lines} aria-labelledby={countId}>
           <ShopRows lines={shown} />
         </ol>

@@ -4,7 +4,7 @@ import type { CardShopsView, ShopLineData } from '@/server/catalogue/shop-lines'
 
 import { toIllustrationKey } from './CategoryIllustration';
 import { fitMarkKind } from './FitMark';
-import { CARD_LINES_SHOWN, type ListingCardProps, type ListingCardTag } from './ListingCard';
+import { linesFolded, type ListingCardProps, type ListingCardTag } from './ListingCard';
 import { oilRowTags, perLitreCopy, type OilRowFormat, type OilRowTranslator } from './oil-row-copy';
 import type { ShopLineProps } from './ShopLine';
 
@@ -138,7 +138,7 @@ export function listingCardProps(
 ): ListingCardContent {
   const { t, tProduct } = copy;
   const title = product.title;
-  const left = shops.lines.length - CARD_LINES_SHOWN;
+  const left = linesFolded(shops.lines.length);
   return {
     href: copy.productHref(product.slug),
     title,
