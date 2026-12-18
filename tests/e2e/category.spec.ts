@@ -45,8 +45,10 @@ const PER_LITRE_LEADERS = [
 // card's shape, not every option or every card. The brand to choose is the fixture's DEMO_OIL_BRAND, found in the
 // panel by name after 5W-30 is chosen: the group offers only a brand that still holds a product, so the option is
 // there because one of its products holds 5W-30, and its count is read from the option and is the number of cards the
-// choice must leave. The browser does not open the phone sheet, the 1023 and 1024 boundary, the one-brand state or
-// the page with script off; those are unit and integration (tests/unit/category-filters-components.test.ts,
+// choice must leave. US-17.9 (point 3): at its end the window is set to 390 wide and the phone sheet is opened by
+// "Filtros": the title holds the focus, Tab walks every control of the sheet and once more with the focus never on the
+// page behind it, and Escape returns the focus to "Filtros". The browser does not test the sheet's look, the 1023 and
+// 1024 boundary, the one-brand state or the page with script off; those are unit and integration (tests/unit/category-filters-components.test.ts,
 // tests/integration/category-filters.test.ts) and the ux-review screens. S19.12 (AC 57, D-16 A10): the demo list has
 // several shops, so the shop strip leads the results and the Tienda group ends the column; the journey ends with one
 // press on a strip card, which puts the shop in the address and draws the bar. S17.7 (D-22): the Precio group leads the
@@ -388,5 +390,34 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7, S17.7
     await expect(bar.locator('p')).toHaveText(t('shopBar', { shops: shopName }));
     await expect(bar.getByTestId('category-shop-bar-clear')).toHaveText(messages.Category.shopBarClear);
     await expect(sheetButton).toHaveText(t('filtersButtonCount', { count: 1 }));
+
+    // US-17.9 (AC 12, 13, 14): on a phone the sheet is a modal dialog. Opening puts the focus on its title; Tab walks
+    // its own controls, "Cerrar" first, and one Tab past the last leaves the focus on no control of the page behind;
+    // Escape closes it and the focus is back on "Filtros". The number of Tabs comes
+    // from the sheet's own controls, and every wait is on a focus state.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(sheetButton).toBeVisible();
+    await sheetButton.click();
+    await expect(sheet).toBeVisible();
+    const sheetTitle = sheet.getByRole('heading', { level: 2, name: messages.Category.filtersLabel });
+    await expect(sheetTitle).toBeFocused();
+    const stops = await sheet.evaluate(
+      (node) =>
+        [...node.querySelectorAll('a[href], button, input:not([type="hidden"]), summary')].filter(
+          (control) => control.getAttribute('tabindex') !== '-1' && control.checkVisibility(),
+        ).length,
+    );
+    expect(stops).toBeGreaterThan(1);
+    const focusedOnPage = page.locator(':focus');
+    const focusedInSheet = sheet.locator(':focus');
+    for (let step = 0; step < stops; step += 1) {
+      await page.keyboard.press('Tab');
+      await expect(focusedInSheet).toHaveCount(1);
+    }
+    await page.keyboard.press('Tab');
+    await expect(focusedOnPage).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(sheetButton).toBeFocused();
   });
 });

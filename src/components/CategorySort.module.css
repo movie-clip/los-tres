@@ -1,6 +1,7 @@
 /* The sort switch (S19.5, row A-4): a bordered row of link segments on the
    page canvas. From 40rem the segments wrap inside it at a narrow zoom; below
-   40rem they stay on one row and the toolbar scrolls sideways. */
+   40rem they stay on one row inside the toolbar's sort window, which scrolls
+   sideways (US-17.9). */
 .switch {
   box-sizing: border-box;
   max-width: 100%;
@@ -74,8 +75,21 @@
   outline-offset: var(--focus-offset);
 }
 
+/* Below 40rem the box is as wide as its sorts, so its border encloses the last
+   one; the window around it cuts it. A chosen sort that is not the first is the
+   window's starting scroll target, so it is in view at load without script where
+   the browser supports it (US-17.9 AC 3). */
 @media (max-width: 39.99rem) {
+  .switch {
+    width: max-content;
+    max-width: none;
+  }
+
   .list {
     flex-wrap: nowrap;
+  }
+
+  .item:not(:first-child):has(> .segment[aria-current='true']) {
+    scroll-initial-target: nearest;
   }
 }

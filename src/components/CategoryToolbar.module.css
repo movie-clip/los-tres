@@ -26,15 +26,21 @@
   }
 }
 
-/* Below 40rem: one row that scrolls sideways inside itself. The padding and the
-   equal negative margin keep the focus ring of the first and last control
-   inside the scroller while the content edge stays on the page column. The
-   plain count is not drawn. */
+/* The sort window: from 40rem it draws no box, and the switch is the toolbar's
+   own item as before. */
+.sortWindow {
+  display: contents;
+}
+
+/* Below 40rem (US-17.9, option A): one row that does not scroll. "Filtros" is
+   pinned at the start and the sorts scroll sideways in their own window beside
+   it. The toolbar's padding and equal negative margin keep its height; the
+   window's own padding and equal negative margin keep the focus ring of every
+   sort inside the window. The plain count is not drawn. */
 @media (max-width: 39.99rem) {
   .toolbar {
     flex-wrap: nowrap;
     justify-content: flex-start;
-    overflow-x: auto;
     margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) calc(var(--space-2) - var(--space-1));
     padding: var(--space-1);
   }
@@ -43,7 +49,27 @@
     flex: none;
   }
 
+  .toolbar > .sortWindow {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    margin: calc(-1 * var(--space-1));
+    padding: var(--space-1);
+  }
+
   .toolbar .count {
     display: none;
+  }
+}
+
+/* Below 22rem: "Filtros" alone on the first row, the sort window on the next. */
+@media (max-width: 21.99rem) {
+  .toolbar {
+    flex-wrap: wrap;
+  }
+
+  .toolbar > .sortWindow {
+    flex-basis: 100%;
   }
 }
