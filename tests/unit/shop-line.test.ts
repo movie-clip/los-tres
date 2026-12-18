@@ -248,3 +248,83 @@ describe('ProductShops: the block (AC 16, 17, 19, 29)', () => {
     expect(html.indexOf('shops-note')).toBeGreaterThan(html.lastIndexOf('offer-row'));
   });
 });
+
+// US-20.7 ACs 16 to 18, 21 (D-4, D-5): the shop button of the large line reads on one line, ends in an ellipsis
+// when the name is too long, and every button of a product has one width (the list, each item and each line share
+// four columns by subgrid, the button column as wide as the widest label). Read from the sheets as text; the sizes
+// are the ux-review's. Every rule of the change sits under the large size, so the compact line is not touched.
+describe('the large shop button: one line, one width (US-20.7 ACs 16 to 18, 21)', () => {
+  const text = (file: string) =>
+    readFileSync(file, 'utf8')
+      .replace(/\r\n/g, '\n')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+  const LINE = text('src/components/ShopLine.module.css');
+  const SHOPS = text('src/components/ProductShops.module.css');
+  /** Every innermost rule as [its at-rule path, selector, body]. */
+  const rules = (css: string) => {
+    const found: { path: string[]; selector: string; body: string }[] = [];
+    const stack: string[] = [];
+    let head = '';
+    for (const char of css) {
+      if (char === '{') {
+        stack.push(head.trim());
+        head = '';
+      } else if (char === '}') {
+        const selector = stack.pop() ?? '';
+        if (!selector.startsWith('@') && head.trim() !== '') found.push({ path: [...stack], selector, body: head });
+        head = '';
+      } else head += char;
+    }
+    return found;
+  };
+  const bodyOf = (css: string, selector: string, path: string[]) =>
+    rules(css).find((rule) => rule.selector === selector && rule.path.join(' | ') === path.join(' | '))?.body ?? null;
+  const WIDE = '@media not all and (max-width: 40rem)';
+  const SUBGRID = '@supports (grid-template-columns: subgrid)';
+  const LARGE = "[data-size='large']";
+
+  it('keeps the label of a large button on one line, cut with an ellipsis at 15rem, the full width on a phone', () => {
+    const label = bodyOf(LINE, `.line${LARGE} .label`, []) ?? '';
+    expect(label).toMatch(/display:\s*block/);
+    expect(label).toMatch(/white-space:\s*nowrap/);
+    expect(label).toMatch(/overflow:\s*hidden/);
+    expect(label).toMatch(/text-overflow:\s*ellipsis/);
+    expect(label).toMatch(/max-width:\s*15rem/);
+    expect(bodyOf(LINE, `.line${LARGE} .label`, ['@media (max-width: 40rem)'])).toMatch(/max-width:\s*100%/);
+  });
+
+  it('caps the label at 10rem in the band between 56.25rem and 64rem', () => {
+    expect(bodyOf(LINE, `.line${LARGE} .label`, ['@media not all and (max-width: 56.25rem)', '@media (max-width: 63.99rem)'])).toMatch(
+      /max-width:\s*10rem/,
+    );
+  });
+
+  it('shares the four columns from the list to each line by subgrid above 40rem, the button column sized by its widest label', () => {
+    const list = bodyOf(SHOPS, '.list', [SUBGRID, WIDE]) ?? '';
+    expect(list).toMatch(/grid-template-columns:\s*calc\(3rem \+ var\(--card-padding\) \+ 1px\) minmax\(0, 1fr\) 8\.5rem auto;/);
+    expect(list).toMatch(/column-gap:\s*var\(--space-2\)/);
+    for (const [css, selector] of [
+      [SHOPS, '.row'],
+      [LINE, `.line${LARGE}`],
+    ] as const) {
+      const body = bodyOf(css, selector, [SUBGRID, WIDE]) ?? '';
+      expect(body, selector).toMatch(/grid-template-columns:\s*subgrid/);
+      expect(body, selector).toMatch(/grid-column:\s*1 \/ -1/);
+    }
+    // At least 10rem wide above a phone; without subgrid the line keeps its fixed 10rem button column.
+    expect(bodyOf(LINE, `.line${LARGE} .go`, [WIDE])).toMatch(/min-width:\s*10rem/);
+    expect(bodyOf(LINE, `.line${LARGE}`, [])).toMatch(/grid-template-columns:\s*3rem minmax\(0, 1fr\) 8\.5rem 10rem/);
+  });
+
+  it('writes every rule of the change under the large size: the shared button and label rules stay as they were', () => {
+    for (const rule of rules(LINE)) {
+      if (/subgrid|ellipsis|15rem/.test(rule.body) || rule.path.some((at) => at.includes('not all'))) {
+        expect(rule.selector, rule.selector).toContain(LARGE);
+      }
+      expect(rule.selector.includes("[data-size='compact']") && /subgrid|ellipsis|15rem/.test(rule.body)).toBe(false);
+    }
+    // The shared label keeps its two-line clamp (the compact line's), and the shared button its zero minimum.
+    expect(bodyOf(LINE, '.label', [])).toMatch(/-webkit-line-clamp:\s*2/);
+    expect(bodyOf(LINE, '.go', [])).toMatch(/min-width:\s*0;/);
+  });
+});

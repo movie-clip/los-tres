@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import { Breadcrumb } from '@/components/Breadcrumb';
 import type { ProductAttributeRow } from '@/components/ProductAttributes';
-import { ProductDescription } from '@/components/ProductDescription';
+import { isShortDescription, ProductDescription, SHORT_DESCRIPTION_MAX } from '@/components/ProductDescription';
 import { FactPrice, ProductHero, type ProductTag } from '@/components/ProductHero';
+import { ProductTitle } from '@/components/ProductTitle';
 
 // The display components take finished strings only (C-12, C-13). These
 // cover the branches the e2e cannot reach with the demo data.
@@ -19,8 +20,6 @@ const FACTS: ProductAttributeRow[] = [
 function details(props: Partial<Parameters<typeof ProductHero>[0]> = {}) {
   return renderToStaticMarkup(
     createElement(ProductHero, {
-      title: 'Titulo de prueba',
-      brand: null,
       imageLabel: 'Sin imagen',
       illustration: 'filtros-de-aceite',
       tags: null,
@@ -32,23 +31,17 @@ function details(props: Partial<Parameters<typeof ProductHero>[0]> = {}) {
 }
 
 describe('ProductHero, the product card (S19.13)', () => {
-  it('renders one h1 with the title and the labelled image placeholder', () => {
+  // US-20.7 AC 3: the card holds the image, the tags and the facts; the brand and the h1 are the title block's.
+  it('renders the labelled image placeholder and no heading and no brand line', () => {
     const html = details();
-    expect(html.match(/<h1\b/g)).toHaveLength(1);
-    expect(html).toContain('>Titulo de prueba</h1>');
+    expect(html).not.toMatch(/<h[1-6]\b/);
+    expect(html).not.toContain('product-brand');
     expect(html).toContain('role="img"');
     expect(html).toContain('aria-label="Sin imagen"');
     expect(html).toContain('data-testid="product-card"');
   });
 
-  it('shows the brand line above the title when a brand exists and none when it is null', () => {
-    const withBrand = details({ brand: 'MarcaDemo' });
-    expect(withBrand).toMatch(/data-testid="product-brand"[^>]*>MarcaDemo</);
-    expect(withBrand.indexOf('product-brand')).toBeLessThan(withBrand.indexOf('<h1'));
-    expect(details({ brand: null })).not.toContain('product-brand');
-  });
-
-  it('draws only the image and the title when there are no tags and no facts: no list, no disclosure', () => {
+  it('draws only the image when there are no tags and no facts: no list, no disclosure', () => {
     expect(details()).not.toMatch(/<ul\b|<dl\b|<details\b/);
   });
 
@@ -90,6 +83,26 @@ describe('ProductHero, the product card (S19.13)', () => {
     expect(renderToStaticMarkup(createElement(FactPrice, null, '11,49 €'))).toMatch(/^<strong class="[^"]+">11,49 €<\/strong>$/);
   });
 });
+// US-20.7 ACs 2, 5: the title block, the brand above the page's one h1; no brand, no empty line.
+describe('ProductTitle, the title block (US-20.7)', () => {
+  const title = (brand: string | null) => renderToStaticMarkup(createElement(ProductTitle, { title: 'Titulo de prueba', brand }));
+
+  it('draws the brand above the one h1 holding the title', () => {
+    const html = title('MarcaDemo');
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).toContain('>Titulo de prueba</h1>');
+    expect(html).toMatch(/data-testid="product-brand"[^>]*>MarcaDemo</);
+    expect(html.indexOf('product-brand')).toBeLessThan(html.indexOf('<h1'));
+    expect(html).toContain('data-testid="product-title"');
+  });
+
+  it('draws no brand element at all when the brand is null', () => {
+    const html = title(null);
+    expect(html).not.toContain('product-brand');
+    expect(html).toMatch(/^<div\b[^>]*><h1\b/);
+  });
+});
+
 describe('Breadcrumb (S11.5)', () => {
   const items = [
     { name: 'Mantenimiento del coche', href: '/categoria/mantenimiento-del-coche' },
@@ -134,6 +147,43 @@ describe('Breadcrumb (S11.5)', () => {
     const html = renderToStaticMarkup(createElement(Breadcrumb, { label: 'Ruta', items }));
     expect(html).not.toContain('aria-current');
     expect(html.match(/<li\b/g)).toHaveLength(2);
+  });
+
+  // US-20.7 ACs 22, 25, 26 (D-5): the product page's variant adds one class to the nav and nothing else; without
+  // the prop (the category page) the markup is the same as before, one class on the nav.
+  it('adds one class to the nav for the trailing-separator variant, and changes nothing else of the markup', () => {
+    const props = { label: 'Ruta', items, current: 'Filtro' };
+    const plain = renderToStaticMarkup(createElement(Breadcrumb, props));
+    const trailing = renderToStaticMarkup(createElement(Breadcrumb, { ...props, trailingSeparator: true }));
+    const navClass = (html: string) => /^<nav\b[^>]*class="([^"]*)"/.exec(html)?.[1] ?? '';
+    expect(navClass(plain).split(' ')).toHaveLength(1);
+    expect(navClass(trailing).split(' ')).toHaveLength(2);
+    expect(navClass(trailing).startsWith(`${navClass(plain)} `)).toBe(true);
+    expect(trailing.replace(navClass(trailing), navClass(plain))).toBe(plain);
+    expect(renderToStaticMarkup(createElement(Breadcrumb, { ...props, trailingSeparator: false }))).toBe(plain);
+  });
+});
+
+// US-20.7 ACs 13, 15 (D-9): a short description, 120 characters or fewer once its ends are trimmed and with no
+// line break, goes in the right column; any other is long and keeps its own full-width card.
+describe('the short-description rule (US-20.7, D-9)', () => {
+  const of = (length: number) => 'a'.repeat(length);
+
+  it('draws the line at 120 characters', () => {
+    expect(SHORT_DESCRIPTION_MAX).toBe(120);
+    expect(isShortDescription(of(120))).toBe(true);
+    expect(isShortDescription(of(121))).toBe(false);
+    expect(isShortDescription('Una frase corta.')).toBe(true);
+  });
+
+  it('trims the ends before counting', () => {
+    expect(isShortDescription(`  ${of(120)}\n `)).toBe(true);
+    expect(isShortDescription(` ${of(121)} `)).toBe(false);
+  });
+
+  it('makes any description with a line break inside long, however short', () => {
+    expect(isShortDescription('Uno.\nDos.')).toBe(false);
+    expect(isShortDescription('Uno.\r\nDos.')).toBe(false);
   });
 });
 

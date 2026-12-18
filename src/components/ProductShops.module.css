@@ -17,10 +17,9 @@
 .heading {
   margin: 0;
   color: var(--color-text);
-  font-size: var(--text-title);
+  font-size: var(--text-lg);
   font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-tight);
-  line-height: var(--leading-tight);
+  line-height: var(--leading-snug);
 }
 
 .count {
@@ -61,6 +60,25 @@
 
 .row {
   min-width: 0;
+}
+
+/* Above a phone (US-20.7): the list owns the four columns of its large shop lines, and
+   each item and each line take them by subgrid, so the button column is as wide as the
+   widest label and every button of the product has one width. The first column is the
+   tile plus the line's inline padding and its 1px edge. */
+@supports (grid-template-columns: subgrid) {
+  @media not all and (max-width: 40rem) {
+    .list {
+      grid-template-columns: calc(3rem + var(--card-padding) + 1px) minmax(0, 1fr) 8.5rem auto;
+      column-gap: var(--space-2);
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: subgrid;
+      grid-column: 1 / -1;
+    }
+  }
 }
 
 .block .note {

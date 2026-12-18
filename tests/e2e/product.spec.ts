@@ -136,6 +136,33 @@ test.describe('product smoke (#339)', () => {
     // No other product of the brand in its category, so no block at all: no heading, no empty list.
     await expect(page.getByRole('heading', { name: messages.Product.similarHeading })).toHaveCount(0);
 
+    // US-20.7 (ACs 2, 3, 4, 16, 18), at the desktop window: the one h1 is the title block's, outside the card, and
+    // larger than the best price; every shop button's label is one line and the buttons share one width. Elements
+    // are compared with each other, never with a pixel figure (fonts differ between machines).
+    await expect(page.locator('main h1')).toHaveCount(1);
+    await expect(page.getByTestId('product-card').locator('h1')).toHaveCount(0);
+    await expect(page.getByTestId('product-title').locator('h1')).toHaveText(DEMO_SHARED.title);
+    const sizes = await page.evaluate(() => ({
+      title: parseFloat(getComputedStyle(document.querySelector('main h1')!).fontSize),
+      price: parseFloat(getComputedStyle(document.querySelector('[data-testid="best-price"]')!.closest('div')!.querySelector('[data-testid="offer-price"]')!).fontSize),
+    }));
+    expect(sizes.title).toBeGreaterThan(sizes.price);
+    const buttons = await page.getByTestId('offer-go').evaluateAll((links) =>
+      links.map((link) => {
+        const label = link.firstElementChild as HTMLElement;
+        return {
+          width: link.getBoundingClientRect().width,
+          labelHeight: label.getBoundingClientRect().height,
+          lineHeight: parseFloat(getComputedStyle(label).lineHeight),
+        };
+      }),
+    );
+    expect(buttons).toHaveLength(DEMO_SHARED.offers.length);
+    for (const button of buttons) {
+      expect(Math.abs(button.width - buttons[0].width)).toBeLessThan(1);
+      expect(button.labelHeight).toBeLessThan(button.lineHeight * 1.5);
+    }
+
     const neighbour = DEMO_SIMILAR.neighbour;
     // The row: the reference, "Desde" with the lowest price, and the chip counting shops (not offers).
     const neighbourText = source(
@@ -200,6 +227,20 @@ test.describe('product smoke (#339)', () => {
       `,
     );
     await expect(page.getByTestId('product-facts-toggle')).toBeVisible();
+    // US-20.7 ACs 22, 23: on a phone no breadcrumb crumb is led by a separator (each chevron ends the crumb before
+    // it), and the current crumb is not drawn but is still in the page as the current page.
+    const crumbs = await page.getByTestId('breadcrumb').locator('li').evaluateAll((items) =>
+      items.map((item) => ({
+        before: getComputedStyle(item, '::before').content,
+        width: item.getBoundingClientRect().width,
+        current: item.querySelector('[aria-current="page"]') !== null,
+      })),
+    );
+    expect(crumbs.length).toBeGreaterThan(1);
+    for (const crumb of crumbs) expect(crumb.before).toBe('none');
+    expect(crumbs.filter((crumb) => crumb.current)).toHaveLength(1);
+    expect(crumbs.find((crumb) => crumb.current)?.width).toBeLessThanOrEqual(1);
+    await expect(page.getByTestId('breadcrumb').locator('[aria-current="page"]')).toHaveText(DEMO_SIMILAR.title);
     const line = page.locator(`#${BEST_LINE_ID}`);
     await expect(line).toHaveCount(1);
     const lineHref = await line.getByTestId('offer-go').getAttribute('href');

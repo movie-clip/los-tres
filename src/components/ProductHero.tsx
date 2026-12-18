@@ -18,9 +18,6 @@ export type ProductTag = {
 };
 
 export type ProductHeroProps = {
-  title: string;
-  /** Null renders no brand line. */
-  brand: string | null;
   imageLabel: string;
   /** The product's category drawing: its own, or the generic one. */
   illustration: IllustrationKey;
@@ -65,25 +62,20 @@ function Tag({ tag }: { tag: ProductTag }) {
 }
 
 /**
- * The product card (S19.13): image, brand, title, tags, then the facts. The wide form
+ * The product card (S19.13): image, tags, then the facts; the brand and the h1 are the
+ * page's title block above the columns (US-20.7, ProductTitle). The wide form
  * lists the facts; the compact form (56.25rem and narrower) puts the same list behind
  * one native disclosure. Each form is not drawn in the other's range, so only one is
  * read. Display strings only: the page builds every tag and fact.
  */
-export function ProductHero({ title, brand, imageLabel, illustration, tags, facts, factsToggle }: ProductHeroProps) {
+export function ProductHero({ imageLabel, illustration, tags, facts, factsToggle }: ProductHeroProps) {
   return (
     <section className={styles.card} data-testid="product-card">
       <div className={styles.head}>
         <div className={styles.image}>
           <ImagePlaceholder label={imageLabel} illustration={illustration} />
         </div>
-        <div className={styles.titleBlock}>
-          {brand !== null ? (
-            <span className={styles.brand} data-testid="product-brand">
-              {brand}
-            </span>
-          ) : null}
-          <h1 className={styles.title}>{title}</h1>
+        <div className={styles.tagsBlock}>
           {tags !== null ? (
             <ul className={styles.tags} aria-label={tags.label} data-testid="product-tags">
               {tags.items.map((tag) => (
