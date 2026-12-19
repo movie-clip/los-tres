@@ -1,4 +1,4 @@
-/* The theme switch (issue 398): a 44 by 44 outline button on the header frame. Hidden until
+/* The theme switch (issue 398): a 44 by 44 outline circle on the header frame. Hidden until
    the head script has set `data-theme` on html, so with script its space is held from the
    first paint and nothing moves at hydration, and with no script it is absent with no gap. */
 .switch {
@@ -14,7 +14,7 @@
   height: var(--tap-target);
   padding: 0;
   border: 1px solid var(--color-on-frame-muted);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-on-frame);
   cursor: pointer;

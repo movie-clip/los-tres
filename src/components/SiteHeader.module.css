@@ -1,11 +1,11 @@
-/* The ink bar runs edge to edge with a 3px amber rule on its top edge and a hairline
-   under it on every page; the content sits in the same column as `.page`. The row
-   between the two lines is 52 px: the 44 px controls and a quarter step above and
-   below (issue 399). */
+/* The ink bar runs edge to edge with a 3px amber rule on its top edge and no line
+   under it (S20.12); the content sits in the same column as `.page`. The row under
+   the rule is 52 px: the 44 px controls and a quarter step above and below (issue
+   399). The 1px bottom padding is the width of the hairline it replaces, so the
+   header stays 56 px. */
 .header {
-  padding: 0;
+  padding: 0 0 1px;
   border-top: 3px solid var(--color-accent);
-  border-bottom: 1px solid var(--color-on-frame-line);
   background: var(--color-frame);
 }
 

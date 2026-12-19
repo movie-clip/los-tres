@@ -78,6 +78,12 @@
   cursor: pointer;
 }
 
+/* The Secondary is a pill here (S20.12). Two classes, so it wins over the composed
+   shape whatever the sheet order; the shared Secondary elsewhere keeps its shape. */
+.head .close {
+  border-radius: var(--radius-pill);
+}
+
 /* The body scrolls on its own; the card padding leaves room for the focus rings. */
 .body {
   flex: 1 1 auto;
