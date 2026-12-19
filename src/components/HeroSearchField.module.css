@@ -189,7 +189,7 @@ input:not(:placeholder-shown) ~ .keyCap {
 .amount {
   color: var(--color-price);
   font-size: var(--text-lg);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-price);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

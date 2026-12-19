@@ -154,14 +154,22 @@ const RAW_COLOUR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/i;
 const MOTION_EXCEPTION = {
   file: 'src/components/BestPriceBar.module.css',
   query: '(prefers-reduced-motion: no-preference)',
+  rules: ['transition', 'transform'],
 };
+// S20.11 (AC 21 to 24, Q5): the second and last exception, the 140 ms colour rule of globals.css, in the same query.
+// It may write transition only: transform stays flagged inside its block, and its content is pinned by
+// globalMotionProblems below.
+const GLOBAL_MOTION_EXCEPTION = { file: GLOBALS, query: MOTION_EXCEPTION.query, rules: ['transition'] };
+const MOTION_EXCEPTIONS = [MOTION_EXCEPTION, GLOBAL_MOTION_EXCEPTION];
 const MOTION_RULES = new Set(['transition', 'transform']);
 
-/** The line numbers of the exception's one block (its `@media` line to its closing brace), or none. */
-function motionExceptionLines({ file, text }: CssFile): Set<number> {
-  if (file !== MOTION_EXCEPTION.file) return new Set();
+/** The line numbers of a file's one exception block (its `@media` line to its closing brace), or none. */
+function motionExceptionLines({ file, text }: CssFile, rule?: string): Set<number> {
+  const exception = MOTION_EXCEPTIONS.find((entry) => entry.file === file);
+  if (exception === undefined) return new Set();
+  if (rule !== undefined && !exception.rules.includes(rule)) return new Set();
   const found = blocks(text).filter(
-    (block) => block.parents.length === 0 && block.selector === `@media ${MOTION_EXCEPTION.query}`,
+    (block) => block.parents.length === 0 && block.selector === `@media ${exception.query}`,
   );
   if (found.length !== 1) return new Set();
   const lineAt = (offset: number) => text.slice(0, offset).split('\n').length;
@@ -173,7 +181,7 @@ function motionExceptionLines({ file, text }: CssFile): Set<number> {
 /** Rule 1: no motion, shadow or viewport-width anywhere, but for the one motion exception. */
 function forbiddenHits(files: CssFile[]): Hit[] {
   return FORBIDDEN_PROPERTIES.flatMap(([rule, pattern]) =>
-    scan(files, rule, pattern, () => true, MOTION_RULES.has(rule) ? motionExceptionLines : undefined),
+    scan(files, rule, pattern, () => true, MOTION_RULES.has(rule) ? (entry) => motionExceptionLines(entry, rule) : undefined),
   );
 }
 
@@ -222,6 +230,33 @@ function undefinedTokenReads(files: CssFile[], globals: string): Hit[] {
   return hits;
 }
 
+/** The one colour rule the globals exception holds, as text: what it selects and declares. */
+const GLOBAL_MOTION_SELECTOR = 'a, button, summary, label, input, select';
+const GLOBAL_MOTION_DECLARATIONS = [
+  'transition-property: background-color, border-color, color',
+  'transition-duration: var(--motion-duration)',
+  'transition-timing-function: var(--motion-ease)',
+];
+
+/** What is wrong with the 140 ms rule of a globals stylesheet, one line per problem; empty when it holds. */
+function globalMotionProblems(text: string): string[] {
+  const all = blocks(text);
+  const media = `@media ${GLOBAL_MOTION_EXCEPTION.query}`;
+  const queries = all.filter((block) => block.parents.length === 0 && block.selector === media);
+  if (queries.length !== 1) return [`expected one top-level ${media}, found ${queries.length}`];
+  const inside = all.filter((block) => block.parents.join('|') === media);
+  if (inside.length !== 1) return [`expected one rule inside the query, found ${inside.length}`];
+  const [rule] = inside;
+  const problems: string[] = [];
+  if (rule.selector !== GLOBAL_MOTION_SELECTOR) problems.push(`selects ${rule.selector}`);
+  const declarations = rule.body
+    .split(';')
+    .map((part) => squash(part).replace(/\s*:\s*/, ': '))
+    .filter((part) => part !== '');
+  if (declarations.join('\n') !== GLOBAL_MOTION_DECLARATIONS.join('\n')) problems.push(`declares ${declarations.join('; ')}`);
+  return problems;
+}
+
 const describeHits = (hits: Hit[]) => hits.map((h) => `${h.file}:${h.line} [${h.rule}] ${h.text}`);
 
 describe('S11.1 styling rules on the real stylesheets', () => {
@@ -238,7 +273,7 @@ describe('S11.1 styling rules on the real stylesheets', () => {
     expect(describeHits(forbiddenHits(files))).toEqual([]);
   });
 
-  it('names exactly one motion exception, and the bar module uses it (S19.13, AC 44)', () => {
+  it('names exactly two motion exceptions, the bar module and the globals colour rule (S19.13 AC 44, S20.11 AC 24)', () => {
     const bar = files.find((f) => f.file === MOTION_EXCEPTION.file);
     expect(bar).toBeDefined();
     const exempt = motionExceptionLines(bar ?? { file: '', text: '' });
@@ -248,7 +283,20 @@ describe('S11.1 styling rules on the real stylesheets', () => {
     expect(unexempted.map((h) => h.rule).sort()).toEqual(['transform', 'transform', 'transition']);
     expect(unexempted.every((h) => exempt.has(h.line))).toBe(true);
     // No other file has any exempt line.
-    expect(files.filter((f) => motionExceptionLines(f).size > 0).map((f) => f.file)).toEqual([MOTION_EXCEPTION.file]);
+    expect(files.filter((f) => motionExceptionLines(f).size > 0).map((f) => f.file).sort()).toEqual(
+      [MOTION_EXCEPTION.file, GLOBALS].sort(),
+    );
+  });
+
+  it('holds one 140 ms colour rule in globals, inside the no-preference query, colour properties only (S20.11 AC 21 to 24)', () => {
+    const text = globals?.text ?? '';
+    expect(globalMotionProblems(text)).toEqual([]);
+    const light = readSet(tokenBlocks(text).light[0]).declarations;
+    expect(light).toContainEqual(['--motion-duration', '140ms']);
+    // The globals block lets transition through and nothing else: transform, box-shadow and animation stay flagged.
+    const exempt = motionExceptionLines({ file: GLOBALS, text }, 'transition');
+    expect(exempt.size).toBeGreaterThan(0);
+    expect(motionExceptionLines({ file: GLOBALS, text }, 'transform').size).toBe(0);
   });
 
   it('has no hex, rgb() or hsl() colour in any module, and none outside the three token blocks in globals', () => {
@@ -291,6 +339,51 @@ describe('S11.1 style rules fail on a broken stylesheet (in-memory cases)', () =
   const MOTION_BLOCK =
     '@media (prefers-reduced-motion: no-preference) {\n  .bar {\n    transition: transform 160ms;\n  }\n  .bar[data-shown=\'false\'] {\n    transform: translateY(100%);\n  }\n}\n';
   const barCss = (text: string): CssFile[] => [{ file: MOTION_EXCEPTION.file, text }];
+
+  // S20.11: the globals colour rule, on in-memory stylesheets.
+  const COLOUR_BLOCK =
+    '@media (prefers-reduced-motion: no-preference) {\n  a,\n  button,\n  summary,\n  label,\n  input,\n  select {\n    transition-property: background-color, border-color, color;\n    transition-duration: var(--motion-duration);\n    transition-timing-function: var(--motion-ease);\n  }\n}\n';
+  const globalsCss = (text: string): CssFile[] => [{ file: GLOBALS, text }];
+
+  it('lets globals write the colour rule inside its one reduced-motion block, and pins its content', () => {
+    expect(styleViolations(globalsCss(`${globals}${COLOUR_BLOCK}`))).toEqual([]);
+    expect(globalMotionProblems(`${globals}${COLOUR_BLOCK}`)).toEqual([]);
+  });
+
+  it('flags the colour rule in a module, and in globals outside its query', () => {
+    expect(styleViolations(modCss(COLOUR_BLOCK)).map((h) => h.rule)).toEqual(['transition', 'transition', 'transition']);
+    const bare = COLOUR_BLOCK.replace('@media (prefers-reduced-motion: no-preference) {\n', '').replace(/}\n$/, '');
+    expect(styleViolations(globalsCss(`${globals}${bare}`)).map((h) => h.rule)).toEqual(['transition', 'transition', 'transition']);
+    expect(globalMotionProblems(`${globals}${bare}`)).not.toEqual([]);
+  });
+
+  it.each([
+    ['transform', 'transform: scale(1.02);'],
+    ['box-shadow', 'box-shadow: none;'],
+    ['animation', 'animation: none;'],
+  ])('still flags %s inside the globals block', (rule, declaration) => {
+    const css = COLOUR_BLOCK.replace('transition-duration: var(--motion-duration);', `transition-duration: var(--motion-duration);\n    ${declaration}`);
+    expect(styleViolations(globalsCss(`${globals}${css}`)).map((h) => h.rule)).toEqual([rule]);
+  });
+
+  it.each([
+    ['a size property', 'transition-property: background-color, border-color, color, width;'],
+    ['padding', 'transition-property: padding;'],
+    ['all', 'transition-property: all;'],
+  ])('fails a globals rule that transitions %s', (_name, declaration) => {
+    const css = COLOUR_BLOCK.replace('transition-property: background-color, border-color, color;', declaration);
+    expect(globalMotionProblems(`${globals}${css}`)).toEqual([expect.stringMatching(/^declares /)]);
+  });
+
+  it('fails a second rule, a margin, or another selector in the globals block', () => {
+    const second = COLOUR_BLOCK.replace(/}\n$/, '  .x {\n    margin: 0;\n  }\n}\n');
+    expect(globalMotionProblems(`${globals}${second}`)).toEqual(['expected one rule inside the query, found 2']);
+    const margin = COLOUR_BLOCK.replace('transition-duration: var(--motion-duration);', 'transition-duration: var(--motion-duration);\n    margin: 0;');
+    expect(globalMotionProblems(`${globals}${margin}`)).toEqual([expect.stringMatching(/^declares /)]);
+    const div = COLOUR_BLOCK.replace('  select {', '  select,\n  div {');
+    expect(globalMotionProblems(`${globals}${div}`)).toEqual([expect.stringMatching(/^selects /)]);
+    expect(globalMotionProblems(globals)).toEqual(['expected one top-level @media (prefers-reduced-motion: no-preference), found 0']);
+  });
 
   it('lets the bar module write motion inside its one reduced-motion block', () => {
     expect(styleViolations(barCss(`.bar {\n  display: none;\n}\n${MOTION_BLOCK}`))).toEqual([]);
@@ -781,6 +874,23 @@ describe('#398 contrast floors, both schemes', () => {
       ],
     };
     expect(contrastProblems(set, [['--color-muted', '--color-bg', TEXT]])).toEqual([]);
+  });
+});
+
+// S20.11 (AC 4): the surface-on-canvas tone step. S20.12 to S20.15 remove card outlines and rely on this step to
+// set a panel off the page, so it is pinned in all three blocks to two decimals (1.09 light and 1.08 dark before).
+describe('S20.11 the surface-on-canvas tone step', () => {
+  const globals = srcCss().find((f) => f.file === GLOBALS)?.text ?? '';
+  const sets = tokenBlocks(globals);
+
+  it.each([
+    ['light', 'light'],
+    ['dark', 'dark'],
+    ['dark, the no-script media copy', 'media'],
+  ] as const)('is 1.16 to two decimals in %s', (_label, name) => {
+    expect(sets[name]).toHaveLength(1);
+    const set = readSet(sets[name][0]);
+    expect(contrast(colourOf(set, '--color-bg'), colourOf(set, '--color-canvas')).toFixed(2)).toBe('1.16');
   });
 });
 

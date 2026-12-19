@@ -108,6 +108,8 @@ Dark scheme: add `--color-scheme=dark` to `npx playwright screenshot`, or `color
 
 To see the configured legal pages export fake `OWNER_NAME`, `OWNER_NIF`, `OWNER_ADDRESS`, `CONTACT_EMAIL` (and `OWNER_REGISTRY`, empty or set) in the shell, run `docker compose up -d app`, then unset and run it again; the host `.env` `OWNER_*` are blank so `/aviso-legal` and `/privacidad` return 500 until then.
 
+Cards per viewport height is viewport height x n / (sum of card heights + 14 x (n - 1)); it reproduces the L0 floors 2.64, 2.67, 2.82, 3.33, 3.35 and 3.56 exactly. A parent commit rebuilt with `next build --webpack` reproduces the first-card tops 635.0, 591.5, 519.0 and 513.6.
+
 `elementFromPoint` returns null for points outside the viewport; scroll each line into view before a hit test.
 
 In Git Bash a URL path argument that starts with `/` given to a node script is rewritten to a Windows path (`C:/Program Files/Git/...`): pass it without the leading slash and add the slash in the script.

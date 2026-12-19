@@ -208,7 +208,7 @@
   color: var(--color-price);
   font-size: 1.375rem;
   font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-price);
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-tight);
   text-align: right;

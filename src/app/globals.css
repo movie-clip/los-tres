@@ -3,11 +3,11 @@
 
   /* surfaces */
   --color-bg: #ffffff;
-  --color-canvas: #f4f5f7;
+  --color-canvas: #eceef2;
   --color-ink: #15181d;
   --color-chip-bg: #e9ebef;
   --color-chip-text: #3b414a;
-  --color-tile-bg: #f4f5f7;
+  --color-tile-bg: #eceef2;
 
   /* text */
   --color-text: #1a1a1a;
@@ -64,13 +64,19 @@
   --grid-gap: 0.5rem;
   --content-width: 72rem;
   --tap-target: 2.75rem;
+  /* S20.11: section spacing (40 px at 390, 72 px at 1280) and wide-panel padding (about 21 px at 390, 32 px at 1280) */
+  --space-section: clamp(2.5rem, max(1.6rem + 3.6vw, 6.667vw - 13.33px), 5rem);
+  --space-panel: clamp(1.25rem, 0.9rem + 1.6vw, 2rem);
 
   /* radius */
-  --radius-sm: 0.125rem;
-  --radius-md: 0.25rem;
-  --radius-lg: 0.375rem;
-  --radius-pill: 0.25rem;
-  --radius: var(--radius-md);
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1.5rem;
+  /* the wide low panels: 24 px at 390, 40 px from 1200 */
+  --radius-xl: clamp(1.5rem, 1rem + 2vw, 2.5rem);
+  --radius-pill: 999px;
+  /* the admin's corner, a value of its own */
+  --radius: 0.25rem;
 
   /* focus */
   --focus-ring: 3px solid var(--color-focus);
@@ -87,14 +93,27 @@
   --text-xl: 1.75rem;
   --text-price: 1.5rem;
   --text-title: clamp(1.375rem, 1.21rem + 0.674vw, 1.75rem);
-  --text-display: clamp(1.875rem, 1.546rem + 1.348vw, 2.625rem);
-  --leading-tight: 1.15;
+  /* the home title: 38 px at 390, 60 px at 1280 */
+  --text-display: clamp(2.25rem, 1.7rem + 2.8vw, 3.75rem);
+  /* the product title keeps its size (S20.11 AC 19) */
+  --text-product-title: clamp(1.875rem, 1.546rem + 1.348vw, 2.625rem);
+  /* page title 28 px to about 38 px, section title 24 px to 32 px, department and step title 20 px */
+  --text-page: clamp(1.75rem, 1.4rem + 1.2vw, 2.375rem);
+  --text-section: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+  --text-h3: 1.25rem;
+  --leading-tight: 1.1;
   --leading-snug: 1.35;
   --leading-body: 1.5;
   --weight-regular: 400;
   --weight-medium: 600;
-  --weight-bold: 700;
-  --tracking-tight: -0.015em;
+  --weight-bold: 600;
+  /* a price, and only a price, is 700 */
+  --weight-price: 700;
+  --tracking-tight: -0.02em;
+
+  /* the colour change of a hovered or pressed control */
+  --motion-duration: 140ms;
+  --motion-ease: ease-out;
 
   /* elevation: none, the owner ruled out shadows */
   --elevation-1: none;
@@ -111,12 +130,12 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --color-bg: #171a1f;
-  --color-canvas: #0f1114;
+  --color-bg: #1a1e24;
+  --color-canvas: #0c0e11;
   --color-ink: #e9ecf1;
   --color-chip-bg: #252a32;
   --color-chip-text: #d0d5dd;
-  --color-tile-bg: #0f1114;
+  --color-tile-bg: #0c0e11;
 
   --color-text: #eceef2;
   --color-muted: #a4abb6;
@@ -164,12 +183,12 @@
   :root:not([data-theme]) {
     color-scheme: dark;
 
-    --color-bg: #171a1f;
-    --color-canvas: #0f1114;
+    --color-bg: #1a1e24;
+    --color-canvas: #0c0e11;
     --color-ink: #e9ecf1;
     --color-chip-bg: #252a32;
     --color-chip-text: #d0d5dd;
-    --color-tile-bg: #0f1114;
+    --color-tile-bg: #0c0e11;
 
     --color-text: #eceef2;
     --color-muted: #a4abb6;
@@ -242,6 +261,31 @@ body > main {
 
 a {
   color: var(--color-link);
+}
+
+/* A control draws in the page's face and size, not the browser's default. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+/*
+ * S20.11 (Q5): a hovered or pressed control eases its fill, edge and text colour.
+ * Colour only: nothing moves or resizes. With reduced motion asked for, no rule applies.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  a,
+  button,
+  summary,
+  label,
+  input,
+  select {
+    transition-property: background-color, border-color, color;
+    transition-duration: var(--motion-duration);
+    transition-timing-function: var(--motion-ease);
+  }
 }
 
 .page {
