@@ -170,6 +170,8 @@ describe('the product-page breadcrumb (AC 6, 48, D-7)', () => {
     expect(lis[3]).not.toMatch(/<a\b/);
     expect(lis[3]).toMatch(/<span\b[^>]*aria-current="page"[^>]*>Filtro de prueba<\/span>/);
     expect(nav.match(/aria-current/g)).toHaveLength(1);
+    // US-20.7 AC 22: the product page draws the trailing-separator form, one more class on the nav.
+    expect(/^<nav\b[^>]*class="([^"]*)"/.exec(nav)?.[1].split(' ')).toHaveLength(2);
   });
 
   it('carries the selected car in every crumb link, home included, as the page\'s other links do', async () => {
@@ -177,6 +179,19 @@ describe('the product-page breadcrumb (AC 6, 48, D-7)', () => {
     const slug = VEHICLE_CATALOGUE[0].slug;
     const hrefs = [...navOf(await render(product())).matchAll(/href="([^"]*)"/g)].map((match) => match[1].replace(/&amp;/g, '&'));
     expect(hrefs).toEqual([`/?coche=${slug}`, `/categoria/mantenimiento-del-coche?coche=${slug}`, `/categoria/filtros-de-aceite?coche=${slug}`]);
+  });
+
+  // US-20.7 ACs 2, 3, 9: the title block (brand and the one h1) is the first thing under the breadcrumb, outside the card.
+  it('is followed by the title block, which holds the page\'s one h1, above the columns and outside the card', async () => {
+    const html = await render(product());
+    const nav = html.indexOf('data-testid="breadcrumb"');
+    const block = html.indexOf('data-testid="product-title"');
+    expect(block).toBeGreaterThan(nav);
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html.indexOf('<h1')).toBeGreaterThan(block);
+    expect(html.indexOf('<h1')).toBeLessThan(html.indexOf('data-testid="product-card"'));
+    // The block sits right after the nav, as the first child of the stack.
+    expect(html.slice(html.indexOf('</nav>', nav))).toMatch(/^<\/nav><div\b[^>]*><div\b[^>]*data-testid="product-title"/);
   });
 
   it('sits under the demo notice and above the card (AC 48)', async () => {
@@ -459,17 +474,30 @@ describe('the car in the links of the block (AC 34, 36)', () => {
   });
 });
 
-describe('the page order and the two columns (AC 1, 45, 48)', () => {
+// US-20.7 ACs 11 to 15 (D-3): the banner of every kind but "no encaja" and a short description sit in the right
+// column under the shops; "no encaja" sits between the title block and the columns; a long description keeps its
+// card after the vehicle list.
+describe('the page order and the two columns (AC 1, 45, 48; US-20.7 ACs 11 to 15)', () => {
   const FIT = { ...VEHICLE_CATALOGUE[0] };
+  const SHORT = 'b'.repeat(120);
+  const LONG = 'b'.repeat(121);
   const ORDER = [
     ['the breadcrumb', 'data-testid="breadcrumb"'],
+    ['the title block', 'data-testid="product-title"'],
     ['the card', 'data-testid="product-card"'],
     ['the shops', 'data-testid="shops"'],
     ['the fit banner', 'data-testid="fit-banner"'],
-    ['the vehicle list', 'data-testid="vehicle-list"'],
     ['the description', 'data-testid="product-description"'],
+    ['the vehicle list', 'data-testid="vehicle-list"'],
     ['the similar block', 'data-testid="similar-products"'],
   ] as const;
+  const NAMES: string[] = ORDER.map(([name]) => name);
+  /** The names with `name` moved to sit right before `before`. */
+  const moved = (names: string[], name: string, before: string) => {
+    const rest = names.filter((one) => one !== name);
+    rest.splice(rest.indexOf(before), 0, name);
+    return rest;
+  };
 
   /** The landmarks the page draws, in document order. */
   const landmarks = (html: string) =>
@@ -485,27 +513,50 @@ describe('the page order and the two columns (AC 1, 45, 48)', () => {
     return render(page);
   }
 
-  it('is breadcrumb, card, shops, then banner, vehicle list, description, block, for an oil and for a filter (AC 1, 45)', async () => {
-    for (const page of [oilProduct(), product()]) {
-      expect(landmarks(await fullPage(page)), page.slug).toEqual(ORDER.map(([name]) => name));
+  it('is breadcrumb, title, card, shops, banner, short description, vehicle list, block, for an oil and for a filter (ACs 13, 15)', async () => {
+    for (const page of [oilProduct({ description: SHORT }), product({ description: SHORT })]) {
+      expect(landmarks(await fullPage(page)), page.slug).toEqual(NAMES);
     }
   });
 
-  it('moves only the "no encaja" banner, to above the card (AC 45)', async () => {
-    const names: string[] = ORDER.map(([name]) => name).filter((name) => name !== 'the fit banner');
-    names.splice(1, 0, 'the fit banner');
-    expect(landmarks(await fullPage(oilProduct(), 'no-fit'))).toEqual(names);
+  it('draws a description of 121 characters after the vehicle list (AC 13)', async () => {
+    expect(landmarks(await fullPage(product({ description: LONG })))).toEqual(moved(NAMES, 'the description', 'the similar block'));
   });
 
-  it('closes the two columns right after the shops: the banner, the vehicle list, the description and the block are outside them', async () => {
-    const html = await fullPage(oilProduct());
+  it('draws a short description with a line break inside after the vehicle list (AC 13)', async () => {
+    expect(landmarks(await fullPage(product({ description: 'Uno.\nDos.' })))).toEqual(moved(NAMES, 'the description', 'the similar block'));
+  });
+
+  it('moves only the "no encaja" banner, to between the title block and the card (ACs 12, 15)', async () => {
+    expect(landmarks(await fullPage(oilProduct({ description: SHORT }), 'no-fit'))).toEqual(moved(NAMES, 'the fit banner', 'the card'));
+  });
+
+  it('draws the short description right after the shops when there is no banner, and nothing for no description (ACs 13, 14)', async () => {
+    similarHolder.current = [];
+    const html = await render(product({ description: SHORT }));
+    const shopsEnd = html.indexOf('</section>', html.indexOf('data-testid="shops"')) + '</section>'.length;
+    expect(html.slice(shopsEnd)).toMatch(/^<section\b[^>]*data-testid="product-description"/);
+    expect(await render(product({ description: null }))).not.toContain('product-description');
+  });
+
+  it('holds the banner and a short description in the right column, which closes the columns; the rest is outside them (AC 11)', async () => {
+    const html = await fullPage(oilProduct({ description: SHORT }));
     const shops = html.indexOf('data-testid="shops"');
     const shopsEnd = html.indexOf('</section>', shops) + '</section>'.length;
-    // The shops wrapper, then the columns wrapper.
-    expect(html.slice(shopsEnd)).toMatch(/^<\/div><\/div><div\b[^>]*data-testid="fit-banner"/);
+    // The shops, the banner, the description, then the right column and the columns close, then the vehicle list.
+    expect(html.slice(shopsEnd)).toMatch(
+      /^<div\b[^>]*data-testid="fit-banner"[\s\S]*?<section\b[^>]*data-testid="product-description"[\s\S]*?<\/section><\/div><\/div><div\b[^>]*data-testid="vehicle-list"/,
+    );
     // The card wrapper closes before the shops wrapper opens: the two are siblings in the columns.
     const cardEnd = html.indexOf('</section>', html.indexOf('data-testid="product-card"')) + '</section>'.length;
     expect(html.slice(cardEnd, shops)).toMatch(/^<\/div><div\b[^>]*><section\b[^>]*$/);
+  });
+
+  it('keeps a long description outside the columns, after the vehicle list (AC 13)', async () => {
+    const html = await fullPage(product({ description: LONG }));
+    const columnsEnd = html.indexOf('</div></div>', html.indexOf('data-testid="fit-banner"'));
+    expect(html.indexOf('data-testid="product-description"')).toBeGreaterThan(columnsEnd);
+    expect(html.indexOf('data-testid="product-description"')).toBeGreaterThan(html.indexOf('data-testid="vehicle-list"'));
   });
 
   it('draws no Características card, no side column and no saving summary on any product (AC 14, 46)', async () => {

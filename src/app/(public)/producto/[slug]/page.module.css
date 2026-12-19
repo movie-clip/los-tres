@@ -1,6 +1,7 @@
 /* The product page (S19.13), under the breadcrumb: one stack of full-width blocks a
-   step apart. In it, the two columns: the product card (20rem, this page's own
-   size) beside the shops, top aligned; the blocks below span the page. */
+   step apart, the title block first (US-20.7). In it, the two columns: the product
+   card (20rem, this page's own size) beside the right column, top aligned; the
+   blocks below span the page. */
 .stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -34,7 +35,12 @@
   }
 }
 
+/* The right column (US-20.7): the shops, then the fit banner (not "no encaja") and a
+   short description, a step apart. */
 .shops {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
   min-width: 0;
 }
 

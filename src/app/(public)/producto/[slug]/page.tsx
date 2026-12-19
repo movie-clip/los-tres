@@ -11,10 +11,11 @@ import { DemoNotice } from '@/components/DemoNotice';
 import { FitBanner } from '@/components/FitBanner';
 import { JsonLd } from '@/components/JsonLd';
 import { APPROVALS_VISIBLE, type ProductAttributeRow } from '@/components/ProductAttributes';
-import { ProductDescription } from '@/components/ProductDescription';
+import { isShortDescription, ProductDescription } from '@/components/ProductDescription';
 import type { ProductGridItem } from '@/components/ProductGrid';
 import { FactPrice, ProductHero, type ProductTag } from '@/components/ProductHero';
 import { ProductShops, SpreadAmount, type ProductShopsProps } from '@/components/ProductShops';
+import { ProductTitle } from '@/components/ProductTitle';
 import { SimilarProducts } from '@/components/SimilarProducts';
 import { VehicleList } from '@/components/VehicleList';
 import { BEST_LINE_ID } from '@/components/best-price-bar';
@@ -283,6 +284,14 @@ export default async function ProductPage({ params }: ProductPageProps) {
   // Null when no offer is visible: then no script tag is rendered at all.
   const jsonLd = buildProductJsonLd(product);
 
+  // A short description sits in the right column under the shops; a long one keeps its card after the vehicle
+  // list (US-20.7 ACs 13, 15, D-9). One element, placed at one of two fixed places.
+  const description =
+    product.description === null ? null : (
+      <ProductDescription heading={t('descriptionHeading')} text={product.description} />
+    );
+  const shortDescription = product.description !== null && isShortDescription(product.description);
+
   return (
     <>
       {jsonLd !== null && <JsonLd data={jsonLd} />}
@@ -299,16 +308,18 @@ export default async function ProductPage({ params }: ProductPageProps) {
             })),
           ]}
           current={product.title}
+          trailingSeparator
         />
         <div className={styles.stack}>
+          {/* The title block (US-20.7): the brand and the one h1, above everything else of the stack. */}
+          <ProductTitle title={product.title} brand={product.brand} />
           {/* "Does not fit" stops the visitor before the shops: above the columns (D-4); the
-              other kinds are below them. Sibling conditionals at fixed places. */}
+              other kinds sit in the right column under the shops (US-20.7). Sibling
+              conditionals at fixed places. */}
           {fit.banner === 'no-fit' && fitBanner}
           <div className={styles.columns}>
             <div className={styles.card}>
               <ProductHero
-                title={product.title}
-                brand={product.brand}
                 imageLabel={imageLabel}
                 illustration={illustration}
                 tags={tagItems.length === 0 ? null : { label: t('tagsLabel'), items: tagItems }}
@@ -324,9 +335,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 lines={shopLines}
                 note={t('note', { count: shopLines.length, age: ageText })}
               />
+              {fit.banner !== null && fit.banner !== 'no-fit' && fitBanner}
+              {shortDescription && description}
             </div>
           </div>
-          {fit.banner !== null && fit.banner !== 'no-fit' && fitBanner}
           {vehicleRows.length > 0 && (
             <VehicleList
               heading={tProductFit('listHeading')}
@@ -339,12 +351,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
               fewerLabel={tProductFit('fewerVehicles')}
             />
           )}
-          {product.description !== null ? (
-            <ProductDescription
-              heading={t('descriptionHeading')}
-              text={product.description}
-            />
-          ) : null}
+          {!shortDescription && description}
           {similarCards.length > 0 && (
             <SimilarProducts heading={t('similarHeading')} cards={similarCards} />
           )}

@@ -288,20 +288,25 @@ describe('the card facts (AC 12, 14)', () => {
 });
 
 describe('the card with nothing to add (AC 8, 12, 13)', () => {
-  it('shows only the image, the title and no brand line when the product holds no tag, no fact and no brand', async () => {
+  // US-20.7 ACs 2, 3, 5: the title and the brand left the card for the title block above the columns.
+  it('shows only the image when the product holds no tag, no fact and no brand; the title block holds no brand line', async () => {
     const html = await render(
       product(null, { brand: null, partNumber: null, ean: null, offers: [offer(1, 1149)], shopCount: 1, savingCents: null }),
     );
     const card = cardOf(html);
     expect(card).toContain('role="img"');
-    expect(card).toContain('>Aceite de prueba</h1>');
-    expect(card).not.toMatch(/<dl\b|<details\b|<ul\b|product-brand|product-facts-toggle/);
+    expect(card).not.toMatch(/<h1\b|<dl\b|<details\b|<ul\b|product-brand|product-facts-toggle/);
+    expect(html).toContain('>Aceite de prueba</h1>');
+    expect(html).not.toContain('product-brand');
   });
 
-  it('draws the brand above the title when there is one (AC 8)', async () => {
-    const card = cardOf(await render(product(null)));
-    expect(card.indexOf('data-testid="product-brand"')).toBeGreaterThan(-1);
-    expect(card.indexOf('data-testid="product-brand"')).toBeLessThan(card.indexOf('<h1'));
+  it('draws the brand above the title in the title block, before the card, when there is one (AC 8; US-20.7 AC 2)', async () => {
+    const html = await render(product(null));
+    expect(cardOf(html)).not.toMatch(/<h1\b|product-brand/);
+    const brand = html.indexOf('data-testid="product-brand"');
+    expect(brand).toBeGreaterThan(html.indexOf('data-testid="product-title"'));
+    expect(brand).toBeLessThan(html.indexOf('<h1'));
+    expect(html.indexOf('<h1')).toBeLessThan(html.indexOf('data-testid="product-card"'));
   });
 
   it('is the page\'s one h1 and carries no price summary, shop count, VAT line, rating, shipping or stock text (AC 9, 13, 46)', async () => {

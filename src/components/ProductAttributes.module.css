@@ -47,9 +47,12 @@
   white-space: nowrap;
 }
 
-/* Referencia and EAN: identifiers in the monospace face, broken by character. */
+/* Referencia and EAN: identifiers in the monospace face, broken by character, no
+   louder than the brand (US-20.7 AC 10): the small step, regular weight. */
 .mono {
   font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
 }
 
 /* The approvals are a reference list in regular weight, run on in one wrapping

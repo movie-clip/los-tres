@@ -39,6 +39,15 @@ export function BestPriceBarView({ caption, price, link, shown }: BestPriceBarPr
   );
 }
 
+/**
+ * The room after the footer that lets the last content scroll clear of the bar (AC 42). Drawn only while the bar
+ * is shown: while it is hidden nothing sits under the footer (#719).
+ */
+export function BestPriceBarSpacer({ shown }: { shown: boolean }) {
+  if (!shown) return null;
+  return <div className={styles.spacer} aria-hidden="true" />;
+}
+
 const subscribeNever = () => () => {};
 
 /**
@@ -66,7 +75,7 @@ export function BestPriceBar(props: BestPriceBarProps) {
   if (!scripted) return null;
   return createPortal(
     <>
-      <div className={styles.spacer} aria-hidden="true" />
+      <BestPriceBarSpacer shown={shown} />
       <BestPriceBarView {...props} shown={shown} />
     </>,
     document.body,

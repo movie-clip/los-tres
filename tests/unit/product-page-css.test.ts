@@ -164,6 +164,43 @@ describe('the similar block heading uses the existing tokens only (S17.3 AC 46)'
   });
 });
 
+// US-20.7 ACs 22 to 26 (D-5): the product page's breadcrumb draws the chevron at the end of the crumb before it and
+// hides the current crumb on a phone, under its own class only; the category page's leading chevron is unchanged.
+describe('the breadcrumb\'s trailing-separator variant (US-20.7 ACs 22 to 26)', () => {
+  const css = read('components/Breadcrumb.module.css');
+  const allRules = (text: string) => [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [m[1].trim(), m[2]] as const);
+
+  it('keeps the leading chevron rule of the category page as it was', () => {
+    const body = ruleBody(outsideMedia(css), '.item + .item::before') ?? '';
+    expect(body).toMatch(/content:\s*''/);
+    expect(body).toMatch(/clip-path:\s*polygon\(0 0, 100% 50%, 0 100%, 0 80%, 60% 50%, 0 20%\)/);
+  });
+
+  it('draws the chevron after every crumb but the last, with the same shape, and not before, under the variant only', () => {
+    const wide = outsideMedia(css);
+    expect(ruleBody(wide, '.trailing .item + .item::before')).toMatch(/content:\s*none/);
+    const after = ruleBody(wide, '.trailing .item:not(:last-child)::after') ?? '';
+    expect(after).toMatch(/clip-path:\s*polygon\(0 0, 100% 50%, 0 100%, 0 80%, 60% 50%, 0 20%\)/);
+    expect(after).toMatch(/background:\s*var\(--color-muted\)/);
+  });
+
+  it('hides the current crumb visually on a phone, not with display none, and drops the chevron before it', () => {
+    const phone = onlyBlock(css, '(max-width: 40rem)');
+    const hidden = ruleBody(phone, '.trailing .item:has(> .current)') ?? '';
+    expect(hidden).toMatch(/position:\s*absolute/);
+    expect(hidden).toMatch(/clip-path:\s*inset\(50%\)/);
+    expect(hidden).not.toMatch(/display:\s*none/);
+    expect(ruleBody(phone, '.trailing .item:has(+ .item > .current)::after')).toMatch(/content:\s*none/);
+  });
+
+  it('scopes every new rule to the variant class', () => {
+    const before = ['.nav', '.list', '.item', '.item + .item::before', '.link', '.link:hover', '.link:active', '.link:focus-visible', '.current'];
+    for (const [selector] of allRules(css)) {
+      if (!before.includes(selector)) expect(selector.split(',').every((part) => part.trim().startsWith('.trailing ')), selector).toBe(true);
+    }
+  });
+});
+
 describe('one new breakpoint, 56.25rem (D-3, U1)', () => {
   it('uses only media conditions that other stylesheets already use, plus the approved max-width 56.25rem', () => {
     const own = new Set([PAGE, HERO, BLOCK].map((file) => path.join(SRC, file)));

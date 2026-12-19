@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { BestPriceBar, BestPriceBarView, type BestPriceBarProps } from '@/components/BestPriceBar';
+import { BestPriceBar, BestPriceBarSpacer, BestPriceBarView, type BestPriceBarProps } from '@/components/BestPriceBar';
 import { BEST_LINE_ID, isBarShown, watchBestLine } from '@/components/best-price-bar';
 import type { PublicProductPage } from '@/server/catalogue/product-page';
 
@@ -165,6 +165,13 @@ describe('BestPriceBar (AC 37, 40, 41, 43, 49, 50)', () => {
     expect(root).toContain('data-shown="true"');
     expect(root).not.toMatch(/\sinert/);
     expect(html).not.toMatch(/aria-live|role=|<(?:aside|nav|section|footer|header)\b|tabindex|autofocus/i);
+  });
+
+  // #719 fault on main: the spacer was drawn while the bar was hidden, a 100 px blank strip under the footer.
+  it('draws the spacer only while the bar is shown, so nothing sits under the footer while it is hidden (AC 42)', () => {
+    expect(renderToStaticMarkup(createElement(BestPriceBarSpacer, { shown: false }))).toBe('');
+    const html = renderToStaticMarkup(createElement(BestPriceBarSpacer, { shown: true }));
+    expect(html).toMatch(/^<div\b[^>]*aria-hidden="true"[^>]*><\/div>$/);
   });
 
   it('shows the caption, the price and the line anchor with the same attributes (AC 37, 49, 50)', () => {
