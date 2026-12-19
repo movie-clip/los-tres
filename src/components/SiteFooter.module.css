@@ -1,6 +1,6 @@
 /* The ink bar runs edge to edge; the links sit in the same column as the header. */
 .footer {
-  padding: var(--space-1) 0;
+  padding: var(--space-4) 0;
   background: var(--color-frame);
 }
 
