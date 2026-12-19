@@ -65,7 +65,7 @@
   --content-width: 72rem;
   --tap-target: 2.75rem;
   /* S20.11: section spacing (40 px at 390, 72 px at 1280) and wide-panel padding (about 21 px at 390, 32 px at 1280) */
-  --space-section: clamp(2.5rem, 1.6rem + 3.6vw, 5rem);
+  --space-section: clamp(2.5rem, max(1.6rem + 3.6vw, 6.667vw - 13.33px), 5rem);
   --space-panel: clamp(1.25rem, 0.9rem + 1.6vw, 2rem);
 
   /* radius */
