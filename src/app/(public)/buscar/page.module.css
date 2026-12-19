@@ -1,5 +1,7 @@
+/* --space-2, not --space-3: with the label margin in SearchForm it gives back the 10 px the
+   pill box added, so the first card stays where it was (S20.12, AC 20). */
 .header {
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
 .title {
