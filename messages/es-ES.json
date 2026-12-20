@@ -219,7 +219,10 @@
   },
   "Error": {
     "heading": "Ha ocurrido un error",
-    "body": "No se ha podido mostrar esta página. Inténtalo de nuevo en unos minutos."
+    "body": "No se ha podido mostrar esta página. Reinténtalo ahora o vuelve al inicio; si sigue igual, prueba de nuevo en unos minutos.",
+    "retry": "Reintentar",
+    "retrying": "Reintentando…",
+    "metaTitle": "Ha ocurrido un error | {siteName}"
   },
   "Product": {
     "metaTitle": "{title} | {siteName}",

@@ -852,6 +852,9 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
     'Search.shopRemoveLabel',
     'Error.heading',
     'Error.body',
+    'Error.retry',
+    'Error.retrying',
+    'Error.metaTitle',
   ])('has a non-empty string at %s', (key) => {
     const value = lookup(key);
     expect(typeof value).toBe('string');
@@ -923,6 +926,18 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
     for (const key of ['Search.promptHeading', 'Search.promptBody', 'Search.hint', 'Error.heading', 'Error.body']) {
       expect(lookup(key), key).not.toMatch(/\{/);
     }
+  });
+
+  it('has the error page keys of S20.8, with the approved copy (AC 46)', () => {
+    expect(Object.keys((messages as Record<string, unknown>).Error as object).sort()).toEqual(
+      ['heading', 'body', 'retry', 'retrying', 'metaTitle'].sort(),
+    );
+    expect(lookup('Error.body')).toBe(
+      'No se ha podido mostrar esta página. Reinténtalo ahora o vuelve al inicio; si sigue igual, prueba de nuevo en unos minutos.',
+    );
+    expect(lookup('Error.retry')).toBe('Reintentar');
+    expect(lookup('Error.retrying')).toBe('Reintentando…');
+    expect(lookup('Error.metaTitle')).toBe('Ha ocurrido un error | {siteName}');
   });
 
   it('Home.searchNotice is gone', () => {

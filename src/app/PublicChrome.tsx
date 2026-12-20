@@ -161,6 +161,9 @@ export async function PublicChrome({
         body: tError('body'),
         home: tNotFound('backHome'),
         homeHref: withCar('/', slug),
+        retry: tError('retry'),
+        retrying: tError('retrying'),
+        title: tError('metaTitle', { siteName: getSiteName() }),
       }}
     >
       <SiteHeader

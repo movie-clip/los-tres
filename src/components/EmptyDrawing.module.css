@@ -1,0 +1,46 @@
+/* The dead-end drawings: ink strokes, surface fills, so they follow the scheme.
+   88px on a hero and 72px in a card are this component's own sizes (S20.8).
+   Stroke widths are in drawing units (the viewBox is 120 wide). */
+.hero,
+.card {
+  display: block;
+  flex: none;
+}
+
+.hero {
+  width: 88px;
+  height: 88px;
+}
+
+.card {
+  width: 72px;
+  height: 72px;
+}
+
+.outline,
+.dashed,
+.detail {
+  stroke: var(--color-ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.outline {
+  fill: var(--color-bg);
+  stroke-width: 5;
+}
+
+.dashed {
+  fill: none;
+  stroke-width: 4;
+  stroke-dasharray: 8 7;
+}
+
+.detail {
+  fill: none;
+  stroke-width: 4;
+}
+
+.solid {
+  fill: var(--color-ink);
+}
