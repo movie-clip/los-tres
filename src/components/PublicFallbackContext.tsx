@@ -14,6 +14,12 @@ export type PublicFallbackValue = {
   home: string;
   /** The finished home href, carrying the selected car (withCar('/', slug)); '/' with no car. */
   homeHref: string;
+  /** "Reintentar": Error.retry. */
+  retry: string;
+  /** The retry label while the page draws again: Error.retrying. */
+  retrying: string;
+  /** The finished document title: Error.metaTitle with the site name. */
+  title: string;
 };
 
 const PublicFallbackContext = createContext<PublicFallbackValue | null>(null);

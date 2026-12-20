@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import messages from '../../messages/es-ES.json';
+import { FIXED_CATEGORY_TREE } from '../../src/db/category-tree';
 import { loadEnv } from '../support/env';
 import { expectNoSetCookie, expectServerRenderedNotFound } from '../support/page-checks';
 import { aria, expectSmoke } from '../support/smoke';
@@ -23,7 +24,8 @@ test.describe('nested 404 server HTML (S11.7)', () => {
   });
 });
 
-// #339 (0006 rule 11): the smoke test of the 404 page family. The one
+// #339 (0006 rule 11): the smoke test of the 404 page family. S20.8: the main holds the search box, the way
+// home and the public categories (one group link, its chips) after the sentence. The one
 // console line it lets through is the browser's own report of the document's 404 status.
 test.describe('404 smoke (#339)', () => {
   test('S7 smoke: an unknown path answers 404, its main region matches and the console has no other error', async ({
@@ -35,9 +37,22 @@ test.describe('404 smoke (#339)', () => {
       aria`
         - heading "${messages.NotFound.heading}" [level=1]
         - paragraph: ${messages.NotFound.body}
+        - search "${messages.Search.formLabel}":
+          - searchbox
+          - button "${messages.Search.button}"
         - paragraph:
           - link "${messages.NotFound.backHome}":
             - /url: /
+        - region "${messages.Empty.browseHeading}":
+          - heading "${messages.Empty.browseHeading}" [level=2]
+          - list:
+            - listitem:
+              - link /${FIXED_CATEGORY_TREE.name}/:
+                - /url: /categoria/${FIXED_CATEGORY_TREE.slug}
+              - list "${messages.Home.departmentCategories.replace('{name}', FIXED_CATEGORY_TREE.name)}":
+                - listitem:
+                  - link "${FIXED_CATEGORY_TREE.children[0].name}":
+                    - /url: /categoria/${FIXED_CATEGORY_TREE.children[0].slug}
       `,
       { status: 404, ignoreOwnStatusLine: true },
     );

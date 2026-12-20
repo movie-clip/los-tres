@@ -3,8 +3,12 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 
+import { BrowseCategories } from '@/components/BrowseCategories';
+import { browseCategoriesView } from '@/components/browse-categories-copy';
 import { CarNotice } from '@/components/CarNotice';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
+import { FilterNoMatchList } from '@/components/FilterNoMatchList';
+import { filterEmptyCard } from '@/components/filter-empty-copy';
 import {
   FilterColumn,
   FilterSheet,
@@ -32,6 +36,7 @@ import { countArgs, formatCount } from '@/i18n/count';
 import { getCarContext, selectedSlug } from '@/server/car/context';
 import { carLinks } from '@/server/car/return-path';
 import { selectedVehicleId } from '@/server/car/state';
+import { getBrowsePanel } from '@/server/catalogue/browse-tree';
 import { sortParamValue } from '@/server/catalogue/category-query';
 import { searchOwnPath } from '@/server/catalogue/own-path';
 import { loadSearchPage } from '@/server/catalogue/page-loads';
@@ -123,7 +128,6 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       car={slug}
     />
   );
-  const browse = { href: withCar('/', slug), label: t('browseAction') };
 
   // The counts line with a car: the term, then fits, no data and hidden (and, when there are
   // any, the exact matches) joined by a middle dot, then the page indicator when there are several pages.
@@ -181,6 +185,12 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   }
 
   if (result.state !== 'results' && result.state !== 'filter-empty') {
+    // No result and no query: the public categories follow the card (S20.8); null draws none.
+    const [tHome, tEmpty, browsePanel] = await Promise.all([
+      getTranslations('Home'),
+      getTranslations('Empty'),
+      getBrowsePanel(),
+    ]);
     return (
       <main className="page">
         {carNotice}
@@ -191,12 +201,17 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           {form}
         </section>
         {result.state === 'empty-query' ? (
-          <CategoryEmpty heading={t('promptHeading')} body={t('promptBody')} action={browse} />
+          <CategoryEmpty heading={t('promptHeading')} body={t('promptBody')} />
         ) : (
           <CategoryEmpty
             heading={t('noResultsHeading')}
             body={t('noResultsBody', { term: result.term })}
-            action={browse}
+            drawing="no-result"
+          />
+        )}
+        {browsePanel === null ? null : (
+          <BrowseCategories
+            {...browseCategoriesView({ home: tHome, empty: tEmpty }, browsePanel, slug)}
           />
         )}
       </main>
@@ -286,7 +301,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   if (result.state === 'filter-empty') {
     // The term has products and the choices together leave none (AC 44): the panel stays so each can be undone,
-    // and the card holds the form alone, with no count.
+    // and the card holds the form alone, with no count. S20.8 (AC 25, 26): the plural counts the strip's chips (brand,
+    // then each chosen shop), and from two the card lists them as removal links.
+    const emptyCard = filterEmptyCard(panel?.active?.chips ?? []);
     return (
       <main className="page">
         {carNotice}
@@ -300,9 +317,11 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         {withPanel(
           <CategoryEmpty
             heading={t('filterEmptyHeading')}
-            body={t('filterEmptyBody', { term })}
+            body={t('filterEmptyBody', { term, count: emptyCard.count })}
             action={{ href: clearedHref, label: tCategory('filterNoMatchAction') }}
-          />,
+          >
+            <FilterNoMatchList links={emptyCard.links} />
+          </CategoryEmpty>,
         )}
       </main>
     );

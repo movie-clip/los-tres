@@ -45,6 +45,8 @@ test.describe('no sideways scroll at 390 px (#339)', () => {
     test(`${name}: the page does not scroll sideways`, async ({ page }) => {
       await page.goto(url);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      // S20.8: the 404 draws the public categories under its hero; measure with them drawn.
+      if (name === '404') await expect(page.getByTestId('browse-categories').getByRole('heading', { level: 2 })).toBeVisible();
       expect(await sideways(page)).toBeLessThanOrEqual(0);
     });
   }

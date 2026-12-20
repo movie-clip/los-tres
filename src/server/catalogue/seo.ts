@@ -7,7 +7,7 @@ import { absoluteUrl } from './paths';
 
 export type PageSeo = {
   alternates?: { canonical: string };
-  robots?: { index: false };
+  robots?: { index: false; follow?: true };
 };
 
 /**
@@ -29,4 +29,25 @@ export function pageSeo(origin: string | null, path: string, indexable: boolean)
  */
 export function noindexWhenCar(car: CarContext): PageSeo {
   return car.state === 'none' ? {} : { robots: { index: false } };
+}
+
+/**
+ * The category listing's rule (S20.8, D-D), first match wins:
+ * 1. opened with a car: `{ robots: { index: false } }`, no canonical;
+ * 2. not indexable (demo-only): the same;
+ * 3. empty (every state but results) on real data: noindex, follow, and the
+ *    canonical when an origin is set;
+ * 4. otherwise `pageSeo(origin, path, true)`.
+ */
+export function categoryListingSeo(
+  origin: string | null,
+  path: string,
+  facts: { indexable: boolean; openedWithCar: boolean; empty: boolean },
+): PageSeo {
+  if (facts.openedWithCar || !facts.indexable) return { robots: { index: false } };
+  if (facts.empty) {
+    const robots = { index: false, follow: true } as const;
+    return origin === null ? { robots } : { robots, alternates: { canonical: absoluteUrl(origin, path) } };
+  }
+  return pageSeo(origin, path, true);
 }

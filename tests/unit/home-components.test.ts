@@ -203,6 +203,10 @@ describe('CategoryEmpty on the home page', () => {
     expect(html).toContain('Estamos preparando');
     expect(html).toContain('Vuelve pronto.');
     expect(html).not.toContain('<a');
+    // S20.8 T7 (AC 17, 35): no drawing, no children, the same markup as before.
+    expect(html.replace(/ class="[^"]*"/g, '')).toBe(
+      '<section data-testid="category-empty"><h2>Estamos preparando</h2><p>Vuelve pronto.</p></section>',
+    );
   });
 
   it('still renders the link when homeLabel is given', () => {

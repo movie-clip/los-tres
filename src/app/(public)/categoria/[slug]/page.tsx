@@ -7,6 +7,8 @@ import { Breadcrumb } from '@/components/Breadcrumb';
 import { CarNotice } from '@/components/CarNotice';
 import { CategoryCarAction } from '@/components/CategoryCarAction';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
+import { FilterNoMatchList } from '@/components/FilterNoMatchList';
+import { filterEmptyCard } from '@/components/filter-empty-copy';
 import { CategoryFitLine } from '@/components/CategoryFitLine';
 import {
   FilterColumn,
@@ -61,7 +63,7 @@ import {
   type CategoryListingState,
 } from '@/server/catalogue/paths';
 import { priceRangeKind } from '@/server/catalogue/price-range';
-import { pageSeo } from '@/server/catalogue/seo';
+import { categoryListingSeo } from '@/server/catalogue/seo';
 import { buildCardShopsView, shopInitials } from '@/server/catalogue/shop-lines';
 import { formatVolumeMl } from '@/server/category-attributes';
 import { goPath } from '@/server/clicks/go-path';
@@ -106,11 +108,11 @@ export async function generateMetadata({
   return {
     title: category.page > 1 ? t('metaTitlePaged', values) : t('metaTitle', values),
     description: t('metaDescription', { category: category.name }),
-    ...pageSeo(
-      getPublicOrigin(),
-      categoryPath(category.slug, category.page),
-      category.indexable && !openedWithCoche(car),
-    ),
+    ...categoryListingSeo(getPublicOrigin(), categoryPath(category.slug, category.page), {
+      indexable: category.indexable,
+      openedWithCar: openedWithCoche(car),
+      empty: category.state !== 'results',
+    }),
   };
 }
 
@@ -362,6 +364,10 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   });
   const shopBar = shopBarView(t, category.shops, shopsHref([]));
 
+  // The filter-empty card (S20.8 AC 18 to 22): its plural counts the strip's chips, and from two it lists them.
+  const emptyCard = filterEmptyCard(panel?.active?.chips ?? []);
+  const removals = <FilterNoMatchList links={emptyCard.links} />;
+
   let listing;
   if (category.state === 'price-no-match' && price !== null) {
     // The range alone left nothing (S17.7 AC 49, 50): the heading by its shape, and the category's scale when it has one.
@@ -378,16 +384,20 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
               })
         }
         action={removeFilter}
-      />
+      >
+        {removals}
+      </CategoryEmpty>
     );
   } else if (category.state === 'no-match') {
     // Reached with an attribute selection (S17.5, #518), or a price range beside a brand, an attribute or a car (S17.7 AC 51).
     listing = (
       <CategoryEmpty
         heading={t('filterNoMatchHeading')}
-        body={t('filterNoMatchBody')}
+        body={t('filterNoMatchBody', { count: emptyCard.count })}
         action={removeFilter}
-      />
+      >
+        {removals}
+      </CategoryEmpty>
     );
   } else if (category.state === 'shop-no-match') {
     // The list holds products, but none sold by a chosen shop (S19.12 AC 42): the strip, the bar and the panel
@@ -397,7 +407,9 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
         heading={t('shopNoMatchHeading')}
         body={price === null ? t('shopNoMatchBody') : t('priceShopNoMatchBody')}
         action={{ href: clearedHref, label: t('filterNoMatchAction') }}
-      />
+      >
+        {removals}
+      </CategoryEmpty>
     );
   } else if (category.state === 'all-left-out' && carFit !== null) {
     // Every product of the category or brand was hidden: the way out is another car (or no brand).

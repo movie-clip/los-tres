@@ -4,7 +4,6 @@ import { getTranslations } from 'next-intl/server';
 import { NotFoundContent } from '@/components/NotFoundContent';
 import { getSiteName } from '@/config/site';
 import { getCarContext, selectedSlug } from '@/server/car/context';
-import { withCar } from '@/server/catalogue/paths';
 
 import { PublicChrome } from './PublicChrome';
 
@@ -21,7 +20,7 @@ export default async function NotFound() {
   const car = await getCarContext();
   return (
     <PublicChrome missing>
-      <NotFoundContent homeHref={withCar('/', selectedSlug(car))} />
+      <NotFoundContent carSlug={selectedSlug(car)} />
     </PublicChrome>
   );
 }

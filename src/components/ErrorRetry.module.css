@@ -1,0 +1,37 @@
+/* The Primary pill: amber fill, ink label, a thin darker edge, the tap height.
+   Hover and pressed change fill and border colour only, never size. */
+.retry {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-target);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-accent-edge);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  cursor: pointer;
+}
+
+.retry:hover {
+  background: var(--color-accent-hover);
+}
+
+.retry:active {
+  border-color: var(--color-ink);
+  background: var(--color-accent-active);
+}
+
+.retry[aria-disabled='true'] {
+  cursor: progress;
+}
+
+.retry:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}

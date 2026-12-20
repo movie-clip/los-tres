@@ -73,6 +73,9 @@ vi.mock('@/server/catalogue/category-page', () => ({
   },
 }));
 vi.mock('@/server/catalogue/category-tree', () => ({ getPublicSubcategories: async () => childrenHolder.current }));
+// S20.8: the search no-result and no-query pages read the capped public tree; null draws no panel.
+const browseHolder = vi.hoisted(() => ({ current: null as import('@/server/catalogue/browse-panel').BrowsePanel | null }));
+vi.mock('@/server/catalogue/browse-tree', () => ({ getBrowsePanel: async () => browseHolder.current }));
 // Since S19.5 the page reads the header's car props for the fit line's action, which read the vehicle list.
 vi.mock('@/server/car/vehicles', () => ({ readActiveVehicles: async () => [] }));
 vi.mock('@/server/catalogue/search-page', () => ({
@@ -1735,9 +1738,21 @@ describe('the left-out note (AC 46, AC 47, AC 49, AC 52)', () => {
     expect(tagsOf(html, 'filter-note')).toHaveLength(1);
     const card = html.slice(html.indexOf('data-testid="category-empty"'), html.indexOf('</section>', html.indexOf('data-testid="category-empty"')));
     expect(text(card)).toContain(messages.Category.filterNoMatchHeading);
-    expect(text(card)).toContain(messages.Category.filterNoMatchBody);
-    expect(text(card)).not.toMatch(/marca/i);
-    expect(text(card)).not.toContain('Castrol');
+    // S20.8 T12 (AC 18, 19, 21): two selections, so the plural sentence, which names no brand, then one removal
+    // link per strip chip, in its order and to its href, with the "Quitar filtro" text, before "Borrar filtros".
+    const sentence = card.slice(card.indexOf('</h2>'), card.indexOf('</p>', card.indexOf('</h2>')));
+    expect(text(sentence)).toBe(
+      'Ningún producto cumple todos esos filtros a la vez. Prueba a quitar uno o borra todos para ver todos los productos.',
+    );
+    expect(text(sentence)).not.toMatch(/marca|Castrol/i);
+    const stripChips = tagsOf(parts(html).results, 'filter-active-remove');
+    expect(hrefsOf(card, 'filter-empty-remove')).toEqual(stripChips.map((tag) => attr(tag, 'href')));
+    const removals = tagsOf(card, 'filter-empty-remove').map((tag) => {
+      const at = card.indexOf(tag) + tag.length;
+      return text(card.slice(at, card.indexOf('</a>', at)));
+    });
+    expect(removals).toEqual(['Quitar filtro: marca Castrol', 'Quitar filtro: viscosidad SAE 15W-40']);
+    expect(card.lastIndexOf('data-testid="filter-empty-remove"')).toBeLessThan(card.indexOf('data-testid="category-empty-action"'));
     // The way out drops the brand and every selection, keeping the sort and the car (AC 27).
     expect(hrefsOf(card, 'category-empty-action')).toEqual([`/categoria/aceite-de-motor?orden=precio-desc&coche=${SLUG}`]);
     expect(text(card)).toContain(messages.Category.filterNoMatchAction);
@@ -1908,7 +1923,9 @@ describe('the empty states (S19.5 TT-11, AC 22)', () => {
     );
     const card = cardOf(html);
     expect(text(card.slice(card.indexOf('<h2'), card.indexOf('</h2>')))).toBe('Nada coincide con esos filtros');
-    expect(text(card)).toContain('Prueba con otra combinación o borra los filtros para ver todos los productos.');
+    // S20.8 (AC 18, 20): one selection, so the singular sentence and no removal list.
+    expect(text(card)).toContain('Ningún producto cumple ese filtro. Bórralo para ver todos los productos.');
+    expect(tagsOf(card, 'filter-empty-remove')).toHaveLength(0);
     const [action] = tagsOf(card, 'category-empty-action');
     expect(attr(action, 'href')).toBe('/categoria/aceite-de-motor');
     const after = card.slice(card.indexOf('data-testid="category-empty-action"'));
@@ -2098,7 +2115,7 @@ describe('the page with a price range (S17.7)', () => {
     );
     expect(emptyFacts(html)).toEqual({
       heading: 'Nada coincide con esos filtros',
-      body: 'Prueba con otra combinación o borra los filtros para ver todos los productos.',
+      body: 'Ningún producto cumple ese filtro. Bórralo para ver todos los productos.',
       exits: [['category-empty-action', `/categoria/aceite-de-motor?coche=${SLUG}`]],
     });
   });
@@ -2317,10 +2334,17 @@ describe('the search page draws the Marca and Tienda filters and the sort, and n
     expect(tagsOf(html, 'category-empty')).toHaveLength(1);
     const empty = html.slice(html.indexOf('data-testid="category-empty"'));
     expect(text(empty.slice(empty.indexOf('<h2'), empty.indexOf('</section>')))).toBe(
-      'Nada coincide con esos filtros Hay productos para «aceite», pero ninguno cumple todos los filtros a la vez. ' +
-        'Prueba con otra combinación o borra los filtros. Borrar filtros',
+      'Nada coincide con esos filtros Hay productos para «aceite», pero ninguno cumple todos esos filtros a la vez. ' +
+        'Prueba a quitar uno o borra todos para verlos. ' +
+        'Quitar filtro: marca Castrol Quitar filtro: tienda Norauto Borrar filtros',
     );
     expect(hrefsOf(html, 'category-empty-action')).toEqual([`/buscar?q=aceite&orden=precio-desc${tail}`]);
+    // S20.8 (AC 25, 26): one removal link per strip chip, brand then shop, each keeping the term, the other filter,
+    // the sort and the car.
+    expect(hrefsOf(empty, 'filter-empty-remove')).toEqual([
+      `/buscar?q=aceite&tienda=norauto&orden=precio-desc${tail}`,
+      `/buscar?q=aceite&marca=castrol&orden=precio-desc${tail}`,
+    ]);
     expect(tagsOf(html, 'filter-active-remove')).toHaveLength(2);
     const field = openingTags(html).find((tag) => tag.startsWith('<input') && attr(tag, 'name') === 'q');
     expect(attr(field ?? '', 'value')).toBe('aceite');
@@ -2335,6 +2359,28 @@ describe('the search page draws the Marca and Tienda filters and the sort, and n
     const asked = await renderSearch(result, { q: 'aceite', marca: 'castrol', tienda: 'amazon', orden: 'nombre' }, selectedCar());
     expect(asked).toBe(plain);
     expect(present(asked, [...PANEL, 'category-toolbar'])).toEqual([]);
+  });
+
+  it.each<[string, PublicSearchPage, boolean]>([
+    ['no results', { state: 'no-results', term: 'aceite' }, true],
+    ['an empty query', { state: 'empty-query', term: '' }, false],
+  ])('draws the %s card with no action, then the panel after it, or nothing for a null panel (S20.8 T8, AC 11, 13, 14)', async (_name, result, drawn) => {
+    browseHolder.current = { groups: [{ slug: 'grupo-a', name: 'Grupo A', productCount: 4, children: [] }], more: false };
+    try {
+      const html = await renderSearch(result, { q: result.term });
+      expect(tagsOf(html, 'category-empty')).toHaveLength(1);
+      const card = html.slice(html.indexOf('data-testid="category-empty"'), html.indexOf('</section>', html.indexOf('data-testid="category-empty"')));
+      expect(card).not.toMatch(/<a\b|category-empty-action/);
+      expect(card.includes('data-testid="empty-drawing"')).toBe(drawn);
+      expect(html.indexOf('data-testid="category-empty"')).toBeLessThan(html.indexOf('data-testid="browse-categories"'));
+      expect(hrefsOf(html, 'browse-group-link')).toEqual(['/categoria/grupo-a']);
+      browseHolder.current = null;
+      const bare = await renderSearch(result, { q: result.term });
+      expect(present(bare, ['browse-categories'])).toEqual([]);
+      expect(tagsOf(bare, 'category-empty')).toHaveLength(1);
+    } finally {
+      browseHolder.current = null;
+    }
   });
 
   it('draws the filters and the sort as links, with no field and no script of their own (AC 55)', async () => {

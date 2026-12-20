@@ -30,6 +30,13 @@ deploy it must be the public https origin**, or all of them point at
   `/buscar` query string.
 - Every page opened with `coche` (S5.7), whether or not the car is recognised,
   is `noindex` and carries no canonical; `coche` never appears in the sitemap.
+- A category page whose filters leave nothing (the no-match, price no-match and
+  shop no-match cards, S20.8) answers 200 and is `noindex, follow`; on real data
+  (a feed that is neither demo nor collected) its canonical stays the clean
+  category address, as for any filtered view (`categoryListingSeo` in `seo.ts`).
+  The car rule and the demo rule are unchanged and win first: a page opened with
+  `coche`, and a demo or collected category, stay `noindex` with no canonical.
+  The not-found page stays 404 and `noindex`, the error page 500 and `noindex`.
 - `/robots.txt` disallows `/go/`, `/api/`, `/mi-coche` (the car picker page,
   S5.7: also `noindex` with no canonical, `Referrer-Policy: same-origin`) and
   `/buscar` (the search page,
