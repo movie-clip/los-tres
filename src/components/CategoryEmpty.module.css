@@ -12,7 +12,7 @@
 
 .heading {
   margin: 0 0 var(--space-1);
-  /* Q-H (D-17), not yet ruled: the department size and weight; the one rule to revert. */
+  /* Q-H, ruled by the owner (D-18): 20 px at weight 600 on every empty card. */
   font-size: var(--text-h3);
   font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
