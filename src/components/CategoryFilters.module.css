@@ -440,7 +440,8 @@
   .sheet {
     margin-bottom: var(--space-2);
     padding: var(--card-padding);
-    border: 1px solid var(--color-border);
+    /* S20.14 CR-4: no outline, as the column; 0 also clears the dialog's own. */
+    border: 0;
     border-radius: var(--radius-lg);
     background: var(--color-bg);
   }
@@ -553,6 +554,5 @@
 }
 
 :global(.page) .note {
-  border-left-color: var(--color-border-strong);
   background: var(--color-chip-bg);
 }
