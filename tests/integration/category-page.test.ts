@@ -1364,10 +1364,13 @@ describe('canonical and robots on a filtered or sorted URL (D-7, S11.4)', () => 
       { precio_hasta: ['1', '2'] },
       { precio_desde: '', precio_hasta: '40' },
     ];
+    /** The queries of QUERIES that leave nothing (S20.8 T20.8.4): a range nobody is inside. */
+    const EMPTY_QUERIES = [QUERIES[2]];
+    const LISTED_QUERIES = QUERIES.filter((query) => !EMPTY_QUERIES.includes(query));
 
     it('points the canonical at the bare path, keeps pagina above 1, stays indexable and writes no cookie', async () => {
       await pricedCategory();
-      for (const searchParams of QUERIES) {
+      for (const searchParams of LISTED_QUERIES) {
         const metadata = await metadataFor('filtros', searchParams);
         expect(metadata.alternates?.canonical, JSON.stringify(searchParams)).toBe(`${origin}/categoria/filtros`);
         expect(metadata.robots, JSON.stringify(searchParams)).toBeUndefined();
@@ -1375,6 +1378,16 @@ describe('canonical and robots on a filtered or sorted URL (D-7, S11.4)', () => 
       }
       const second = await metadataFor('filtros', { precio_desde: '10', pagina: '2' });
       expect(second.alternates?.canonical).toBe(`${origin}/categoria/filtros?pagina=2`);
+    });
+
+    it('is noindex, follow with its bare canonical when the range leaves nothing, and writes no cookie (S20.8 AC 23)', async () => {
+      await pricedCategory();
+      for (const searchParams of EMPTY_QUERIES) {
+        const metadata = await metadataFor('filtros', searchParams);
+        expect(metadata.alternates?.canonical, JSON.stringify(searchParams)).toBe(`${origin}/categoria/filtros`);
+        expect(metadata.robots, JSON.stringify(searchParams)).toEqual({ index: false, follow: true });
+        expect(nextRequest.cookieWrites, JSON.stringify(searchParams)).toEqual([]);
+      }
     });
 
     it('stays noindex with no canonical with a coche and on a demo-only category', async () => {
@@ -1432,12 +1445,20 @@ describe('canonical and robots on a filtered or sorted URL (D-7, S11.4)', () => 
         { acea: 'c3' },
         SELECTION,
         { ...SELECTION, marca: 'castrol', orden: 'nombre' },
-        { viscosidad: '15w-40', volumen: '123456', acea: 'c9' },
         { viscosidad: '5W-30', volumen: '4,5', acea: ['c3', 'c2'] },
       ]) {
         const metadata = await metadataFor(OIL, searchParams);
         expect(metadata.alternates?.canonical, JSON.stringify(searchParams)).toBe(`${origin}/categoria/${OIL}`);
         expect(metadata.robots, JSON.stringify(searchParams)).toBeUndefined();
+      }
+    });
+
+    it('is noindex, follow with its bare canonical for a value nobody holds (S20.8 AC 23)', async () => {
+      await oilCategory();
+      for (const searchParams of [{ viscosidad: '15w-40', volumen: '123456', acea: 'c9' }, { viscosidad: '15w-40' }]) {
+        const metadata = await metadataFor(OIL, searchParams);
+        expect(metadata.alternates?.canonical, JSON.stringify(searchParams)).toBe(`${origin}/categoria/${OIL}`);
+        expect(metadata.robots, JSON.stringify(searchParams)).toEqual({ index: false, follow: true });
       }
     });
 

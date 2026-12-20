@@ -61,7 +61,7 @@ import {
   type CategoryListingState,
 } from '@/server/catalogue/paths';
 import { priceRangeKind } from '@/server/catalogue/price-range';
-import { pageSeo } from '@/server/catalogue/seo';
+import { categoryListingSeo } from '@/server/catalogue/seo';
 import { buildCardShopsView, shopInitials } from '@/server/catalogue/shop-lines';
 import { formatVolumeMl } from '@/server/category-attributes';
 import { goPath } from '@/server/clicks/go-path';
@@ -106,11 +106,11 @@ export async function generateMetadata({
   return {
     title: category.page > 1 ? t('metaTitlePaged', values) : t('metaTitle', values),
     description: t('metaDescription', { category: category.name }),
-    ...pageSeo(
-      getPublicOrigin(),
-      categoryPath(category.slug, category.page),
-      category.indexable && !openedWithCoche(car),
-    ),
+    ...categoryListingSeo(getPublicOrigin(), categoryPath(category.slug, category.page), {
+      indexable: category.indexable,
+      openedWithCar: openedWithCoche(car),
+      empty: category.state !== 'results',
+    }),
   };
 }
 
