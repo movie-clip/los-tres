@@ -160,21 +160,33 @@
   background: var(--color-bg);
 }
 
-.item:hover,
-.pressed {
+/* Hover or a selected car: the ink edge is drawn by the two buttons that lie over the item's
+   edge, so it eases with the global colour rule for buttons (S20.13 AC 17). The x keeps its
+   left side clear, so no line is drawn between the two. */
+.item:hover .chip,
+.pressed .chip,
+.item:hover .forget,
+.pressed .forget {
   border-color: var(--color-ink);
 }
 
-/* The chip covers the item's edge on three sides, so its hit area is the item's full height. */
+.item:hover .forget,
+.pressed .forget {
+  border-left-color: transparent;
+}
+
+/* The chip covers the item's edge on three sides, so its hit area is the item's full height;
+   its own transparent edge lies over the item's and takes the ink on hover. */
 .chip {
   display: flex;
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
   margin: -1px 0 -1px -1px;
-  padding: 0 var(--space-1) 0 calc(var(--space-1) + 1px);
-  border: 0;
-  border-radius: var(--radius-pill);
+  padding: 0 var(--space-1);
+  border: 1px solid transparent;
+  border-right-width: 0;
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
   background: transparent;
   color: var(--color-text);
   font: inherit;
