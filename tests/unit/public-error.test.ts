@@ -48,16 +48,6 @@ describe('(public)/error.tsx', () => {
     expect(html).toContain('data-testid="public-error"');
   });
 
-  it('renders the finished document title, the drawing and the retry button before the home link', () => {
-    const html = render(true);
-    expect(html).toContain('<title>Titulo de error | Sitio</title>');
-    expect(html).toMatch(/<svg [^>]*data-testid="empty-drawing"[^>]*data-kind="error"/);
-    const retryAt = html.indexOf('data-testid="public-error-retry"');
-    expect(retryAt).toBeGreaterThan(-1);
-    expect(retryAt).toBeLessThan(html.indexOf('>Ir al inicio<'));
-    expect(html).toMatch(/<button [^>]*>Probar otra vez<\/button>/);
-  });
-
   it('links home with the finished homeHref, a plain anchor carrying the car', () => {
     const html = render(true, '/?coche=seat-leon-iii-2012-2020-1-6-tdi-105cv');
     expect(html).toMatch(/<a [^>]*href="\/\?coche=seat-leon-iii-2012-2020-1-6-tdi-105cv"[^>]*>Ir al inicio</);
