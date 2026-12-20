@@ -41,9 +41,11 @@
   padding-bottom: 0;
 }
 
+/* From 64rem the head column holds a group name such as "Mantenimiento del coche" on one
+   line beside the drawing, the count and the chevron (22rem: about 17rem of name). */
 @media (min-width: 64rem) {
   .row {
-    grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
     align-items: center;
     column-gap: var(--space-4);
   }
