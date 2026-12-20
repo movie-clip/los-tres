@@ -65,8 +65,10 @@
   min-width: 0;
   min-height: var(--tap-target);
   padding: var(--space-1);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-lg);
+  /* S20.14 AC 14: no outline. The 1px edge stays, transparent, so the chosen card's
+     2px edge and the check's offset keep the size they are measured against. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
   background: var(--color-bg);
   color: var(--color-text);
   text-decoration: none;
@@ -100,7 +102,8 @@
   background: var(--color-warning-bg);
 }
 
-/* The compact Shop tile: chip fill, never amber. */
+/* The compact Shop tile: chip fill, never amber; a circle, as the cards' tiles
+   (S20.14 AC 5, CR-1). */
 .tile {
   display: grid;
   grid-row: span 2;
@@ -109,7 +112,7 @@
   width: 2.25rem;
   height: 2.25rem;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   background: var(--color-chip-bg);
   color: var(--color-chip-text);
   font-size: var(--text-sm);
@@ -164,7 +167,7 @@
   margin-top: var(--space-1);
   padding: var(--space-0) var(--space-1);
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   background: var(--color-chip-bg);
   color: var(--color-chip-text);
   font-size: var(--text-sm);
