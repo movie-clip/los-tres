@@ -114,7 +114,6 @@
   /* A control scrolled into view stops right of the sticky label column, so its ring
      shows (CR-2); the same width as the column. */
   scroll-padding-left: 8rem;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-bg);
 }

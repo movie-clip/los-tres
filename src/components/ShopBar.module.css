@@ -1,4 +1,4 @@
-/* The shop bar (S19.12, U3): a faint amber band with a 1px amber edge, the
+/* The shop bar (S19.12, U3): a faint amber band with no edge (S20.14 AC 15), the
    sentence at the start and "Ver todas las tiendas" at the end; the link wraps
    under the sentence, at the start, when they do not share a row. No left rule,
    so it is not the Page notice. 14rem is the sentence's basis, a constant of this
@@ -12,7 +12,6 @@
   justify-content: space-between;
   margin-bottom: var(--space-2);
   padding: var(--space-0) var(--space-0) var(--space-0) var(--space-2);
-  border: 1px solid var(--color-accent);
   border-radius: var(--radius-md);
   background: var(--color-warning-bg);
 }

@@ -133,6 +133,7 @@
   composes: go from './BestPriceBar.module.css';
   flex: 1 0 auto;
   max-width: none;
+  border-radius: var(--radius-pill);
   font: inherit;
   font-weight: var(--weight-bold);
   cursor: pointer;
