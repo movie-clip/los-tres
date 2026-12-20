@@ -843,7 +843,6 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
     'Search.promptBody',
     'Search.noResultsHeading',
     'Search.noResultsBody',
-    'Search.browseAction',
     'Search.summaryCarPrefix',
     'Search.allOutHeading',
     'Search.allOutBody',
@@ -879,7 +878,6 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
         'promptBody',
         'noResultsHeading',
         'noResultsBody',
-        'browseAction',
         'summaryCarPrefix',
         'allOutHeading',
         'allOutBody',
@@ -938,6 +936,16 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
     expect(lookup('Error.retry')).toBe('Reintentar');
     expect(lookup('Error.retrying')).toBe('Reintentando…');
     expect(lookup('Error.metaTitle')).toBe('Ha ocurrido un error | {siteName}');
+  });
+
+  it('has the not-found and browse keys of S20.8, with the approved copy, and retires Search.browseAction (AC 46)', () => {
+    expect(lookup('NotFound.body')).toBe(
+      'Puede que la dirección esté mal escrita o que la página ya no esté disponible. Busca lo que necesitas o elige una categoría.',
+    );
+    expect(Object.keys((messages as Record<string, unknown>).Empty as object).sort()).toEqual(['browseAll', 'browseHeading']);
+    expect(lookup('Empty.browseHeading')).toBe('Explorar por categoría');
+    expect(lookup('Empty.browseAll')).toBe('Ver todo el catálogo');
+    expect(lookup('Search.browseAction')).toBeUndefined();
   });
 
   it('Home.searchNotice is gone', () => {

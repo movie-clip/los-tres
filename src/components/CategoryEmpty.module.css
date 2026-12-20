@@ -1,14 +1,20 @@
 /* A panel on the canvas, told apart by its tone, no outline (S20.13). */
 .empty {
-  padding: var(--card-padding);
+  padding: var(--space-panel);
   border-radius: var(--radius-lg);
   background: var(--color-bg);
 }
 
+/* The drawing, when the card has one, sits first with a step below it (S20.8). */
+.empty > svg {
+  margin-bottom: var(--space-2);
+}
+
 .heading {
   margin: 0 0 var(--space-1);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-regular);
+  /* Q-H (D-17), not yet ruled: the department size and weight; the one rule to revert. */
+  font-size: var(--text-h3);
+  font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
 }
 
@@ -21,7 +27,7 @@
   margin-bottom: 0;
 }
 
-/* The home link looks like the secondary button; it stays inside its paragraph. */
+/* The home link is the Secondary pill (S20.8 AC 38); it stays inside its paragraph. */
 .home {
   display: inline-flex;
   align-items: center;
@@ -29,7 +35,7 @@
   min-height: var(--tap-target);
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--color-ink);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   background: var(--color-bg);
   color: var(--color-ink);
   font-weight: var(--weight-medium);

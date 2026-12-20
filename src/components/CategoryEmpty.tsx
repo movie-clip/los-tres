@@ -1,4 +1,7 @@
+import type { ReactNode } from 'react';
+
 import styles from './CategoryEmpty.module.css';
+import { EmptyDrawing, type EmptyDrawingKind } from './EmptyDrawing';
 
 export type CategoryEmptyProps = {
   heading: string;
@@ -25,6 +28,10 @@ export type CategoryEmptyProps = {
    * Ignored when `action` is omitted.
    */
   secondAction?: EmptyAction;
+  /** A drawing first in the card (S20.8: not found, no result). Omitted: none. */
+  drawing?: EmptyDrawingKind;
+  /** Drawn between the sentence and the actions (S20.8). Omitted: nothing. */
+  children?: ReactNode;
 };
 
 /** A finished action link. `testId` defaults to category-empty-action (second: category-empty-second-action). */
@@ -38,6 +45,8 @@ export function CategoryEmpty({
   homeHref = '/',
   action,
   secondAction,
+  drawing,
+  children,
 }: CategoryEmptyProps) {
   const first =
     action === undefined ? null : (
@@ -65,8 +74,10 @@ export function CategoryEmpty({
     );
   return (
     <section className={styles.empty} data-testid="category-empty">
+      {drawing === undefined ? null : <EmptyDrawing kind={drawing} size="card" />}
       <h2 className={styles.heading}>{heading}</h2>
       <p className={styles.text}>{body}</p>
+      {children}
       {second === null ? (
         first
       ) : (

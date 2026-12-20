@@ -56,7 +56,7 @@
   },
   "NotFound": {
     "heading": "Página no encontrada",
-    "body": "La página que buscas no existe o ya no está disponible.",
+    "body": "Puede que la dirección esté mal escrita o que la página ya no esté disponible. Busca lo que necesitas o elige una categoría.",
     "backHome": "Volver al inicio",
     "metaTitle": "Página no encontrada | {siteName}"
   },
@@ -209,13 +209,16 @@
     "promptBody": "Escribe el nombre de un producto, su referencia o su EAN. Por ejemplo, «filtro de aceite» o «5W-30».",
     "noResultsHeading": "No hay resultados",
     "noResultsBody": "No hemos encontrado ningún producto para «{term}». Prueba con una palabra más corta o con la referencia o el EAN del producto. Comprueba también que esté bien escrito.",
-    "browseAction": "Explorar por categoría",
     "summaryCarPrefix": "Para «{term}»:",
     "allOutHeading": "Ningún resultado es compatible con tu {car}",
     "allOutBody": "{count, plural, one {Hemos encontrado # producto para «{term}», pero no es compatible con tu coche y lo hemos ocultado.} other {Hemos encontrado {countText} productos para «{term}», pero no son compatibles con tu coche y los hemos ocultado.}}",
     "filterEmptyHeading": "Nada coincide con esos filtros",
     "filterEmptyBody": "Hay productos para «{term}», pero ninguno cumple todos los filtros a la vez. Prueba con otra combinación o borra los filtros.",
     "shopRemoveLabel": "Quitar filtro: tienda {shop}"
+  },
+  "Empty": {
+    "browseHeading": "Explorar por categoría",
+    "browseAll": "Ver todo el catálogo"
   },
   "Error": {
     "heading": "Ha ocurrido un error",

@@ -381,6 +381,44 @@ describe('CategoryEmpty action (S11.4)', () => {
   });
 });
 
+// S20.8 T7 (AC 17, 35): the drawing and the children are optional; with neither the markup is as before.
+describe('CategoryEmpty drawing and children (S20.8)', () => {
+  const base = { heading: 'h', body: 'b', action: { href: '/x', label: 'Borrar' }, homeLabel: 'Volver' };
+
+  it('draws the drawing first in the section only when given', () => {
+    const html = renderToStaticMarkup(createElement(CategoryEmpty, { ...base, drawing: 'no-result' }));
+    expect(html).toMatch(/^<section[^>]*><svg\b[^>]*data-testid="empty-drawing"[^>]*data-kind="no-result"/);
+    expect(html.match(/data-testid="empty-drawing"/g)).toHaveLength(1);
+    expect(renderToStaticMarkup(createElement(CategoryEmpty, base))).not.toContain('empty-drawing');
+  });
+
+  it('puts the children between the sentence and the actions', () => {
+    const html = renderToStaticMarkup(
+      createElement(CategoryEmpty, { ...base }, createElement('ul', { 'data-testid': 'kid' })),
+    );
+    const at = (needle: string) => html.indexOf(needle);
+    expect(at('>b</p>')).toBeGreaterThan(-1);
+    expect(at('>b</p>')).toBeLessThan(at('data-testid="kid"'));
+    expect(at('data-testid="kid"')).toBeLessThan(at('category-empty-action'));
+    expect(at('category-empty-action')).toBeLessThan(at('>Volver</a>'));
+  });
+
+  it('renders the all-left-out card exactly as before with neither prop', () => {
+    const html = renderToStaticMarkup(
+      createElement(CategoryEmpty, {
+        heading: 'h',
+        body: 'b',
+        action: { href: '/a', label: 'A' },
+        secondAction: { href: '/c', label: 'C' },
+      }),
+    );
+    expect(html.replace(/ class="[^"]*"/g, '')).toBe(
+      '<section data-testid="category-empty"><h2>h</h2><p>b</p><div><p><a href="/a" data-testid="category-empty-action">A</a></p>' +
+        '<p><a href="/c" data-testid="category-empty-second-action">C</a></p></div></section>',
+    );
+  });
+});
+
 // D-2, D-6, D-7 (2026-11-29): one split for every chip list with an overflow control. An overflow that would hide
 // exactly one item draws it in the row; two or more is the plain split. S17.1 (A-2) leaves three row sizes: the
 // brand group's six in both renders, and the attribute groups' 8 in the sheet (S19.5) and 6 in the column. The brand chips and

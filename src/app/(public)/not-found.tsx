@@ -4,7 +4,6 @@ import { getTranslations } from 'next-intl/server';
 import { NotFoundContent } from '@/components/NotFoundContent';
 import { getSiteName } from '@/config/site';
 import { getCarContext, selectedSlug } from '@/server/car/context';
-import { withCar } from '@/server/catalogue/paths';
 
 // The served head carries this title for a crawler or a visitor without script.
 export async function generateMetadata(): Promise<Metadata> {
@@ -23,7 +22,7 @@ export default async function PublicNotFound() {
   return (
     <>
       <title>{t('metaTitle', { siteName: getSiteName() })}</title>
-      <NotFoundContent homeHref={withCar('/', selectedSlug(car))} />
+      <NotFoundContent carSlug={selectedSlug(car)} />
     </>
   );
 }

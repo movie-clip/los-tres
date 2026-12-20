@@ -73,6 +73,9 @@ vi.mock('@/server/catalogue/category-page', () => ({
   },
 }));
 vi.mock('@/server/catalogue/category-tree', () => ({ getPublicSubcategories: async () => childrenHolder.current }));
+// S20.8: the search no-result and no-query pages read the capped public tree; null draws no panel.
+const browseHolder = vi.hoisted(() => ({ current: null as import('@/server/catalogue/browse-panel').BrowsePanel | null }));
+vi.mock('@/server/catalogue/browse-tree', () => ({ getBrowsePanel: async () => browseHolder.current }));
 // Since S19.5 the page reads the header's car props for the fit line's action, which read the vehicle list.
 vi.mock('@/server/car/vehicles', () => ({ readActiveVehicles: async () => [] }));
 vi.mock('@/server/catalogue/search-page', () => ({
@@ -2335,6 +2338,28 @@ describe('the search page draws the Marca and Tienda filters and the sort, and n
     const asked = await renderSearch(result, { q: 'aceite', marca: 'castrol', tienda: 'amazon', orden: 'nombre' }, selectedCar());
     expect(asked).toBe(plain);
     expect(present(asked, [...PANEL, 'category-toolbar'])).toEqual([]);
+  });
+
+  it.each<[string, PublicSearchPage, boolean]>([
+    ['no results', { state: 'no-results', term: 'aceite' }, true],
+    ['an empty query', { state: 'empty-query', term: '' }, false],
+  ])('draws the %s card with no action, then the panel after it, or nothing for a null panel (S20.8 T8, AC 11, 13, 14)', async (_name, result, drawn) => {
+    browseHolder.current = { groups: [{ slug: 'grupo-a', name: 'Grupo A', productCount: 4, children: [] }], more: false };
+    try {
+      const html = await renderSearch(result, { q: result.term });
+      expect(tagsOf(html, 'category-empty')).toHaveLength(1);
+      const card = html.slice(html.indexOf('data-testid="category-empty"'), html.indexOf('</section>', html.indexOf('data-testid="category-empty"')));
+      expect(card).not.toMatch(/<a\b|category-empty-action/);
+      expect(card.includes('data-testid="empty-drawing"')).toBe(drawn);
+      expect(html.indexOf('data-testid="category-empty"')).toBeLessThan(html.indexOf('data-testid="browse-categories"'));
+      expect(hrefsOf(html, 'browse-group-link')).toEqual(['/categoria/grupo-a']);
+      browseHolder.current = null;
+      const bare = await renderSearch(result, { q: result.term });
+      expect(present(bare, ['browse-categories'])).toEqual([]);
+      expect(tagsOf(bare, 'category-empty')).toHaveLength(1);
+    } finally {
+      browseHolder.current = null;
+    }
   });
 
   it('draws the filters and the sort as links, with no field and no script of their own (AC 55)', async () => {

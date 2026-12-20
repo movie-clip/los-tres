@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 
+import { BrowseCategories } from '@/components/BrowseCategories';
+import { browseCategoriesView } from '@/components/browse-categories-copy';
 import { CarNotice } from '@/components/CarNotice';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
 import {
@@ -32,6 +34,7 @@ import { countArgs, formatCount } from '@/i18n/count';
 import { getCarContext, selectedSlug } from '@/server/car/context';
 import { carLinks } from '@/server/car/return-path';
 import { selectedVehicleId } from '@/server/car/state';
+import { getBrowsePanel } from '@/server/catalogue/browse-tree';
 import { sortParamValue } from '@/server/catalogue/category-query';
 import { searchOwnPath } from '@/server/catalogue/own-path';
 import { loadSearchPage } from '@/server/catalogue/page-loads';
@@ -123,7 +126,6 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       car={slug}
     />
   );
-  const browse = { href: withCar('/', slug), label: t('browseAction') };
 
   // The counts line with a car: the term, then fits, no data and hidden (and, when there are
   // any, the exact matches) joined by a middle dot, then the page indicator when there are several pages.
@@ -181,6 +183,12 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   }
 
   if (result.state !== 'results' && result.state !== 'filter-empty') {
+    // No result and no query: the public categories follow the card (S20.8); null draws none.
+    const [tHome, tEmpty, browsePanel] = await Promise.all([
+      getTranslations('Home'),
+      getTranslations('Empty'),
+      getBrowsePanel(),
+    ]);
     return (
       <main className="page">
         {carNotice}
@@ -191,12 +199,17 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
           {form}
         </section>
         {result.state === 'empty-query' ? (
-          <CategoryEmpty heading={t('promptHeading')} body={t('promptBody')} action={browse} />
+          <CategoryEmpty heading={t('promptHeading')} body={t('promptBody')} />
         ) : (
           <CategoryEmpty
             heading={t('noResultsHeading')}
             body={t('noResultsBody', { term: result.term })}
-            action={browse}
+            drawing="no-result"
+          />
+        )}
+        {browsePanel === null ? null : (
+          <BrowseCategories
+            {...browseCategoriesView({ home: tHome, empty: tEmpty }, browsePanel, slug)}
           />
         )}
       </main>

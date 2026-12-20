@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
 import { SearchForm, type SearchFormProps } from '@/components/SearchForm';
 import { SiteHeader } from '@/components/SiteHeader';
+import type { BrowsePanel } from '@/server/catalogue/browse-panel';
 
 // S5.7 T5.7.5 (AC 43, 44, 46, 47): the shared components receive finished car values and draw
 // them as plain anchors and one hidden `coche` field. They never import withCar themselves.
@@ -12,6 +13,10 @@ import { SiteHeader } from '@/components/SiteHeader';
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (key: string) => `t:${key}`,
 }));
+
+// S20.8 T6: the 404's one data read, the capped public tree; null draws no panel.
+const panelHolder: { current: BrowsePanel | null } = { current: null };
+vi.mock('@/server/catalogue/browse-tree', () => ({ getBrowsePanel: async () => panelHolder.current }));
 
 const SLUG = 'seat-leon-iii-2012-2020-1-6-tdi-105cv';
 const VARIANTS: SearchFormProps['variant'][] = ['hero', 'page', 'header'];
@@ -91,13 +96,51 @@ describe('home links as plain anchors (S5.7, AC 43, 46)', () => {
     expect(empty()).not.toContain('coche');
   });
 
-  it('NotFoundContent: the home link is homeHref, "/" when omitted', async () => {
+  const PANEL: BrowsePanel = {
+    groups: [
+      { slug: 'grupo-a', name: 'Grupo A', productCount: 5, children: [{ slug: 'cat-a1', name: 'Cat A1', productCount: 3 }] },
+      { slug: 'grupo-b', name: 'Grupo B', productCount: 2, children: [] },
+    ],
+    more: true,
+  };
+  const notFound = async (carSlug: string | null, panel: BrowsePanel | null) => {
+    panelHolder.current = panel;
     const { NotFoundContent } = await import('@/components/NotFoundContent');
-    const withCar = renderToStaticMarkup(await NotFoundContent({ homeHref: `/?coche=${SLUG}` }));
-    expect(withCar).toMatch(new RegExp(`<a\\b[^>]*href="/\\?coche=${SLUG}"[^>]*>t:backHome</a>`));
-    const none = renderToStaticMarkup(await NotFoundContent({}));
-    expect(none).toMatch(/<a\b[^>]*href="\/"[^>]*>t:backHome<\/a>/);
-    expect(none).not.toContain('coche');
+    return renderToStaticMarkup(await NotFoundContent({ carSlug }));
+  };
+  const hrefs = (html: string) => [...html.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
+
+  it('NotFoundContent: with a car, the way home, every group and chip, browse-all and the box carry it (S20.8 T6, AC 9)', async () => {
+    const html = await notFound(SLUG, PANEL);
+    expect(hrefs(html)).toEqual([
+      `/?coche=${SLUG}`,
+      `/categoria/grupo-a?coche=${SLUG}`,
+      `/categoria/cat-a1?coche=${SLUG}`,
+      `/categoria/grupo-b?coche=${SLUG}`,
+      `/?coche=${SLUG}`,
+    ]);
+    expect(html).toMatch(/<a\b[^>]*data-testid="browse-all"[^>]*>t:browseAll<\/a>/);
+    expect(hiddenInputs(html)).toHaveLength(1);
+    expect(hiddenInputs(html)[0]).toContain(`value="${SLUG}"`);
+    expect(html).toMatch(/<form\b[^>]*action="\/buscar"/);
+  });
+
+  it('NotFoundContent: without a car every path is plain (S20.8 T6, AC 9)', async () => {
+    const html = await notFound(null, PANEL);
+    expect(hrefs(html)).toEqual(['/', '/categoria/grupo-a', '/categoria/cat-a1', '/categoria/grupo-b', '/']);
+    expect(html).not.toContain('coche');
+  });
+
+  it('NotFoundContent: a null panel draws no h2 and no panel, and keeps the hero, the box and the way home (S20.8 T6, AC 8)', async () => {
+    const html = await notFound(null, null);
+    expect(html).not.toMatch(/<h2\b|browse-categories/);
+    expect(html).toContain('t:heading');
+    expect(html).toMatch(/<form\b[^>]*action="\/buscar"/);
+    expect(hrefs(html)).toEqual(['/']);
+  });
+
+  it('NotFoundContent: no browse-all when the tree held 3 groups or fewer (S20.8, AC 6)', async () => {
+    expect(await notFound(null, { ...PANEL, more: false })).not.toContain('browse-all');
   });
 
   it('none of the four components imports next/link', async () => {

@@ -33,10 +33,9 @@
 }
 
 /* The way home is the Secondary pill: the empty-state home link, composed so the
-   two never drift apart, drawn round here (AC 38). */
+   two never drift apart (AC 38). */
 .home {
   composes: home from '../../components/CategoryEmpty.module.css';
   box-sizing: border-box;
-  border-radius: var(--radius-pill);
   padding-inline: var(--space-3);
 }
