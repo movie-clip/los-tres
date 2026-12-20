@@ -148,6 +148,22 @@ test.describe('search smoke and journey (#339)', () => {
     await expect(shopGroup.locator('[aria-current="true"]')).toHaveCount(1);
     await expect(brandGroup.locator('[aria-current="true"]')).toHaveCount(1);
 
+    // S20.8 (AC 25, 26): the card names both filters as removal links, brand then shop, inside the card. Following
+    // the brand's removes the brand only: the term, the shop and the sort stay, and the shop's products are back.
+    const removals = page.getByTestId('category-empty').getByTestId('filter-empty-remove');
+    await expect(removals).toHaveText([
+      tCategory('filterRemoveLabel', { group: tCategory('brandGroupName'), value: EMPTY_BRAND.name }),
+      messages.Search.shopRemoveLabel.replace('{shop}', EMPTY_SHOP.name),
+    ]);
+    await removals.first().click();
+    await expect(page).toHaveURL(new RegExp(`/buscar\\?q=${MANY}&tienda=${EMPTY_SHOP.slug}&orden=precio-desc$`));
+    await expect(summary).toContainText(summaryOf(shopCount));
+    await expect(chips).toHaveCount(1);
+
+    // The brand again, back to the empty card.
+    await brandOption.click();
+    await expect(page.getByTestId('category-empty')).toContainText(messages.Search.filterEmptyHeading);
+
     // The card's link clears the brand and the shop and keeps the term and the sort: the whole list is back.
     await page.getByTestId('category-empty-action').click();
     await expect(page).toHaveURL(new RegExp(`/buscar\\?q=${MANY}&orden=precio-desc$`));

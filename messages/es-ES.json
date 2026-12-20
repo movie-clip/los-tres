@@ -174,7 +174,7 @@
     "filterRemoveAll": "Borrar filtros",
     "filterLeftOutNote": "{count, plural, one {# producto no aparece porque no indica {what}.} other {{countText} productos no aparecen porque no indican {what}.}}",
     "filterNoMatchHeading": "Nada coincide con esos filtros",
-    "filterNoMatchBody": "Prueba con otra combinación o borra los filtros para ver todos los productos.",
+    "filterNoMatchBody": "{count, plural, one {Ningún producto cumple ese filtro. Bórralo para ver todos los productos.} other {Ningún producto cumple todos esos filtros a la vez. Prueba a quitar uno o borra todos para ver todos los productos.}}",
     "filterNoMatchAction": "Borrar filtros"
   },
   "Fit": {
@@ -213,7 +213,7 @@
     "allOutHeading": "Ningún resultado es compatible con tu {car}",
     "allOutBody": "{count, plural, one {Hemos encontrado # producto para «{term}», pero no es compatible con tu coche y lo hemos ocultado.} other {Hemos encontrado {countText} productos para «{term}», pero no son compatibles con tu coche y los hemos ocultado.}}",
     "filterEmptyHeading": "Nada coincide con esos filtros",
-    "filterEmptyBody": "Hay productos para «{term}», pero ninguno cumple todos los filtros a la vez. Prueba con otra combinación o borra los filtros.",
+    "filterEmptyBody": "{count, plural, one {Hay productos para «{term}», pero ninguno cumple ese filtro. Bórralo para verlos.} other {Hay productos para «{term}», pero ninguno cumple todos esos filtros a la vez. Prueba a quitar uno o borra todos para verlos.}}",
     "shopRemoveLabel": "Quitar filtro: tienda {shop}"
   },
   "Empty": {

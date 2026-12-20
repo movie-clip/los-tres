@@ -795,7 +795,6 @@ describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {
     ['Category.filterActiveLabel', 'Quitar:'],
     ['Category.filterRemoveAll', 'Borrar filtros'],
     ['Category.filterNoMatchHeading', 'Nada coincide con esos filtros'],
-    ['Category.filterNoMatchBody', 'Prueba con otra combinación o borra los filtros para ver todos los productos.'],
     ['Category.filterNoMatchAction', 'Borrar filtros'],
     ['Category.noMatchAction', 'Borrar filtros'],
     ['Category.filtersButtonCount', 'Filtros · {count}'],
@@ -803,6 +802,24 @@ describe('messages/es-ES.json Category filter keys (S15.5, D-1)', () => {
     ['Category.sheetClose', 'Cerrar'],
   ])('writes %s as 03-ux § Copy gives it (S19.5)', (key, text) => {
     expect(lookup(key)).toBe(text);
+  });
+
+  // S20.8 (§ Copy, AC 18, 25): the filter-empty sentences are plurals on the number of active filters.
+  it('writes the filter-empty sentences as plurals on the active filters (S20.8)', () => {
+    const tCategory = createTranslator({ locale: 'es-ES', messages, namespace: 'Category' });
+    const tSearch = createTranslator({ locale: 'es-ES', messages, namespace: 'Search' });
+    expect(tCategory('filterNoMatchBody', { count: 1 })).toBe(
+      'Ningún producto cumple ese filtro. Bórralo para ver todos los productos.',
+    );
+    expect(tCategory('filterNoMatchBody', { count: 2 })).toBe(
+      'Ningún producto cumple todos esos filtros a la vez. Prueba a quitar uno o borra todos para ver todos los productos.',
+    );
+    expect(tSearch('filterEmptyBody', { term: 'filtro', count: 1 })).toBe(
+      'Hay productos para «filtro», pero ninguno cumple ese filtro. Bórralo para verlos.',
+    );
+    expect(tSearch('filterEmptyBody', { term: 'filtro', count: 2 })).toBe(
+      'Hay productos para «filtro», pero ninguno cumple todos esos filtros a la vez. Prueba a quitar uno o borra todos para verlos.',
+    );
   });
 
   it('names the "Filtros" button by its visible word first (S19.5 AC 37)', () => {

@@ -7,6 +7,8 @@ import { BrowseCategories } from '@/components/BrowseCategories';
 import { browseCategoriesView } from '@/components/browse-categories-copy';
 import { CarNotice } from '@/components/CarNotice';
 import { CategoryEmpty } from '@/components/CategoryEmpty';
+import { FilterNoMatchList } from '@/components/FilterNoMatchList';
+import { filterEmptyCard } from '@/components/filter-empty-copy';
 import {
   FilterColumn,
   FilterSheet,
@@ -299,7 +301,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   if (result.state === 'filter-empty') {
     // The term has products and the choices together leave none (AC 44): the panel stays so each can be undone,
-    // and the card holds the form alone, with no count.
+    // and the card holds the form alone, with no count. S20.8 (AC 25, 26): the plural counts the strip's chips (brand,
+    // then each chosen shop), and from two the card lists them as removal links.
+    const emptyCard = filterEmptyCard(panel?.active?.chips ?? []);
     return (
       <main className="page">
         {carNotice}
@@ -313,9 +317,11 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
         {withPanel(
           <CategoryEmpty
             heading={t('filterEmptyHeading')}
-            body={t('filterEmptyBody', { term })}
+            body={t('filterEmptyBody', { term, count: emptyCard.count })}
             action={{ href: clearedHref, label: tCategory('filterNoMatchAction') }}
-          />,
+          >
+            <FilterNoMatchList links={emptyCard.links} />
+          </CategoryEmpty>,
         )}
       </main>
     );

@@ -10,6 +10,7 @@ import {
   type FilterPriceGroupView,
 } from '../../src/components/CategoryFilters';
 import { filterLeftOutText, filtersView, type FilterTranslator } from '../../src/components/category-filter-copy';
+import { filterEmptyCard } from '../../src/components/filter-empty-copy';
 import type { CategoryBrand } from '../../src/server/catalogue/category-page';
 import { NO_ATTRIBUTE_SELECTION, type AttributeSelection } from '../../src/server/catalogue/category-query';
 import { buildFilterGroups, type AttributeFacets } from '../../src/server/catalogue/filter-groups';
@@ -907,4 +908,24 @@ describe('filtersView: the price range (S17.7)', () => {
       expect(built.button).toEqual({ text: 'Filtros', label: null });
     },
   );
+});
+
+// S20.8 T11 (AC 18 to 20, 25): the filter-empty card counts the strip's chips and lists them from two.
+describe('filterEmptyCard (S20.8)', () => {
+  const chip = (key: string) => ({ key, href: `/x?${key}`, label: key, ariaLabel: `Quitar filtro: ${key}` });
+
+  it('gives the singular and no list for one chip', () => {
+    expect(filterEmptyCard([chip('a')])).toEqual({ count: 1, links: [] });
+  });
+
+  it('gives the plural and every chip in strip order from two', () => {
+    const chips = [chip('b'), chip('a'), chip('c')];
+    const card = filterEmptyCard(chips);
+    expect(card.count).toBe(3);
+    expect(card.links.map((link) => link.key)).toEqual(['b', 'a', 'c']);
+  });
+
+  it('clamps no chip to the singular with no list', () => {
+    expect(filterEmptyCard([])).toEqual({ count: 1, links: [] });
+  });
 });
