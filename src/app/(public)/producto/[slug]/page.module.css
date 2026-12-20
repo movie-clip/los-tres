@@ -1,11 +1,13 @@
 /* The product page (S19.13), under the breadcrumb: one stack of full-width blocks a
-   step apart, the title block first (US-20.7). In it, the two columns: the product
+   block step apart, the title block first (US-20.7). The stack's top padding tops up
+   the breadcrumb's own bottom margin to one block step (US-20.15). In it, the two columns: the product
    card (20rem, this page's own size) beside the right column, top aligned; the
    blocks below span the page. */
 .stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
+  gap: var(--space-block);
+  padding-top: calc(var(--space-block) - var(--space-2));
 }
 
 .columns {
@@ -40,7 +42,7 @@
 .shops {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
+  gap: var(--space-block);
   min-width: 0;
 }
 
@@ -48,7 +50,7 @@
 @media (max-width: 56.25rem) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
+    gap: var(--space-block);
   }
 
   .card {

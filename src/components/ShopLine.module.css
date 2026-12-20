@@ -192,6 +192,21 @@
 .line[data-size='large'] .tile {
   width: 3rem;
   height: 3rem;
+  border-radius: var(--radius-pill);
+}
+
+/* Large (US-20.15): the regular and lowest lines are panels with no outline. The edge
+   stays, transparent, so the list's first column and the padding do not move; the best
+   line keeps its 2px ink outline. */
+.line[data-size='large'][data-emphasis='regular'],
+.line[data-size='large'][data-emphasis='lowest'] {
+  border-color: transparent;
+}
+
+/* Large: the tag and the buttons are pills. */
+.line[data-size='large'] .tag,
+.line[data-size='large'] .go {
+  border-radius: var(--radius-pill);
 }
 
 /* Large: the button's label is one line, cut with an ellipsis past 15rem (US-20.7); the
