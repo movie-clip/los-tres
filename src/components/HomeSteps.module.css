@@ -1,30 +1,26 @@
-/* "Cómo funciona" on the canvas, after the category tiles (S17.4). One white container with
-   hairlines between the cells, the container language of the result lists. Below 52rem the
-   steps are stacked rows (badge left, title and body right); from 52rem three equal columns,
-   badge above title. 2rem is this component's badge size, not a token. */
+/* "Cómo funciona" on the canvas, after the category tiles (S17.4; S20.13 look). One panel told
+   from the canvas by its tone, no outline and no lines between the steps. Below 52rem the steps
+   are stacked rows (badge left, title and body right); from 52rem three equal columns, badge
+   above title. 2rem is this component's badge size, a circle, not a token. */
 .section {
-  margin-top: var(--space-3);
-}
-
-@media (min-width: 40rem) {
-  .section {
-    margin-top: var(--space-4);
-  }
+  margin-top: var(--space-section);
 }
 
 .heading {
   margin: 0 0 var(--space-2);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-snug);
+  font-size: var(--text-section);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-tight);
 }
 
 .list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
   margin: 0;
-  padding: 0;
+  padding: var(--space-panel);
   overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--color-bg);
   list-style: none;
 }
@@ -39,14 +35,9 @@
   column-gap: var(--space-2);
   row-gap: var(--space-0);
   min-width: 0;
-  padding: var(--card-padding);
 }
 
-.step + .step {
-  border-top: 1px solid var(--color-border);
-}
-
-/* The number frame: a chip square, the digit is real text inside the item. */
+/* The number frame: a chip circle, the digit is real text inside the item. */
 .badge {
   display: flex;
   grid-area: badge;
@@ -55,7 +46,7 @@
   width: 2rem;
   height: 2rem;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   background: var(--color-chip-bg);
   color: var(--color-ink);
   font-size: var(--text-md);
@@ -68,7 +59,7 @@
   align-self: center;
   min-width: 0;
   color: var(--color-text);
-  font-size: var(--text-md);
+  font-size: var(--text-h3);
   font-weight: var(--weight-bold);
   line-height: var(--leading-snug);
   overflow-wrap: anywhere;
@@ -87,7 +78,6 @@
 
 @media (min-width: 52rem) {
   .list {
-    display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
@@ -100,21 +90,17 @@
     row-gap: var(--space-1);
   }
 
-  .step + .step {
-    border-top: 0;
-    border-left: 1px solid var(--color-border);
-  }
-
   .title {
     align-self: start;
   }
 }
 
 /* The link to the financing page: the look of the home's root link ("Ver todo el
-   catálogo"), with its chevron, hover, pressed and focus rules composed, not copied. */
+   catálogo"), with its chevron, hover, pressed and focus rules composed, not copied. It is
+   the home's last section, one section space under the steps. */
 .link {
   composes: allLink from '../app/(public)/page.module.css';
-  margin-top: var(--space-2);
+  margin-top: var(--space-section);
 }
 
 /* The chevron stays on the right of the text; the text wraps beside it, as in the category

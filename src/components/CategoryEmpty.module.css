@@ -1,7 +1,6 @@
-/* A white card on the canvas. */
+/* A panel on the canvas, told apart by its tone, no outline (S20.13). */
 .empty {
   padding: var(--card-padding);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-bg);
 }
@@ -9,7 +8,7 @@
 .heading {
   margin: 0 0 var(--space-1);
   font-size: var(--text-lg);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-regular);
   line-height: var(--leading-snug);
 }
 
