@@ -2232,6 +2232,35 @@ describe('the search page draws the Marca and Tienda filters and the sort, and n
     expect(tagsOf(html, 'search-summary')).toHaveLength(1);
   });
 
+  // US-20.5 AC 29 (CR-4): the category page drops its no-fits note, the search page, which has no car line, keeps it.
+  it('keeps the no-fits note on the search page when the car fits nothing (US-20.5 AC 29)', async () => {
+    const html = await renderSearch(
+      searchResults({
+        products: [card('uno', 'unknown')],
+        fit: { fitsCount: 0, unknownCount: 3, leftOutCount: 0, exactNoFitCount: 0 },
+      }),
+      { q: 'aceite' },
+      selectedCar(),
+    );
+    const at = html.indexOf('data-testid="listing-note"');
+    expect(at).toBeGreaterThan(-1);
+    const note = html.slice(html.lastIndexOf('<', at), html.indexOf('</', at));
+    expect(text(note)).toBe(messages.Fit.noFitsNote.replace('{car}', `${ENTRY.make} ${ENTRY.model}`));
+  });
+
+  // US-20.5 AC 21 to 23, guardrail 4 (CR-5): the search page's VAT statement is the sentence alone under the h1,
+  // once, before the first card, and never the "IVA incl." abbreviation.
+  it('says "Precios con IVA incluido." alone under the h1, once, before the first card (US-20.5 AC 21 to 23)', async () => {
+    for (const car of [NO_CAR, selectedCar()]) {
+      const html = await renderSearch(searchResults(), { q: 'aceite' }, car);
+      const after = /<\/h1>\s*<p\b[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1];
+      expect(text(after ?? '')).toBe(messages.Product.vatIncluded);
+      expect(html.split(messages.Product.vatIncluded)).toHaveLength(2);
+      expect(html.indexOf(messages.Product.vatIncluded)).toBeLessThan(html.indexOf('data-testid="category-card"'));
+      expect(text(html)).not.toContain('IVA incl.');
+    }
+  });
+
   it('keeps the term, the car and every other choice in each link, drops the page, and writes no engine-oil key (AC 7, 8, 41)', async () => {
     const html = await renderSearch(CHOSEN, QUERY, selectedCar());
     const brandAndSort = (tiendas: string) => `/buscar?q=aceite&marca=castrol${tiendas}&orden=nombre&${CAR}`;
