@@ -132,17 +132,20 @@
     content: none;
   }
 
-  .back .item:has(+ .item > .current)::before {
+  /* The chevron is drawn inside the link, so the tap target and the focus ring hold both (CR-2). */
+  .back .item:has(+ .item > .current) .link {
+    gap: var(--space-1);
+    min-width: var(--tap-target);
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+  }
+
+  .back .item:has(+ .item > .current) .link::before {
     content: '';
     flex: none;
     width: 0.375rem;
     height: 0.625rem;
     background: var(--color-ink);
     clip-path: polygon(100% 0, 0 50%, 100% 100%, 100% 80%, 40% 50%, 100% 20%);
-  }
-
-  .back .item:has(+ .item > .current) .link {
-    font-size: var(--text-md);
-    font-weight: var(--weight-medium);
   }
 }

@@ -37,6 +37,7 @@
    Cambiar and Quitar. The action is the line's one child besides the lead. */
 @media (max-width: 39.99rem) {
   .line:not([data-fit='choose']) {
+    width: 100%;
     padding: var(--space-0) var(--space-2);
   }
 

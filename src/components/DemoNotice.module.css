@@ -41,7 +41,7 @@
   justify-content: space-between;
   gap: var(--space-1);
   box-sizing: border-box;
-  min-height: calc(var(--tap-target) - 2px);
+  min-height: var(--tap-target);
   padding: 0 var(--space-2);
   color: var(--color-text);
   font-weight: var(--weight-medium);
