@@ -410,7 +410,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
   return (
     <main className="page">
       {carNotice}
-      {result.demoOnly && <DemoNotice text={tDemo('body')} />}
+      {result.demoOnly && <DemoNotice text={tDemo('body')} short={tDemo('short')} />}
       <div className={styles.header}>
         <h1 className={styles.title}>{t('heading')}</h1>
         <p className={styles.note}>{tProduct('vatIncluded')}</p>

@@ -213,4 +213,22 @@ describe('DemoNotice', () => {
     expect(html).toContain(messages.DemoNotice.body);
     expect(html).not.toMatch(/<(button|a|input)[\s>]/);
   });
+
+  // S20.5 (AC 10 to 14, 56): with the short text the note holds the sentence (shown from 40rem) and a closed native
+  // details whose summary is the short line and whose body is the sentence (below 40rem); no script.
+  it('with the short text draws the sentence and a closed details folding it behind the short line', () => {
+    expect(messages.DemoNotice.short).toBe('Datos de demostración: no son reales');
+    const html = renderToStaticMarkup(
+      createElement(DemoNotice, { text: messages.DemoNotice.body, short: messages.DemoNotice.short }),
+    );
+    expect(html).toMatch(/^<div[^>]*role="note"/);
+    const details = html.match(/<details[^>]*>([\s\S]*)<\/details>/);
+    expect(details).not.toBeNull();
+    expect(details![0]).not.toMatch(/<details[^>]*\sopen/);
+    expect(details![1]).toMatch(new RegExp(`<summary[^>]*>[\\s\\S]*${messages.DemoNotice.short}[\\s\\S]*</summary>`));
+    expect(details![1]).toContain(messages.DemoNotice.body);
+    // The sentence outside the fold, for 40rem and wider.
+    expect(html.split(messages.DemoNotice.body)).toHaveLength(3);
+    expect(html).not.toMatch(/<(button|a|input|script)[\s>]/);
+  });
 });

@@ -162,6 +162,23 @@ describe('Breadcrumb (S11.5)', () => {
     expect(trailing.replace(navClass(trailing), navClass(plain))).toBe(plain);
     expect(renderToStaticMarkup(createElement(Breadcrumb, { ...props, trailingSeparator: false }))).toBe(plain);
   });
+
+  // S20.5 ACs 16, 17, 19 (Q2): the category and group pages' back-link form adds one class to the nav, a different
+  // one from the product page's; every crumb and the current page stay in the markup, so the trail is whole from
+  // 40rem and the current page is still read as current on a phone. Without the flag the markup is as before.
+  it('adds one class to the nav for the back-link form, keeps every crumb and the current page, changes nothing else', () => {
+    const props = { label: 'Ruta', items, current: 'Filtro' };
+    const plain = renderToStaticMarkup(createElement(Breadcrumb, props));
+    const trailing = renderToStaticMarkup(createElement(Breadcrumb, { ...props, trailingSeparator: true }));
+    const back = renderToStaticMarkup(createElement(Breadcrumb, { ...props, backLink: true }));
+    const navClass = (html: string) => /^<nav\b[^>]*class="([^"]*)"/.exec(html)?.[1] ?? '';
+    expect(navClass(back).split(' ')).toHaveLength(2);
+    expect(navClass(back).startsWith(`${navClass(plain)} `)).toBe(true);
+    expect(navClass(back)).not.toBe(navClass(trailing));
+    expect(back.replace(navClass(back), navClass(plain))).toBe(plain);
+    expect(back).toMatch(/<span\b[^>]*aria-current="page"[^>]*>Filtro<\/span>/);
+    expect(renderToStaticMarkup(createElement(Breadcrumb, { ...props, backLink: false }))).toBe(plain);
+  });
 });
 
 // US-20.7 ACs 13, 15 (D-9): a short description, 120 characters or fewer once its ends are trimmed and with no

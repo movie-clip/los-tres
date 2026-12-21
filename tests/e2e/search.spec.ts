@@ -59,6 +59,17 @@ test.describe('search smoke and journey (#339)', () => {
             - /url: ${url(MANY, 2)}
       `,
     );
+
+    // S20.5 (AC 5): at 390 x 844 the first card's name and its best-price row, with its shop, are inside the first
+    // screen. The step sets its own window, since the project's is 1280 x 720.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const firstCard = page.getByTestId('category-card').first();
+    const bestRow = firstCard.getByTestId('offer-row').first();
+    for (const part of [firstCard.getByTestId('card-title'), bestRow, bestRow.getByTestId('offer-shop'), bestRow.getByTestId('offer-price')]) {
+      const box = await part.boundingBox();
+      expect(box, 'the part is drawn').not.toBeNull();
+      expect((box?.y ?? Infinity) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
+    }
   });
 
   test('J1: search, the product page with its offers cheapest first, and the click-out to the shop', async ({

@@ -1,5 +1,19 @@
 .header {
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+/* From 40rem (S20.5 AC 45): the h1 and the VAT sentence share a baseline row. */
+@media (min-width: 40rem) {
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .header > .title {
+    margin: 0;
+  }
 }
 
 .title {
@@ -22,7 +36,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
   padding: var(--card-padding);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -61,5 +75,27 @@
     grid-template-columns: 16rem minmax(0, 1fr);
     gap: var(--space-3);
     align-items: start;
+  }
+}
+
+/* From 40rem (S20.5 AC 45): the form and the count share one row, the count at the end. */
+@media (min-width: 40rem) {
+  .panel {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .panel > form {
+    flex: 1 1 30rem;
+  }
+
+  .panel .count {
+    flex: 0 1 auto;
+    padding-top: 0;
+    border-top: 0;
+    text-align: right;
   }
 }

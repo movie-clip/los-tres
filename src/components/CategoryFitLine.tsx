@@ -14,8 +14,8 @@ export type CategoryFitLineProps = {
 };
 
 /**
- * The category page's fit line (S19.5, row A-1): one state line under the title block, on the faint amber
- * tint with an amber edge, ink text and one car action. With a fit the lead starts with a check, a text mark
+ * The category page's fit line (S19.5, row A-1): one state line under the title block, on the page's surface
+ * with a hairline edge (S20.5), ink text and one car action (not drawn below 40rem with a recognised car). With a fit the lead starts with a check, a text mark
  * hidden from assistive technology; the words carry the meaning. Not a note and not a landmark. The page
  * decides the state and draws no line when the vehicle list is unavailable. Display strings only.
  */

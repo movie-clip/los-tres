@@ -4,30 +4,32 @@
    (S19.3 replaced it with the department card); they are restated here, not
    composed, so the home can change without moving this group. */
 .group {
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
-/* A span set to block, not a p: `.page p` is muted. */
+/* A span set to block, not a p: `.page p` is muted. A small label over the row (S20.5). */
 .label {
   display: block;
-  margin-bottom: var(--space-1);
-  color: var(--color-text);
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
+  margin-bottom: var(--space-0);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
 }
 
-/* Below 40rem: two equal columns. */
+/* Below 40rem (S20.5): one row that scrolls sideways inside itself, the third link cut by the edge as the cue;
+   the padding and the equal negative margin keep the focus rings inside the scroller (the Shop strip's rule). */
 .list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
   gap: var(--space-1);
-  margin: 0;
-  padding: 0;
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  overflow-x: auto;
   list-style: none;
 }
 
 .item {
+  flex: 0 0 auto;
   min-width: 0;
 }
 
@@ -51,6 +53,7 @@
 
 .name {
   min-width: 0;
+  white-space: nowrap;
   font-weight: var(--weight-medium);
   overflow-wrap: anywhere;
 }
@@ -86,22 +89,36 @@
   outline-offset: var(--focus-offset);
 }
 
-/* 14rem and below (a 390 phone at 200% zoom): one column. */
+/* 14rem and below (a 390 phone at 200% zoom): one column, as before. */
 @media (max-width: 14rem) {
   .list {
-    grid-template-columns: minmax(0, 1fr);
+    flex-direction: column;
+    overflow-x: visible;
+  }
+
+  .name {
+    white-space: normal;
   }
 }
 
-/* From 40rem the links wrap by width: auto-fit drops empty tracks, so fewer
-   links fill fewer, wider columns. 10.5rem and 22rem are this component's own
-   sizes, not global tokens. */
+/* From 40rem the label is at the start of a wrapping row of the same links (S20.5). */
 @media (min-width: 40rem) {
-  .list {
-    grid-template-columns: repeat(auto-fit, minmax(min(10.5rem, 100%), 1fr));
+  .group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
   }
 
-  .item {
-    max-width: 22rem;
+  .label {
+    margin: 0;
+  }
+
+  .list {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 0;
+    overflow-x: visible;
   }
 }

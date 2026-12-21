@@ -104,3 +104,45 @@
     content: none;
   }
 }
+
+/* The category and group pages' form (S20.5, a class the product page never gets): below 40rem only the crumb
+   before the current page shows, as a back link with a left chevron drawn as the others; the current page is
+   visually hidden and still read as the current page. From 40rem the trail is as before. */
+@media (max-width: 39.99rem) {
+  .back {
+    margin-bottom: 0;
+  }
+
+  .back .item:not(:has(+ .item > .current)):not(:has(> .current)) {
+    display: none;
+  }
+
+  .back .item:has(> .current) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .back .item + .item::before {
+    content: none;
+  }
+
+  .back .item:has(+ .item > .current)::before {
+    content: '';
+    flex: none;
+    width: 0.375rem;
+    height: 0.625rem;
+    background: var(--color-ink);
+    clip-path: polygon(100% 0, 0 50%, 100% 100%, 100% 80%, 40% 50%, 100% 20%);
+  }
+
+  .back .item:has(+ .item > .current) .link {
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+  }
+}

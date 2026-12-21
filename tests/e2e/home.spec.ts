@@ -80,12 +80,24 @@ test.describe('home smoke and journey (#339)', () => {
     expect(await countIn('home-department-count')).toBe(n);
 
     // "Ver todo" opens the one group's page, which counts the same products (invariant I-1). The root lists
-    // more than one page, but the summary is the toolbar count ("N productos · IVA incl."), not the page indicator,
-    // which is a separate span: the match stops at " ·" or at the end.
+    // more than one page, but the summary is the meta line under the h1 ("N productos · Precios con IVA incluido",
+    // S20.5), not the page indicator, which is a separate span.
     await page.getByTestId('home-all-link').click();
     await expect(page).toHaveURL(new RegExp(`/categoria/${ROOT}$`));
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(DEMO_CATEGORY_NAMES[ROOT]);
-    await expect(page.getByText(new RegExp(`^${icuPlural(messages.Category.toolbarCount, n)}(?: ·|$)`))).toBeVisible();
+    await expect(page.getByText(new RegExp(`^${icuPlural(messages.Category.metaCount, n)} · `))).toBeVisible();
+
+    // S20.5 (AC 4): at 390 x 844 the first card's name and its best-price row, with its shop, are inside the first
+    // screen. The step sets its own window, since the project's is 1280 x 720, and gives it back after.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const firstCard = page.getByTestId('category-card').first();
+    const bestRow = firstCard.getByTestId('offer-row').first();
+    for (const part of [firstCard.getByTestId('card-title'), bestRow, bestRow.getByTestId('offer-shop'), bestRow.getByTestId('offer-price')]) {
+      const box = await part.boundingBox();
+      expect(box, 'the part is drawn').not.toBeNull();
+      expect((box?.y ?? Infinity) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
 
     // Back home, a category chip of the card opens that category.
     await page.goBack();

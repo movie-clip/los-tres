@@ -75,7 +75,8 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7, S17.7
       page,
       `/categoria/${SLUG}`,
       aria`
-        - note: ${JSON.stringify(messages.DemoNotice.body)}
+        - note:
+          - paragraph: ${JSON.stringify(messages.DemoNotice.body)}
         - navigation "${messages.Product.breadcrumbLabel}":
           - list:
             - listitem:
@@ -86,7 +87,7 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7, S17.7
                 - /url: /categoria/mantenimiento-del-coche
             - listitem: ${JSON.stringify(DEMO_CATEGORY_NAMES[SLUG])}
         - heading "${DEMO_CATEGORY_NAMES[SLUG]}" [level=1]
-        - paragraph: ${JSON.stringify(messages.Product.vatIncluded)}
+        - paragraph: /^${PRODUCTS} · Precios con IVA incluido$/
         - complementary "${messages.Category.filtersLabel}":
           - heading "${messages.Category.filtersLabel}" [level=2]
           - list "${messages.Category.brandGroupLabel}":
@@ -109,19 +110,12 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7, S17.7
             - listitem:
               - link /^.+:\s${PRODUCTS}$/:
                 - /url: /^\/categoria\/${SLUG}\?tienda=\S+$/
-        - region /^\d+ tiendas venden estos aceites$/:
-          - heading /^\d+ tiendas venden estos aceites$/ [level=2]
-          - paragraph: ${JSON.stringify(messages.Category.shopStripHint)}
-          - list:
-            - listitem:
-              - link /^.+:\s${PRODUCTS}\./:
-                - /url: /^\/categoria\/${SLUG}\?tienda=\S+$/
+        - region /^\d+ tiendas venden estos aceites$/
         - group "${messages.Category.sortLabel}":
           - list:
             - listitem:
               - link "${messages.Category.sortPriceAsc}":
                 - /url: /categoria/${SLUG}
-        - paragraph: /^${PRODUCTS} · IVA incl\.$/
         - list:
           - listitem:
             - heading /DEMO Aceite .+/ [level=2]:
@@ -134,6 +128,14 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7, S17.7
                   - /url: /^\/go\/\d+$/
       `,
     );
+
+    // S20.5 (AC 7, 23, 43): at 1280 x 900 three cards are at least partly on the first screen; the count is the meta
+    // line under the h1, said once with the VAT statement, and the toolbar draws none. The step sets its own window,
+    // since the project's is 1280 x 720.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    expect((await cards.nth(2).boundingBox())?.y ?? Infinity).toBeLessThan(900);
+    await expect(page.getByTestId('category-toolbar').getByTestId('category-summary')).toHaveCount(0);
+    await expect(page.getByText(/IVA incl\./u)).toHaveCount(0);
 
     // The snapshot is a subset, so the order and the absence are read here: the breadcrumb's last item is the current
     // page and no link, Precio leads the six groups and Tienda is last (#601 D-8, S17.7 AC 31), no link anywhere offers "all", the column shows no strip and no
@@ -203,7 +205,7 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7, S17.7
     await viscosity.getByRole('link', { name: /^5W-30, /u }).click();
     await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?viscosidad=5w-30$`));
     await expect(cards).toHaveCount(AT_5W_30);
-    await expect(page.getByTestId('category-summary')).toHaveText(t('toolbarCount', countArgs(AT_5W_30)));
+    await expect(page.getByTestId('category-summary')).toHaveText(t('metaCount', countArgs(AT_5W_30)));
     const note = page.getByTestId('filter-note');
     await expect(note).toHaveCount(1);
     await expect(note).toHaveText(
@@ -259,7 +261,7 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7, S17.7
     await brandOption.click();
     await expect(page).toHaveURL(new RegExp(`/categoria/${SLUG}\\?marca=${DEMO_OIL_BRAND.slug}&viscosidad=5w-30$`));
     await expect(cards).toHaveCount(brandCount);
-    await expect(page.getByTestId('category-summary')).toHaveText(t('toolbarCount', countArgs(brandCount)));
+    await expect(page.getByTestId('category-summary')).toHaveText(t('metaCount', countArgs(brandCount)));
 
     // Two choices: the sheet's button counts them, brand counted; the brand is current in its group and named as selected.
     await expect(sheetButton).toHaveText(t('filtersButtonCount', { count: 2 }));
@@ -356,7 +358,7 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7, S17.7
       new RegExp(`/categoria/${SLUG}\\?precio_desde=${DEMO_OIL_PRICE_RANGE.from}&precio_hasta=${DEMO_OIL_PRICE_RANGE.to}$`),
     );
     await expect(cards).toHaveCount(DEMO_OIL_PRICE_RANGE.count);
-    await expect(page.getByTestId('category-summary')).toHaveText(t('toolbarCount', countArgs(DEMO_OIL_PRICE_RANGE.count)));
+    await expect(page.getByTestId('category-summary')).toHaveText(t('metaCount', countArgs(DEMO_OIL_PRICE_RANGE.count)));
     await expect(chips).toHaveCount(1);
     await expect(chips).toHaveText(
       t('priceChip', {
@@ -375,7 +377,14 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7, S17.7
 
     // S19.12 (AC 5, 25, 57): one press on the first shop card of the strip. The address carries that shop alone, the
     // card is current, the bar names it and offers "Ver todas las tiendas", and the button counts one selection.
+    // S20.5 (AC 36, 37): the strip is a closed row on load, its cards hidden; a press on the row opens it.
+    const shopStrip = page.getByTestId('category-shop-strip');
     const shopCard = page.getByTestId('category-shop-card').first();
+    await expect(shopStrip.locator('details')).toHaveJSProperty('open', false);
+    await expect(shopCard).toBeHidden();
+    await shopStrip.getByTestId('category-shop-strip-title').click();
+    await expect(shopStrip.locator('details')).toHaveJSProperty('open', true);
+    await expect(shopCard).toBeVisible();
     const shopSlug = (await shopCard.getAttribute('data-shop')) ?? '';
     const shopName = /^(.+?):\s/u.exec((await shopCard.getAttribute('aria-label')) ?? '')?.[1] ?? '';
     expect(shopSlug).not.toBe('');
@@ -419,5 +428,19 @@ test.describe('category journey (#339, S15.5, S17.1, S19.5, S19.12, S19.7, S17.7
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     await expect(sheetButton).toBeFocused();
+
+    // S20.5 (AC 1, 36): on the bare listing at 390 x 844 the first card's name, its best-price row and its shop are
+    // inside the first screen, and the strip is its closed row with no card shown. The window is set here.
+    await page.goto(`/categoria/${SLUG}`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const firstCard = cards.first();
+    const bestRow = firstCard.getByTestId('offer-row').first();
+    for (const part of [firstCard.getByTestId('card-title'), bestRow, bestRow.getByTestId('offer-shop'), bestRow.getByTestId('offer-price')]) {
+      const box = await part.boundingBox();
+      expect(box, 'the part is drawn').not.toBeNull();
+      expect((box?.y ?? Infinity) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
+    }
+    await expect(page.getByTestId('category-shop-strip-title')).toBeVisible();
+    await expect(page.getByTestId('category-shop-card').first()).toBeHidden();
   });
 });

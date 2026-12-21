@@ -22,6 +22,12 @@ export type BreadcrumbProps = {
    * phone the current crumb is visually hidden. Omitted (the category pages): the markup and look are as before.
    */
   trailingSeparator?: boolean;
+  /**
+   * The category and group pages' form (S20.5): below 40rem only the crumb before the current page shows, as a back
+   * link with a left chevron, and the current page is visually hidden, still read as the current page. From 40rem the
+   * trail is as before. The markup is the same; only the nav's class differs. Omitted: as before.
+   */
+  backLink?: boolean;
 };
 
 /**
@@ -29,12 +35,13 @@ export type BreadcrumbProps = {
  * strings only. The separator is a drawn chevron on the stylesheet side, so it is
  * not in the DOM or read aloud. Renders nothing when there is nothing to draw.
  */
-export function Breadcrumb({ label, items, current, trailingSeparator }: BreadcrumbProps) {
+export function Breadcrumb({ label, items, current, trailingSeparator, backLink }: BreadcrumbProps) {
   if (items.length === 0 && current === undefined) return null;
+  const variant = trailingSeparator === true ? styles.trailing : backLink === true ? styles.back : null;
   return (
     <nav
       aria-label={label}
-      className={trailingSeparator === true ? `${styles.nav} ${styles.trailing}` : styles.nav}
+      className={variant === null ? styles.nav : `${styles.nav} ${variant}`}
       data-testid="breadcrumb"
     >
       <ol className={styles.list}>

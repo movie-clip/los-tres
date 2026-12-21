@@ -1,38 +1,76 @@
-/* The shop strip (S19.12, 03-ux section 4): a head of title and hint, then a row
+/* The shop strip (S19.12, 03-ux section 4; S20.5): a fold of title, hint and a row
    of cards that scrolls sideways inside itself. 11rem and 9.5rem are the card
    widths, 2.25rem and 2rem the tile sides and 0.875rem the check: constants of
    this component, not tokens. Nothing moves; the scroll is the browser's. */
 
 .strip {
-  margin-bottom: var(--space-2);
-}
-
-/* Title and hint on one baseline row, the hint at the end; a column below 40rem. */
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  align-items: baseline;
-  justify-content: space-between;
   margin-bottom: var(--space-1);
 }
 
+/* S20.5: the strip folds in one native details, closed in the served HTML at every width. The summary is a
+   row of at least a tap target: the title and a drawn chevron, a strong 1px edge on the page's surface; full
+   width below 40rem, from 40rem as wide as the title needs and at least 20rem. 0.875rem by 0.5rem is the
+   chevron box, a constant of this component. */
+.summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-height: var(--tap-target);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  list-style: none;
+  cursor: pointer;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
 .title {
-  margin: 0;
+  min-width: 0;
   color: var(--color-text);
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: var(--weight-bold);
   line-height: var(--leading-snug);
   overflow-wrap: anywhere;
 }
 
+.chevron {
+  flex: none;
+  width: 0.875rem;
+  height: 0.5rem;
+  background: var(--color-ink);
+  clip-path: polygon(0 0, 0 35%, 50% 100%, 100% 35%, 100% 0, 50% 65%);
+}
+
+.fold[open] .chevron {
+  clip-path: polygon(0 100%, 0 65%, 50% 0, 100% 65%, 100% 100%, 50% 35%);
+}
+
 /* `.page p` mutes it already; the two-class selector keeps the size and colour
    here whatever the sheet order. */
 :global(.page) .hint {
-  margin: 0;
+  margin: var(--space-1) 0;
   color: var(--color-muted);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
+}
+
+@media (min-width: 40rem) {
+  .summary {
+    width: fit-content;
+    min-width: 20rem;
+    gap: var(--space-3);
+  }
 }
 
 /* The row: the padding and the equal negative margin keep the focus ring of the
@@ -180,12 +218,6 @@
 }
 
 @media (max-width: 39.99rem) {
-  .head {
-    flex-direction: column;
-    gap: var(--space-0);
-    align-items: flex-start;
-  }
-
   .item {
     flex-basis: 9.5rem;
   }

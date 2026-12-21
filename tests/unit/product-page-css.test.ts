@@ -193,10 +193,13 @@ describe('the breadcrumb\'s trailing-separator variant (US-20.7 ACs 22 to 26)', 
     expect(ruleBody(phone, '.trailing .item:has(+ .item > .current)::after')).toMatch(/content:\s*none/);
   });
 
-  it('scopes every new rule to the variant class', () => {
+  // S20.5 (AC 14, 20): the category pages' back-link form adds rules under its own class `.back`, which the product
+  // page never gets, so the product page's breadcrumb is still shaped by the base rules and `.trailing` alone.
+  it('scopes every new rule to a variant class: `.trailing` (product page) or `.back` (category pages, S20.5)', () => {
     const before = ['.nav', '.list', '.item', '.item + .item::before', '.link', '.link:hover', '.link:active', '.link:focus-visible', '.current'];
+    const scoped = (part: string) => part.startsWith('.trailing ') || part === '.back' || part.startsWith('.back ');
     for (const [selector] of allRules(css)) {
-      if (!before.includes(selector)) expect(selector.split(',').every((part) => part.trim().startsWith('.trailing ')), selector).toBe(true);
+      if (!before.includes(selector)) expect(selector.split(',').every((part) => scoped(part.trim())), selector).toBe(true);
     }
   });
 });
