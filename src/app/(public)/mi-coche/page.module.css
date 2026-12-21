@@ -1,7 +1,7 @@
 .title {
   margin: 0 0 var(--space-3);
-  font-size: var(--text-page);
-  font-weight: var(--weight-regular);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
@@ -21,10 +21,4 @@
 .cancel {
   composes: home from '../../../components/CategoryEmpty.module.css';
   margin-top: var(--space-2);
-}
-
-/* The Secondary is a pill here (S20.12). Two classes, so it wins over the composed
-   shape whatever the sheet order; the shared Secondary elsewhere keeps its shape. */
-.title ~ .cancel {
-  border-radius: var(--radius-pill);
 }

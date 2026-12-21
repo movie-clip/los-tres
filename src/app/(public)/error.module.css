@@ -5,15 +5,15 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-  padding-block: var(--space-section);
+  padding-block: calc(var(--page-pad-block) + var(--space-4));
   text-align: center;
 }
 
-/* The page title size of every public page, at the light weight (S20.8 AC 37). */
+/* The page title size of every public page, not the browser's h1 size (issue 399). */
 .heading {
   margin: 0;
-  font-size: var(--text-page);
-  font-weight: var(--weight-regular);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
@@ -32,10 +32,8 @@
   gap: var(--space-1);
 }
 
-/* The way home is the Secondary pill: the empty-state home link, composed so the
-   two never drift apart (AC 38). */
+/* The way home from the error page is the secondary button of the system, the rule of
+   the empty-state home link, composed so the two never drift apart. */
 .home {
   composes: home from '../../components/CategoryEmpty.module.css';
-  box-sizing: border-box;
-  padding-inline: var(--space-3);
 }

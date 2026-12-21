@@ -1,5 +1,5 @@
-/* The Fit banner is the Page notice anatomy with no outline (US-20.15): one tinted
-   panel, one text block. The kind sets the tint and the glyph; the meaning is
+/* The Fit banner is the Page notice anatomy: a 1px edge, a 0.25rem left rule, one
+   text block. The kind sets the tint, the rule and the glyph; the meaning is
    always in the words. It has no margin of its own: the layout grid spaces it.
    0.75rem is the glyph box of the Fit mark, this component's own size. */
 .banner {
@@ -11,25 +11,31 @@
   box-sizing: border-box;
   min-width: 0;
   padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-left: 0.25rem solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-chip-bg);
   color: var(--color-text);
 }
 
 .fits {
+  border-left-color: var(--color-success);
   background: var(--color-success-bg);
 }
 
 .noFit {
+  border-left-color: var(--color-danger);
   background: var(--color-danger-bg);
 }
 
 .unknown {
-  background: var(--color-bg);
+  border-left-color: var(--color-border-strong);
+  background: var(--color-chip-bg);
 }
 
 /* The could-not-check line is the Page notice look: no glyph, regular weight. */
 .unchecked {
+  border-left-color: var(--color-accent);
   background: var(--color-warning-bg);
 }
 

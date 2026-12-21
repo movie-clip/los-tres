@@ -30,7 +30,7 @@
   min-width: 0;
   padding: 0 var(--space-2);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--color-bg);
   color: var(--color-text);
   font-family: inherit;
@@ -43,7 +43,7 @@
   flex: 1 0 auto;
   padding: 0 var(--space-3);
   border: 1px solid var(--color-accent-edge);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--color-accent);
   color: var(--color-on-accent);
   font-family: inherit;
@@ -89,8 +89,7 @@
   white-space: nowrap;
 }
 
-.hero .row,
-.page .row {
+.hero .row {
   position: relative;
   flex-wrap: nowrap;
   align-items: center;
@@ -98,19 +97,13 @@
   box-sizing: border-box;
   padding: var(--space-0);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--color-bg);
 }
 
 /* The magnifier: a ring and a handle clipped from an empty box (evenodd keeps the ring's
-   hole whatever the path direction), filled with the muted text colour. The page variant
-   has no glyph span, so its row draws the same shape on an empty ::before (S20.12). */
-.page .row::before {
-  content: '';
-}
-
-.glyph,
-.page .row::before {
+   hole whatever the path direction), filled with the muted text colour. */
+.glyph {
   flex: none;
   width: 20px;
   height: 20px;
@@ -119,8 +112,7 @@
   clip-path: path(evenodd, "M1 8a7 7 0 1 0 14 0a7 7 0 1 0-14 0ZM3 8a5 5 0 1 1 10 0a5 5 0 1 1-10 0ZM12 13.4L17.6 19L19 17.6L13.4 12Z");
 }
 
-.hero .input,
-.page .input {
+.hero .input {
   flex: 1 1 auto;
   height: 3rem;
   padding: 0;
@@ -132,21 +124,18 @@
 }
 
 /* Firefox greys a placeholder with opacity unless it is reset. */
-.hero .input::placeholder,
-.page .input::placeholder {
+.hero .input::placeholder {
   color: var(--color-muted);
   opacity: 1;
 }
 
-.hero .button,
-.page .button {
+.hero .button {
   flex: none;
   height: 3rem;
 }
 
 .hero .input:focus-visible,
-.hero .button:focus-visible,
-.page .input:focus-visible {
+.hero .button:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
@@ -154,14 +143,12 @@
 /* Focus in the field rings the whole box, and the field draws no ring of its own. Where
    :has() is unsupported the field keeps its own ring. */
 @supports selector(:has(*)) {
-  .hero .row:has(> .input:focus-visible),
-  .page .row:has(> .input:focus-visible) {
+  .hero .row:has(> .input:focus-visible) {
     outline: var(--focus-ring);
     outline-offset: var(--focus-offset);
   }
 
-  .hero .input:focus-visible,
-  .page .input:focus-visible {
+  .hero .input:focus-visible {
     outline: none;
   }
 }
@@ -175,8 +162,7 @@
 /* Below 22rem the button takes its own full-width line under the field: the outline moves
    to the field, and the magnifier sits over the field's left padding. */
 @media (max-width: 21.99rem) {
-  .hero .row,
-  .page .row {
+  .hero .row {
     flex-wrap: wrap;
     gap: var(--space-1);
     padding: 0;
@@ -184,36 +170,31 @@
     background: transparent;
   }
 
-  .hero .row:has(> .input:focus-visible),
-  .page .row:has(> .input:focus-visible) {
+  .hero .row:has(> .input:focus-visible) {
     outline: none;
   }
 
-  .glyph,
-  .page .row::before {
+  .glyph {
     position: absolute;
     top: calc((3rem - 20px) / 2);
     left: var(--space-1);
     margin: 0;
   }
 
-  .hero .input,
-  .page .input {
+  .hero .input {
     flex: 1 1 100%;
     padding: 0 var(--space-1) 0 calc(var(--space-1) * 2 + 20px);
     border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-md);
     background: var(--color-bg);
   }
 
-  .hero .input:focus-visible,
-  .page .input:focus-visible {
+  .hero .input:focus-visible {
     outline: var(--focus-ring);
     outline-offset: var(--focus-offset);
   }
 
-  .hero .button,
-  .page .button {
+  .hero .button {
     flex: 1 1 100%;
   }
 }
@@ -225,13 +206,20 @@
 }
 
 .page .label {
-  margin-bottom: var(--space-0);
   color: var(--color-text);
 }
 
-/* S20.12: the box above (shared with .hero) is 10 px taller than the old 48 px row; the
-   label's smaller margin and the page header's smaller margin (buscar/page.module.css)
-   give the 10 px back, so the first card does not move down (AC 20). */
+.page .input,
+.page .button {
+  height: 3rem;
+}
+
+.page .input {
+  border-color: var(--color-border-strong);
+  font-size: var(--text-lg);
+}
+
+.page .input:focus-visible,
 .page .button:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);

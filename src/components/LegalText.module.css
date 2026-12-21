@@ -16,8 +16,8 @@
 .column .title {
   margin: 0 0 var(--space-2);
   color: var(--color-text);
-  font-size: var(--text-page);
-  font-weight: var(--weight-regular);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-tight);
 }
@@ -50,11 +50,6 @@
 
 .column .item {
   margin: 0 0 var(--space-1);
-}
-
-/* The lead-in of a legal sentence (its b tag) is 600, not the browser's bolder. */
-.column strong {
-  font-weight: var(--weight-medium);
 }
 
 /* Ink and underlined at rest: against the body text, colour alone is not a cue. */

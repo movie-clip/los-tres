@@ -81,7 +81,7 @@
   color: var(--color-price);
   font-size: var(--text-price);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-price);
+  font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-tight);
   white-space: nowrap;
@@ -192,21 +192,6 @@
 .line[data-size='large'] .tile {
   width: 3rem;
   height: 3rem;
-  border-radius: var(--radius-pill);
-}
-
-/* Large (US-20.15): the regular and lowest lines are panels with no outline. The edge
-   stays, transparent, so the list's first column and the padding do not move; the best
-   line keeps its 2px ink outline. */
-.line[data-size='large'][data-emphasis='regular'],
-.line[data-size='large'][data-emphasis='lowest'] {
-  border-color: transparent;
-}
-
-/* Large: the tag and the buttons are pills. */
-.line[data-size='large'] .tag,
-.line[data-size='large'] .go {
-  border-radius: var(--radius-pill);
 }
 
 /* Large: the button's label is one line, cut with an ellipsis past 15rem (US-20.7); the
@@ -368,15 +353,12 @@
 
 /* The tag stays on one line in the compact size (issue 601 section 6); the name wraps instead. */
 .line[data-size='compact'] .tag {
-  border-radius: var(--radius-pill);
   white-space: nowrap;
 }
 
-/* S20.14 AC 5: the compact tile is a circle. */
 .line[data-size='compact'] .tile {
   width: 2.25rem;
   height: 2.25rem;
-  border-radius: var(--radius-pill);
   font-size: var(--text-sm);
 }
 
@@ -395,10 +377,8 @@
   font-size: var(--text-price);
 }
 
-/* S20.14 AC 6: the compact Primary and Secondary are pills. */
 .line[data-size='compact'] .go {
   padding: var(--space-1);
-  border-radius: var(--radius-pill);
   font-size: var(--text-sm);
 }
 

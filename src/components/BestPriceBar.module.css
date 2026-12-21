@@ -65,7 +65,7 @@
   color: var(--color-price);
   font-size: var(--text-price);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-price);
+  font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-tight);
   white-space: nowrap;
@@ -84,7 +84,7 @@
   min-height: var(--tap-target);
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--color-accent-edge);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--color-accent);
   color: var(--color-on-accent);
   font-weight: var(--weight-bold);

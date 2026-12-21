@@ -7,7 +7,7 @@
   max-width: 100%;
   padding: var(--space-0);
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--color-bg);
 }
 
@@ -31,10 +31,10 @@
   box-sizing: border-box;
   min-height: var(--tap-target);
   padding: 0 var(--space-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   color: var(--color-text);
   font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
+  font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
   text-decoration: none;
   white-space: nowrap;
@@ -44,12 +44,11 @@
   background: var(--color-chip-bg);
 }
 
-/* The chosen one: ink fill, light label at 600, the chip's check; hover underlines it. */
+/* The chosen one: ink fill, light label, the chip's check; hover underlines it. */
 .segment[aria-current='true'],
 .segment[aria-current='true']:hover {
   background: var(--color-ink);
   color: var(--color-on-ink);
-  font-weight: var(--weight-medium);
 }
 
 .segment[aria-current='true']:hover {
