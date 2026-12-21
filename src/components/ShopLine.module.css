@@ -353,15 +353,12 @@
 
 /* The tag stays on one line in the compact size (issue 601 section 6); the name wraps instead. */
 .line[data-size='compact'] .tag {
-  border-radius: var(--radius-pill);
   white-space: nowrap;
 }
 
-/* S20.14 AC 5: the compact tile is a circle. */
 .line[data-size='compact'] .tile {
   width: 2.25rem;
   height: 2.25rem;
-  border-radius: var(--radius-pill);
   font-size: var(--text-sm);
 }
 
@@ -380,10 +377,8 @@
   font-size: var(--text-price);
 }
 
-/* S20.14 AC 6: the compact Primary and Secondary are pills. */
 .line[data-size='compact'] .go {
   padding: var(--space-1);
-  border-radius: var(--radius-pill);
   font-size: var(--text-sm);
 }
 

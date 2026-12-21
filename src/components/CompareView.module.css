@@ -105,6 +105,7 @@
 /* The Left-out note look, neutral (CR-5): the category page's own left-out note tint.
    Two classes win over the composed tint whatever the sheet order. */
 .body .note {
+  border-left-color: var(--color-border-strong);
   background: var(--color-chip-bg);
 }
 
@@ -113,6 +114,7 @@
   /* A control scrolled into view stops right of the sticky label column, so its ring
      shows (CR-2); the same width as the column. */
   scroll-padding-left: 8rem;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-bg);
 }
@@ -223,8 +225,6 @@
   width: 100%;
   max-width: none;
   margin-top: var(--space-1);
-  /* S20.14 CR-2: a pill, as the tray's "Comparar →". */
-  border-radius: var(--radius-pill);
 }
 
 .remove {

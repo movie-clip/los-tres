@@ -6,8 +6,8 @@
 
 .title {
   margin: 0 0 var(--space-1);
-  font-size: var(--text-page);
-  font-weight: var(--weight-regular);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
@@ -18,15 +18,15 @@
   font-size: var(--text-md);
 }
 
-/* The panel above the results: a card on the canvas, told apart by its tone with
-   no outline (S20.14, D-5 Q1), the form on top and, in the results state, a
-   hairline then the count. */
+/* The panel above the results: a white card like the category results panel,
+   the form on top and, in the results state, a hairline then the count. */
 .panel {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   margin-bottom: var(--space-3);
   padding: var(--card-padding);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-bg);
 }

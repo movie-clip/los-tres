@@ -17,7 +17,7 @@
 .label {
   color: var(--color-muted);
   font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
+  font-weight: var(--weight-medium);
 }
 
 /* An option list: chips in wrapping rows, a quarter step between two rows and
@@ -52,7 +52,7 @@
   background: var(--color-bg);
   color: var(--color-text);
   font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
+  font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
   text-decoration: none;
 }
@@ -79,13 +79,12 @@
   font-weight: var(--weight-regular);
 }
 
-/* Selected: ink fill, light text at 600, a leading check. The same box as the others. */
+/* Selected: ink fill, light text, a leading check. The same box as the others. */
 .selected,
 .selected:hover {
   border-color: var(--color-ink);
   background: var(--color-ink);
   color: var(--color-on-ink);
-  font-weight: var(--weight-medium);
 }
 
 .selected .count {
@@ -308,21 +307,27 @@
   border-top: 1px solid var(--color-border);
 }
 
-/* "Borrar filtros": the Secondary pill, composed, a tap target tall (S20.14 AC 13). */
+/* "Borrar filtros": a text link, a tap target tall. */
 .removeAll {
-  composes: home from './CategoryEmpty.module.css';
-  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
   max-width: 100%;
+  min-height: var(--tap-target);
+  color: var(--color-link);
   font-size: var(--text-sm);
-  line-height: var(--leading-snug);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
   overflow-wrap: anywhere;
 }
 
-/* The strip's "Borrar filtros": the same pill, drawn below 64rem only (the
-   column's own carries it from 64rem, so the page never holds two). A composed
-   class does not carry what it composes, so the pill look is composed again. */
+.removeAll:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* The strip's "Borrar filtros": the same link, drawn below 64rem only (the
+   column's own carries it from 64rem, so the page never holds two). */
 .stripClear {
-  composes: home from './CategoryEmpty.module.css';
   composes: removeAll;
 }
 
@@ -410,7 +415,6 @@
 
 /* "Borrar filtros" under the head, a half step above the groups. */
 .sheetClear {
-  composes: home from './CategoryEmpty.module.css';
   composes: removeAll;
   margin-bottom: var(--space-1);
 }
@@ -440,8 +444,7 @@
   .sheet {
     margin-bottom: var(--space-2);
     padding: var(--card-padding);
-    /* S20.14 CR-4: no outline, as the column; 0 also clears the dialog's own. */
-    border: 0;
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-bg);
   }
@@ -527,8 +530,7 @@
     display: inline-flex;
   }
 
-  /* Two classes: the composed pill's display never wins by sheet order. */
-  .strip .stripClear {
+  .stripClear {
     display: none;
   }
 
@@ -541,6 +543,7 @@
     max-height: calc(100dvh - 2rem);
     overflow-y: auto;
     padding: var(--card-padding);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-bg);
   }
@@ -554,5 +557,6 @@
 }
 
 :global(.page) .note {
+  border-left-color: var(--color-border-strong);
   background: var(--color-chip-bg);
 }
