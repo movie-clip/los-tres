@@ -13,6 +13,7 @@
 
 .heading {
   margin: 0 0 var(--space-1);
+  /* S20.16: the card heading of Direction A; the size and weight are put to the owner. */
   font-size: var(--text-lg);
   font-weight: var(--weight-bold);
   line-height: var(--leading-snug);
@@ -27,7 +28,7 @@
   margin-bottom: 0;
 }
 
-/* The home link is the Secondary pill (S20.8 AC 38); it stays inside its paragraph. */
+/* The home link looks like the secondary button; it stays inside its paragraph. */
 .home {
   display: inline-flex;
   align-items: center;
@@ -35,7 +36,7 @@
   min-height: var(--tap-target);
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--color-ink);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--color-bg);
   color: var(--color-ink);
   font-weight: var(--weight-medium);

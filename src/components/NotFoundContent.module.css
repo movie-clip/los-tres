@@ -5,25 +5,24 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-  padding-top: var(--space-section);
+  padding-top: var(--space-4);
   text-align: center;
 }
 
-/* The way back from a 404 is the Secondary pill: the empty-state home link, composed so
-   the two never drift apart. */
+/* The way back from a 404 is the secondary button of the system: the rule of the
+   empty-state home link, composed so the two never drift apart. */
 .home {
   composes: home from './CategoryEmpty.module.css';
   box-sizing: border-box;
   max-width: 100%;
-  padding-inline: var(--space-3);
 }
 
-/* The page title size of every public page, at the light weight (S20.8 AC 37). A long
-   word in the heading wraps instead of crossing the content edge. */
+/* The page title size of every public page, not the browser's h1 size (issue 399). A
+   long word in the heading wraps instead of crossing the content edge. */
 .heading {
   margin: 0;
-  font-size: var(--text-page);
-  font-weight: var(--weight-regular);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;

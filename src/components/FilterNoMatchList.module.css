@@ -1,4 +1,4 @@
-/* The removal pills of the filter-empty card (S20.8): stacked full width below 40rem, a wrapping row from 40rem. */
+/* The removal buttons of the filter-empty card (S20.8): stacked full width below 40rem, a wrapping row from 40rem. */
 .list {
   display: flex;
   flex-direction: column;
@@ -12,7 +12,7 @@
   max-width: 100%;
 }
 
-/* The Secondary pill of the card; its text wraps inside the pill. */
+/* The Secondary button of the card; its text wraps inside the button. */
 .link {
   composes: home from './CategoryEmpty.module.css';
   width: 100%;
