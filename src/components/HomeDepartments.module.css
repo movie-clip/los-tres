@@ -29,9 +29,16 @@
   gap: var(--space-2);
   box-sizing: border-box;
   min-width: 0;
-  padding: var(--space-panel);
-  border-radius: var(--radius-xl);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   background: var(--color-bg);
+}
+
+/* Hover or press on the head: the card's border turns ink, same 1px, nothing moves. */
+.card:has(> .head:hover),
+.card:has(> .head:active) {
+  border-color: var(--color-ink);
 }
 
 /* The head: drawing, name over count, chevron. */
@@ -71,7 +78,7 @@
   min-width: 0;
   margin: 0;
   color: var(--color-text);
-  font-size: var(--text-h3);
+  font-size: var(--text-lg);
   font-weight: var(--weight-bold);
   line-height: var(--leading-snug);
   overflow-wrap: anywhere;
@@ -165,7 +172,7 @@
   background: var(--color-chip-bg);
   color: var(--color-chip-text);
   font-size: var(--text-sm);
-  font-weight: var(--weight-regular);
+  font-weight: var(--weight-medium);
   line-height: var(--leading-snug);
   overflow-wrap: anywhere;
   text-decoration: none;

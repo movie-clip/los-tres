@@ -1,15 +1,14 @@
 /* The home hero (S19.3): a normal full-width block on the canvas directly under the header,
    no band and no fill of its own, never viewport units. One centred column at the content
-   width: the unknown-car notice, the h1, the subline, the search form with its hint, the car
-   line. The top padding is this hero's own constant (S20.13: 40 px at 390, 75 px at 1280); the
-   bottom padding is the section spacing. */
+   width: the unknown-car notice, the h1 with its amber bar, the subline, the search form with
+   its hint, the car line. The top padding is the old masthead's own value, a constant here. */
 .heroInner {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   max-width: var(--content-width);
   margin: 0 auto;
-  padding: clamp(2.5rem, 1.5rem + 4vw, 5rem) var(--gutter) var(--space-section);
+  padding: clamp(2rem, 1.2rem + 3vw, 3.5rem) var(--gutter) var(--space-4);
   text-align: center;
 }
 
@@ -32,7 +31,7 @@
   margin: 0;
   color: var(--color-text);
   font-size: var(--text-display);
-  font-weight: var(--weight-regular);
+  font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
@@ -46,6 +45,16 @@
   }
 }
 
+/* The short amber bar under the title: an empty pseudo-element, no text, centred. */
+.title::after {
+  content: '';
+  display: block;
+  width: 3rem;
+  height: var(--space-0);
+  margin: var(--space-2) auto 0;
+  background: var(--color-accent);
+}
+
 /* Two classes, in case the hero ever sits inside `.page`, whose `p` rule is (0,1,1). */
 .hero .subline {
   max-width: 40rem;
@@ -56,16 +65,16 @@
   text-wrap: balance;
 }
 
-/* The page body follows the hero's own bottom space, so the catalogue head sits one section
-   space under the hero. Two classes beat the global `.page` padding whatever the sheet order. */
+/* The page body follows the hero's own bottom space, so the catalogue head sits --space-4
+   under the hero. Two classes beat the global `.page` padding whatever the sheet order. */
 .hero + .below {
   padding-top: 0;
 }
 
-/* One section space under the cards: this margin and the next section's own top margin
-   collapse to the larger. */
+/* The steps keep --space-4 under the cards at every width: this margin and the steps' own
+   top margin collapse to the larger. */
 .catalogue {
-  margin-bottom: var(--space-section);
+  margin-bottom: var(--space-4);
 }
 
 /* The catalogue head: the h2 on the left and, with one group only, "Ver todo" on the right. */
@@ -80,9 +89,9 @@
 
 .sectionTitle {
   margin: 0;
-  font-size: var(--text-section);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-tight);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
 }
 
 /* A link with a count and a chevron, a full-height tap target. The steps' financing link

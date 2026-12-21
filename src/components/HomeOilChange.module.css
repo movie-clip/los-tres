@@ -3,15 +3,15 @@
    this component: the 3.25rem drawing box, the 12rem and 85% phone card, the 9rem and 12rem
    column minimums and the 1.2fr share of the sum column. */
 .block {
-  margin-bottom: var(--space-section);
+  margin-bottom: var(--space-4);
 }
 
 .heading {
   margin: 0;
   color: var(--color-text);
-  font-size: var(--text-section);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-tight);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
 }
 
 .lead {
@@ -66,6 +66,7 @@
   box-sizing: border-box;
   min-width: 0;
   padding: var(--space-2);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-bg);
 }
@@ -211,20 +212,9 @@
   text-decoration: underline;
 }
 
-/* The sum card: a 3px amber bar drawn inside its top edge, inset by the panel padding on each
-   side, flat, so it never follows the corner (S20.13); never a fill or text. */
+/* The sum card: a 3px amber top rule, never a fill or text. */
 .sum {
-  position: relative;
-}
-
-.sum::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: var(--space-panel);
-  left: var(--space-panel);
-  height: 3px;
-  background: var(--color-accent);
+  border-top: 3px solid var(--color-accent);
 }
 
 .sumLine {

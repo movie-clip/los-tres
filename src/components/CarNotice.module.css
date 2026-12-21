@@ -3,12 +3,6 @@
   composes: notice from './DemoNotice.module.css';
 }
 
-/* S20.13: the car notice is a 12 px panel with no outline and no amber edge. The element and
-   the class (0,1,1) outrank the composed single-class edge whatever the sheet order. */
-p.notice {
-  border: 0;
-}
-
 /* When the demo notice follows, the two sit a half step apart instead of a full one. */
 .notice:has(+ [role='note']) {
   margin-bottom: var(--space-1);
