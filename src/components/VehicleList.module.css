@@ -1,4 +1,4 @@
-/* The Vehicle list card (S5.9): the Offer panel look, a white card under the offers.
+/* The Vehicle list card (S5.9): a white panel with no outline under the offers.
    Groups are one heading and one grid of tiles each; below 40rem the tiles are one
    column, from 40rem they fill the width with a 16rem minimum, the Card grid's
    own minimum. Every text element wraps, every flex and grid child has a zero
@@ -6,17 +6,17 @@
    box of the brand chips. */
 .card {
   min-width: 0;
-  padding: var(--card-padding);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  padding: var(--space-panel);
+  border-radius: var(--radius-xl);
   background: var(--color-bg);
 }
 
 .heading {
-  margin: 0 0 var(--space-0);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-snug);
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-section);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
 }
 
 .help {

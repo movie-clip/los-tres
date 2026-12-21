@@ -1,13 +1,17 @@
-/* One bordered container of rows at every width, never a grid of cards: the rows
-   draw the hairlines between them (issue 399). The container clips the rows' hover
-   fill to its rounded corners. */
+/* One white panel of rows at every width, never a grid of cards, with no outline: the
+   rows draw the hairlines between them (issue 399, US-20.15). */
 .grid {
   display: block;
   margin: 0;
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  padding: var(--space-panel);
+  border-radius: var(--radius-xl);
   background: var(--color-bg);
   list-style: none;
-  overflow: hidden;
+}
+
+/* At 14rem and below the panel padding shrinks, so the prices keep their room. */
+@media (max-width: 14rem) {
+  .grid {
+    padding: var(--space-1);
+  }
 }
