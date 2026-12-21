@@ -12,18 +12,10 @@
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-md);
   line-height: var(--leading-snug);
-  border-radius: var(--radius-md);
 }
 
-/* The hairline above every row but the first, inset by the row's padding. */
-.card + .card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: var(--space-2);
-  left: var(--space-2);
-  height: 1px;
-  background: var(--color-border);
+.card + .card {
+  border-top: 1px solid var(--color-border);
 }
 
 /* Hover and pressed fill the row with the canvas; no border changes, nothing moves. */
@@ -93,7 +85,6 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-md);
 }
 
 .card:hover .link,

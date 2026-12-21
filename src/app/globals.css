@@ -67,8 +67,6 @@
   /* S20.11: section spacing (40 px at 390, 72 px at 1280) and wide-panel padding (about 21 px at 390, 32 px at 1280) */
   --space-section: clamp(2.5rem, max(1.6rem + 3.6vw, 6.667vw - 13.33px), 5rem);
   --space-panel: clamp(1.25rem, 0.9rem + 1.6vw, 2rem);
-  /* US-20.15: the product page's block step, 20 px on a phone, 40 px from 40rem (set below) */
-  --space-block: var(--space-3);
 
   /* radius */
   --radius-sm: 0.5rem;
@@ -230,13 +228,6 @@
 
     --focus-ring: 3px solid var(--color-focus);
     --focus-ring-on-ink: 3px solid var(--color-accent);
-  }
-}
-
-/* The block step is a step, not a ramp: 40 px from 40rem. A spacing, so no dark twin. */
-@media (min-width: 40rem) {
-  :root {
-    --space-block: var(--space-4);
   }
 }
 

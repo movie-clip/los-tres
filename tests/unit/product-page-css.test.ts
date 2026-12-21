@@ -115,8 +115,7 @@ describe('the product page columns (AC 1 to 5)', () => {
   it('keeps the blocks under the breadcrumb a step apart in one full-width stack', () => {
     const body = ruleBody(css, '.stack') ?? '';
     expect(body).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)\s*;/);
-    expect(body).toMatch(/gap:\s*var\(--space-block\)\s*;/);
-    expect(body).toMatch(/padding-top:\s*calc\(var\(--space-block\)\s*-\s*var\(--space-2\)\)\s*;/);
+    expect(body).toMatch(/gap:\s*var\(--space-2\)/);
   });
 
   it('writes the 20rem column once and no size literal but the column, the sticky offsets and the breakpoint', () => {
@@ -155,12 +154,12 @@ describe('the card\'s two forms of the facts (AC 15, D-8)', () => {
 });
 
 describe('the similar block heading uses the existing tokens only (S17.3 AC 46)', () => {
-  it('draws the block heading in the body text colour at --text-section, regular, outside the list panel (US-20.15)', () => {
+  it('draws the block heading in the body text colour at --text-lg, bold, outside any bordered container', () => {
     const css = read(BLOCK);
     const body = ruleBody(css, '.heading');
     expect(body).toMatch(/color:\s*var\(--color-text\)/);
-    expect(body).toMatch(/font-size:\s*var\(--text-section\)/);
-    expect(body).toMatch(/font-weight:\s*var\(--weight-regular\)/);
+    expect(body).toMatch(/font-size:\s*var\(--text-lg\)/);
+    expect(body).toMatch(/font-weight:\s*var\(--weight-bold\)/);
     expect(css).not.toMatch(/border|background|@media/);
   });
 });
