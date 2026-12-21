@@ -102,7 +102,7 @@
 .factPrice {
   color: var(--color-price);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-price);
+  font-weight: var(--weight-bold);
 }
 
 /* The facts, compact form: one native disclosure under a hairline, the Filter

@@ -144,7 +144,6 @@
 .cell,
 .corner {
   box-sizing: border-box;
-  font-weight: var(--weight-medium);
   padding: var(--space-2);
   border-bottom: 1px solid var(--color-border);
   text-align: left;
@@ -262,7 +261,7 @@
   color: var(--color-price);
   font-size: var(--text-lg);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-price);
+  font-weight: var(--weight-bold);
 }
 
 .cell[data-winner='true'] .count {

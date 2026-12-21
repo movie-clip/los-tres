@@ -185,7 +185,7 @@
   display: block;
   color: var(--color-price);
   font-size: var(--text-lg);
-  font-weight: var(--weight-price);
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -228,7 +228,7 @@
   margin-top: auto;
   color: var(--color-price);
   font-size: var(--text-title);
-  font-weight: var(--weight-price);
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   line-height: var(--leading-tight);
   white-space: nowrap;
