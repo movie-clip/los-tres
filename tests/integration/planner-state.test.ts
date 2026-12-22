@@ -1,11 +1,11 @@
 import { Client } from 'pg';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
 
 import { resetDatabase } from '../support/db';
-import { baseDatabaseName, templateDatabaseName, withDatabaseName } from '../support/env';
-import { TOLERATED_INDEX_PAGES } from '../support/planner-state';
+import { baseDatabaseName, expectedWorkerDatabase, templateDatabaseName, withDatabaseName } from '../support/env';
+import { startFromTemplateState, TOLERATED_INDEX_PAGES } from '../support/planner-state';
 import { seedSitemapProducts } from '../support/scale-fixtures';
 
 beforeEach(async () => {
@@ -105,5 +105,31 @@ describe('the planner statistics a test file starts from', () => {
     } finally {
       await other.end();
     }
+  });
+});
+
+/** A read an earlier file left running on this worker: it holds its lock on `products` until its session ends. */
+async function anAbandonedRead(): Promise<Client> {
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  await client.query('begin');
+  await client.query('select id from products limit 1');
+  return client;
+}
+
+describe('a statement an earlier file left running on this worker', () => {
+  it('stops the file start at its lock bound, with a message that names the cause', async () => {
+    // A table the restore compacts: its indexes are past the tolerated size.
+    await seedSitemapProducts(2000);
+    await resetDatabase();
+    const read = await anAbandonedRead();
+    // Not in the test body: this also runs when the test times out, so the lock never outlives it.
+    onTestFinished(() => read.end());
+    const url = process.env.DATABASE_URL ?? '';
+
+    // The read holds its lock until the test is over, so only the bound can end the start.
+    await expect(
+      startFromTemplateState(url, expectedWorkerDatabase(url, process.env.VITEST_POOL_ID), 100),
+    ).rejects.toThrow(/earlier test file on this worker left a statement running.*waited 0\.1 s for a lock/);
   });
 });

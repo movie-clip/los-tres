@@ -90,11 +90,27 @@ delete from pg_statistic where starelid in (
   select c.oid from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public');`;
 
 /**
+ * The longest a file's start waits for one lock. A hang guard, not a speed requirement (0006 rule 4): over
+ * a hundred times the whole start's usual 95 ms. It is above `deadlock_timeout` (1 s), so `log_lock_waits`
+ * has written which process holds the lock before the start gives up, and above the longest statement
+ * measured on an uncapped machine (3.9 s), so one that is only finishing does not fail the next file.
+ */
+export const FILE_START_LOCK_TIMEOUT_MS = 10_000;
+
+/** `lock_not_available`: what `lock_timeout` raises. */
+const LOCK_NOT_AVAILABLE = '55P03';
+
+/**
  * Brings the worker's database to the rows and the planner state of the migrated template: the reset of
  * `resetDatabase`, the dead pages vacuumed away and the statistics put back. `database` is the worker's
- * own database name; any other connection is refused before anything is written.
+ * own database name; any other connection is refused before anything is written. A lock another session
+ * still holds after `lockTimeoutMs` ends the start with an error: it is never retried.
  */
-export async function startFromTemplateState(connectionString: string, database: string): Promise<void> {
+export async function startFromTemplateState(
+  connectionString: string,
+  database: string,
+  lockTimeoutMs: number = FILE_START_LOCK_TIMEOUT_MS,
+): Promise<void> {
   const client = new Client({ connectionString, connectionTimeoutMillis: 3000 });
   try {
     await client.connect();
@@ -107,7 +123,15 @@ export async function startFromTemplateState(connectionString: string, database:
     if (current.rows[0]?.name !== database) {
       throw new Error('Refusing to run: the connected database is not this worker\'s own test database');
     }
-    await client.query(DELETE_ROWS_SQL);
+    await client.query(`select set_config('lock_timeout', $1, false)`, [`${lockTimeoutMs}ms`]);
+    const tables = await client.query<{ name: string }>(
+      `select format('%I.%I', schemaname, tablename) as name from pg_tables where schemaname = 'public'`,
+    );
+    // Every table is locked in the transaction of the delete, so a statement an earlier file left running
+    // is met here, before anything is written. Met later it would be waited for outside the bound: a plain
+    // VACUUM tries for seconds, per table, to truncate one somebody reads, and then leaves it as it was.
+    const everyTable = tables.rows.map((row) => row.name).join(', ');
+    await client.query(`lock table ${everyTable} in access exclusive mode; ${DELETE_ROWS_SQL}`);
     const dirty = await client.query<{ name: string; bloated: boolean }>(DIRTY_TABLES_SQL);
     // VACUUM runs outside a transaction, so each is a query of its own, and the plain one comes first: it
     // counts only this database's snapshots, while VACUUM FULL counts its own, which reaches back to a write
@@ -119,6 +143,13 @@ export async function startFromTemplateState(connectionString: string, database:
     if (bloated.length > 0) await client.query(`vacuum (full, skip_database_stats) ${bloated.join(', ')}`);
     await client.query(`set session_replication_role = replica; ${RESTORE_REFERENCE_ROWS_SQL}`);
     await client.query(RESTORE_STATISTICS_SQL);
+  } catch (error) {
+    if ((error as { code?: string }).code !== LOCK_NOT_AVAILABLE) throw error;
+    throw new Error(
+      `An earlier test file on this worker left a statement running: this file's start waited ${lockTimeoutMs / 1000} s ` +
+        "for a lock on the worker's test database and stopped. The database log names the process that holds it.",
+      { cause: error },
+    );
   } finally {
     await client.end();
   }
