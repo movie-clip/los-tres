@@ -6,7 +6,6 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { closeDb, getDb } from '@/db/client';
 import { runMigrations } from '@/db/migrate';
-import { products } from '@/db/schema';
 import { selectByBrandPartNumber } from '@/server/matching';
 
 import { allProducts } from '../support/catalogue';
@@ -38,6 +37,7 @@ class Rollback extends Error {}
 /**
  * The plan of the step 2 lookup with sequential scans discouraged: on a small table the planner
  * reads the whole table whatever is indexed, so the plan only shows whether an index CAN serve it.
+ * That needs no rows and no ANALYZE: ANALYZE writes `pg_class` in place, so a rollback keeps it (#761).
  * `inside` runs first in the same transaction (a DDL, which PostgreSQL rolls back with it).
  */
 async function planOfLookup(inside: (tx: Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0]) => Promise<void> = async () => undefined) {
@@ -45,17 +45,6 @@ async function planOfLookup(inside: (tx: Parameters<Parameters<ReturnType<typeof
   await getDb()
     .transaction(async (tx) => {
       await tx.execute(sql`set local enable_seqscan = off`);
-      for (let n = 0; n < 50; n += 1) {
-        await tx.insert(products).values({
-          slug: `relleno-${n}`,
-          title: `Relleno ${n}`,
-          brand: 'Marca',
-          brandNormalised: 'MARCA',
-          partNumber: `P ${n}`,
-          partNumberNormalised: `P${n}`,
-        });
-      }
-      await tx.execute(sql`analyze products`);
       await inside(tx);
       // The builder is the exact query matchProduct runs; EXPLAIN takes it with its parameters bound.
       const result = await tx.execute<{ 'QUERY PLAN': { Plan: PlanNode }[] }>(
@@ -92,6 +81,34 @@ describe('AC 25: the brand and part-number lookup is served by an index', () => 
     // builder, not a copy of it, or this plan test explains a query nobody runs.
     const source = readFileSync(path.resolve(process.cwd(), 'src/server/matching.ts'), 'utf8');
     expect(source.match(/selectByBrandPartNumber\(/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+/** What the planner reads from `pg_class` for `products` and its indexes. */
+async function statisticsOfProducts() {
+  const result = await getDb().execute<{ relname: string; reltuples: number; relpages: number; relallvisible: number }>(
+    sql`select c.relname, c.reltuples::float8 as reltuples, c.relpages, c.relallvisible
+        from pg_class c
+        where c.oid = 'products'::regclass
+           or c.oid in (select indexrelid from pg_index where indrelid = 'products'::regclass)
+        order by c.relname`,
+  );
+  return result.rows;
+}
+
+// #761: ANALYZE writes `pg_class` in place, so a rollback does not undo it. The lookup left `products`
+// sampled at its own filler rows for the next file on the worker, whose cards statement was then JIT-compiled.
+describe('the plan lookup leaves the planner statistics of products as it found them', () => {
+  it('a products table sampled at three rows still says three rows afterwards', async () => {
+    for (const n of [1, 2, 3]) await storedProduct({ slug: `previo-${n}` });
+    await getDb().execute(sql`analyze products`);
+    const found = await statisticsOfProducts();
+    // Non-vacuity: there is a known state to find.
+    expect(found.find((row) => row.relname === 'products')).toMatchObject({ reltuples: 3 });
+
+    await planOfLookup();
+
+    expect(await statisticsOfProducts()).toEqual(found);
   });
 });
 

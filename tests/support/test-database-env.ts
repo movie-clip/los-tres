@@ -1,6 +1,7 @@
 import { inject } from 'vitest';
 
-import { developmentDatabaseUrl, workerDatabaseUrl } from './env';
+import { developmentDatabaseUrl, expectedWorkerDatabase, workerDatabaseUrl } from './env';
+import { startFromTemplateState } from './planner-state';
 
 // Each integration worker sees only its own database, `<db>_w<VITEST_POOL_ID>_test`,
 // cloned from the migrated template by the global setup (C-10, S2). A missing or
@@ -22,3 +23,10 @@ process.env.DATA_ENCRYPTION_KEY = 'test-data-encryption-key-0123456789abcdef0123
 // not see it: marked rows would then show beside the loopback SITE_URL above and a test that expects
 // them hidden would fail on his machine only. A test of the flag stubs it itself (`stubLocalFlag`).
 delete process.env.LOCAL_COLLECTED_DATA;
+
+// This file runs before every test file: each one starts from the template's rows and planner statistics,
+// whatever ran before it on this worker (#761).
+await startFromTemplateState(
+  process.env.DATABASE_URL,
+  expectedWorkerDatabase(process.env.DATABASE_URL, process.env.VITEST_POOL_ID),
+);

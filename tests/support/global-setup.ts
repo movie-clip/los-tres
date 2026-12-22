@@ -12,6 +12,7 @@ import {
   withDatabaseName,
   workerDatabaseName,
 } from './env';
+import { AUTOVACUUM_OFF_SQL, PLANNER_SNAPSHOT_SQL } from './planner-state';
 
 // The worker count travels to every worker's setup file through `provide`, so a
 // worker can tell "no database for this id" from a working one.
@@ -57,8 +58,9 @@ function quoted(name: string): string {
  * drops every database this suite owns (the template, any `_w<n>_test` clone
  * and the old single `_test`), migrates `<db>_tpl_test` from nothing, copies its
  * migrated category and vehicle rows into schema `test_fixture` (`SNAPSHOT_SQL`,
- * which `resetDatabase` restores from), then clones it once per Vitest worker as
- * `<db>_w<n>_test`. N is the project's
+ * which `resetDatabase` restores from), turns autovacuum off on its tables, records
+ * its planner state (`planner-state.ts`), then clones it once per Vitest worker as
+ * `<db>_w<n>_test`, each logging statements over 1 s and lock waits. N is the project's
  * resolved `maxWorkers`. Dropping each run means the suite always proves the
  * migrations apply from nothing and never carries a stale schema. The clones
  * stay after the run for inspection and the next run drops them. The drop
@@ -110,6 +112,13 @@ export default async function setup(project: TestProject): Promise<void> {
       } catch {
         throw new Error('Copying the migrated rows for the test reset failed: check SNAPSHOT_SQL in tests/support/db.ts');
       }
+      try {
+        // After every other change to the template: autovacuum off on each table, then the planner state.
+        await pool.query(AUTOVACUUM_OFF_SQL);
+        await pool.query(PLANNER_SNAPSHOT_SQL);
+      } catch {
+        throw new Error('Fixing the planner state of the test database failed: check tests/support/planner-state.ts');
+      }
     } finally {
       // Every way out of the two steps ends the pool, so no session stays on the template.
       await pool.end();
@@ -122,6 +131,10 @@ export default async function setup(project: TestProject): Promise<void> {
     // One at a time: concurrent clones of one template race on its sessions.
     for (const name of workerNames) {
       await client.query(`create database ${quoted(name)} template ${quoted(template)}`);
+      // A setting of the database, not copied from the template: the database log of a red CI run then
+      // shows the slow statement and the lock wait. These databases hold test fixtures only (guardrail 5).
+      await client.query(`alter database ${quoted(name)} set log_min_duration_statement = 1000`);
+      await client.query(`alter database ${quoted(name)} set log_lock_waits = on`);
     }
   } finally {
     await client.end();
