@@ -151,12 +151,17 @@ jobs:
       - name: Start the database
         run: npm run db:up
 
+      # Server-wide, on this job's throwaway database server only. The test databases log slow statements
+      # and lock waits themselves (tests/support/global-setup.ts).
+      - name: Log every autovacuum pass
+        run: docker compose exec -T db sh -c 'psql -q -U "$POSTGRES_USER" -d postgres -c "alter system set log_autovacuum_min_duration = 0" -c "select pg_reload_conf()"'
+
       - name: Integration tests
         run: npm run test:integration
 
       - name: Compose logs on failure
         if: failure()
-        run: docker compose logs --no-color --tail=300 db
+        run: docker compose logs --no-color db
 
       - name: Stop the database
         if: always()

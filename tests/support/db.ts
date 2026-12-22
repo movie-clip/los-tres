@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { getDb } from '@/db/client';
 
 import { expectedWorkerDatabase } from './env';
+import { DELETE_ROWS_SQL, FIXTURE_SCHEMA, RESTORE_REFERENCE_ROWS_SQL } from './planner-state';
 
 /**
  * Any helper that mutates the database calls this first. Fails unless the
@@ -26,13 +27,6 @@ export async function assertTestDatabase(): Promise<void> {
 }
 
 /**
- * The schema holding a copy of the migrated reference rows. Global setup makes
- * it in the template (so every worker clone has it), outside `public`, so the
- * reset and the tests that read `public` never see it.
- */
-export const FIXTURE_SCHEMA = 'test_fixture';
-
-/**
  * Run once on the migrated template, after `runMigrations`: copies the rows the
  * real `ensureStartingCategoryTree` and `ensureVehicleCatalogue` wrote, so the
  * reset restores them with one insert instead of 57 upserts (S3, #337).
@@ -42,29 +36,8 @@ create schema ${FIXTURE_SCHEMA};
 create table ${FIXTURE_SCHEMA}.categories as table public.categories;
 create table ${FIXTURE_SCHEMA}.vehicles as table public.vehicles;`;
 
-// One round trip, one implicit transaction. `session_replication_role = replica`
-// switches the foreign keys off for it (the role is a superuser, as the Compose
-// `db` user is), so the tables are emptied in any order. DELETE is used, not
-// TRUNCATE: TRUNCATE gives every table a new file that the next checkpoint must
-// fsync, which cost the next run's first DROP DATABASE about 87 s (S2, #336).
-// The identities restart at 1 except the two restored tables, which continue after
-// their last migrated row, as the migration left them.
-const RESET_SQL = `
-set local session_replication_role = replica;
-do $$
-declare r record;
-begin
-  for r in select tablename from pg_tables where schemaname = 'public' and tablename not like '%drizzle%' loop
-    execute format('delete from public.%I', r.tablename);
-  end loop;
-  for r in select sequencename from pg_sequences where schemaname = 'public' loop
-    execute format('select setval(%L, 1, false)', 'public.' || r.sequencename);
-  end loop;
-end $$;
-insert into public.categories select * from ${FIXTURE_SCHEMA}.categories;
-insert into public.vehicles select * from ${FIXTURE_SCHEMA}.vehicles;
-select setval(pg_get_serial_sequence('public.categories', 'id'), (select max(id) from public.categories));
-select setval(pg_get_serial_sequence('public.vehicles', 'id'), (select max(id) from public.vehicles));`;
+// One round trip, one implicit transaction (the delete and the copy back are in `planner-state.ts`).
+const RESET_SQL = `${DELETE_ROWS_SQL}${RESTORE_REFERENCE_ROWS_SQL}`;
 
 /**
  * Brings the worker's database back to the migrated state: every table in
