@@ -1270,12 +1270,13 @@ describe('the page with the panel drawn and no selection (AC 1, 4, 8, 22, 47)', 
     }
   });
 
-  it('keeps every brand option in the panel and none in the toolbar: the toolbar holds the filters button, the sort and the count only (AC 4, S19.5)', async () => {
+  it('keeps every brand option in the panel and none in the toolbar: the toolbar holds the filters button and the sort only, no count (AC 4, S19.5; S20.5 AC 43)', async () => {
     const html = await renderPage(oilPage());
     const toolbarAt = html.indexOf('data-testid="category-toolbar"');
     const toolbar = html.slice(toolbarAt, html.indexOf('data-testid="filter-sheet"', toolbarAt));
     expect(toolbar).toContain('data-testid="filter-sheet-button"');
-    expect(toolbar).toContain('data-testid="category-summary"');
+    expect(toolbar).not.toContain('data-testid="category-summary"');
+    expect(toolbar).not.toMatch(/productos|IVA/);
     expect(toolbar).toContain('data-testid="category-sort"');
     expect(toolbar).not.toMatch(/filter-option|filter-group|<hr\b/);
     // The button comes first (S19.5 AC 43).
@@ -2231,6 +2232,35 @@ describe('the search page draws the Marca and Tienda filters and the sort, and n
     expect(tagsOf(html, 'search-summary')).toHaveLength(1);
   });
 
+  // US-20.5 AC 29 (CR-4): the category page drops its no-fits note, the search page, which has no car line, keeps it.
+  it('keeps the no-fits note on the search page when the car fits nothing (US-20.5 AC 29)', async () => {
+    const html = await renderSearch(
+      searchResults({
+        products: [card('uno', 'unknown')],
+        fit: { fitsCount: 0, unknownCount: 3, leftOutCount: 0, exactNoFitCount: 0 },
+      }),
+      { q: 'aceite' },
+      selectedCar(),
+    );
+    const at = html.indexOf('data-testid="listing-note"');
+    expect(at).toBeGreaterThan(-1);
+    const note = html.slice(html.lastIndexOf('<', at), html.indexOf('</', at));
+    expect(text(note)).toBe(messages.Fit.noFitsNote.replace('{car}', `${ENTRY.make} ${ENTRY.model}`));
+  });
+
+  // US-20.5 AC 21 to 23, guardrail 4 (CR-5): the search page's VAT statement is the sentence alone under the h1,
+  // once, before the first card, and never the "IVA incl." abbreviation.
+  it('says "Precios con IVA incluido." alone under the h1, once, before the first card (US-20.5 AC 21 to 23)', async () => {
+    for (const car of [NO_CAR, selectedCar()]) {
+      const html = await renderSearch(searchResults(), { q: 'aceite' }, car);
+      const after = /<\/h1>\s*<p\b[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1];
+      expect(text(after ?? '')).toBe(messages.Product.vatIncluded);
+      expect(html.split(messages.Product.vatIncluded)).toHaveLength(2);
+      expect(html.indexOf(messages.Product.vatIncluded)).toBeLessThan(html.indexOf('data-testid="category-card"'));
+      expect(text(html)).not.toContain('IVA incl.');
+    }
+  });
+
   it('keeps the term, the car and every other choice in each link, drops the page, and writes no engine-oil key (AC 7, 8, 41)', async () => {
     const html = await renderSearch(CHOSEN, QUERY, selectedCar());
     const brandAndSort = (tiendas: string) => `/buscar?q=aceite&marca=castrol${tiendas}&orden=nombre&${CAR}`;
@@ -2432,14 +2462,25 @@ describe('the shop strip, the bar and the Tienda group on the page (S19.12 TT-16
     }
   });
 
-  it('is a section named by its h2 title, with the hint, one card per shop of the list in the reader order (AC 13, 14, 17)', async () => {
+  // S20.5 (AC 36, 37, 40, 41; amends S19.12 AC 13): the strip is one native details, closed in the served HTML;
+  // its summary holds the title (no longer a heading) that names the section; the hint and the cards are inside.
+  it('is a section named by its title, folded in a closed details: the title in the summary, the hint and one card per shop inside (AC 13, 14, 17; S20.5 AC 36, 40)', async () => {
     const strip = stripOf(await renderPage(oilPage({ shops: STRIP_SHOPS })));
     const [section] = tagsOf(strip, 'category-shop-strip');
     const [title] = tagsOf(strip, 'category-shop-strip-title');
     expect(section.startsWith('<section')).toBe(true);
-    expect(title.startsWith('<h2')).toBe(true);
+    expect(title.startsWith('<span')).toBe(true);
+    expect(strip).not.toMatch(/<h[1-6]\b/);
     expect(attr(section, 'aria-labelledby')).toBe(attr(title, 'id'));
-    expect(text(strip.slice(strip.indexOf('<h2'), strip.indexOf('</h2>')))).toBe('4 tiendas venden estos aceites');
+    const details = /<details\b([^>]*)>([\s\S]*)<\/details>/.exec(strip);
+    expect(details, 'the strip folds in a details').not.toBeNull();
+    expect(details?.[1]).not.toMatch(/\sopen\b/);
+    const summary = /<summary\b[^>]*>([\s\S]*?)<\/summary>/.exec(details?.[2] ?? '')?.[1] ?? '';
+    expect(summary).toContain('data-testid="category-shop-strip-title"');
+    expect(text(summary)).toBe('4 tiendas venden estos aceites');
+    const body = (details?.[2] ?? '').slice((details?.[2] ?? '').indexOf('</summary>'));
+    expect(body).toContain('data-testid="category-shop-strip-hint"');
+    expect(tagsOf(body, 'category-shop-card')).toHaveLength(4);
     expect(text(sliceFrom(strip, 'category-shop-strip-hint', '</p>'))).toBe('Toca una para ver solo sus precios');
     expect(tagsOf(strip, 'category-shop-card').map((tag) => attr(tag, 'data-shop'))).toEqual(['autodoc', 'amazon', 'oscaro', 'norauto']);
     expect(tagsOf(strip, 'category-shop-card-wins').map((tag) => attr(tag, 'data-top'))).toEqual(['true', 'false', 'false']);
@@ -2449,7 +2490,7 @@ describe('the shop strip, the bar and the Tienda group on the page (S19.12 TT-16
 
   it('says "estos productos" on a category without the engine-oil filter set (AC 13, 21)', async () => {
     const strip = stripOf(await renderPage(oilPage({ shops: STRIP_SHOPS, attributeFilter: null, sorts: ['price-asc', 'price-desc', 'name'] })));
-    expect(text(strip.slice(strip.indexOf('<h2'), strip.indexOf('</h2>')))).toBe('4 tiendas venden estos productos');
+    expect(text(sliceFrom(strip, 'category-shop-strip-title', '</span>'))).toBe('4 tiendas venden estos productos');
   });
 
   it('draws each card as one plain link toggling its shop, the brand, the attributes, the sort and the car kept, the page dropped (AC 5)', async () => {
@@ -2578,7 +2619,7 @@ describe('the shop strip, the bar and the Tienda group on the page (S19.12 TT-16
     });
     const html = await renderPage(group, { tienda: 'autodoc' }, selectedCar());
     const strip = stripOf(html);
-    expect(text(strip.slice(strip.indexOf('<h2'), strip.indexOf('</h2>')))).toBe('4 tiendas venden estos productos');
+    expect(text(sliceFrom(strip, 'category-shop-strip-title', '</span>'))).toBe('4 tiendas venden estos productos');
     expect(attr(tagsOf(strip, 'category-shop-card')[1], 'href')).toBe(`/categoria/mantenimiento-del-coche?tienda=amazon&tienda=autodoc&coche=${SLUG}`);
     expect(text(barOf(html))).toContain('Solo precios de Autodoc');
     expect(tagsOf(html, 'listing-group').map((tag) => attr(tag, 'data-group'))).toEqual(['fits', 'unknown']);

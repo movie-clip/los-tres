@@ -64,7 +64,7 @@
     "metaTitle": "{category} | {siteName}",
     "metaTitlePaged": "{category}, página {page} | {siteName}",
     "metaDescription": "{category}: compara precios en las tiendas de España y elige la más barata.",
-    "toolbarCount": "{count, plural, one {# producto} other {{countText} productos}} · IVA incl.",
+    "metaCount": "{count, plural, one {# producto} other {{countText} productos}} · Precios con IVA incluido",
     "paginationLabel": "Paginación",
     "previousPage": "Anterior",
     "nextPage": "Siguiente",
@@ -296,7 +296,8 @@
     "funding": "Cómo nos financiamos"
   },
   "DemoNotice": {
-    "body": "Esta página muestra datos de demostración: los productos, los precios y las tiendas no son reales."
+    "body": "Esta página muestra datos de demostración: los productos, los precios y las tiendas no son reales.",
+    "short": "Datos de demostración: no son reales"
   },
   "Car": {
     "groupLabel": "Tu coche",

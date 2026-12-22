@@ -1,9 +1,9 @@
 .header {
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-1);
 }
 
 .title {
-  margin: 0 0 var(--space-1);
+  margin: 0 0 var(--space-0);
   font-size: var(--text-xl);
   font-weight: var(--weight-bold);
   letter-spacing: var(--tracking-tight);
@@ -26,9 +26,51 @@
   font-size: var(--text-md);
 }
 
-/* The fit line (S19.5, row A-1), placed by element as a child root: a step under the VAT sentence. */
+/* The fit line (S19.5, row A-1), placed by element as a child root: a half step under the meta line. */
 .header > div {
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+/* From 40rem (S20.5 AC 24): the title block is one grid, the h1 over the meta line at the start and the fit
+   line at the end, centred on both; without a fit line the h1 and the meta line share a baseline row. The DOM
+   order does not change. */
+@media (min-width: 40rem) {
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+    margin-bottom: var(--space-2);
+  }
+
+  .header:has(> div) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-3);
+    row-gap: 0;
+  }
+
+  .header:has(> div) > .title {
+    grid-column: 1;
+    grid-row: 1;
+    margin: 0 0 var(--space-0);
+  }
+
+  .header:has(> div) > .note {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .header:has(> div) > div {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin: 0;
+  }
+
+  .header:not(:has(> div)) > .title {
+    margin: 0;
+  }
 }
 
 /* Under the toolbar (S19.5, row A-5): the car counts line and the sort note,

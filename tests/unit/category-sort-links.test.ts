@@ -280,26 +280,31 @@ describe('TT-6: the sort links (AC 24 to 29)', () => {
   });
 });
 
-describe('TT-7: the count slot (AC 31 to 34)', () => {
+// S20.5 (AC 21 to 23, 43; amends S19.5 AC 31): the plain count leaves the toolbar for the meta line under the h1.
+describe('TT-7: the count slot (AC 31 to 34; S20.5 AC 21 to 23, 43)', () => {
   const summaries = (html: string) => count(html, 'data-testid="category-summary"');
 
   it.each([
-    [1, '1 producto · IVA incl.'],
-    [3, '3 productos · IVA incl.'],
-    [999, '999 productos · IVA incl.'],
-    [1000, '1.000 productos · IVA incl.'],
-    [1291, '1.291 productos · IVA incl.'],
-    [12345, '12.345 productos · IVA incl.'],
-  ])('writes the plain count of %i in the toolbar with no car: "%s"', async (productCount, expected) => {
+    [1, '1 producto · Precios con IVA incluido'],
+    [3, '3 productos · Precios con IVA incluido'],
+    [999, '999 productos · Precios con IVA incluido'],
+    [1000, '1.000 productos · Precios con IVA incluido'],
+    [1291, '1.291 productos · Precios con IVA incluido'],
+    [12345, '12.345 productos · Precios con IVA incluido'],
+  ])('writes the plain count of %i in the meta line under the h1 with no car, none in the toolbar: "%s"', async (productCount, expected) => {
     const html = await renderPage(oilPage({ productCount }));
     expect(summaries(html)).toBe(1);
     const toolbar = elementOf(html, 'category-toolbar');
-    expect(text(elementOf(toolbar, 'category-summary'))).toBe(expected);
+    expect(toolbar).not.toContain('category-summary');
+    expect(text(toolbar)).not.toMatch(/productos?|IVA/);
+    expect(html.indexOf('</h1>')).toBeLessThan(html.indexOf('data-testid="category-summary"'));
+    expect(html.indexOf('data-testid="category-summary"')).toBeLessThan(html.indexOf('data-testid="category-toolbar"'));
+    expect(text(elementOf(html, 'category-summary'))).toBe(expected);
   });
 
-  it('never carries the page in the toolbar count; the indicator stays in the pagination', async () => {
+  it('never carries the page in the count; the indicator stays in the pagination', async () => {
     const html = await renderPage(oilPage({ page: 2, pageCount: 3, productCount: 60 }), { pagina: '2' });
-    expect(text(elementOf(html, 'category-summary'))).toBe('60 productos · IVA incl.');
+    expect(text(elementOf(html, 'category-summary'))).toBe('60 productos · Precios con IVA incluido');
     expect(text(elementOf(html, 'category-toolbar'))).not.toMatch(/Página/);
     expect(text(elementOf(html, 'pagination'))).toContain('Página 2 de 3');
   });
@@ -321,12 +326,15 @@ describe('TT-7: the count slot (AC 31 to 34)', () => {
     expect(text(elementOf(html, 'category-summary'))).toBe('1.291 compatibles · 14 sin datos · 1 no compatible oculto');
   });
 
-  it('keeps the VAT sentence under the title with and without a car', async () => {
+  it('keeps the VAT statement under the title with and without a car: the sentence alone with a car, the meta line without', async () => {
     const withCar = oilPage({ fit: { fitsCount: 1, unknownCount: 0, leftOutCount: 0 }, products: [card('uno', 'fits')] });
-    for (const html of [await renderPage(oilPage()), await renderPage(withCar, {}, SELECTED)]) {
-      expect(text(html)).toContain(messages.Product.vatIncluded);
-      expect(html.indexOf(messages.Product.vatIncluded)).toBeLessThan(html.indexOf('data-testid="category-toolbar"'));
-    }
+    const car = await renderPage(withCar, {}, SELECTED);
+    expect(text(car)).toContain(messages.Product.vatIncluded);
+    expect(car.indexOf(messages.Product.vatIncluded)).toBeLessThan(car.indexOf('data-testid="category-toolbar"'));
+    const noCar = await renderPage(oilPage());
+    expect(text(noCar)).not.toContain(messages.Product.vatIncluded);
+    expect(noCar.indexOf('Precios con IVA incluido')).toBeLessThan(noCar.indexOf('data-testid="category-toolbar"'));
+    for (const html of [car, noCar]) expect(text(html)).not.toContain('IVA incl.');
   });
 
   it('draws no toolbar, no count and no counts line with no result', async () => {

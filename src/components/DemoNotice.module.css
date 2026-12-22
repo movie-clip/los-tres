@@ -15,3 +15,78 @@
 :global(.page) .notice {
   color: var(--color-text);
 }
+
+/* The folding form (S20.5, the category, group and search pages): below 40rem one line of a tap target with the
+   short text and a drawn chevron, the sentence behind it in a native details; from 40rem the sentence alone on
+   one line. Only one form is displayed at a width. 0.875rem by 0.5rem is the chevron box, a constant of this
+   component, not a token. */
+.folding {
+  margin-bottom: var(--space-1);
+  padding: 0;
+}
+
+.wide {
+  display: none;
+  margin: 0;
+}
+
+:global(.page) .wide,
+:global(.page) .body {
+  color: var(--color-text);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-height: var(--tap-target);
+  padding: 0 var(--space-2);
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+  list-style: none;
+  cursor: pointer;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Drawn inside the box: the box sits on the page edge in its own colour. */
+.summary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--space-0));
+}
+
+.chevron {
+  flex: none;
+  width: 0.875rem;
+  height: 0.5rem;
+  background: var(--color-ink);
+  clip-path: polygon(0 0, 0 35%, 50% 100%, 100% 35%, 100% 0, 50% 65%);
+}
+
+.fold[open] .chevron {
+  clip-path: polygon(0 100%, 0 65%, 50% 0, 100% 65%, 100% 100%, 50% 35%);
+}
+
+.body {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+@media (min-width: 40rem) {
+  .folding {
+    margin-bottom: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .wide {
+    display: block;
+  }
+
+  .fold {
+    display: none;
+  }
+}

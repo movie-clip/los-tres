@@ -31,7 +31,6 @@ import { comparePage, compareRecord, compareStrings, type CompareCopy } from '@/
 import { listingCardProps, type ListingCardCopy } from '@/components/listing-card-copy';
 import { groupCopy } from '@/components/listing-group-copy';
 import type { OilRowFormat } from '@/components/oil-row-copy';
-import { ListingNote } from '@/components/ListingNote';
 import { Pagination, type PaginationLink } from '@/components/Pagination';
 import { ShopBar } from '@/components/ShopBar';
 import { ShopStrip } from '@/components/ShopStrip';
@@ -149,9 +148,11 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       : null;
 
   // The product page's form (S19.5, row A-7): "Inicio", the ancestors root first, then the category itself
-  // as the current page. Always drawn, a root included. Every link keeps the car.
+  // as the current page. Always drawn, a root included. Every link keeps the car. Below 40rem it is one back
+  // link to the parent, the current page visually hidden (S20.5 AC 16, 17).
   const breadcrumb = (
     <Breadcrumb
+      backLink
       label={tProduct('breadcrumbLabel')}
       items={[
         { name: tProduct('breadcrumbHome'), href: withCar('/', carSlug) },
@@ -272,10 +273,12 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       </p>
     ) : null;
 
-  // The count slot (D8b): without a car the toolbar's plain count, with one the counts line under the toolbar
-  // (fits, no data, hidden). Neither carries the page: "Página n de m" is the pagination's (AC 33).
-  const toolbarCount =
-    hasResults && carFit === null ? t('toolbarCount', countArgs(category.productCount)) : null;
+  // The count (D8b; S20.5 AC 21 to 23): without a car the meta line under the h1 says the count and the VAT
+  // statement in one line, and the toolbar draws none; with a car the meta line is the VAT sentence alone and the
+  // counts line (fits, no data, hidden) sits under the toolbar. Neither carries the page: "Página n de m" is the
+  // pagination's (AC 33).
+  const metaCount =
+    hasResults && carFit === null ? t('metaCount', countArgs(category.productCount)) : null;
   const carCountsLine =
     hasResults && carFit !== null ? (
       <p className={styles.line} data-testid="category-summary">
@@ -437,9 +440,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
     });
     listing = (
       <>
-        {carFit.counts.fitsCount === 0 ? (
-          <ListingNote text={tFit('noFitsNote', { car: carFit.name })} />
-        ) : null}
+        {/* No "No hay productos compatibles" note: the fit line above already says it (S20.5 AC 29). */}
         {runs.map((run) => (
           <ListingGroup
             key={run.group}
@@ -465,7 +466,7 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
       <CategoryToolbar
         filters={panel === null ? null : <FilterSheetButton view={panel} />}
         sort={sortControl}
-        count={toolbarCount}
+        count={null}
       />
       {panel === null ? null : <FilterSheet view={panel} />}
       {sortControl === null ? null : <CategorySortScroll toolbarId={CATEGORY_TOOLBAR_ID} />}
@@ -497,11 +498,17 @@ export default async function CategoryPage({ params, searchParams }: CategoryPag
   return (
     <main className="page">
       {carNotice}
-      {category.demoOnly && <DemoNotice text={tDemo('body')} />}
+      {category.demoOnly && <DemoNotice text={tDemo('body')} short={tDemo('short')} />}
       {breadcrumb}
       <div className={styles.header}>
         <h1 className={styles.title}>{title}</h1>
-        <p className={styles.note}>{tProduct('vatIncluded')}</p>
+        {metaCount === null ? (
+          <p className={styles.note}>{tProduct('vatIncluded')}</p>
+        ) : (
+          <p className={styles.note} data-testid="category-summary">
+            {metaCount}
+          </p>
+        )}
         {fitLine}
       </div>
       {/* Navigation to a child at page 1: only the car, never the brand, sort or page (D-4). */}

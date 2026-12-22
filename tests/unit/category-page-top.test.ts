@@ -115,6 +115,8 @@ type Shape = {
   brand?: boolean;
   sort?: PublicCategoryPage['sort'];
   shops?: PublicCategoryPage['shops'];
+  count?: number;
+  demoOnly?: boolean;
 };
 
 /** A category as the loader returns it; `fit` only matters with a selected car. */
@@ -130,7 +132,7 @@ function category(o: Shape = {}): PublicCategoryPage {
     ancestors: o.ancestors ?? [{ slug: 'mantenimiento-del-coche', name: 'Mantenimiento del coche' }],
     page: 1,
     pageCount: 1,
-    productCount: listed ? 2 : 0,
+    productCount: listed ? (o.count ?? 2) : 0,
     categoryProductCount: 3,
     state,
     fit,
@@ -139,7 +141,7 @@ function category(o: Shape = {}): PublicCategoryPage {
     selectedBrand: o.brand === true ? castrol : null,
     sort: o.sort ?? 'price-asc',
     sorts: ['price-asc', 'price-desc', 'name'],
-    demoOnly: false,
+    demoOnly: o.demoOnly ?? false,
     indexable: true,
     attributeFilter: null,
     withoutVolumeCount: null,
@@ -377,14 +379,87 @@ describe('the h1 and the fit line by car state (TT-3)', () => {
     expect(hrefs[0]).toMatch(/^\/mi-coche\?/);
   });
 
-  it('runs breadcrumb, h1, VAT sentence, fit line, in that order (AC 5, 14)', async () => {
+  // S20.5 (AC 24, US-19.5 AC 14 amended): the DOM order stays; the VAT sentence is now the meta line's.
+  it('runs breadcrumb, h1, meta line, fit line, in that order (AC 5, 14; S20.5 AC 24)', async () => {
     for (const html of [await render(category({ fit: FITS }), SELECTED), await render(category(), NO_CAR)]) {
       const at = (needle: string) => html.indexOf(needle);
       expect(at('data-testid="breadcrumb"')).toBeGreaterThan(-1);
       expect(at('data-testid="breadcrumb"')).toBeLessThan(at('<h1'));
-      expect(at('<h1')).toBeLessThan(at('Precios con IVA incluido.'));
-      expect(at('Precios con IVA incluido.')).toBeLessThan(at('data-testid="category-fit-line"'));
+      expect(at('<h1')).toBeLessThan(at('Precios con IVA incluido'));
+      expect(at('Precios con IVA incluido')).toBeLessThan(at('data-testid="category-fit-line"'));
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// S20.5: the meta line (AC 21 to 23), the no-fits note (AC 29), the back-link breadcrumb (AC 16, 17), the demo
+// notice's fold (AC 10 to 13)
+// ---------------------------------------------------------------------------
+
+describe('the meta line under the title (S20.5 AC 21 to 23)', () => {
+  /** The paragraph directly after the h1. */
+  const meta = (html: string) => textOf(/<\/h1>\s*<p\b[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? '');
+
+  it('with results and no car reads "{n} productos · Precios con IVA incluido", singular and grouped', async () => {
+    expect(meta(await render(category(), NO_CAR))).toBe('2 productos · Precios con IVA incluido');
+    expect(meta(await render(category({ count: 1 }), NO_CAR))).toBe('1 producto · Precios con IVA incluido');
+    expect(meta(await render(category({ count: 1000 }), NO_CAR))).toBe('1.000 productos · Precios con IVA incluido');
+    expect(meta(await render(category(), UNRECOGNISED))).toBe('2 productos · Precios con IVA incluido');
+  });
+
+  it('with a car, or with no result, reads the VAT sentence alone', async () => {
+    expect(meta(await render(category({ fit: FITS }), SELECTED))).toBe('Precios con IVA incluido.');
+    expect(meta(await render(category({ state: 'no-match' }), NO_CAR))).toBe('Precios con IVA incluido.');
+    expect(
+      meta(await render(category({ state: 'all-left-out', fit: { fitsCount: 0, unknownCount: 0, leftOutCount: 3 } }), SELECTED)),
+    ).toBe('Precios con IVA incluido.');
+  });
+
+  it('says IVA once, before the first card, and never "IVA incl."', async () => {
+    for (const html of [await render(category(), NO_CAR), await render(category({ fit: FITS }), SELECTED)]) {
+      const text = textOf(html);
+      expect(text.match(/IVA/g)).toHaveLength(1);
+      expect(text).not.toContain('IVA incl.');
+      expect(html.indexOf('IVA incluido')).toBeLessThan(html.indexOf('data-testid="category-card"'));
+    }
+  });
+
+  it('carries the count test id only when it holds the count; with a car the counts line keeps it', async () => {
+    const noCar = await render(category(), NO_CAR);
+    expect(noCar.match(/data-testid="category-summary"/g)).toHaveLength(1);
+    expect(textOf(byTestId(noCar, 'category-summary') ?? '')).toBe('2 productos · Precios con IVA incluido');
+    const withCar = await render(category({ fit: FITS }), SELECTED);
+    expect(withCar.match(/data-testid="category-summary"/g)).toHaveLength(1);
+    expect(textOf(byTestId(withCar, 'category-summary') ?? '')).toMatch(/compatible/);
+  });
+});
+
+describe('the no-fits note on the category page (S20.5 AC 29)', () => {
+  it('draws no second note when the car line already says nothing fits', async () => {
+    const html = await render(category({ fit: NO_FIT }), SELECTED);
+    expect(attr(byTestId(html, 'category-fit-line') ?? '', 'data-fit')).toBe('none');
+    expect(html).not.toContain('data-testid="listing-note"');
+    expect(textOf(html)).not.toContain('No hay productos compatibles');
+  });
+});
+
+describe('the breadcrumb back-link form and the demo notice fold (S20.5 AC 10, 16, 17)', () => {
+  const navClasses = (html: string) => /<nav\b[^>]*class="([^"]*)"[^>]*data-testid="breadcrumb"/.exec(html)?.[1] ?? '';
+
+  it('passes the back-link form on a root and on a child, the current page still marked current', async () => {
+    const child = await render(category(), NO_CAR);
+    const root = await render(category({ slug: 'mantenimiento-del-coche', name: 'Mantenimiento del coche', ancestors: [] }), NO_CAR);
+    for (const html of [child, root]) {
+      expect(navClasses(html).split(' ')).toHaveLength(2);
+      expect(crumbs(html).current).not.toBeNull();
+    }
+  });
+
+  it('draws the demo notice folded behind the short line, closed in the served HTML', async () => {
+    const html = await render(category({ demoOnly: true }), NO_CAR);
+    const note = /<div\b[^>]*role="note"[^>]*>[\s\S]*?<\/details><\/div>/.exec(html)?.[0] ?? '';
+    expect(note).toMatch(/<details\b(?![^>]*\sopen)[^>]*><summary\b[^>]*>[\s\S]*Datos de demostración: no son reales/);
+    expect(note).toContain('Esta página muestra datos de demostración');
   });
 });
 

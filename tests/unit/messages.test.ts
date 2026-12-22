@@ -415,7 +415,7 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     'Category.metaTitle',
     'Category.metaTitlePaged',
     'Category.metaDescription',
-    'Category.toolbarCount',
+    'Category.metaCount',
     'Category.paginationLabel',
     'Category.previousPage',
     'Category.nextPage',
@@ -451,17 +451,15 @@ describe('messages/es-ES.json Category namespace (S5.1)', () => {
     expect(lookup('Category.specRef')).toContain('{partNumber}');
   });
 
-  // S19.5 (AC 31, 33, 34): the toolbar count, grouped from four digits by countText, never with the page.
-  it('writes Category.toolbarCount as an ICU plural with countText in other, the VAT tail and no page', () => {
-    const message = lookup('Category.toolbarCount') as string;
-    expect(message).toMatch(/^\{count, plural,/);
-    expect(message).toMatch(/one\s*\{[^}]*#[^}]*\}/);
-    expect(message).toMatch(/other\s*\{\{countText\} productos\}/);
-    expect(message).toMatch(/ · IVA incl\.$/);
-    expect(message).not.toMatch(/\{page\}|\{pages\}|Página/);
+  // S20.5 (AC 21, 56): the meta line under the title, the count grouped from four digits by countText and the VAT
+  // statement in full; never with the page. It replaces the toolbar's "· IVA incl." count (S19.5 AC 31).
+  it('writes Category.metaCount as an ICU plural with countText in other, the full VAT statement and no page', () => {
+    const message = lookup('Category.metaCount') as string;
+    expect(message).toBe('{count, plural, one {# producto} other {{countText} productos}} · Precios con IVA incluido');
+    expect(message).not.toMatch(/\{page\}|\{pages\}|Página|IVA incl\./);
   });
 
-  it.each(['summary', 'summaryPaged', 'sortSubmit', 'sortApplyHint'])('retires Category.%s with the select and the results card (S19.5)', (key) => {
+  it.each(['summary', 'summaryPaged', 'sortSubmit', 'sortApplyHint', 'toolbarCount'])('retires Category.%s with the select and the results card (S19.5)', (key) => {
     expect((messages as Record<string, Record<string, unknown>>).Category).not.toHaveProperty(key);
   });
 
@@ -976,7 +974,7 @@ describe('legal pages messages (S9.3)', () => {
 
   it.each([
     ['Footer', ['legalNotice', 'privacy', 'funding']],
-    ['DemoNotice', ['body']],
+    ['DemoNotice', ['body', 'short']],
     [
       'LegalNotice',
       [
