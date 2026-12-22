@@ -57,6 +57,22 @@ the shell (Bash: `INTEGRATION_WORKERS=2 npm run test:integration`; PowerShell:
 `$env:INTEGRATION_WORKERS=2; npm run test:integration`) sets it; `.env` is
 not read for it. A value that is not a positive whole number fails the run.
 
+Autovacuum is off on the migrated tables of these databases (system catalogs
+keep it), and each test file starts from the template's rows and planner
+statistics (`tests/support/planner-state.ts`), so its query plans do not depend
+on the files before it. This setup answers two CI timeouts (#761). Planner
+statistics left on a worker's tables by an earlier file are their best-supported
+cause; it was not proven on the runner. A file's start waits at most 10 s for a
+lock. Any lock wait over that bound on the worker's database fails the file
+with "An earlier test file on this worker left a statement running". The usual
+cause is a statement the file before it on that worker left running, so look
+there first; a session opened by hand on that database that holds a lock gives
+the same message. The database log names the process that holds the lock. The
+worker databases log statements over 1 s and lock waits,
+and an autovacuum pass that still runs on one of those tables (anti-wraparound)
+is logged too. These lines are in the `db` container's log. The CI
+`integration` job prints the whole database log when it fails.
+
 Budgets on the dev machine (0006 rules 13 to 15): `check` 90 s, integration
 60 s, e2e 90 s, full gate 4 min, an alarm that never blocks a story: the
 integration review wraps its one `npm run check` in `time` and reports that wall

@@ -107,7 +107,8 @@ requests, not to test files, and no pin reads it.
    until it passes. "How tests execute" means `vitest.config.mts`,
    `vitest.timing.config.mts`, `playwright.config.ts`,
    `tests/support/global-setup.ts`, `tests/support/test-database-env.ts`,
-   `tests/support/env.ts`, `tests/support/db.ts`, `tests/support/e2e-stack.ts`,
+   `tests/support/env.ts`, `tests/support/db.ts`,
+   `tests/support/planner-state.ts`, `tests/support/e2e-stack.ts`,
    `tests/e2e/global-setup.ts`, `tests/e2e/global-teardown.ts`,
    `tests/e2e/compose.e2e.yaml`, the files in `tests/e2e/db-init/`, any file in
    `.github/workflows/`, the `test*`,
