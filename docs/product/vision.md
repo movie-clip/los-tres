@@ -50,11 +50,26 @@ price, lowest first.
 
 ## How it earns
 
-Affiliate links. A visitor goes to a shop through a Los Tres link, and if they
-buy there, the shop pays a commission. The visitor pays no more. Products and
-prices come from feeds that affiliate networks or shops provide, and the click
-log holds no personal data. See
+**The business model.** Los Tres is a comparison site that sends traffic to
+online shops. A shop joins for free and pays per click (CPC): it pays only when
+a visitor clicks through to that shop. There is no monthly fee and no charge
+for being listed. Visitors never pay and never create an account. The owner
+stated this model on 2026-12-26.
+
+Paying per click does not buy a position. Offers stay ordered by price, lowest
+first.
+
+**How it starts.** Shops pay per click once the site brings them traffic worth
+paying for. Until then the MVP earns affiliate commission, as
+[`mvp.md`](mvp.md) § Revenue says: a visitor goes to a shop through a Los Tres
+link, and if they buy there, the shop pays a commission through its affiliate
+network. The visitor pays no more. Products and prices come from feeds that
+affiliate networks or shops provide. See
 [decision 0007](../decisions/0007-affiliate-feeds-no-scraping.md).
+
+The click log already records every click out with no personal data
+([decision 0009](../decisions/0009-click-log-and-analytics.md)), and it is the
+basis for billing shops per click.
 
 ## Where it goes after the MVP
 
@@ -62,6 +77,7 @@ These are directions, not commitments or dates. Each needs the owner's
 decision before work starts.
 
 - **More categories** beyond the five car-maintenance ones.
-- **Shops uploading their own feeds**, so a shop can join without going through
-  a network.
-- **Per-click billing**, for shops that upload their own feed.
+- **Shops joining directly, for free**, by uploading their own feed, so a shop
+  does not have to go through a network.
+- **Per-click billing (CPC)** for those shops, with no monthly fee. This is the
+  move from affiliate commission to the business model above.
