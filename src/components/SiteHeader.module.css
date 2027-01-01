@@ -1,7 +1,7 @@
 /* The ink bar runs edge to edge with a 3px amber rule on its top edge and a hairline
    under it on every page; the content sits in the same column as `.page`. The row
    between the two lines is 52 px: the 44 px controls and a quarter step above and
-   below (issue 399). */
+   below (issue 399). So the header is 56 px, with and without a car, from 320 px up (S20.3). */
 .header {
   padding: 0;
   border-top: 3px solid var(--color-accent);
@@ -9,129 +9,80 @@
   background: var(--color-frame);
 }
 
-/* A wrapping flex row: the name, then the search box beside it. When the box
-   does not fit beside the name it takes its own row, and inside it the button
-   wraps under the field; nothing is clipped at any width. */
+/* One row: the name takes the free space, then the search part, the car slot and the theme
+   switch against the right edge. Only below 22rem may it wrap, when the parts do not fit. */
 .inner {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-0) var(--space-2);
+  gap: var(--space-0);
   max-width: var(--content-width);
   margin: 0 auto;
   padding: var(--space-0) var(--gutter);
 }
 
-/* Row 2: the car control, in the same column as row 1 (same width and gutter), with a
-   quarter step under it before the hairline. */
-.carRow {
-  max-width: var(--content-width);
-  margin: 0 auto;
-  padding: 0 var(--gutter) var(--space-0);
+@media (max-width: 21.99rem) {
+  .inner {
+    flex-wrap: wrap;
+  }
 }
 
-/* The box takes the room beside the name, from 10rem (phones) or 14rem up to
-   26rem. The search form inside fills it. min-width 0 lets it shrink on a narrow
-   viewport instead of overflowing. */
-.search {
-  flex: 1 1 10rem;
-  max-width: 26rem;
+/* The header field: from 47.5rem, on a page with no search form of its own. Below that, and on
+   the other pages, the Search button stands in its place (SearchBar.module.css). */
+.field {
+  display: none;
+}
+
+@media not all and (max-width: 47.49rem) {
+  .field {
+    display: block;
+    flex: 1 1 10rem;
+    max-width: 26rem;
+    min-width: 0;
+  }
+}
+
+/* A page that carries its own search form (the home hero, /buscar, the not-found page) shows one
+   place to type, not two. The rule keys on the page form's marker, so a page without one, such
+   as home with no categories, keeps the field. Where :has() is unsupported the result is two
+   fields, never a missing one. */
+:global(body:has([data-search-page])) .field {
+  display: none;
+}
+
+/* The car slot: a size container whose box comes from the row and the width alone, never from
+   what it holds, so a car chosen, restored or removed moves nothing. CarControl.module.css
+   reads its width to drop the words. */
+.car {
+  flex: 1 0 5.5rem;
+  max-width: 10.5rem;
   min-width: 0;
+  height: var(--tap-target);
+  container-type: inline-size;
 }
 
-/* The trailing group of row 1: the car control (with no car selected), then the theme
-   switch. It is the last item of row 1, against the right edge of the column, and wraps as
-   one unit. It keeps its own size; below 22rem the car control is wide (words showing)
-   and the group wraps onto its own row, left aligned, capped at the column. Below 40rem
-   the gap between the car control and the switch is --space-0, so row 1 holds at 390 px
-   (issue 399). */
-.trailing {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-  margin-left: auto;
-}
-
-.carInline {
-  min-width: 0;
-  max-width: 100%;
-}
-
-/* Phones: a tighter column gap in row 1 gives the 44 px control its room. */
-@media (max-width: 39.99rem) {
+@media (min-width: 40rem) {
   .inner {
     column-gap: var(--space-1);
   }
 
-  .trailing {
-    column-gap: var(--space-0);
+  .car {
+    max-width: 15rem;
   }
-}
-
-@media (max-width: 21.99rem) {
-  .trailing {
-    max-width: 100%;
-    margin-left: 0;
-  }
-}
-
-/* From 22rem to just under 390 px, with no car selected, row 1 cannot hold the name, the
-   search box with its button beside the field, the car control and the switch. The group
-   then takes row 2 whole, at the right edge, at every width of the range rather than at a
-   width that depends on the site name (D-6). With a car selected the group is the switch
-   alone and stays on row 1. */
-@media (min-width: 22rem) and (max-width: 24.37rem) {
-  .trailing:has(> .carInline) {
-    flex-basis: 100%;
-    justify-content: flex-end;
-  }
-}
-
-/* A page that carries its own search form (the home hero, /buscar) shows one
-   place to type, not two. The rule keys on the page form's marker, so a page
-   without one, such as home with no categories, keeps the header box. If the
-   rule is ever unsupported the result is two boxes, never a missing one. */
-:global(body:has([data-search-page])) .search {
-  display: none;
-}
-
-/* From 40rem the row never wraps, even beside a long site name, and the box
-   sits against the right edge of the content column. */
-@media (min-width: 40rem) {
-  .inner {
-    flex-wrap: nowrap;
-  }
-
-  .search {
-    flex-basis: 14rem;
-    margin-left: auto;
-  }
-
-  /* The search form's own auto margin places the pair; the group follows it
-     with the row gap between. */
-  .trailing {
-    margin-left: 0;
-  }
-}
-
-/* Without the header search (the home hero, /buscar) the group itself is pushed to the
-   right edge of row 1, at every width, and never takes a row of its own. */
-:global(body:has([data-search-page])) .trailing {
-  flex-basis: auto;
-  margin-left: auto;
 }
 
 .name {
   min-width: 0;
   display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
   min-height: var(--tap-target);
+  margin-right: auto;
   color: var(--color-on-frame);
   font-size: var(--text-lg);
   /* 800 is a constant of this element, not a weight token (issue 399). */
   font-weight: 800;
+  line-height: var(--leading-tight);
   overflow-wrap: anywhere;
   text-decoration: none;
 }

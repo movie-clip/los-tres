@@ -1,6 +1,7 @@
 import { useId } from 'react';
 
 import styles from './CategoryFilters.module.css';
+import { dialogCommand } from './dialog-command';
 
 /** One option of a group: a link that sets its value, or clears it when selected. */
 export type FilterOptionView = {
@@ -99,15 +100,6 @@ export type CategoryFiltersView = {
 
 /** The sheet's id: the button's commandfor and popovertarget and "Cerrar" name it. One sheet per page. */
 export const FILTER_SHEET_ID = 'category-filter-sheet';
-
-/**
- * The invoker attributes of a button that opens or closes the sheet as a modal dialog (US-17.9, 03-recon § Markup).
- * The installed React types do not know `command` and `commandfor`, so they are spread from an object; React writes
- * them as they are. A browser without them falls back to the button's popovertarget.
- */
-function sheetCommand(command: 'show-modal' | 'close'): Record<string, string> {
-  return { commandfor: FILTER_SHEET_ID, command };
-}
 
 /** How many brand options sit in the row before "Más marcas (n)", in both renders (A-2). */
 export const VISIBLE_BRAND_OPTIONS = 6;
@@ -316,7 +308,7 @@ export function FilterSheetButton({ view }: { view: CategoryFiltersView }) {
   return (
     <button
       type="button"
-      {...sheetCommand('show-modal')}
+      {...dialogCommand(FILTER_SHEET_ID, 'show-modal')}
       popoverTarget={FILTER_SHEET_ID}
       className={styles.sheetButton}
       aria-label={view.button.label ?? undefined}
@@ -354,7 +346,7 @@ export function FilterSheet({ view }: { view: CategoryFiltersView }) {
         </h2>
         <button
           type="button"
-          {...sheetCommand('close')}
+          {...dialogCommand(FILTER_SHEET_ID, 'close')}
           popoverTarget={FILTER_SHEET_ID}
           popoverTargetAction="hide"
           className={styles.sheetClose}

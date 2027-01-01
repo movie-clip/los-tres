@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import messages from '../../messages/es-ES.json';
-import { CAR, engineDetail, enginesOf, makesOf, modelsOf, selectedText } from '../support/car';
+import { CAR, changeControlName, engineDetail, enginesOf, makesOf, modelsOf } from '../support/car';
 import { aria, expectSmoke } from '../support/smoke';
 
 // US-5.7 ACs 9 to 17 and 38 against the Compose stack, journey J5 of 0006 rule 12: the picker as GET steps on
@@ -68,7 +68,7 @@ test.describe('the picker page, JavaScript off (ACs 9 to 17)', () => {
     // AC 13, 17: exactly that vehicle, back on the page the visitor came from, car in the header.
     await page.waitForURL((url) => url.pathname === '/buscar');
     expect(new URL(page.url()).search).toBe(`${FILTERED.slice(FILTERED.indexOf('?'))}&coche=${CAR.slug}`);
-    await expect(page.getByTestId('car-label')).toHaveText(selectedText(CAR));
+    await expect(page.getByTestId('car-change')).toHaveAccessibleName(changeControlName(CAR));
     // S17.8 (AC 10): the page it comes back to draws the brand, the shop and the sort as choices, with the term in the field.
     await expect(page.getByTestId('filter-active-remove')).toHaveText(['Mann-Filter', 'Tienda Demo Uno']);
     await expect(page.getByRole('group', { name: messages.Category.sortLabel }).locator('[aria-current="true"]')).toHaveText(

@@ -1,8 +1,8 @@
-/* One search form, three presentations chosen by a class on the form:
-   hero (the home's big box on the canvas, S19.3), page (the /buscar panel, on white) and
-   header (the site header, on ink). Sizes here are this component's own, not global tokens:
-   40rem the page row width, 3rem the hero and page field and button height, 44rem the hero
-   box width, 14rem and 26rem the header form basis and maximum, 4.625rem its field basis. */
+/* One search form, four presentations chosen by a class on the form:
+   hero (the home's big box on the canvas, S19.3), page (the /buscar panel, on white),
+   header (the site header's field, on ink) and bar (the field of the bar the header opens,
+   S20.3). Sizes here are this component's own, not global tokens: 40rem the page row width,
+   3rem the hero and page field and button height, 44rem the hero box width. */
 .form {
   margin: 0;
 }
@@ -102,14 +102,20 @@
 }
 
 /* The magnifier: a ring and a handle clipped from an empty box (evenodd keeps the ring's
-   hole whatever the path direction), filled with the muted text colour. */
+   hole whatever the path direction). Inside a box it takes the muted text colour; the header's
+   Search button composes it in its own. */
 .glyph {
   flex: none;
   width: 20px;
   height: 20px;
+  background: currentColor;
+  clip-path: path(evenodd, "M1 8a7 7 0 1 0 14 0a7 7 0 1 0-14 0ZM3 8a5 5 0 1 1 10 0a5 5 0 1 1-10 0ZM12 13.4L17.6 19L19 17.6L13.4 12Z");
+}
+
+.hero .glyph,
+.header .glyph {
   margin-inline-start: var(--space-1);
   background: var(--color-muted);
-  clip-path: path(evenodd, "M1 8a7 7 0 1 0 14 0a7 7 0 1 0-14 0ZM3 8a5 5 0 1 1 10 0a5 5 0 1 1-10 0ZM12 13.4L17.6 19L19 17.6L13.4 12Z");
 }
 
 .hero .input {
@@ -174,7 +180,7 @@
     outline: none;
   }
 
-  .glyph {
+  .hero .glyph {
     position: absolute;
     top: calc((3rem - 20px) / 2);
     left: var(--space-1);
@@ -229,54 +235,110 @@
   color: var(--color-muted);
 }
 
-/* header: on the ink bar, a tap target high, no visible label and no hint.
-   The form takes the room beside the site name up to 26rem. */
-.header {
-  flex: 1 1 14rem;
-  max-width: 26rem;
-  min-width: 0;
+/* header and bar, on the ink bar (S20.3): one outlined box a tap target high, with no visible
+   label and no hint, holding the field and the flush amber button; the header's box starts with
+   the magnifier. The field and the button lie over the box's edge, so each is itself a full tap
+   target high. */
+.header .row,
+.bar .row {
+  flex-wrap: nowrap;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--tap-target);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
 }
 
-/* 4.625rem (74 px) is the narrowest field that shows the placeholder word whole. It is
-   also the wrap threshold of the button: at 390 px with no car the box is about 171 px,
-   which holds 74 + 8 + the 84 px button on one line. */
-.header .input {
-  flex-basis: 4.625rem;
+.bar .row {
+  gap: 0;
+}
+
+.header .input,
+.bar .input {
+  flex: 1 1 auto;
+  width: 0;
+  height: var(--tap-target);
+  margin-block: -1px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   font-size: var(--text-md);
   text-overflow: ellipsis;
 }
 
+.bar .input {
+  padding-inline: var(--space-1);
+  font-size: var(--text-lg);
+}
+
 /* Firefox greys a placeholder with opacity unless it is reset. */
-.header .input::placeholder {
+.header .input::placeholder,
+.bar .input::placeholder {
   color: var(--color-muted);
   opacity: 1;
 }
 
-/* On phones the field can be as narrow as about 80 px (390 px, no car, one row), and the
-   placeholder word "Buscar" needs more than the text box a full padding leaves, so below
-   40rem the field's inline padding is a step smaller. The padding sits inside the field's
-   basis, so the row's wrap widths do not move. */
-@media (max-width: 39.99rem) {
-  .header .input {
-    padding-inline: var(--space-1);
-  }
-}
-
-/* Below 40rem the button's inline padding is a step smaller, so the car control
-   fits beside the form in the header's first row. */
-@media (max-width: 39.99rem) {
-  .header .button {
-    padding-inline: var(--space-2);
-  }
-}
-
-.header .input,
-.header .button {
+.header .button,
+.bar .button {
+  flex: none;
   height: var(--tap-target);
+  margin: -1px -1px -1px 0;
+  padding-inline: var(--space-2);
 }
 
 .header .input:focus-visible,
-.header .button:focus-visible {
+.header .button:focus-visible,
+.bar .input:focus-visible,
+.bar .button:focus-visible {
   outline: var(--focus-ring-on-ink);
   outline-offset: var(--focus-offset);
+}
+
+/* Focus in the field rings the whole box, as in the hero. */
+@supports selector(:has(*)) {
+  .header .row:has(> .input:focus-visible),
+  .bar .row:has(> .input:focus-visible) {
+    outline: var(--focus-ring-on-ink);
+    outline-offset: var(--focus-offset);
+  }
+
+  .header .input:focus-visible,
+  .bar .input:focus-visible {
+    outline: none;
+  }
+}
+
+/* At 14rem and below the bar's button goes under the field, which takes the outline. */
+@media (max-width: 14rem) {
+  .bar .row {
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    height: auto;
+    border: 0;
+    background: transparent;
+  }
+
+  .bar .row:has(> .input:focus-visible) {
+    outline: none;
+  }
+
+  .bar .input {
+    flex: 1 1 100%;
+    margin: 0;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-bg);
+  }
+
+  .bar .input:focus-visible {
+    outline: var(--focus-ring-on-ink);
+    outline-offset: var(--focus-offset);
+  }
+
+  .bar .button {
+    flex: 1 1 100%;
+    margin: 0;
+  }
 }

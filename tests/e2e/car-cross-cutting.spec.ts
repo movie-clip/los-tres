@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
 import { DEMO_SHARED } from '../fixtures/demo';
-import { CAR, scriptedControl, selectedText } from '../support/car';
+import { CAR, changeControlName, scriptedControl } from '../support/car';
 import { serviceLogs } from '../support/e2e-stack';
 import { expectNoForeignOrigin } from '../support/page-checks';
 
@@ -38,7 +38,7 @@ test.describe('no cookie (AC 55)', () => {
     await dialog.getByTestId('car-picker-option').filter({ hasText: CAR.make }).first().click();
     await dialog.getByTestId('car-picker-option').filter({ hasText: `${CAR.model} ${CAR.generation}` }).first().click();
     await dialog.getByTestId('car-picker-option').filter({ hasText: CAR.engine }).first().click();
-    await expect(page.getByTestId('car-label')).toHaveText(selectedText(CAR));
+    await expect(page.getByTestId('car-change')).toHaveAccessibleName(changeControlName(CAR));
 
     for (const path of ['/', '/buscar?q=filtro', PRODUCT, '/categoria/filtros-de-aire', '/no-existe']) {
       await page.goto(path);
@@ -68,7 +68,7 @@ test.describe('the selected slug is in no application log (AC 56)', () => {
 
     // Through the browser: select, then follow pages.
     await page.goto(withParam('/categoria/mantenimiento-del-coche', CAR.slug));
-    await expect(page.getByTestId('car-label')).toHaveText(selectedText(CAR));
+    await expect(page.getByTestId('car-change')).toHaveAccessibleName(changeControlName(CAR));
     for (const path of ['/', '/buscar?q=filtro', PRODUCT]) {
       await page.goto(withParam(path, CAR.slug));
       await expect(page.getByTestId('car-control')).toBeVisible();

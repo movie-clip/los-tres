@@ -89,16 +89,11 @@ const carControlPropsFor = cache(async (ownPath: string | null): Promise<CarCont
     strings: {
       groupLabel: tCar('groupLabel'),
       select: tCar('select'),
-      selected:
+      short:
         car.state === 'selected'
-          ? tCar.rich('selected', {
-              car: car.vehicle.name,
-              name: (chunks) => <strong>{chunks}</strong>,
-            })
+          ? tCar('short', { model: car.vehicle.model, generation: car.vehicle.generation })
           : null,
-      change: tCar('change'),
-      changeLabel: tCar('changeLabel'),
-      remove: tCar('remove'),
+      changeNamed: car.state === 'selected' ? tCar('changeNamed', { car: car.vehicle.name }) : null,
       removeLabel: tCar('removeLabel'),
       dialog: {
         title: tPicker('title'),
@@ -146,7 +141,7 @@ export async function PublicChrome({
   const carProps = missing
     ? await carControlPropsFor(pathOnly(car.path))
     : await getCarControlProps();
-  // The car control of header row 2. The picker page is the picker itself, so it has none.
+  // The car control of the header's slot. The picker page is the picker itself, so it has none.
   const onPickerPage = car.path !== null && car.path.split('?')[0] === PICKER_PATH;
   const carControl: CarControlProps | null = onPickerPage ? null : carProps;
   // What every internal link carries: the selected car's slug, else nothing (D11).
@@ -182,14 +177,12 @@ export async function PublicChrome({
       <SiteHeader
         siteName={getSiteName()}
         search={{
-          variant: 'header',
           action: SEARCH_PATH,
           formLabel: tSearch('formLabel'),
           fieldLabel: tSearch('fieldLabel'),
           placeholder: tSearch('headerPlaceholder'),
           button: tSearch('button'),
-          hint: null,
-          value: null,
+          closeLabel: tSearch('closeLabel'),
           car: slug,
         }}
         car={carControl}

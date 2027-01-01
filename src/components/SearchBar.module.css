@@ -1,0 +1,195 @@
+/* The header's Search button and the bar it opens (S20.3). The button stands in the field's
+   place below 47.5rem, and at every width on a page that carries its own search form. The
+   rules that choose between field and button never name the open bar, so a window that grows
+   past 47.5rem leaves it open. 0.625 by 1rem is the back chevron, this component's own size. */
+.open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-width: var(--tap-target);
+  height: var(--tap-target);
+  padding: 0;
+  border: 1px solid var(--color-on-frame-muted);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-on-frame);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  cursor: pointer;
+}
+
+/* The magnifier of the search boxes, in the button's text colour. */
+.glyph {
+  composes: glyph from './SearchForm.module.css';
+}
+
+.word {
+  display: none;
+}
+
+@media (min-width: 40rem) {
+  .open {
+    padding: 0 var(--space-2);
+  }
+
+  .word {
+    display: inline;
+  }
+}
+
+@media not all and (max-width: 47.49rem) {
+  .open {
+    display: none;
+  }
+
+  :global(body:has([data-search-page])) .open {
+    display: inline-flex;
+  }
+}
+
+/* The bar, a native dialog shown as a modal or, without commands, as a popover. The closed
+   dialog is hidden by the browser's own rule, so nothing here sets a display on it. Open it
+   lies over the header with the header's own lines and the same 56 px, over the scrim. */
+.bar:popover-open,
+.bar[open] {
+  position: fixed;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  border-top: 3px solid var(--color-accent);
+  border-bottom: 1px solid var(--color-on-frame-line);
+  background: var(--color-frame);
+  color: var(--color-on-frame);
+}
+
+.bar::backdrop {
+  background: var(--color-scrim);
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-0);
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--space-0) var(--gutter);
+}
+
+.inner > form {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Phones: a smaller side padding gives the field its letters. */
+@media (max-width: 39.99rem) {
+  .inner {
+    padding-inline: var(--space-1);
+  }
+}
+
+/* Below 22rem the box takes its own line under the close button, so it keeps its letters. */
+@media (max-width: 21.99rem) {
+  .inner {
+    flex-wrap: wrap;
+  }
+
+  .inner > form {
+    flex-basis: 100%;
+  }
+}
+
+.close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--tap-target);
+  height: var(--tap-target);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-on-frame);
+  cursor: pointer;
+}
+
+/* A left chevron, a filled shape clipped from an empty box. */
+.back {
+  flex: none;
+  width: 0.625rem;
+  height: 1rem;
+  background: currentColor;
+  clip-path: polygon(100% 0, 100% 22%, 44% 50%, 100% 78%, 100% 100%, 0 50%);
+}
+
+.open:hover,
+.close:hover {
+  background: var(--color-on-frame-line);
+}
+
+.open:active,
+.close:active {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.open:focus-visible,
+.close:focus-visible {
+  outline: var(--focus-ring-on-ink);
+  outline-offset: var(--focus-offset);
+}
+
+/* Without popover support nothing opens the bar: below 47.5rem its form is the header's second
+   row, in the flow and with no close button, and no Search button is drawn at any width. A page
+   with its own search form draws neither. Each of those page rules stands alone: a browser
+   without :has() drops a whole list that names it. */
+@supports not selector(:popover-open) {
+  .open {
+    display: none;
+  }
+
+  :global(body:has([data-search-page])) .open {
+    display: none;
+  }
+
+  .close {
+    display: none;
+  }
+
+  @media (max-width: 47.49rem) {
+    .bar {
+      display: block;
+      position: static;
+      box-sizing: border-box;
+      width: auto;
+      max-width: none;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--color-on-frame);
+    }
+
+    .inner {
+      padding: 0 var(--gutter) var(--space-0);
+    }
+  }
+
+  :global(body:has([data-search-page])) .bar {
+    display: none;
+  }
+}

@@ -187,6 +187,17 @@ describe('messages/es-ES.json (C-8)', () => {
     expect(messages.Footer.funding).toBe('Cómo nos financiamos');
   });
 
+  it('words the header search and the car chip, and retires the two strings the chip replaced (S20.3)', () => {
+    expect(messages.Search.headerPlaceholder).toBe('aceite 5W-30, filtro…');
+    expect(messages.Search.closeLabel).toBe('Cerrar el buscador');
+    const car = messages.Car as Record<string, string>;
+    expect(car.short).toBe('{model} {generation}');
+    expect(car.changeNamed).toBe('Cambiar mi coche: {car}');
+    expect(car.removeLabel).toBe('Quitar mi coche');
+    expect(car.selected).toBeUndefined();
+    expect(car.remove).toBeUndefined();
+  });
+
   it('words the recent car strings, with exactly the placeholders each fills (S19.9 D-21, AC 42)', () => {
     const car = messages.Car as Record<string, string>;
     expect(car.recentLabel).toBe('Tus coches recientes');
@@ -864,6 +875,8 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
     'Search.filterEmptyHeading',
     'Search.filterEmptyBody',
     'Search.shopRemoveLabel',
+    'Search.headerPlaceholder',
+    'Search.closeLabel',
     'Error.heading',
     'Error.body',
     'Error.retry',
@@ -887,6 +900,7 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
         'hint',
         'button',
         'headerPlaceholder',
+        'closeLabel',
         'summary',
         'summaryPaged',
         'promptHeading',

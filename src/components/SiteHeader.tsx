@@ -1,33 +1,40 @@
 import { CarControl, type CarControlProps } from './CarControl';
-import { SearchForm, type SearchFormProps } from './SearchForm';
+import { SearchBar, SearchBarButton, type SearchBarProps } from './SearchBar';
+import { SearchForm } from './SearchForm';
 import styles from './SiteHeader.module.css';
 import { ThemeSwitch } from './ThemeSwitch';
 
+/** The header's search part as finished strings: the same for the field and for the bar. */
+export type HeaderSearch = SearchBarProps;
+
 /**
- * The site name and the header search form arrive as props: components never
- * read configuration. `search` is null only where a caller wants no box. The
- * box hides itself on a page that carries its own search form (SiteHeader.module.css).
- * `car` is the car control (S5.7); null or absent draws none, as on the picker page, which
- * is the picker itself. With no car selected the control is the last item of row 1; with
- * a car selected it is row 2. `homeHref` is the site-name link target, finished by the
- * caller (`/` or `/?coche=<slug>`); a plain anchor, so a change of car is a full load (D8).
- * `themeLabel` is the theme switch's accessible name (#398); absent draws no switch. The
- * inline car control and the switch share one trailing group, so they wrap as a unit.
+ * The public header, one row (S20.3): the site name, the search part, the car slot and the
+ * theme switch. Everything arrives as props: components never read configuration.
+ *
+ * The search part is the same markup on every page, the field's form and the button that opens
+ * the bar; the stylesheet shows the one the page and the width call for. `search` is null only
+ * where a caller wants none. The bar comes after the row, so where a browser cannot open it, it
+ * can be drawn as a second one.
+ *
+ * `car` is the car control (S5.7); null or absent leaves its slot empty, as on the picker page,
+ * which is the picker itself. The slot is drawn either way, so nothing beside it moves.
+ * `homeHref` is the site-name link target, finished by the caller (`/` or `/?coche=<slug>`); a
+ * plain anchor, so a change of car is a full load (D8). `themeLabel` is the theme switch's
+ * accessible name (#398).
  */
 export function SiteHeader({
   siteName,
+  homeHref,
   search,
   car = null,
-  homeHref = '/',
   themeLabel,
 }: {
   siteName: string;
-  search: SearchFormProps | null;
+  homeHref: string;
+  search: HeaderSearch | null;
   car?: CarControlProps | null;
-  homeHref?: string;
-  themeLabel?: string;
+  themeLabel: string;
 }) {
-  const carInline = car !== null && car.car === null;
   return (
     <header className={styles.header}>
       <div className={styles.inner}>
@@ -35,26 +42,27 @@ export function SiteHeader({
           {siteName}
         </a>
         {search === null ? null : (
-          <div className={styles.search}>
-            <SearchForm {...search} />
-          </div>
+          <>
+            <div className={styles.field}>
+              <SearchForm
+                variant="header"
+                action={search.action}
+                formLabel={search.formLabel}
+                fieldLabel={search.fieldLabel}
+                placeholder={search.placeholder}
+                button={search.button}
+                hint={null}
+                value={null}
+                car={search.car}
+              />
+            </div>
+            <SearchBarButton label={search.fieldLabel} text={search.button} />
+          </>
         )}
-        {!carInline && themeLabel === undefined ? null : (
-          <div className={styles.trailing}>
-            {carInline ? (
-              <div className={styles.carInline}>
-                <CarControl {...car} />
-              </div>
-            ) : null}
-            {themeLabel === undefined ? null : <ThemeSwitch label={themeLabel} />}
-          </div>
-        )}
+        <div className={styles.car}>{car === null ? null : <CarControl {...car} />}</div>
+        <ThemeSwitch label={themeLabel} />
       </div>
-      {car === null || car.car === null ? null : (
-        <div className={styles.carRow}>
-          <CarControl {...car} />
-        </div>
-      )}
+      {search === null ? null : <SearchBar {...search} />}
     </header>
   );
 }

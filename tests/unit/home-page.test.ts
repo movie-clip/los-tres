@@ -394,7 +394,7 @@ describe('the car line on the page (S19.3 F7: ACs 21 to 24)', () => {
     expect(textOf(action)).not.toContain(messages.Car.groupLabel);
     expect(html).not.toContain('home-car-browse');
     expect(html).not.toContain('home-car-select');
-    expect(html).not.toContain(messages.Car.remove);
+    expect(html).not.toContain(messages.Car.removeLabel);
     const change = new URL(anchors(html).find(({ testId }) => testId === 'home-car-change')?.href ?? '', 'http://h.invalid');
     expect(change.pathname).toBe('/mi-coche');
     expect(change.searchParams.get('marca')).toBe(CAR.makeSlug);

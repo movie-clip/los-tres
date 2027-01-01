@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import messages from '../../messages/es-ES.json';
 import { FIXED_CATEGORY_TREE } from '../../src/db/category-tree';
 import { DEMO_CATEGORY_COUNTS, DEMO_SHOP_HOSTS } from '../fixtures/demo';
-import { CAR, carName, cocheValues, queryOf, scriptedControl, selectedText } from '../support/car';
+import { CAR, carName, changeControlName, cocheValues, queryOf, scriptedControl } from '../support/car';
 
 // US-5.7 T5.7.5 (L3t), ACs 43 to 48, journey J7 of 0006 rule 12: while a car is selected every internal link on
 // a public page carries `coche=<slug>` once, last. Amended AC 43 names four exceptions: the link to /go/<offer>,
@@ -82,7 +82,11 @@ test.describe('with a car: listing, product, click-out journey (#339)', () => {
     });
 
     await page.goto(join('/', `coche=${CAR.slug}`));
-    await expect(page.getByRole('group', { name: messages.Car.groupLabel })).toContainText(selectedText(CAR));
+    await expect(
+      page
+        .getByRole('group', { name: messages.Car.groupLabel })
+        .getByRole('button', { name: changeControlName(CAR), exact: true }),
+    ).toBeVisible();
     await expectCarried(page, 'home');
     // S19.8 (AC 40): the demo car's oil-change block holds the five parts, each with an offer, and the sum; its shop
     // anchors are /go paths with no car. The sweep above already read its product links.

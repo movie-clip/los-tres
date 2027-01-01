@@ -24,7 +24,7 @@ test.describe('forged car request headers are never believed (the proxy owns the
     expect(response.headers()['set-cookie']).toBeUndefined();
     const html = stripScripts(await response.text());
     expect(html).toContain('data-testid="car-select"');
-    expect(html).not.toContain('data-testid="car-label"');
+    expect(html).not.toContain('data-testid="car-change"');
     expect(html).not.toContain('data-testid="car-notice"');
     expect(html).not.toContain(carName(CAR));
     // The forged path is not what the no-script links return to.
@@ -34,6 +34,7 @@ test.describe('forged car request headers are never believed (the proxy owns the
       headers: { 'x-car-slug': OTHER_MAKE.slug, 'x-car-path': FORGED_PATH },
     });
     const swappedHtml = stripScripts(await swapped.text());
+    expect(swappedHtml).toContain('data-testid="car-change"');
     expect(swappedHtml).toContain(carName(CAR));
     expect(swappedHtml).not.toContain(carName(OTHER_MAKE));
     expect(swappedHtml).not.toContain('zz-forged-path-marker');
@@ -43,6 +44,7 @@ test.describe('forged car request headers are never believed (the proxy owns the
     });
     const unknownHtml = stripScripts(await unknown.text());
     expect(unknownHtml).toContain('data-testid="car-notice"');
-    expect(unknownHtml).not.toContain('data-testid="car-label"');
+    expect(unknownHtml).toContain('data-testid="car-select"');
+    expect(unknownHtml).not.toContain('data-testid="car-change"');
   });
 });

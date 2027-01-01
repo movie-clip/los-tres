@@ -1,11 +1,25 @@
 // The one pick path of the public site (S5.7, S17.4 D-H): the header car control and the
-// home car action both call `pickCar`. Browser only: every function reads `window`, so
+// home car action both call `pickCar`. Browser only: every function reads `window` or `document`, so
 // call them from an event handler or an effect, never during render.
 
 import { forgetSelectedCar, storeCar } from './car-storage';
 
-/** The key in `history.state` that asks the next load to focus the header car label. */
+/** The key in `history.state` that asks the next load to focus the header's car change control. */
 export const FOCUS_KEY = 'carFocus';
+
+/** The id of the header's car change control, on its link form and its button form alike (S20.3). */
+export const CAR_CHANGE_ID = 'header-car-change';
+
+/**
+ * Focuses the header's car change control. False when the page draws none (no car, or the
+ * picker page), so the caller can choose its own target.
+ */
+export function focusHeaderCarChange(): boolean {
+  const control = document.getElementById(CAR_CHANGE_ID);
+  if (control === null) return false;
+  control.focus();
+  return true;
+}
 
 function queryParamName(part: string): string {
   const raw = part.split('=')[0].replace(/\+/g, ' ');
@@ -41,7 +55,7 @@ export function pickCar(slug: string, known?: ReadonlySet<string>): void {
 }
 
 /**
- * The x of the address car does what "Quitar" does (S19.9 AC 15, D-34): when `slug` is the
+ * The x of the address car does what the header's "×" does (S19.9 AC 15, D-34): when `slug` is the
  * address car, forget it with none selected after and load `remove`, the page's own address
  * without `coche` (the fragment is not carried), and return true. Any other slug: nothing, false.
  */

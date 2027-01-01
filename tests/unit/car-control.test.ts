@@ -1,7 +1,8 @@
-import { createElement, type ReactNode } from 'react';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import { CAR_CHANGE_ID } from '@/components/car-pick';
 import { CarControl, type CarControlProps } from '@/components/CarControl';
 import { CarNotice } from '@/components/CarNotice';
 
@@ -15,6 +16,7 @@ const CAR = {
   modelSlug: 'seat-leon-iii',
   name: 'Seat León III 1.6 TDI',
 };
+const SHORT = 'León III';
 
 const LINKS = {
   select: '/mi-coche?volver=%2F',
@@ -22,14 +24,13 @@ const LINKS = {
   remove: '/',
 };
 
-function strings(selected: ReactNode): CarControlProps['strings'] {
+/** The finished strings of one state: the two car strings are null with no car, as the chrome sends them. */
+function strings(withCar: boolean): CarControlProps['strings'] {
   return {
     groupLabel: 'GRUPO',
     select: 'SELECCIONAR',
-    selected,
-    change: 'CAMBIAR',
-    changeLabel: 'CAMBIAR-ETIQUETA',
-    remove: 'QUITAR',
+    short: withCar ? SHORT : null,
+    changeNamed: withCar ? `CAMBIAR: ${CAR.name}` : null,
     removeLabel: 'QUITAR-ETIQUETA',
     dialog: {
       title: 'T',
@@ -47,7 +48,7 @@ function render(props: Partial<CarControlProps>): string {
     cochePresent: false,
     options: [],
     links: LINKS,
-    strings: strings(null),
+    strings: strings(false),
     ...props,
   };
   return renderToStaticMarkup(createElement(CarControl, full));
@@ -56,42 +57,51 @@ function render(props: Partial<CarControlProps>): string {
 const anchor = (html: string, testId: string) =>
   html.match(new RegExp(`<a\\b[^>]*data-testid="${testId}"[^>]*>`))?.[0] ?? null;
 
-describe('CarControl states (M3)', () => {
-  it('with no car shows the select action as a link to the picker page, and nothing else', () => {
+/** Every link of the control, in order, as [test id, accessible name, the texts a reader could see]. */
+const controls = (html: string) =>
+  [...html.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/g)].map(([, tag, attributes, inside]) => ({
+    tag,
+    testId: /data-testid="([^"]*)"/.exec(attributes)?.[1],
+    name: /aria-label="([^"]*)"/.exec(attributes)?.[1],
+    texts: inside
+      .split(/<[^>]*>/)
+      .map((text) => text.trim())
+      .filter((text) => text !== ''),
+  }));
+
+// S20.3 (AC 33 to 41): one control with no car, one chip of two controls with a car. Each holds its phone words and its
+// wide words; the stylesheet shows one of the two, and the accessible name is the same whichever is shown.
+describe('CarControl states (M3, S20.3)', () => {
+  it('with no car holds one link to the picker page, its phone words and wide words under one name', () => {
     const html = render({});
     expect(html).toContain('role="group"');
     expect(html).toContain('aria-label="GRUPO"');
-    const select = anchor(html, 'car-select');
-    expect(select).not.toBeNull();
-    expect(select).toContain(`href="${LINKS.select}"`);
-    expect(html).toContain('SELECCIONAR');
-    expect(html).not.toContain('data-testid="car-label"');
-    expect(html).not.toContain('data-testid="car-change"');
-    expect(html).not.toContain('data-testid="car-remove"');
+    expect(controls(html)).toEqual([
+      { tag: 'a', testId: 'car-select', name: 'SELECCIONAR', texts: ['GRUPO', 'SELECCIONAR'] },
+    ]);
+    expect(anchor(html, 'car-select')).toContain(`href="${LINKS.select}"`);
     expect(html).not.toContain('<dialog');
   });
 
-  it('with a car shows the label, a change link at the car and a remove link without coche', () => {
-    const html = render({
-      car: CAR,
-      strings: strings(createElement('strong', null, CAR.name)),
-    });
-    expect(html).toMatch(/data-testid="car-label"[^>]*>.*<strong>Seat León III 1\.6 TDI<\/strong>/);
-    const change = anchor(html, 'car-change');
-    expect(change).toContain(`href="${LINKS.change.replace(/&/g, '&amp;')}"`);
-    expect(change).toContain('aria-label="CAMBIAR-ETIQUETA"');
+  it('with a car holds two links: the car, short and full, named as the change, and the remove mark', () => {
+    const html = render({ car: CAR, strings: strings(true) });
+    expect(controls(html)).toEqual([
+      { tag: 'a', testId: 'car-change', name: `CAMBIAR: ${CAR.name}`, texts: [SHORT, CAR.name] },
+      { tag: 'a', testId: 'car-remove', name: 'QUITAR-ETIQUETA', texts: ['×'] },
+    ]);
+    expect(anchor(html, 'car-change')).toContain(`href="${LINKS.change.replace(/&/g, '&amp;')}"`);
+    expect(anchor(html, 'car-change')).toContain(`id="${CAR_CHANGE_ID}"`);
     const remove = anchor(html, 'car-remove');
     expect(remove).toContain(`href="${LINKS.remove}"`);
     expect(remove).not.toContain('coche');
-    expect(remove).toContain('aria-label="QUITAR-ETIQUETA"');
-    expect(html).not.toContain('data-testid="car-select"');
+    expect(html).toContain('aria-label="GRUPO"');
   });
 
   it('with a car and no change link falls back to the picker link', () => {
     const html = render({
       car: CAR,
       links: { select: LINKS.select, change: null, remove: null },
-      strings: strings('x'),
+      strings: strings(true),
     });
     expect(anchor(html, 'car-change')).toContain(`href="${LINKS.select}"`);
     expect(anchor(html, 'car-remove')).toContain('href="/"');
@@ -99,10 +109,9 @@ describe('CarControl states (M3)', () => {
 
   it('with an unrecognised car draws the no-car control, never a car it does not know', () => {
     const html = render({ car: null, unrecognised: 'gone-car', cochePresent: true });
-    expect(anchor(html, 'car-select')).not.toBeNull();
+    expect(controls(html).map(({ testId }) => testId)).toEqual(['car-select']);
     expect(html).not.toContain('gone-car');
-    expect(html).not.toContain('data-testid="car-label"');
-    expect(html).not.toContain('data-testid="car-remove"');
+    expect(html).not.toContain(CAR_CHANGE_ID);
   });
 });
 

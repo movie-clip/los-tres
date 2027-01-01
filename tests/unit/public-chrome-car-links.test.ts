@@ -8,12 +8,12 @@ import type { FooterCategoryGroup } from '@/server/catalogue/footer-categories';
 import { startRequest } from '../support/next-request';
 
 // The change link of the public header, as the server sends it (US-5.7 AC 43, issue #387): with
-// a car selected, the "Cambiar" link of the car control is a plain anchor to `/mi-coche` carrying
+// a car selected, the change link of the car chip is a plain anchor to `/mi-coche` carrying
 // the car's make and model and the current page with `coche` inside `volver`, and it carries no
 // top-level `coche`. The render is `PublicChrome` itself, static, with only its inputs mocked at
 // module boundaries: the request headers (tests/support/next-request.ts, with the two headers the
 // proxy sets), the vehicle read (no database), next-intl/server (a real createTranslator over
-// es-ES, because the chrome calls `.rich`) and the site name. `getCarContext`, `carLinks`,
+// es-ES) and the site name. `getCarContext`, `carLinks`,
 // `withCar`, `SiteHeader` and `CarControl` run unmocked, so the href is read out of the markup
 // PublicChrome produced. Expected hrefs are written out here, never built by `carLinks`.
 //
@@ -161,6 +161,34 @@ describe('the public header change link, rendered by PublicChrome (US-5.7 AC 43,
     expect(new URL(hrefs[0], 'http://h.invalid').searchParams.get('volver')).toBe(
       `/categoria/filtros?pagina=2&coche=${SLUG}`,
     );
+  });
+});
+
+// S20.3 (AC 36, 37, 39, 40, 41): the chip's words and names, as the chrome builds them from the car and the message file.
+describe('the header car chip, rendered by PublicChrome (S20.3)', () => {
+  const controlOf = (html: string) =>
+    /<div role="group" aria-label="Tu coche"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? '';
+  const textsOf = (html: string) => html.split(/<[^>]*>/).filter((text) => text !== '');
+
+  it('says the short name and the full name, and names both controls', async () => {
+    const control = controlOf(await renderHeader('/producto/filtro-x'));
+    expect(textsOf(control)).toEqual(['León III', 'Seat León III 1.6 TDI', '×']);
+    expect([...control.matchAll(/<a\b[^>]*aria-label="([^"]*)"/g)].map((m) => m[1])).toEqual([
+      'Cambiar mi coche: Seat León III 1.6 TDI',
+      'Quitar mi coche',
+    ]);
+  });
+
+  it('sends the car with a search from the field and from the bar', async () => {
+    const html = await renderHeader('/producto/filtro-x');
+    const cars = [...html.matchAll(/<input\b[^>]*type="hidden"[^>]*>/g)].map(([tag]) => /value="([^"]*)"/.exec(tag)?.[1]);
+    expect(cars).toEqual([SLUG, SLUG]);
+  });
+
+  it('draws no car control on the picker page, and still draws the search part', async () => {
+    const html = await renderHeader('/mi-coche');
+    expect(html).not.toContain('data-testid="car-control"');
+    expect(html).toContain('data-testid="search-bar-open"');
   });
 });
 

@@ -5,8 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CarControlProps } from '@/components/CarControl';
-import type { SearchFormProps } from '@/components/SearchForm';
-import { SiteHeader } from '@/components/SiteHeader';
+import { SiteHeader, type HeaderSearch } from '@/components/SiteHeader';
 import { ThemeSwitch } from '@/components/ThemeSwitch';
 import {
   chooseScheme,
@@ -369,14 +368,14 @@ describe('ThemeSwitch markup as the server draws it', () => {
 });
 
 describe('SiteHeader around the switch', () => {
-  const search: SearchFormProps = {
-    variant: 'header',
+  const search: HeaderSearch = {
     action: '/buscar',
     formLabel: 'Buscar',
     fieldLabel: 'Buscar un producto',
+    placeholder: 'EJEMPLO',
     button: 'Buscar',
-    hint: null,
-    value: null,
+    closeLabel: 'CERRAR',
+    car: null,
   };
   const CAR = { slug: 'una-version', makeSlug: 'una-marca', modelSlug: 'un-modelo', name: 'Una versión' };
   const car = (selected: boolean): CarControlProps => ({
@@ -388,10 +387,8 @@ describe('SiteHeader around the switch', () => {
     strings: {
       groupLabel: 'GRUPO',
       select: 'SELECCIONAR',
-      selected: selected ? 'MI-COCHE' : null,
-      change: 'CAMBIAR',
-      changeLabel: 'CAMBIAR-ETIQUETA',
-      remove: 'QUITAR',
+      short: selected ? 'CORTO' : null,
+      changeNamed: selected ? 'CAMBIAR-ETIQUETA' : null,
       removeLabel: 'QUITAR-ETIQUETA',
       dialog: {
         title: 'T',
@@ -401,8 +398,10 @@ describe('SiteHeader around the switch', () => {
       },
     },
   });
-  const render = (props: { search?: SearchFormProps | null; car?: CarControlProps | null; themeLabel?: string }) =>
-    renderToStaticMarkup(createElement(SiteHeader, { siteName: 'Sitio de prueba', search, ...props }));
+  const render = (props: { search?: HeaderSearch | null; car?: CarControlProps | null }) =>
+    renderToStaticMarkup(
+      createElement(SiteHeader, { siteName: 'Sitio de prueba', homeHref: '/', themeLabel: LABEL, search, ...props }),
+    );
 
   /** The inside of the first `<div>` whose class starts with `_<name>_` (the module's name, hashed), or null. */
   function group(html: string, name: string): string | null {
@@ -417,79 +416,51 @@ describe('SiteHeader around the switch', () => {
     }
     return null;
   }
-  const switchIn = (html: string | null) => (html ?? '').includes(`>${LABEL}</span></button>`);
+  /** Every state of the car slot: no car, a car, and no control at all (the picker page). */
+  const SLOTS = [
+    ['no car', car(false)],
+    ['a car', car(true)],
+    ['no car control', null],
+  ] as const;
 
-  it('draws no switch without a themeLabel, with or without a car', () => {
-    for (const props of [{}, { car: car(false) }, { car: car(true) }, { search: null }]) {
-      expect(render(props), JSON.stringify(Object.keys(props))).not.toContain(LABEL);
-    }
+  it.each(SLOTS)('with %s holds one row: the site name, the search field, its button, the car slot, and the switch last', (_, given) => {
+    const row = group(render({ car: given }), 'inner') ?? '';
+    const at = ['site-header-link', 'header-search"', 'search-bar-open', '<div class="_car_', `>${LABEL}</span></button>`].map(
+      (needle) => row.indexOf(needle),
+    );
+    expect(at.every((index) => index >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(row.endsWith(`>${LABEL}</span></button>`)).toBe(true);
   });
 
-  it('with no car selected puts the car control and then the switch in one trailing group of row 1', () => {
-    const html = render({ car: car(false), themeLabel: LABEL });
-    const row1 = group(html, 'inner');
-    const trailing = group(html, 'trailing');
-    expect(row1).not.toBeNull();
-    expect(trailing).not.toBeNull();
-    expect(row1).toContain(trailing as string);
-    expect(trailing).toContain('data-testid="car-control"');
-    expect(switchIn(trailing)).toBe(true);
-    expect((trailing as string).indexOf('car-control')).toBeLessThan((trailing as string).indexOf(LABEL));
-    expect(group(html, 'carRow')).toBeNull();
+  it.each(SLOTS)('with %s draws the car control inside the slot and nowhere else', (_, given) => {
+    const html = render({ car: given });
+    const slot = group(html, 'car') ?? '';
+    expect(html.split('data-testid="car-control"')).toHaveLength(given === null ? 1 : 2);
+    expect(slot.includes('data-testid="car-control"')).toBe(given !== null);
   });
 
-  it('keeps the site name, then the search, before the group', () => {
-    const html = render({ car: car(false), themeLabel: LABEL });
-    const at = (needle: string) => html.indexOf(needle);
-    expect(at('site-header-link')).toBeLessThan(at('header-search"'));
-    expect(at('header-search"')).toBeLessThan(at('data-testid="car-control"'));
-    expect(at('data-testid="car-control"')).toBeLessThan(at(`>${LABEL}<`));
+  it('draws the slot empty with no car control: no text, no role and no id', () => {
+    expect(render({ car: null })).toMatch(/<div class="_car_[^"]*"><\/div>/);
   });
 
-  it('with a car selected puts the switch alone in row 1 and the car control in row 2', () => {
-    const html = render({ car: car(true), themeLabel: LABEL });
-    const row1 = group(html, 'inner');
-    const trailing = group(html, 'trailing');
-    const row2 = group(html, 'carRow');
-    expect(switchIn(trailing)).toBe(true);
-    expect(trailing).not.toContain('car-control');
-    expect(row1).toContain(`>${LABEL}<`);
-    expect(row1).not.toContain('car-control');
-    expect(row2).toContain('data-testid="car-control"');
-    expect(row2).not.toContain(LABEL);
-    expect(html.indexOf(`>${LABEL}<`)).toBeLessThan(html.indexOf('data-testid="car-control"'));
+  it('sends the same row with and without a car, but for the inside of the slot', () => {
+    const row = (given: CarControlProps | null) => {
+      const html = group(render({ car: given }), 'inner') ?? '';
+      return html.replace(group(html, 'car') ?? '', '');
+    };
+    expect(row(car(true))).toBe(row(car(false)));
+    expect(row(null)).toBe(row(car(false)));
   });
 
-  it('keeps the switch with no car control at all (the picker page) and with no search box', () => {
-    for (const props of [{ car: null }, { car: null, search: null }, { search: null }]) {
-      const html = render({ ...props, themeLabel: LABEL });
-      expect(switchIn(group(html, 'trailing')), JSON.stringify(Object.keys(props))).toBe(true);
-      expect(html).not.toContain('car-control');
-    }
-  });
-
-  it('CR-2: with no car the car control is a direct child of the trailing group, which is what the row-2 rule selects', () => {
-    const trailing = group(render({ car: car(false), themeLabel: LABEL }), 'trailing') ?? '';
-    expect(trailing.startsWith('<div class="_carInline_')).toBe(true);
-    // The switch is a sibling after the car control, not inside it.
-    const carInline = group(trailing, 'carInline') ?? '';
-    expect(carInline).toContain('data-testid="car-control"');
-    expect(carInline).not.toContain(LABEL);
-    expect(trailing.slice(trailing.indexOf(carInline) + carInline.length)).toContain(`>${LABEL}<`);
-  });
-
-  it('CR-2: with a car selected, or no car control at all, the group has no carInline child, so the row-2 rule does not match', () => {
-    for (const props of [{ car: car(true) }, { car: null }, { car: null, search: null }]) {
-      const trailing = group(render({ ...props, themeLabel: LABEL }), 'trailing');
-      expect(trailing, JSON.stringify(Object.keys(props))).not.toBeNull();
-      expect(trailing).not.toContain('_carInline_');
-    }
+  it('keeps the switch and the slot with no search part', () => {
+    const row = group(render({ car: car(false), search: null }), 'inner') ?? '';
+    expect(row).not.toContain('search-bar-open');
+    expect(row.indexOf('data-testid="car-control"')).toBeGreaterThan(-1);
+    expect(row.endsWith(`>${LABEL}</span></button>`)).toBe(true);
   });
 
   it('draws one switch, never two', () => {
-    for (const selected of [false, true]) {
-      const html = render({ car: car(selected), themeLabel: LABEL });
-      expect(html.split(`>${LABEL}<`)).toHaveLength(2);
-    }
+    for (const [, given] of SLOTS) expect(render({ car: given }).split(`>${LABEL}<`)).toHaveLength(2);
   });
 });
