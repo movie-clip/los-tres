@@ -163,7 +163,9 @@ exists. `phases.md`'s `verify` rows are what `check_report.py` reads.
   files> --run` and any browser spec they changed; `check` is lint, typecheck
   and all of Vitest, no image build, no Playwright.
 - **`integration` cannot pass a build until `npm run check` exits 0**
-  (`architecture.md` § Integration review).
+  (`architecture.md` § Integration review), **nor while a browser spec
+  still reads a value the build changed** (item 10 there): `check` runs
+  no Playwright, so nothing else sees such a spec before the pull request.
 - **`integration` reports a time and counts** (decision 0006 rules 13 to 15):
   the wall time of its one `npm run check`, wrapped in `time`, next to its budget, and the
   tests added and removed per level. A step over its budget is one line in the
