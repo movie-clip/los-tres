@@ -973,7 +973,7 @@ describe('legal pages messages (S9.3)', () => {
     Object.keys((messages as unknown as Record<string, Record<string, string>>)[namespace] ?? {});
 
   it.each([
-    ['Footer', ['legalNotice', 'privacy', 'funding']],
+    ['Footer', ['about', 'categoriesLabel', 'infoLabel', 'copyright', 'legalNotice', 'privacy', 'funding']],
     ['DemoNotice', ['body', 'short']],
     [
       'LegalNotice',
@@ -1007,6 +1007,13 @@ describe('legal pages messages (S9.3)', () => {
     expect(lookup('Footer.legalNotice')).toBe('Aviso legal');
     expect(lookup('Footer.privacy')).toBe('Privacidad');
     expect(lookup('Footer.funding')).toBe('Cómo nos financiamos');
+    // S20.3 (AC 60, 61, 63, 64).
+    expect(lookup('Footer.about')).toBe(
+      'Comparamos precios para el mantenimiento de tu coche. No vendemos nada: compras en la tienda.',
+    );
+    expect(lookup('Footer.categoriesLabel')).toBe('Categorías');
+    expect(lookup('Footer.infoLabel')).toBe('Información del sitio');
+    expect(lookup('Footer.copyright')).toBe('© {year} {siteName}');
   });
 
   it.each(['LegalNotice', 'Privacy', 'Funding'])('%s.metaTitle takes {siteName}', (namespace) => {

@@ -9,6 +9,7 @@ import { PrivacyContent } from '@/app/(public)/privacidad/content';
 import { DemoNotice } from '@/components/DemoNotice';
 import { SiteFooter } from '@/components/SiteFooter';
 import type { OwnerIdentity } from '@/config/owner';
+import { yearInMadrid } from '@/i18n/year';
 
 import messages from '../../messages/es-ES.json';
 
@@ -186,23 +187,101 @@ describe('FundingContent', () => {
   });
 });
 
+// S20.3 (AC 59 to 63, 68, 70): the name block, the category list, the legal links and the year line.
 describe('SiteFooter', () => {
-  const links = [
-    { href: '/aviso-legal', label: messages.Footer.legalNotice },
-    { href: '/privacidad', label: messages.Footer.privacy },
-    { href: '/como-nos-financiamos', label: messages.Footer.funding },
+  const LEGAL = [
+    { href: '/aviso-legal', label: 'Aviso legal' },
+    { href: '/privacidad', label: 'Privacidad' },
+    { href: '/como-nos-financiamos', label: 'Cómo nos financiamos' },
   ];
+  const GROUPS = [
+    {
+      href: '/categoria/grupo-a',
+      label: 'Grupo A',
+      categories: [
+        { href: '/categoria/cat-a2', label: 'Cat A2' },
+        { href: '/categoria/cat-a1', label: 'Cat A1' },
+      ],
+    },
+    { href: '/categoria/grupo-b', label: 'Grupo B', categories: [] },
+  ];
+  const ABOUT = 'Comparamos precios para el mantenimiento de tu coche. No vendemos nada: compras en la tienda.';
+  const footer = (groups: typeof GROUPS) =>
+    renderToStaticMarkup(
+      createElement(SiteFooter, {
+        siteName: SITE,
+        about: messages.Footer.about,
+        categories: { label: messages.Footer.categoriesLabel, groups },
+        info: { label: messages.Footer.infoLabel, links: LEGAL },
+        copyright: `© 2027 ${SITE}`,
+      }),
+    );
+  /** Each named navigation as [name, its links as [href, text]], in document order. */
+  const navs = (html: string) =>
+    [...html.matchAll(/<nav\b[^>]*aria-label="([^"]*)"[^>]*>([\s\S]*?)<\/nav>/g)].map(([, name, body]) => [
+      name,
+      [...body.matchAll(/<a[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((m) => [m[1], m[2]]),
+    ]);
+  const paragraphs = (html: string) => [...html.matchAll(/<p[\s>][^<]*<\/p>/g)].map(([p]) => text(p).trim());
+  const LEGAL_NAV = ['Información del sitio', LEGAL.map((link) => [link.href, link.label])];
 
-  it('renders a footer landmark with one plain link per entry, in order', () => {
-    const html = renderToStaticMarkup(createElement(SiteFooter, { links }));
+  it('draws the name, the line, every group with its categories in the order given, the legal links and the year, in that order', () => {
+    const html = footer(GROUPS);
     expect(html).toMatch(/^<footer/);
-    const anchors = [...html.matchAll(/<a[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((m) => [m[1], m[2]]);
-    expect(anchors).toEqual(links.map((link) => [link.href, link.label]));
+    expect(navs(html)).toEqual([
+      [
+        'Categorías',
+        [
+          ['/categoria/grupo-a', 'Grupo A'],
+          ['/categoria/cat-a2', 'Cat A2'],
+          ['/categoria/cat-a1', 'Cat A1'],
+          ['/categoria/grupo-b', 'Grupo B'],
+        ],
+      ],
+      LEGAL_NAV,
+    ]);
+    // No link outside the two navigations: the site name is not one.
+    expect(count(html, '<a ')).toBe(7);
+    expect(text(html).replace(/\s+/g, ' ').trim()).toBe(
+      `${SITE} ${ABOUT} Grupo A Cat A2 Cat A1 Grupo B Aviso legal Privacidad Cómo nos financiamos © 2027 ${SITE}`,
+    );
   });
 
-  it('holds no paragraph and no heading', () => {
-    const html = renderToStaticMarkup(createElement(SiteFooter, { links }));
-    expect(html).not.toMatch(/<(p|h[1-6])[\s>]/);
+  it('draws a group with no category as its link alone, with no empty list', () => {
+    const html = footer(GROUPS);
+    // The list of groups, the list of Grupo A and the legal links.
+    expect(count(html, '<ul')).toBe(3);
+    expect(html).not.toMatch(/<ul[^>]*><\/ul>/);
+  });
+
+  it('with no public category draws no category navigation, and keeps the name, the line, the legal links and the year', () => {
+    const html = footer([]);
+    expect(navs(html)).toEqual([LEGAL_NAV]);
+    expect(count(html, '<nav')).toBe(1);
+    expect(count(html, '<ul')).toBe(1);
+    expect(text(html).replace(/\s+/g, ' ').trim()).toBe(
+      `${SITE} ${ABOUT} Aviso legal Privacidad Cómo nos financiamos © 2027 ${SITE}`,
+    );
+  });
+
+  it.each([
+    ['with groups', GROUPS],
+    ['with none', []],
+  ])('%s holds no heading, and the site\'s line is one of its three paragraphs, once', (_, groups) => {
+    const html = footer(groups);
+    expect(html).not.toMatch(/<h[1-6][\s>]|role="heading"/);
+    expect(paragraphs(html)).toEqual([SITE, ABOUT, `© 2027 ${SITE}`]);
+  });
+});
+
+// S20.3 (AC 64): the footer's year is the year in Europe/Madrid, as plain digits.
+describe('yearInMadrid', () => {
+  it.each([
+    ['2026-12-31T22:59:59Z', '2026'],
+    ['2026-12-31T23:30:00Z', '2027'],
+    ['2027-07-01T12:00:00Z', '2027'],
+  ])('%s is %s in Madrid', (instant, year) => {
+    expect(yearInMadrid(new Date(instant))).toBe(year);
   });
 });
 

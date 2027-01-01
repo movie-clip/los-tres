@@ -121,5 +121,14 @@ test.describe('home smoke and journey (#339)', () => {
     await expect(trail.locator('[aria-current="page"]')).toHaveText(DEMO_SHARED.title);
     await crumbs.nth(2).click();
     await expect(page).toHaveURL(new RegExp(`/categoria/${leaf}$`));
+
+    // S20.3 (AC 61): another category from the footer of that page opens its own page.
+    const fromFooter = 'aceite-de-motor';
+    await page
+      .getByRole('contentinfo')
+      .getByRole('link', { name: DEMO_CATEGORY_NAMES[fromFooter], exact: true })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/categoria/${fromFooter}$`));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(DEMO_CATEGORY_NAMES[fromFooter]);
   });
 });

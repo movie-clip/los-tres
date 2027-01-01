@@ -291,6 +291,10 @@
     "rowDetail": "{fuelPower} · {years}"
   },
   "Footer": {
+    "about": "Comparamos precios para el mantenimiento de tu coche. No vendemos nada: compras en la tienda.",
+    "categoriesLabel": "Categorías",
+    "infoLabel": "Información del sitio",
+    "copyright": "© {year} {siteName}",
     "legalNotice": "Aviso legal",
     "privacy": "Privacidad",
     "funding": "Cómo nos financiamos"

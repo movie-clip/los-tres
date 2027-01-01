@@ -30,6 +30,9 @@ const OIL_CHANGE_PART_NAMES = [
   messages.Home.oilChangePartCabinFilter,
 ];
 
+/** The demo root's public categories: the children that hold a demo product. */
+const DEMO_CHILDREN = FIXED_CATEGORY_TREE.children.filter((child) => DEMO_CATEGORY_COUNTS[child.slug] > 0);
+
 const join = (path: string, query: string): string => `${path}${path.includes('?') ? '&' : '?'}${query}`;
 
 const isInternal = (href: string): boolean => href.startsWith('/') && !href.startsWith('//');
@@ -59,8 +62,9 @@ test.describe('with a car: listing, product, click-out journey (#339)', () => {
         .map((node) => node.getAttribute('href') ?? '');
     }, messages.Car.groupLabel);
     const carried = hrefs.filter((href) => isInternal(href) && !href.startsWith('/go/'));
-    // Not vacuous: the logo and the three footer links are on every page.
-    expect(carried.length, name).toBeGreaterThanOrEqual(4);
+    // Not vacuous: on every page are the logo and the footer's links, which are the three legal ones, the one demo
+    // group and its children that hold a product (S20.3).
+    expect(carried.length, name).toBeGreaterThanOrEqual(5 + DEMO_CHILDREN.length);
     for (const href of carried) {
       expect(cocheValues(href), `${name}: ${href}`).toEqual([CAR.slug]);
       expect(queryOf(href).at(-1), `${name}: ${href}`).toEqual(['coche', CAR.slug]);
@@ -99,7 +103,7 @@ test.describe('with a car: listing, product, click-out journey (#339)', () => {
     await expectCarried(page, 'category');
     // Not vacuous (#313): the sweep above read the root's subcategory links, one per demo child that holds a product.
     await expect(page.getByRole('navigation', { name: messages.Category.subcategoriesLabel }).getByRole('link')).toHaveCount(
-      FIXED_CATEGORY_TREE.children.filter((child) => DEMO_CATEGORY_COUNTS[child.slug] > 0).length,
+      DEMO_CHILDREN.length,
     );
     const fits = page.getByRole('region', { name: messages.Fit.fitsHeading.replace('{car}', carName(CAR)) });
     await expect(fits).toBeVisible();

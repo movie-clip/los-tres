@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 import { CAR_HEADER, PATH_HEADER } from '@/server/car/request';
 import type { ActiveVehicle } from '@/server/car/vehicles';
+import type { FooterCategoryGroup } from '@/server/catalogue/footer-categories';
 
 import { startRequest } from '../support/next-request';
 
@@ -76,6 +77,12 @@ vi.mock('@/server/catalogue/page-loads', () => ({
   },
 }));
 
+// S20.3: the footer's category read, a sixth module boundary, no database. [] is an empty tree and a failed read alike.
+const footerRead = vi.hoisted(() => ({ groups: [] as unknown[] }));
+vi.mock('@/server/catalogue/footer-categories', () => ({
+  getFooterCategories: async () => footerRead.groups,
+}));
+
 const ENTRY = VEHICLE_CATALOGUE[0];
 const SLUG = ENTRY.slug;
 
@@ -126,6 +133,7 @@ beforeEach(() => {
   startRequest();
   loads.category.current = null;
   loads.search.current = null;
+  footerRead.groups = [];
   loads.categoryCalls.length = 0;
   loads.searchCalls.length = 0;
 });
@@ -232,5 +240,70 @@ describe('the root not-found chrome (#517)', () => {
     expect(linksOf(html, 'car-remove')).toEqual(['/categoria/filtros']);
     expect(loads.categoryCalls).toEqual([]);
     expect(loads.searchCalls).toEqual([]);
+  });
+});
+
+// S20.3 (AC 64, 65, 70, 71): the footer as PublicChrome builds it from its one category read.
+describe('the public footer, rendered by PublicChrome (S20.3)', () => {
+  const GROUPS: FooterCategoryGroup[] = [
+    { slug: 'grupo-a', name: 'Grupo A', categories: [{ slug: 'cat-a1', name: 'Cat A1' }] },
+    { slug: 'grupo-b', name: 'Grupo B', categories: [] },
+  ];
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The footer's markup on a page with no parameter, with the car or without one. */
+  async function footerOf(car: string | null, missing = false): Promise<string> {
+    startRequest({ ...(car === null ? {} : { [CAR_HEADER]: car }), [PATH_HEADER]: '/producto/filtro-x' });
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { PublicChrome } = await import('@/app/PublicChrome');
+    const html = renderToStaticMarkup(await PublicChrome({ children: null, missing }));
+    return /<footer[\s\S]*<\/footer>/.exec(html)?.[0] ?? '';
+  }
+  const hrefs = (html: string) => [...html.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
+
+  it.each([
+    ['a page', false],
+    ['the root not-found', true],
+  ])('with a car, every group, category and legal link of %s carries coche', async (_, missing) => {
+    footerRead.groups = GROUPS;
+    expect(hrefs(await footerOf(SLUG, missing))).toEqual([
+      `/categoria/grupo-a?coche=${SLUG}`,
+      `/categoria/cat-a1?coche=${SLUG}`,
+      `/categoria/grupo-b?coche=${SLUG}`,
+      `/aviso-legal?coche=${SLUG}`,
+      `/privacidad?coche=${SLUG}`,
+      `/como-nos-financiamos?coche=${SLUG}`,
+    ]);
+  });
+
+  it('without a car every link is the plain path', async () => {
+    footerRead.groups = GROUPS;
+    expect(hrefs(await footerOf(null))).toEqual([
+      '/categoria/grupo-a',
+      '/categoria/cat-a1',
+      '/categoria/grupo-b',
+      '/aviso-legal',
+      '/privacidad',
+      '/como-nos-financiamos',
+    ]);
+  });
+
+  it('with nothing read draws the legal links alone, in the one navigation left', async () => {
+    const html = await footerOf(SLUG);
+    expect(hrefs(html)).toEqual([
+      `/aviso-legal?coche=${SLUG}`,
+      `/privacidad?coche=${SLUG}`,
+      `/como-nos-financiamos?coche=${SLUG}`,
+    ]);
+    expect([...html.matchAll(/<nav\b[^>]*aria-label="([^"]*)"/g)].map((m) => m[1])).toEqual(['Información del sitio']);
+    expect(html).not.toContain('Categorías');
+  });
+
+  it('ends with the Madrid year, ungrouped, and the configured site name', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T23:30:00Z') });
+    expect(await footerOf(null)).toMatch(/>© 2027 Sitio de prueba<\/p>(?:<\/div>)*<\/footer>$/);
   });
 });

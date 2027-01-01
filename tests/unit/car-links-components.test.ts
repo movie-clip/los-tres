@@ -143,9 +143,9 @@ describe('home links as plain anchors (S5.7, AC 43, 46)', () => {
     expect(await notFound(null, { ...PANEL, more: false })).not.toContain('browse-all');
   });
 
-  it('none of the four components imports next/link', async () => {
+  it('none of the five components imports next/link', async () => {
     const { readFileSync } = await import('node:fs');
-    for (const file of ['SiteHeader', 'CategoryEmpty', 'NotFoundContent', 'SearchForm']) {
+    for (const file of ['SiteHeader', 'CategoryEmpty', 'NotFoundContent', 'SearchForm', 'SiteFooter']) {
       const source = readFileSync(`src/components/${file}.tsx`, 'utf8');
       expect(source, file).not.toMatch(/from ['"]next\/link['"]/);
     }
