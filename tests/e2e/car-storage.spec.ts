@@ -13,8 +13,8 @@ import { CAR, CAR_STORAGE_KEY, OTHER_MAKE, carName, changeControlName, cocheValu
 test.describe('stored car journey (#339)', () => {
   const ROOT_CATEGORY = '/categoria/mantenimiento-del-coche';
   const picker = (page: Page) => page.getByRole('dialog', { name: messages.CarPicker.title });
-  // The home page holds a second car control in its body (S17.4), with the same "Selecciona tu coche" name and a
-  // "Cambiar mi coche" of its own: every locator of the header's control is scoped to the banner, and the home's own action is found by its test id.
+  // The home page holds a second car control in its body (S17.4), with the same "Selecciona tu coche" name: every
+  // locator of the header's control is scoped to the banner, and the home's own action is found by its test id.
   const header = (page: Page) => page.getByRole('banner');
   // S20.3: the two controls of the header's car chip, by role and name. The change control is a button once hydrated.
   const changeControl = (page: Page, entry: typeof CAR) =>
@@ -34,17 +34,20 @@ test.describe('stored car journey (#339)', () => {
   }) => {
     // A shared link that carries a car shows it and writes nothing.
     await page.goto(`/?coche=${CAR.slug}`);
-    await expect(header(page).getByRole('button', { name: messages.Car.changeLabel })).toBeVisible();
+    await expect(changeControl(page, CAR)).toBeVisible();
     expect(await storageOf(page)).toEqual({});
 
-    // The car action in the body of the home opens the same picker dialog as the header control, and writes nothing
-    // until a car is picked (S17.4 ACs 9, 15, 60). Asking for the button waits for hydration: before it the action is a link.
-    await page.getByTestId('home-car-action').getByRole('button', { name: messages.Car.changeLabel }).click();
+    // The home states the car with its full name and holds no control of its own (S20.3 ACs 53, 54); the header's chip
+    // opens the picker, which writes nothing until a car is picked. Asking for the button waits for hydration.
+    await expect(page.getByTestId('home-car-name')).toHaveText(`Para tu ${carName(CAR)}`);
+    await expect(page.getByTestId('home-car-action').locator('a, button')).toHaveCount(0);
+    await changeControl(page, CAR).click();
     await expect(picker(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(picker(page)).toHaveCount(0);
     expect(await storageOf(page)).toEqual({});
-    // An empty list keeps today's car line: no chip row (S19.9 D-24, AC 30).
+    // An empty list keeps the statement: no chip row (S19.9 D-24, AC 30).
+    await expect(page.getByTestId('home-car-name')).toBeVisible();
     await expect(recentRow(page)).toHaveCount(0);
 
     // The picker writes the slug, and only the slug, under the one key.

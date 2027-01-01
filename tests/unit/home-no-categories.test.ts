@@ -96,7 +96,7 @@ describe('home page with no public category is exactly the empty page (S17.4 AC 
       'home-search',
       'home-car-action',
       'home-car-select',
-      'home-car-change',
+      'home-car-name',
       'home-figures',
       'home-steps',
       'home-funding-link',

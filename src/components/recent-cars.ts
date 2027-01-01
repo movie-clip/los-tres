@@ -41,10 +41,22 @@ export function recentCarChips(slugs: readonly string[], tree: readonly PickerMa
 
 export type HomeCarView = 'row' | 'line' | 'select';
 
-/** D-24: chips draw the row; no chips and a car in the address draw today's car line; else the select block. */
+/** D-24: chips draw the row; no chips and a car in the address draw the car statement; else the select block. */
 export function homeCarView(chipCount: number, hasAddressCar: boolean): HomeCarView {
   if (chipCount > 0) return 'row';
   return hasAddressCar ? 'line' : 'select';
+}
+
+export type ForgetFocus = { to: 'chip'; index: number } | { to: 'header-change' } | { to: 'select' };
+
+/**
+ * Where focus goes after a chip is forgotten in place (S20.3 AC 58): the chip now in that place,
+ * else the previous one; with no chip left, the header's change control when the address has a
+ * car, else the home's select action.
+ */
+export function focusAfterForget(removedIndex: number, chipsLeft: number, hasAddressCar: boolean): ForgetFocus {
+  if (chipsLeft > 0) return { to: 'chip', index: Math.min(removedIndex, chipsLeft - 1) };
+  return hasAddressCar ? { to: 'header-change' } : { to: 'select' };
 }
 
 export type CarSlots = Partial<Record<'make' | 'model' | 'engine' | 'car', string>>;

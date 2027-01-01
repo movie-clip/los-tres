@@ -1,7 +1,6 @@
 /* The home car line, on the canvas under the hero hint (S19.3): one centred row that wraps,
    no panel, no border, no visible label. With no car, the outlined button and the hint (the
-   hint under the button below 40rem, beside it from 40rem); with a car, the glyph, the name
-   and "Cambiar". */
+   hint under the button below 40rem, beside it from 40rem); with a car, the statement. */
 .action {
   display: flex;
   flex-wrap: wrap;
@@ -15,12 +14,17 @@
   text-align: center;
 }
 
-/* The car name: bold, wraps by words and anywhere in a long word, never clamped. */
-.name {
+/* "Para tu {car}" (S20.3): one muted line, as tall as the control it replaced, so nothing under
+   it moves. A long name wraps by words and anywhere in a long word, never clamped. */
+.statement {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-width: 0;
-  color: var(--color-text);
+  min-height: var(--tap-target);
+  margin: 0;
+  color: var(--color-muted);
   font-size: var(--text-md);
-  font-weight: var(--weight-bold);
   line-height: var(--leading-snug);
   overflow-wrap: anywhere;
 }
@@ -70,12 +74,6 @@
   composes: glyph from './CarControl.module.css';
 }
 
-/* The car glyph before a selected car's name: ink. */
-.mark {
-  composes: glyph from './CarControl.module.css';
-  color: var(--color-ink);
-}
-
 /* Below 40rem the hint takes its own line under the button. */
 .action .hint {
   flex: 1 1 100%;
@@ -89,33 +87,6 @@
   .action .hint {
     flex: 0 1 auto;
   }
-}
-
-/* "Cambiar": a text link, a full tap target tall. The button form (with script) drops the
-   native button chrome so both forms look the same. */
-.change {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap-target);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-link);
-  font: inherit;
-  font-size: var(--text-md);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-snug);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.change:hover {
-  text-decoration-thickness: 2px;
-}
-
-.change:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
 }
 
 /* S19.9: the recent car chips (04-ux § Layout and measurements). A list of 44 px items, centred

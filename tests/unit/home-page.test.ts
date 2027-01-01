@@ -18,7 +18,7 @@ import { startRequest } from '../support/next-request';
 // chooses the groups and the figures; the request headers carry the car the way the proxy sets it, and the
 // real `getCarContext`, `getCarControlProps`, `selectedModelLabel`, `carLinks`, `withCar`, the hero form,
 // the car line, the department cards and the steps run unmocked, over the real es-ES messages. A static
-// render is the page without script. What this does not observe: the swap of the car actions to buttons and
+// render is the page without script. What this does not observe: the swap of the select action to a button and
 // the dialog (J6), the layout (ux-review), and what the reads count (tests/integration/home-catalogue.test.ts).
 // The new copy is asserted as literals of the approved UX spec (02-ux.md § Copy), not read from the file.
 
@@ -373,7 +373,7 @@ describe('the hero search box on the page (S19.3 F6: ACs 14 to 16, 18)', () => {
   });
 });
 
-describe('the car line on the page (S19.3 F7: ACs 21 to 24)', () => {
+describe('the car line on the page (S19.3 F7: ACs 21, 24; S20.3 ACs 53 to 55)', () => {
   it('with no car: the select action and the hint, no "Tu coche" label and no browse link', async () => {
     const html = await renderHome();
     const action = html.slice(at(html, 'data-testid="home-car-action"'), at(html, '>Explora el catálogo</h2>'));
@@ -381,25 +381,22 @@ describe('the car line on the page (S19.3 F7: ACs 21 to 24)', () => {
     expect(action).toContain(`>${messages.Home.carHint}<`);
     expect(textOf(action)).not.toContain(messages.Car.groupLabel);
     expect(action).not.toContain('home-car-browse');
-    expect(action).not.toContain('home-car-change');
+    expect(action).not.toContain('home-car-name');
   });
 
-  it('with a car: its full name and "Cambiar", to the picker at the car without script, and no hint, label or browse link', async () => {
+  it('with a car: the one line "Para tu" its full name, with no control, glyph, hint, label or browse link', async () => {
     const html = await renderHome(CAR);
     const action = html.slice(at(html, 'data-testid="home-car-action"'), at(html, '>Explora el catálogo</h2>'));
-    expect(action).toMatch(/data-testid="home-car-name"[^>]*>Seat León III 1\.6 TDI</);
-    expect(action).toContain(`aria-label="${messages.Car.changeLabel}"`);
-    expect(action).toMatch(new RegExp(`data-testid="home-car-change"[^>]*>${messages.Car.change}<`));
+    expect(action).toMatch(/data-testid="home-car-name"[^>]*>Para tu Seat León III 1\.6 TDI<\/p><\/div>/);
+    const line = action.slice(0, at(action, '</p></div>'));
+    expect(line).not.toMatch(/<(a|button|span)\b/);
+    expect(line).not.toContain(messages.Car.change);
     expect(action).not.toContain(messages.Home.carHint);
     expect(textOf(action)).not.toContain(messages.Car.groupLabel);
     expect(html).not.toContain('home-car-browse');
     expect(html).not.toContain('home-car-select');
     expect(html).not.toContain(messages.Car.removeLabel);
-    const change = new URL(anchors(html).find(({ testId }) => testId === 'home-car-change')?.href ?? '', 'http://h.invalid');
-    expect(change.pathname).toBe('/mi-coche');
-    expect(change.searchParams.get('marca')).toBe(CAR.makeSlug);
-    expect(change.searchParams.get('modelo')).toBe(CAR.modelSlug);
-    expect(change.searchParams.has('coche')).toBe(false);
+    expect(anchors(html).filter(({ href }) => href.startsWith('/mi-coche'))).toEqual([]);
   });
 
   it('with an unrecognised car: the no-car line', async () => {
@@ -435,10 +432,10 @@ describe('the car stays off the server (S19.3 F3: ACs 5, 33)', () => {
     expect(html).not.toMatch(/name="coche"/);
   });
 
-  it('carries the car once and last in every link but the two picker actions, cards, chips and steps included', async () => {
+  it('carries the car once and last in every link, cards, chips and steps included', async () => {
     for (const read of [world(FIRST), world(SECOND, FIRST)]) {
       const html = await renderHome(CAR, read);
-      const carried = anchors(html).filter(({ testId }) => testId !== 'home-car-change' && testId !== 'home-car-select');
+      const carried = anchors(html);
       expect(carried.filter(({ testId }) => testId === 'home-department-chip').length).toBeGreaterThan(2);
       for (const { href } of carried) {
         const url = new URL(href, 'http://h.invalid');
