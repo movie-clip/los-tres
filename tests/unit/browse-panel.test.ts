@@ -79,3 +79,57 @@ describe('getBrowsePanel', () => {
     expect(log.mock.calls).toEqual([[`browse: tree failed (${code})`]]);
   });
 });
+
+// S20.3 (AC 71, 72): the footer's read is the same public tree, uncapped and without counts, and never throws.
+describe('getFooterCategories', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    hoisted.read.mockReset();
+  });
+
+  it('gives every group and category in tree order as slug and name only, past the caps of the browse panel', async () => {
+    const extraGroups = [group('b', 0), group('c', 0), group('d', 0)];
+    hoisted.read.mockResolvedValue([group('a', 9), ...extraGroups]);
+    const { getFooterCategories } = await import('@/server/catalogue/footer-categories');
+    expect(await getFooterCategories()).toEqual([
+      {
+        slug: 'a',
+        name: 'a',
+        categories: [
+          { slug: 'a-0', name: 'a 0' },
+          { slug: 'a-1', name: 'a 1' },
+          { slug: 'a-2', name: 'a 2' },
+          { slug: 'a-3', name: 'a 3' },
+          { slug: 'a-4', name: 'a 4' },
+          { slug: 'a-5', name: 'a 5' },
+          { slug: 'a-6', name: 'a 6' },
+          { slug: 'a-7', name: 'a 7' },
+          { slug: 'a-8', name: 'a 8' },
+        ],
+      },
+      { slug: 'b', name: 'b', categories: [] },
+      { slug: 'c', name: 'c', categories: [] },
+      { slug: 'd', name: 'd', categories: [] },
+    ]);
+  });
+
+  it('returns [] for an empty tree and logs nothing', async () => {
+    hoisted.read.mockResolvedValue([]);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { getFooterCategories } = await import('@/server/catalogue/footer-categories');
+    expect(await getFooterCategories()).toEqual([]);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the cause code', Object.assign(new Error('select ... secret-param'), { cause: { code: '57P01' } }), '57P01'],
+    ['its own code', Object.assign(new Error('boom secret-param'), { code: 'ECONNREFUSED' }), 'ECONNREFUSED'],
+    ['no code', new Error('boom secret-param'), 'UNKNOWN'],
+  ])('returns [] on a failed read and logs one fixed line with %s', async (_label, failure, code) => {
+    hoisted.read.mockRejectedValue(failure);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { getFooterCategories } = await import('@/server/catalogue/footer-categories');
+    expect(await getFooterCategories()).toEqual([]);
+    expect(log.mock.calls).toEqual([[`footer: categories failed (${code})`]]);
+  });
+});

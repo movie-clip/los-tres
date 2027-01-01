@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { asc, sql } from 'drizzle-orm';
+import { cache } from 'react';
 
 import { getDb } from '../../db/client';
 import { categories, products } from '../../db/schema';
@@ -58,8 +59,10 @@ async function countPublicProductsBySubtree(): Promise<Map<number, number>> {
  * subtree, each with its direct children that have at least one, both levels
  * ordered by position, name, id. Deeper categories are never returned; their
  * products count into their ancestors. `[]` means nothing is public yet.
+ * Read once per request: every caller in it gets the same array, so none may
+ * change it. The next request reads again, so an admin's hide shows at once.
  */
-export async function getPublicCategoryTree(): Promise<CategoryTreeGroup[]> {
+export const getPublicCategoryTree = cache(async (): Promise<CategoryTreeGroup[]> => {
   const counts = await countPublicProductsBySubtree();
   const rows = await getDb()
     .select({
@@ -90,7 +93,7 @@ export async function getPublicCategoryTree(): Promise<CategoryTreeGroup[]> {
     groups.push({ ...node, children });
   }
   return groups;
-}
+});
 
 // The backend/frontend contract for the root category page's subcategory links
 // (#313, 04-design § Contract). A projection of getPublicCategoryTree(), so the
