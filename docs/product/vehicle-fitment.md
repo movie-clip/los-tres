@@ -112,7 +112,7 @@ that device until they change or remove it.
      car only when it is that very slug (that one car is forgotten from the
      list); the other stored cars stay.
    - A `coche` in the URL never writes the stored cars: only a pick in the
-     picker writes them, and "Quitar" and the chip's "×" forget one car. A
+     picker writes them, and the header chip's "×" and a home chip's "×" forget one car. A
      shared link with `coche` therefore shows that car for that visit and
      leaves the visitor's own saved cars alone (S19.9, 0016 amendment 2026-12-11).
    - SEO: canonical already drops every parameter but `pagina` (S6.2), so
@@ -145,13 +145,17 @@ that device until they change or remove it.
      list and the compare picks, `Privacy.cookiesBody`).
    - `/go/<offer>` does not log the vehicle.
 6. **Change and remove.** The header always shows the selection control:
-   - none selected: a button "Selecciona tu coche";
-   - selected: "Mi coche: Seat León III 1.6 TDI" with "Cambiar" and "Quitar".
-     "Quitar" forgets the selected car (only that car; the other stored cars
-     stay, with none selected) and removes `coche` from the URL; "Cambiar" opens
-     the picker pre-filled with the current make and model. On the home page
-     with script, up to four recent cars show as chips with a forget "×" and
-     "+ Añadir" (S19.9); the header's control stays one-car.
+   - none selected: one control, "Selecciona tu coche" (below 40rem its
+     visible words are "Tu coche"; S20.3);
+   - selected: a chip with the car's name and "×" (S20.3). The name, whose
+     accessible name is "Cambiar mi coche: {car}", opens the picker pre-filled
+     with the current make and model; "×" ("Quitar mi coche") forgets the
+     selected car (only that car; the other stored cars stay, with none
+     selected) and removes `coche` from the URL. On the home page with script,
+     up to four recent cars show as chips with a forget "×" and "+ Añadir"
+     (S19.9); the header's control stays one-car. Where the home shows no chips
+     and the address has a car, it says "Para tu {car}" and holds no control
+     (S20.3).
 7. **Picker.** Three dependent steps: make → model (generation and years) →
    engine (label, fuel, CV). It works without JavaScript as a short sequence
    of GET forms on `/mi-coche` that ends by returning to the page the visitor
