@@ -187,6 +187,17 @@ describe('messages/es-ES.json (C-8)', () => {
     expect(messages.Footer.funding).toBe('Cómo nos financiamos');
   });
 
+  it('words the header search and the car chip, and retires the two strings the chip replaced (S20.3)', () => {
+    expect(messages.Search.headerPlaceholder).toBe('aceite 5W-30, filtro…');
+    expect(messages.Search.closeLabel).toBe('Cerrar el buscador');
+    const car = messages.Car as Record<string, string>;
+    expect(car.short).toBe('{model} {generation}');
+    expect(car.changeNamed).toBe('Cambiar mi coche: {car}');
+    expect(car.removeLabel).toBe('Quitar mi coche');
+    expect(car.selected).toBeUndefined();
+    expect(car.remove).toBeUndefined();
+  });
+
   it('words the recent car strings, with exactly the placeholders each fills (S19.9 D-21, AC 42)', () => {
     const car = messages.Car as Record<string, string>;
     expect(car.recentLabel).toBe('Tus coches recientes');
@@ -864,6 +875,8 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
     'Search.filterEmptyHeading',
     'Search.filterEmptyBody',
     'Search.shopRemoveLabel',
+    'Search.headerPlaceholder',
+    'Search.closeLabel',
     'Error.heading',
     'Error.body',
     'Error.retry',
@@ -887,6 +900,7 @@ describe('messages/es-ES.json Search and Error namespaces (S5.4)', () => {
         'hint',
         'button',
         'headerPlaceholder',
+        'closeLabel',
         'summary',
         'summaryPaged',
         'promptHeading',
@@ -973,7 +987,7 @@ describe('legal pages messages (S9.3)', () => {
     Object.keys((messages as unknown as Record<string, Record<string, string>>)[namespace] ?? {});
 
   it.each([
-    ['Footer', ['legalNotice', 'privacy', 'funding']],
+    ['Footer', ['about', 'categoriesLabel', 'infoLabel', 'copyright', 'legalNotice', 'privacy', 'funding']],
     ['DemoNotice', ['body', 'short']],
     [
       'LegalNotice',
@@ -1007,6 +1021,13 @@ describe('legal pages messages (S9.3)', () => {
     expect(lookup('Footer.legalNotice')).toBe('Aviso legal');
     expect(lookup('Footer.privacy')).toBe('Privacidad');
     expect(lookup('Footer.funding')).toBe('Cómo nos financiamos');
+    // S20.3 (AC 60, 61, 63, 64).
+    expect(lookup('Footer.about')).toBe(
+      'Comparamos precios para el mantenimiento de tu coche. No vendemos nada: compras en la tienda.',
+    );
+    expect(lookup('Footer.categoriesLabel')).toBe('Categorías');
+    expect(lookup('Footer.infoLabel')).toBe('Información del sitio');
+    expect(lookup('Footer.copyright')).toBe('© {year} {siteName}');
   });
 
   it.each(['LegalNotice', 'Privacy', 'Funding'])('%s.metaTitle takes {siteName}', (namespace) => {

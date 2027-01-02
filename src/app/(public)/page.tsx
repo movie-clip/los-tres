@@ -130,11 +130,10 @@ export default async function HomePage() {
             <HomeCarAction
               car={carProps.car}
               options={carProps.options}
-              links={{ select: carProps.links.select, change: carProps.links.change, remove: carProps.links.remove }}
+              links={{ select: carProps.links.select, remove: carProps.links.remove }}
               strings={{
                 select: tCar('select'),
-                change: tCar('change'),
-                changeLabel: tCar('changeLabel'),
+                carFor: carProps.car === null ? null : t('carFor', { car: carProps.car.name }),
                 hint: t('carHint'),
                 dialog: carProps.strings.dialog,
                 // S19.9: the per-car strings are templates, filled on the client (the placeholder passed as its own value).

@@ -6,13 +6,15 @@ import { PublicFallbackProvider } from '@/components/PublicFallbackContext';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
 import { getSiteName } from '@/config/site';
+import { yearInMadrid } from '@/i18n/year';
 import { getCarContext, openedWithCoche, selectedSlug } from '@/server/car/context';
 import { buildPickerOptions, type PickerFormat, type PickerMake } from '@/server/car/picker';
 import { carLinks } from '@/server/car/return-path';
 import { readActiveVehicles } from '@/server/car/vehicles';
 import { getOwnPath } from '@/server/catalogue/current-own-path';
+import { getFooterCategories } from '@/server/catalogue/footer-categories';
 import { pathOnly } from '@/server/catalogue/own-path';
-import { SEARCH_PATH, withCar } from '@/server/catalogue/paths';
+import { categoryPath, SEARCH_PATH, withCar } from '@/server/catalogue/paths';
 import { errorCode } from '@/server/error-code';
 
 const PICKER_PATH = '/mi-coche';
@@ -87,16 +89,11 @@ const carControlPropsFor = cache(async (ownPath: string | null): Promise<CarCont
     strings: {
       groupLabel: tCar('groupLabel'),
       select: tCar('select'),
-      selected:
+      short:
         car.state === 'selected'
-          ? tCar.rich('selected', {
-              car: car.vehicle.name,
-              name: (chunks) => <strong>{chunks}</strong>,
-            })
+          ? tCar('short', { model: car.vehicle.model, generation: car.vehicle.generation })
           : null,
-      change: tCar('change'),
-      changeLabel: tCar('changeLabel'),
-      remove: tCar('remove'),
+      changeNamed: car.state === 'selected' ? tCar('changeNamed', { car: car.vehicle.name }) : null,
       removeLabel: tCar('removeLabel'),
       dialog: {
         title: tPicker('title'),
@@ -132,18 +129,19 @@ export async function PublicChrome({
   children: React.ReactNode;
   missing?: boolean;
 }) {
-  const [t, tError, tNotFound, tSearch, tTheme, car] = await Promise.all([
+  const [t, tError, tNotFound, tSearch, tTheme, car, footerCategories] = await Promise.all([
     getTranslations('Footer'),
     getTranslations('Error'),
     getTranslations('NotFound'),
     getTranslations('Search'),
     getTranslations('Theme'),
     getCarContext(),
+    getFooterCategories(),
   ]);
   const carProps = missing
     ? await carControlPropsFor(pathOnly(car.path))
     : await getCarControlProps();
-  // The car control of header row 2. The picker page is the picker itself, so it has none.
+  // The car control of the header's slot. The picker page is the picker itself, so it has none.
   const onPickerPage = car.path !== null && car.path.split('?')[0] === PICKER_PATH;
   const carControl: CarControlProps | null = onPickerPage ? null : carProps;
   // What every internal link carries: the selected car's slug, else nothing (D11).
@@ -154,6 +152,16 @@ export async function PublicChrome({
     { href: withCar('/privacidad', slug), label: t('privacy') },
     { href: withCar('/como-nos-financiamos', slug), label: t('funding') },
   ];
+  // The public categories of the footer (S20.3); [] when there is none or the read failed.
+  const categoryLink = ({ slug: category, name }: { slug: string; name: string }) => ({
+    href: withCar(categoryPath(category), slug),
+    label: name,
+  });
+  const footerGroups = footerCategories.map((group) => ({
+    ...categoryLink(group),
+    categories: group.categories.map(categoryLink),
+  }));
+  const siteName = getSiteName();
   return (
     <PublicFallbackProvider
       value={{
@@ -169,14 +177,12 @@ export async function PublicChrome({
       <SiteHeader
         siteName={getSiteName()}
         search={{
-          variant: 'header',
           action: SEARCH_PATH,
           formLabel: tSearch('formLabel'),
           fieldLabel: tSearch('fieldLabel'),
           placeholder: tSearch('headerPlaceholder'),
           button: tSearch('button'),
-          hint: null,
-          value: null,
+          closeLabel: tSearch('closeLabel'),
           car: slug,
         }}
         car={carControl}
@@ -184,7 +190,13 @@ export async function PublicChrome({
         themeLabel={tTheme('toggleLabel')}
       />
       {children}
-      <SiteFooter links={footerLinks} />
+      <SiteFooter
+        siteName={siteName}
+        about={t('about')}
+        categories={{ label: t('categoriesLabel'), groups: footerGroups }}
+        info={{ label: t('infoLabel'), links: footerLinks }}
+        copyright={t('copyright', { year: yearInMadrid(new Date()), siteName })}
+      />
     </PublicFallbackProvider>
   );
 }

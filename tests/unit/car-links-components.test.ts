@@ -19,7 +19,7 @@ const panelHolder: { current: BrowsePanel | null } = { current: null };
 vi.mock('@/server/catalogue/browse-tree', () => ({ getBrowsePanel: async () => panelHolder.current }));
 
 const SLUG = 'seat-leon-iii-2012-2020-1-6-tdi-105cv';
-const VARIANTS: SearchFormProps['variant'][] = ['hero', 'page', 'header'];
+const VARIANTS: SearchFormProps['variant'][] = ['hero', 'page', 'header', 'bar'];
 
 const search = (props: Partial<SearchFormProps> = {}) =>
   renderToStaticMarkup(
@@ -68,10 +68,8 @@ describe('SearchForm car field (S5.7, AC 44, 46)', () => {
 });
 
 describe('home links as plain anchors (S5.7, AC 43, 46)', () => {
-  const header = (homeHref?: string) =>
-    renderToStaticMarkup(
-      createElement(SiteHeader, { siteName: 'Sitio', search: null, ...(homeHref === undefined ? {} : { homeHref }) }),
-    );
+  const header = (homeHref: string) =>
+    renderToStaticMarkup(createElement(SiteHeader, { siteName: 'Sitio', search: null, homeHref, themeLabel: 'TEMA' }));
   const empty = (homeHref?: string) =>
     renderToStaticMarkup(
       createElement(CategoryEmpty, {
@@ -82,12 +80,14 @@ describe('home links as plain anchors (S5.7, AC 43, 46)', () => {
       }),
     );
 
-  it('SiteHeader: the site name links to homeHref, "/" when omitted', () => {
+  it('SiteHeader: the site name links to homeHref, and with no car prop the slot is empty', () => {
     expect(header(`/?coche=${SLUG}`)).toMatch(
       new RegExp(`<a [^>]*data-testid="site-header-link"[^>]*href="/\\?coche=${SLUG}"[^>]*>Sitio</a>`),
     );
-    expect(header()).toMatch(/<a [^>]*data-testid="site-header-link"[^>]*href="\/"[^>]*>Sitio</);
-    expect(header()).not.toContain('coche');
+    expect(header('/')).toMatch(/<a [^>]*data-testid="site-header-link"[^>]*href="\/"[^>]*>Sitio</);
+    expect(header('/')).not.toContain('coche');
+    // The slot keeps its place on the picker page, which passes no car control (S20.3).
+    expect(header('/')).toMatch(/<\/a><div class="[^"]*"><\/div><button /);
   });
 
   it('CategoryEmpty: the home link is homeHref, "/" when omitted', () => {
@@ -143,9 +143,9 @@ describe('home links as plain anchors (S5.7, AC 43, 46)', () => {
     expect(await notFound(null, { ...PANEL, more: false })).not.toContain('browse-all');
   });
 
-  it('none of the four components imports next/link', async () => {
+  it('none of the seven components imports next/link', async () => {
     const { readFileSync } = await import('node:fs');
-    for (const file of ['SiteHeader', 'CategoryEmpty', 'NotFoundContent', 'SearchForm']) {
+    for (const file of ['SiteHeader', 'CategoryEmpty', 'NotFoundContent', 'SearchForm', 'SiteFooter', 'SearchBar', 'CarControl']) {
       const source = readFileSync(`src/components/${file}.tsx`, 'utf8');
       expect(source, file).not.toMatch(/from ['"]next\/link['"]/);
     }

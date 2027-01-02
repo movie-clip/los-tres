@@ -11,6 +11,7 @@ import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 import { brandSlug } from '@/server/catalogue/category-query';
 import { getPublicCategoryTree, getPublicSubcategories } from '@/server/catalogue/category-tree';
 import { readProductFitState, readProductVehicles } from '@/server/catalogue/fit-state';
+import { getFooterCategories } from '@/server/catalogue/footer-categories';
 import { isMissingPublicPage } from '@/server/catalogue/missing-page';
 import { buildProductJsonLd } from '@/server/catalogue/product-jsonld';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
@@ -194,6 +195,8 @@ async function view(w: World) {
     homeChildren: (rootGroup?.children.map((child) => child.slug) ?? []).sort(),
     // #313: the links of the root category page, the same rule as the home tiles.
     rootSubcategories: (await getPublicSubcategories('raiz')).map((child) => child.slug).sort(),
+    // S20.3 (AC 74, 75): the whole list the footer of every public page is built from.
+    footer: await getFooterCategories(),
     carFit: carRoot?.fit === null || carRoot === null ? null : { fits: carRoot.fit.fitsCount, unknown: carRoot.fit.unknownCount },
     carCards: (carRoot?.products.map((card) => card.slug) ?? []).sort(),
     sitemapCategories: (await getSitemapCategorySlugs()).sort(),
@@ -217,6 +220,10 @@ const ALWAYS = {
   uFitCar: 'fits',
   uFitCarTwo: 'no-fit',
 } as const;
+
+const FOOTER_C = { slug: 'cat-c', name: 'Cat C' };
+const FOOTER_M = { slug: 'cat-m', name: 'Cat M' };
+const FOOTER_U = { slug: 'cat-u', name: 'Cat U' };
 
 /** AC 15 to 19: with the flag off, or on beside a non-loopback origin, M and the marked offer of U are nowhere. */
 const HIDDEN = {
@@ -250,6 +257,7 @@ const HIDDEN = {
   homeRoot: 2,
   homeChildren: ['cat-c', 'cat-u'],
   rootSubcategories: ['cat-c', 'cat-u'],
+  footer: [{ slug: 'raiz', name: 'Raíz', categories: [FOOTER_C, FOOTER_U] }],
   carFit: { fits: 2, unknown: 0 },
   carCards: ['producto-c', 'producto-u'],
 } as const;
@@ -284,6 +292,7 @@ const SHOWN = {
   homeRoot: 3,
   homeChildren: ['cat-c', 'cat-m', 'cat-u'],
   rootSubcategories: ['cat-c', 'cat-m', 'cat-u'],
+  footer: [{ slug: 'raiz', name: 'Raíz', categories: [FOOTER_C, FOOTER_M, FOOTER_U] }],
   // M is public with no counted fitment, so it is "unknown" for the selected car, never "fits".
   carFit: { fits: 2, unknown: 1 },
   carCards: ['producto-c', 'producto-m', 'producto-u'],

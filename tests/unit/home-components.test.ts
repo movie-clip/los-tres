@@ -161,36 +161,51 @@ describe('SearchForm, hero presentation (the home form)', () => {
   });
 });
 
-describe('SearchForm, page and header presentations', () => {
+describe('SearchForm, page, header and bar presentations', () => {
   it('echoes the cleaned term in the page presentation only', () => {
     const page = search({ variant: 'page', value: 'filtro de aceite' });
     expect(page).toMatch(/<input [^>]*value="filtro de aceite"/);
     expect(page).toMatch(/<form [^>]*data-testid="search-form"/);
-    expect(search({ variant: 'header', value: 'filtro', hint: null })).not.toMatch(/<input [^>]*value=/);
+    for (const variant of ['header', 'bar'] as const) {
+      expect(search({ variant, value: 'filtro', hint: null }), variant).not.toMatch(/<input [^>]*value=/);
+    }
   });
 
-  it('gives the header field an accessible name and no visible label or hint', () => {
-    const html = search({ variant: 'header', hint: null });
+  it.each([
+    ['header', 'header-search'],
+    ['bar', 'header-bar-search'],
+  ] as const)('gives the %s field an accessible name and no visible label or hint', (variant, testId) => {
+    const html = search({ variant, hint: null });
     expect(html).not.toContain('<label');
     expect(html).toMatch(/<input [^>]*aria-label="Buscar un producto"/);
     expect(html).not.toContain('aria-describedby');
-    expect(html).toMatch(/<form [^>]*data-testid="header-search"/);
+    expect(html).toMatch(new RegExp(`<form [^>]*data-testid="${testId}"`));
   });
 
-  it('keeps ids per presentation so two forms can share one document', () => {
+  it('keeps ids per presentation so the forms can share one document', () => {
     const ids = (html: string) => html.match(/<input [^>]*id="([^"]+)"/)?.[1];
-    expect(new Set(['hero', 'page', 'header'].map((variant) => ids(search({ variant: variant as SearchFormProps['variant'] }))))).toHaveProperty('size', 3);
+    expect(new Set(['hero', 'page', 'header', 'bar'].map((variant) => ids(search({ variant: variant as SearchFormProps['variant'] }))))).toHaveProperty('size', 4);
   });
 
-  it('draws the magnifier in the hero only: the page and header forms are as before (S19.3 D7)', () => {
-    expect(search({ variant: 'page' })).not.toContain('aria-hidden');
-    expect(search({ variant: 'header', hint: null })).not.toContain('aria-hidden');
+  it('draws the magnifier first in the hero and header boxes, and none in the page form or the bar (S19.3 D7, S20.3)', () => {
+    for (const variant of ['hero', 'header'] as const) {
+      const html = search({ variant, hint: null });
+      expect(html.match(/aria-hidden="true"/g), variant).toHaveLength(1);
+      expect(html, variant).toMatch(/<div [^>]*><span [^>]*aria-hidden="true"><\/span><input /);
+    }
+    for (const variant of ['page', 'bar'] as const) expect(search({ variant }), variant).not.toContain('aria-hidden');
   });
 
-  it('marks the forms that own the page search, and not the header form', () => {
+  it('asks for the focus in the bar alone, so no page load moves it (S20.3)', () => {
+    expect(search({ variant: 'bar', hint: null })).toMatch(/<input [^>]*autofocus/i);
+    for (const variant of ['hero', 'page', 'header'] as const) expect(search({ variant }), variant).not.toMatch(/autofocus/i);
+  });
+
+  it('marks the forms that own the page search, and not the header\'s two forms', () => {
     expect(search({ variant: 'hero' })).toContain('data-search-page');
     expect(search({ variant: 'page' })).toContain('data-search-page');
     expect(search({ variant: 'header', hint: null })).not.toContain('data-search-page');
+    expect(search({ variant: 'bar', hint: null })).not.toContain('data-search-page');
   });
 });
 

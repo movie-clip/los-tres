@@ -73,6 +73,9 @@ vi.mock('@/config/site', async (importOriginal) => ({
   getSiteName: () => 'Sitio de prueba',
 }));
 
+// S20.3: PublicChrome also reads the footer's categories; an empty list here, no database.
+vi.mock('@/server/catalogue/footer-categories', () => ({ getFooterCategories: async () => [] }));
+
 /** A fresh load of the module is a fresh request: its `cache()` memos start empty. */
 async function freshChrome() {
   vi.resetModules();

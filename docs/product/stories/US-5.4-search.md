@@ -1,6 +1,7 @@
 # S5.4 Visitor searches by text, EAN or part number
 
 Status: approved (owner, 2026-10-29; board status Ready follows the human's own move)
+Amended by S20.3 (#715, `US-20.3-header-footer.md`, owner-approved 2026-12-30): AC 38, below 760 px and on pages with their own search box the header has a button that opens a search box, not the box itself (AC 7, 23 and 51 there); AC 39, the open bar covers the header until it is closed (AC 9 there); AC 41 holds for visible fields, and the bar on `/buscar` is a second, hidden one (AC 24 and 26 there). The text below is kept as it shipped.
 Epic: E5 Browse and search (#13) · Priority: P0 · Size: L · Iteration 2
 Issue: #37 · Tickets: #125-#128 and #282 (T5.4.1-T5.4.5)
 Depends on: none (S11.4, the card grid, is closed in #245)

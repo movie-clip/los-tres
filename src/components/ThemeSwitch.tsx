@@ -13,8 +13,9 @@ const unknownOnServer = () => null;
 /**
  * The header's theme switch (#398): one toggle button, its name fixed ("Tema oscuro"),
  * pressed while the dark scheme is on. The root `data-theme` attribute is the only state;
- * a press flips it and remembers the choice in this browser. The button stays hidden by
- * its module until the head script has set the attribute, so with no script it is absent.
+ * a press flips it and remembers the choice in this browser. Its module hides the button
+ * until the head script has set the attribute, so with no script it stays hidden and its
+ * place is kept.
  */
 export function ThemeSwitch({ label }: { label: string }) {
   const pressed = useSyncExternalStore(subscribeScheme, darkNow, unknownOnServer);

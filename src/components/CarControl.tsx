@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { PickerMake } from '@/server/car/picker';
 
-import { FOCUS_KEY, hrefWithCar, pickCar } from './car-pick';
+import { CAR_CHANGE_ID, FOCUS_KEY, focusHeaderCarChange, hrefWithCar, pickCar } from './car-pick';
 import styles from './CarControl.module.css';
 import { forgetSelectedCar, forgetUnrecognisedCar, readStoredCar } from './car-storage';
 import { CarPickerDialog, type CarDialogStrings } from './CarPickerDialog';
@@ -14,15 +14,15 @@ const PICKER_PATH = '/mi-coche';
 
 /** Finished strings: the control reads no message file. */
 export type CarStrings = {
-  /** Car.groupLabel: the accessible name of the row. */
+  /** Car.groupLabel: the accessible name of the group, and the no-car control's words below 40rem. */
   groupLabel: string;
-  /** Car.select: the no-car button. */
+  /** Car.select: the no-car control's accessible name, and its words from 40rem. */
   select: string;
-  /** Car.selected with the name in a `strong`; null with no car. */
-  selected: ReactNode;
-  change: string;
-  changeLabel: string;
-  remove: string;
+  /** Car.short, for example "León III": the chip's words below 40rem; null with no car. */
+  short: string | null;
+  /** Car.changeNamed with the full name: the change control's accessible name; null with no car. */
+  changeNamed: string | null;
+  /** Car.removeLabel: the accessible name of the "×". */
   removeLabel: string;
   dialog: CarDialogStrings;
 };
@@ -45,14 +45,17 @@ type DialogOpen = { startAtCar: boolean; n: number };
 const subscribeNever = () => () => {};
 
 /**
- * The car control of the public header (S5.7): a group named "Tu coche" with either
- * the "Selecciona tu coche" button, or the car's label with "Cambiar" and "Quitar".
+ * The car control of the public header (S5.7, S20.3): a group named "Tu coche" that fills the
+ * header's car slot. With no car it is one control, the glyph and "Tu coche" or "Selecciona tu
+ * coche"; with a car it is one chip of two, the car's name, which changes it, and "×", which
+ * removes it. Both lengths of the words are in the markup and the stylesheet shows one; the
+ * accessible name never depends on the width.
  *
  * Without script the actions are links: to the picker page, and to this page without
  * `coche`. With script the first two become buttons that open the picker dialog; every
  * car change is a full document load, because the shared header is not re-rendered on a
  * soft navigation (a stale car would show). Storage holds the list of recent cars and is
- * touched only by the picker (a pick goes first), "Quitar" (forgets the car, none selected
+ * touched only by the picker (a pick goes first), "×" (forgets the car, none selected
  * after) and the unknown-car clear (forgets that car only); opening a URL with `coche` never
  * writes it. Every write prunes slugs the picker tree no longer holds.
  */
@@ -64,7 +67,6 @@ export function CarControl({ car, unrecognised, cochePresent, options, links, st
     () => false,
   );
   const [dialog, setDialog] = useState<DialogOpen | null>(null);
-  const labelRef = useRef<HTMLSpanElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const known = useMemo(() => knownCarSlugs(options), [options]);
 
@@ -82,15 +84,17 @@ export function CarControl({ car, unrecognised, cochePresent, options, links, st
     forgetUnrecognisedCar(unrecognised, known);
   }, [cochePresent, unrecognised, known]);
 
-  // After a dialog selection the page reloads: put focus on the car label, once.
+  // After a dialog selection the page reloads: put focus on the change control, once. Not before
+  // its button form is drawn: focus set on the link is lost when hydration replaces the link.
   useEffect(() => {
+    if (!scripted) return;
     const state = window.history.state as Record<string, unknown> | null;
     if (state === null || typeof state !== 'object' || !(FOCUS_KEY in state)) return;
-    labelRef.current?.focus();
+    focusHeaderCarChange();
     const rest = { ...state };
     delete rest[FOCUS_KEY];
     window.history.replaceState(rest, '');
-  }, []);
+  }, [scripted]);
 
   function openDialog(startAtCar: boolean, opener: HTMLElement) {
     openerRef.current = opener;
@@ -102,73 +106,75 @@ export function CarControl({ car, unrecognised, cochePresent, options, links, st
     openerRef.current?.focus();
   }
 
+  const words = (short: string | null, full: string) => (
+    <>
+      <span className={styles.glyph} aria-hidden="true" />
+      <span className={styles.words}>
+        <span className={styles.short}>{short}</span>
+        <span className={styles.full}>{full}</span>
+      </span>
+    </>
+  );
+
   return (
     <>
       <div
         role="group"
         aria-label={strings.groupLabel}
-        className={styles.row}
+        className={car === null ? styles.control : `${styles.control} ${styles.chip}`}
         data-testid="car-control"
       >
         {car === null ? (
           scripted ? (
             <button
               type="button"
-              className={`${styles.button} ${styles.select}`}
+              className={styles.select}
               aria-haspopup="dialog"
+              aria-label={strings.select}
               data-testid="car-select"
               onClick={(event) => openDialog(false, event.currentTarget)}
             >
-              <span className={styles.glyph} aria-hidden="true" />
-              <span className={styles.words}>{strings.select}</span>
+              {words(strings.groupLabel, strings.select)}
             </button>
           ) : (
-            <a
-              href={links.select}
-              className={`${styles.button} ${styles.select}`}
-              data-testid="car-select"
-            >
-              <span className={styles.glyph} aria-hidden="true" />
-              <span className={styles.words}>{strings.select}</span>
+            <a href={links.select} className={styles.select} aria-label={strings.select} data-testid="car-select">
+              {words(strings.groupLabel, strings.select)}
             </a>
           )
         ) : (
           <>
-            <span ref={labelRef} tabIndex={-1} className={styles.label} data-testid="car-label">
-              {strings.selected}
-            </span>
-            <div className={styles.actions}>
-              {scripted ? (
-                <button
-                  type="button"
-                  className={`${styles.button} ${styles.compact}`}
-                  aria-haspopup="dialog"
-                  aria-label={strings.changeLabel}
-                  data-testid="car-change"
-                  onClick={(event) => openDialog(true, event.currentTarget)}
-                >
-                  {strings.change}
-                </button>
-              ) : (
-                <a
-                  href={links.change ?? links.select}
-                  className={`${styles.button} ${styles.compact}`}
-                  aria-label={strings.changeLabel}
-                  data-testid="car-change"
-                >
-                  {strings.change}
-                </a>
-              )}
-              <a
-                href={links.remove ?? '/'}
-                className={`${styles.button} ${styles.compact}`}
-                aria-label={strings.removeLabel}
-                data-testid="car-remove"
-                onClick={() => forgetSelectedCar(car.slug, known)}
+            {scripted ? (
+              <button
+                type="button"
+                id={CAR_CHANGE_ID}
+                className={styles.change}
+                aria-haspopup="dialog"
+                aria-label={strings.changeNamed ?? undefined}
+                data-testid="car-change"
+                onClick={(event) => openDialog(true, event.currentTarget)}
               >
-                {strings.remove}
+                {words(strings.short, car.name)}
+              </button>
+            ) : (
+              <a
+                href={links.change ?? links.select}
+                id={CAR_CHANGE_ID}
+                className={styles.change}
+                aria-label={strings.changeNamed ?? undefined}
+                data-testid="car-change"
+              >
+                {words(strings.short, car.name)}
               </a>
-            </div>
+            )}
+            <a
+              href={links.remove ?? '/'}
+              className={styles.remove}
+              aria-label={strings.removeLabel}
+              data-testid="car-remove"
+              onClick={() => forgetSelectedCar(car.slug, known)}
+            >
+              <span aria-hidden="true">×</span>
+            </a>
           </>
         )}
       </div>

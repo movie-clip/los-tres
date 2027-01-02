@@ -1,11 +1,7 @@
-/* The theme switch (issue 398): a 44 by 44 outline button on the header frame. Hidden until
-   the head script has set `data-theme` on html, so with script its space is held from the
-   first paint and nothing moves at hydration, and with no script it is absent with no gap. */
+/* The theme switch (issue 398): a 44 by 44 outline button on the header frame. Its place is
+   always there (S20.3), so nothing beside it moves. It is not shown and cannot be focused until
+   the head script has set `data-theme` on html, so with no script the place stays empty. */
 .switch {
-  display: none;
-}
-
-:global(html[data-theme]) .switch {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -18,6 +14,11 @@
   background: transparent;
   color: var(--color-on-frame);
   cursor: pointer;
+  visibility: hidden;
+}
+
+:global(html[data-theme]) .switch {
+  visibility: visible;
 }
 
 :global(html[data-theme]) .switch:hover {

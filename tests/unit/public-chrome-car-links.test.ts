@@ -1,18 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { VEHICLE_CATALOGUE } from '@/db/vehicle-catalogue';
 import { CAR_HEADER, PATH_HEADER } from '@/server/car/request';
 import type { ActiveVehicle } from '@/server/car/vehicles';
+import type { FooterCategoryGroup } from '@/server/catalogue/footer-categories';
 
 import { startRequest } from '../support/next-request';
 
 // The change link of the public header, as the server sends it (US-5.7 AC 43, issue #387): with
-// a car selected, the "Cambiar" link of the car control is a plain anchor to `/mi-coche` carrying
+// a car selected, the change link of the car chip is a plain anchor to `/mi-coche` carrying
 // the car's make and model and the current page with `coche` inside `volver`, and it carries no
 // top-level `coche`. The render is `PublicChrome` itself, static, with only its inputs mocked at
 // module boundaries: the request headers (tests/support/next-request.ts, with the two headers the
 // proxy sets), the vehicle read (no database), next-intl/server (a real createTranslator over
-// es-ES, because the chrome calls `.rich`) and the site name. `getCarContext`, `carLinks`,
+// es-ES) and the site name. `getCarContext`, `carLinks`,
 // `withCar`, `SiteHeader` and `CarControl` run unmocked, so the href is read out of the markup
 // PublicChrome produced. Expected hrefs are written out here, never built by `carLinks`.
 //
@@ -76,6 +77,12 @@ vi.mock('@/server/catalogue/page-loads', () => ({
   },
 }));
 
+// S20.3: the footer's category read, a sixth module boundary, no database. [] is an empty tree and a failed read alike.
+const footerRead = vi.hoisted(() => ({ groups: [] as unknown[] }));
+vi.mock('@/server/catalogue/footer-categories', () => ({
+  getFooterCategories: async () => footerRead.groups,
+}));
+
 const ENTRY = VEHICLE_CATALOGUE[0];
 const SLUG = ENTRY.slug;
 
@@ -126,6 +133,7 @@ beforeEach(() => {
   startRequest();
   loads.category.current = null;
   loads.search.current = null;
+  footerRead.groups = [];
   loads.categoryCalls.length = 0;
   loads.searchCalls.length = 0;
 });
@@ -153,6 +161,34 @@ describe('the public header change link, rendered by PublicChrome (US-5.7 AC 43,
     expect(new URL(hrefs[0], 'http://h.invalid').searchParams.get('volver')).toBe(
       `/categoria/filtros?pagina=2&coche=${SLUG}`,
     );
+  });
+});
+
+// S20.3 (AC 36, 37, 39, 40, 41): the chip's words and names, as the chrome builds them from the car and the message file.
+describe('the header car chip, rendered by PublicChrome (S20.3)', () => {
+  const controlOf = (html: string) =>
+    /<div role="group" aria-label="Tu coche"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? '';
+  const textsOf = (html: string) => html.split(/<[^>]*>/).filter((text) => text !== '');
+
+  it('says the short name and the full name, and names both controls', async () => {
+    const control = controlOf(await renderHeader('/producto/filtro-x'));
+    expect(textsOf(control)).toEqual(['León III', 'Seat León III 1.6 TDI', '×']);
+    expect([...control.matchAll(/<a\b[^>]*aria-label="([^"]*)"/g)].map((m) => m[1])).toEqual([
+      'Cambiar mi coche: Seat León III 1.6 TDI',
+      'Quitar mi coche',
+    ]);
+  });
+
+  it('sends the car with a search from the field and from the bar', async () => {
+    const html = await renderHeader('/producto/filtro-x');
+    const cars = [...html.matchAll(/<input\b[^>]*type="hidden"[^>]*>/g)].map(([tag]) => /value="([^"]*)"/.exec(tag)?.[1]);
+    expect(cars).toEqual([SLUG, SLUG]);
+  });
+
+  it('draws no car control on the picker page, and still draws the search part', async () => {
+    const html = await renderHeader('/mi-coche');
+    expect(html).not.toContain('data-testid="car-control"');
+    expect(html).toContain('data-testid="search-bar-open"');
   });
 });
 
@@ -232,5 +268,70 @@ describe('the root not-found chrome (#517)', () => {
     expect(linksOf(html, 'car-remove')).toEqual(['/categoria/filtros']);
     expect(loads.categoryCalls).toEqual([]);
     expect(loads.searchCalls).toEqual([]);
+  });
+});
+
+// S20.3 (AC 64, 65, 70, 71): the footer as PublicChrome builds it from its one category read.
+describe('the public footer, rendered by PublicChrome (S20.3)', () => {
+  const GROUPS: FooterCategoryGroup[] = [
+    { slug: 'grupo-a', name: 'Grupo A', categories: [{ slug: 'cat-a1', name: 'Cat A1' }] },
+    { slug: 'grupo-b', name: 'Grupo B', categories: [] },
+  ];
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The footer's markup on a page with no parameter, with the car or without one. */
+  async function footerOf(car: string | null, missing = false): Promise<string> {
+    startRequest({ ...(car === null ? {} : { [CAR_HEADER]: car }), [PATH_HEADER]: '/producto/filtro-x' });
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { PublicChrome } = await import('@/app/PublicChrome');
+    const html = renderToStaticMarkup(await PublicChrome({ children: null, missing }));
+    return /<footer[\s\S]*<\/footer>/.exec(html)?.[0] ?? '';
+  }
+  const hrefs = (html: string) => [...html.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
+
+  it.each([
+    ['a page', false],
+    ['the root not-found', true],
+  ])('with a car, every group, category and legal link of %s carries coche', async (_, missing) => {
+    footerRead.groups = GROUPS;
+    expect(hrefs(await footerOf(SLUG, missing))).toEqual([
+      `/categoria/grupo-a?coche=${SLUG}`,
+      `/categoria/cat-a1?coche=${SLUG}`,
+      `/categoria/grupo-b?coche=${SLUG}`,
+      `/aviso-legal?coche=${SLUG}`,
+      `/privacidad?coche=${SLUG}`,
+      `/como-nos-financiamos?coche=${SLUG}`,
+    ]);
+  });
+
+  it('without a car every link is the plain path', async () => {
+    footerRead.groups = GROUPS;
+    expect(hrefs(await footerOf(null))).toEqual([
+      '/categoria/grupo-a',
+      '/categoria/cat-a1',
+      '/categoria/grupo-b',
+      '/aviso-legal',
+      '/privacidad',
+      '/como-nos-financiamos',
+    ]);
+  });
+
+  it('with nothing read draws the legal links alone, in the one navigation left', async () => {
+    const html = await footerOf(SLUG);
+    expect(hrefs(html)).toEqual([
+      `/aviso-legal?coche=${SLUG}`,
+      `/privacidad?coche=${SLUG}`,
+      `/como-nos-financiamos?coche=${SLUG}`,
+    ]);
+    expect([...html.matchAll(/<nav\b[^>]*aria-label="([^"]*)"/g)].map((m) => m[1])).toEqual(['Información del sitio']);
+    expect(html).not.toContain('Categorías');
+  });
+
+  it('ends with the Madrid year, ungrouped, and the configured site name', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T23:30:00Z') });
+    expect(await footerOf(null)).toMatch(/>© 2027 Sitio de prueba<\/p>(?:<\/div>)*<\/footer>$/);
   });
 });

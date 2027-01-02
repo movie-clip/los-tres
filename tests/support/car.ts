@@ -62,14 +62,14 @@ export function engineDetail(entry: VehicleEntry): string {
   return messages.CarPicker.engineDetail.replace('{fuel}', fuel).replace('{power}', String(entry.powerCv));
 }
 
-/** The `Mi coche: <name>` text the label shows (the message's `<name>` tag is a `strong`). */
-export function selectedText(entry: VehicleEntry): string {
-  return `Mi coche: ${carName(entry)}`;
+/** The accessible name of the header chip's change control (S20.3): Car.changeNamed over the full car name. */
+export function changeControlName(entry: VehicleEntry): string {
+  return messages.Car.changeNamed.replace('{car}', carName(entry));
 }
 
-/** The vehicle whose finished "Mi coche: ..." label is the longest of the list (first on a tie). */
+/** The vehicle whose finished name is the longest of the list (first on a tie). */
 export const LONGEST_CAR: VehicleEntry = VEHICLE_CATALOGUE.reduce((longest, entry) =>
-  selectedText(entry).length > selectedText(longest).length ? entry : longest,
+  carName(entry).length > carName(longest).length ? entry : longest,
 );
 
 /**

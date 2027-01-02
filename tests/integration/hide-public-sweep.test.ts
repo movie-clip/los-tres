@@ -5,6 +5,7 @@ import { setOfferHidden, setProductHidden } from '@/server/admin/products';
 import { getPublicCategoryPage } from '@/server/catalogue/category-page';
 import { brandSlug } from '@/server/catalogue/category-query';
 import { getPublicCategoryTree, getPublicSubcategories } from '@/server/catalogue/category-tree';
+import { getFooterCategories } from '@/server/catalogue/footer-categories';
 import { isMissingPublicPage } from '@/server/catalogue/missing-page';
 import { getPublicProductBySlug } from '@/server/catalogue/product-page';
 import { buildProductJsonLd } from '@/server/catalogue/product-jsonld';
@@ -122,6 +123,8 @@ async function view(w: World) {
     homeChildren: rootGroup?.children.map((child) => child.slug) ?? [],
     // #313: the links of the root category page, the same rule as the home tiles.
     rootSubcategories: (await getPublicSubcategories('raiz')).map((child) => child.slug),
+    // S20.3 (AC 74 to 78): the whole list the footer of every public page is built from.
+    footer: await getFooterCategories(),
     searchState: search?.state ?? null,
     searchCount: search?.state === 'results' ? search.productCount : 0,
     searchCard: found === null ? null : { lowestPriceCents: found.lowestPriceCents, offerCount: found.offerCount, shopCount: found.shopCount },
@@ -133,6 +136,9 @@ async function view(w: World) {
     carSearchState: carSearch?.state ?? null,
   };
 }
+
+const FOOTER_A = { slug: 'cat-a', name: 'Cat A' };
+const FOOTER_B = { slug: 'cat-b', name: 'Cat B' };
 
 const PUBLIC_A = {
   productPage: true,
@@ -149,6 +155,7 @@ const PUBLIC_A = {
   homeRoot: 2,
   homeChildren: ['cat-a', 'cat-b'],
   rootSubcategories: ['cat-a', 'cat-b'],
+  footer: [{ slug: 'raiz', name: 'Raíz', categories: [FOOTER_A, FOOTER_B] }],
   searchState: 'results',
   searchCount: 1,
   searchCard: { lowestPriceCents: 1000, offerCount: 2, shopCount: 2 },
@@ -175,6 +182,7 @@ const ABSENT_A = {
   homeRoot: 1,
   homeChildren: ['cat-b'],
   rootSubcategories: ['cat-b'],
+  footer: [{ slug: 'raiz', name: 'Raíz', categories: [FOOTER_B] }],
   searchState: 'no-results',
   searchCount: 0,
   searchCard: null,
@@ -234,6 +242,20 @@ describe('a hidden product is on no public surface (AC 32 to 38)', () => {
     expect(v).toMatchObject({ homeRoot: 1, homeChildren: ['cat-b'] });
     // #313: the root category page's links leave the child it alone held out too, the home tiles' set.
     expect(v.rootSubcategories).toEqual(v.homeChildren);
+  });
+
+  it('S20.3 AC 76: the next read of the footer drops a category with its last public product, then the group, and an unhide brings both back', async () => {
+    const w = await world();
+    expect(await getFooterCategories()).toEqual(PUBLIC_A.footer);
+
+    await setProductHidden(w.a.id, true);
+    expect(await getFooterCategories()).toEqual(ABSENT_A.footer);
+    await setProductHidden(w.b.id, true);
+    expect(await getFooterCategories()).toEqual([]);
+
+    await setProductHidden(w.a.id, false);
+    await setProductHidden(w.b.id, false);
+    expect(await getFooterCategories()).toEqual(PUBLIC_A.footer);
   });
 
   it('AC 35: search does not return or count it, and a term only it matches is the ordinary no-results', async () => {

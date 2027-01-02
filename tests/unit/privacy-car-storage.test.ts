@@ -21,7 +21,8 @@ const OWNER: OwnerIdentity = {
 };
 
 // The ruled wording, typed out: the message file is not the oracle for itself. S19.9 D-13 (option B) replaced
-// the D-18 text with the recent cars and the compare picks (US-19.9 § Privacy text).
+// the D-18 text with the recent cars and the compare picks (US-19.9 § Privacy text); S20.3 D-19 reworded its last
+// sentence, because the header shows no word "Quitar" any more.
 const D18 =
   `${SITE} no instala cookies en el navegador de los visitantes, por eso no verás ningún aviso de cookies. ` +
   'Guardamos solo dos cosas en tu propio navegador (almacenamiento local), y solo cuando las eliges: ' +
@@ -31,7 +32,7 @@ const D18 =
   'Ninguna de las dos se envía a nuestros servidores ni se guarda en ellos. ' +
   'Mientras la pestaña sigue abierta, también recordamos los productos que marcas para comparar, ' +
   'y tampoco se envían a nuestros servidores. ' +
-  'Puedes olvidar un coche cuando quieras con la × de su ficha o con «Quitar» en el selector de coche, ' +
+  'Puedes olvidar un coche cuando quieras con la × de su ficha o con la × de la cabecera, ' +
   'y el tema, borrando los datos del sitio en tu navegador.';
 
 // D-22: the heading names both topics, so on its own it does not read as "nothing is stored".
