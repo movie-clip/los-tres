@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { createElement } from 'react';
+import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import { SearchBar } from '@/components/SearchBar';
+import { SearchBarCloseOnLeave } from '@/components/SearchBarCloseOnLeave';
 import { SiteHeader, type HeaderSearch } from '@/components/SiteHeader';
 
 // The header takes finished strings. These cover the search part (the field's form, the button and the bar it
@@ -113,6 +115,13 @@ describe('SiteHeader search part (S20.3)', () => {
     expect(bar).toMatch(/<button [^>]*data-testid="header-bar-search-button"[^>]*>BOTON</);
     expect(bar.slice(bar.indexOf('<form'))).not.toContain('aria-hidden');
     expect(bar).not.toContain('data-search-page');
+  });
+
+  it('mounts the piece that closes the bar when the page is left, on the bar it draws, and adds no markup for it (D-41)', () => {
+    const parts = Children.toArray((SearchBar(search) as ReactElement<{ children: ReactNode }>).props.children);
+    const piece = parts.find((part) => isValidElement(part) && part.type === SearchBarCloseOnLeave);
+    expect(piece).toMatchObject({ props: { barId: attr(tagOf(barOf(render(search)), '<dialog'), 'id') } });
+    expect(render(search)).toMatch(/<\/dialog><\/header>$/);
   });
 
   it('carries the car in both forms, once each, and in neither with no car', () => {
